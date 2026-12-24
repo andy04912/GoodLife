@@ -71,11 +71,12 @@ jobs:
       - name: 用正式機的資源上限啟動並驗證
         run: |
           docker network create smoke
-          docker run -d --name db --network smoke -e POSTGRES_USER=goodlife -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=goodlife postgres:16-alpine
-          timeout 60 sh -c 'until docker exec db pg_isready -h 127.0.0.1 -U goodlife; do sleep 1; done'
+          # 刻意讓遊戲比資料庫早 10 秒啟動，確認它會等待而不是退出
           docker run -d --name game --network smoke -p 8080:8080 --read-only --cpus 1 --memory 384m --memory-swap 384m \
             -e DATABASE_URL=postgres://goodlife:smoke@db:5432/goodlife -e INVITE_CODE=smoke-test -e APP_ORIGIN=http://127.0.0.1:8080 \
             "$IMAGE:production-$GITHUB_SHA"
+          sleep 10
+          docker run -d --name db --network smoke -e POSTGRES_USER=goodlife -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=goodlife postgres:16-alpine
           timeout 90 sh -c 'until curl -fsS http://127.0.0.1:8080/api/health; do sleep 1; done'
           node scripts/smoke.ts http://127.0.0.1:8080 smoke-test first
           docker restart -t 30 game
@@ -100,3 +101,46 @@ jobs:
           image=$(docker inspect --format '{{join .RepoDigests "\n"}}' "$IMAGE:production-$GITHUB_SHA" | grep "^$IMAGE@sha256:")
           echo "$image" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "digest=${image#*@}" >> "$GITHUB_OUTPUT"
+
+  # 部署工具在 VPS Master 上（k3s-deploy，由主機管理者維護，不在這個 repo），只更換映像，不會套用 yaml。
+  # 它會再檢查上面兩個 job 的名稱，改名稱要同步改 VPS 的設定。沒有設定 GOODLIFE_VPS_HOST 時略過。
+  deploy:
+    name: 部署正式環境
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GOODLIFE_VPS_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: goodlife-production
+      cancel-in-progress: false
+    steps:
+      - name: 設定專用部署金鑰
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.GOODLIFE_VPS_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.GOODLIFE_VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_PRIVATE_KEY" ]; then echo "缺少部署金鑰 GOODLIFE_VPS_SSH_KEY"; exit 1; fi
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/goodlife_deploy"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+      - name: 觸發 VPS 部署並檢查網站
+        env:
+          VPS_HOST: ${{ vars.GOODLIFE_VPS_HOST }}
+          VPS_USER: ${{ vars.GOODLIFE_VPS_USER }}
+          GHCR_USERNAME: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GAME_DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          python3 -c 'import json,os,sys; json.dump({"username":os.environ["GHCR_USERNAME"],"token":os.environ["GHCR_TOKEN"]},sys.stdout)' | \
+          ssh -T -i "$HOME/.ssh/goodlife_deploy" \
+            -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "$VPS_USER@$VPS_HOST" "deploy $GITHUB_SHA $GAME_DIGEST"
+      - name: 清除 runner 的部署金鑰
+        if: always()
+        run: rm -f "$HOME/.ssh/goodlife_deploy"

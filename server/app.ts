@@ -320,6 +320,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(opts.production && { 'Strict-Transport-Security': 'max-age=31536000' }),
       'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
     });
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
