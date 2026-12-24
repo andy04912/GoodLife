@@ -251,6 +251,8 @@ export const change = (c: CompanyView, price: number | undefined) => (price && c
 
 // ───────── 數字格式 ─────────
 
+/** 薪水這類小數字：整數不顯示小數點。 */
+export const wage = (n: number) => (Math.round(n * 10) / 10).toLocaleString('zh-TW');
 export const int = (n: number) => Math.floor(n).toLocaleString('zh-TW');
 export const big = (n: number) => {
   const a = Math.abs(n);

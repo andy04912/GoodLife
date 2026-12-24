@@ -7,7 +7,7 @@ import {
   type DeptId, type IndustryId, type Staffing, type Wage,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
-import { GACHA, RARITY, TALENTS, skillSum, talentById, type Rarity } from '../shared/talents.ts';
+import { GACHA, RARITY, TALENTS, skillSum, strongest, talentById, type Rarity } from '../shared/talents.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Tier } from './gambles.ts';
 import type { DrawnCard } from '../shared/api.ts';
 import { COMPANY_NEWS, INDUSTRY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from './content.ts';
@@ -269,7 +269,7 @@ export class Game {
   }
   private ownStudio(userId: number) {
     const c = this.studioOf(userId);
-    need(c, '你還沒有工作室');
+    need(c, '你還沒有公司，先開一間吧');
     return c;
   }
   active() {
@@ -329,8 +329,8 @@ export class Game {
 
   found(userId: number, rawName: unknown, industry: unknown, rawMotto: unknown = '') {
     const u = this.user(userId);
-    need(!this.studioOf(userId), '你已經有工作室了');
-    need(typeof rawName === 'string' && typeof rawMotto === 'string', '請輸入工作室名稱');
+    need(!this.studioOf(userId), '你已經有公司了');
+    need(typeof rawName === 'string' && typeof rawMotto === 'string', '請輸入公司名稱');
     const name = rawName.trim(), motto = rawMotto.trim();
     need([...name].length >= 2 && [...name].length <= 8, '名稱要 2 到 8 個字');
     need([...motto].length <= 30, '標語最多 30 個字');
@@ -463,6 +463,18 @@ export class Game {
     need(headcount(c) < seats(c.floors), '座位滿了，先加蓋樓層或請一名員工離職');
     c.team.push({ id: talent, star: u.talents[talent]! });
     this.recount(c);
+  }
+  /** 一次請多位人才上班；座位不夠時，稀有度與星等高的優先。 */
+  assignMany(userId: number, talents: unknown) {
+    const u = this.user(userId), c = this.ownStudio(userId);
+    need(Array.isArray(talents) && talents.length <= TALENTS.length && talents.every((t) => typeof t === 'string' && Object.hasOwn(u.talents, t)), '你還沒有這些人才');
+    const free = seats(c.floors) - headcount(c), list = [...new Set(talents as string[])].filter((t) => !c.team.some((m) => m.id === t)).map((id) => ({ id, star: u.talents[id]! }));
+    need(list.length, '他們都已經在公司上班了');
+    need(free > 0, '座位滿了，先加蓋樓層或請一名員工離職');
+    const joined = strongest(list, free);
+    c.team.push(...joined);
+    this.recount(c);
+    return { joined: joined.map((m) => m.id), waiting: list.length - joined.length };
   }
   recall(userId: number, talent: unknown) {
     const c = this.ownStudio(userId);

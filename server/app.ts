@@ -266,6 +266,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/move': (u, b) => game.move(u, b.person, b.to),
     'studio/fire': (u, b) => game.fire(u, b.person),
     'studio/assign': (u, b) => void game.assign(u, b.talent),
+    'studio/assign-many': (u, b) => game.assignMany(u, b.talents),
     'studio/recall': (u, b) => void game.recall(u, b.talent),
     'talent/draw': (u, b) => game.draw(u, b.times),
     'talent/buy': (u) => game.buyResume(u),

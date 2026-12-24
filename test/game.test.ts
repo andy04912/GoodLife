@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, WAGES, offlineCapMs, payroll, power, round2, seats, studioRate, weekIndex, weekStart } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, WAGES, newStaffing, offlineCapMs, payroll, personPay, power, round2, seats, studioRate, talentPay, weekIndex, weekStart } from '../shared/economy.ts';
 import { GACHA, RARITY, TALENTS, personInfo, talentById } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
@@ -120,7 +120,7 @@ test('每人只能開一間；名稱、產業要合法且不重複', () => {
   throws(() => g.found(a.id, '重開機電腦', 'food'), /同名/);
   throws(() => g.found(a.id, '好公司', 'constructor'), /產業/);
   g.found(a.id, '好公司', 'food');
-  throws(() => g.found(a.id, '第二間', 'food'), /已經有工作室/);
+  throws(() => g.found(a.id, '第二間', 'food'), /已經有公司/);
   throws(() => g.found(b.id, '好公司', 'tech'), /同名/);
 });
 
@@ -684,4 +684,32 @@ test('總損益：開業估值與東山再起金不算賺的', () => {
   assert.equal(u.busts, 1);
   assert.equal(u.cash, CFG.comeback);
   assert.ok(pl() < -80_000, `賠了 ${pl()}`);
+});
+
+test('一鍵請人才上班：強的優先、不超過座位、不會重複', () => {
+  const g = world(), u = g.addUser('甲');
+  u.talents = { ontime: 1, jobs: 1, million: 1, monk: 1, cat: 1, night: 1, phone: 1 };
+  const all = Object.keys(u.talents);
+  throws(() => g.assignMany(u.id, all), /還沒有公司/);
+  const c = g.found(u.id, '阿金工坊', 'food');
+  for (const bad of [null, 'jobs', ['constructor'], ['einstein'], [1]]) throws(() => g.assignMany(u.id, bad), /還沒有這些人才/);
+  const r = g.assignMany(u.id, [...all, ...all.slice(0, 2)]);
+  assert.equal(r.joined.length, 5);
+  assert.equal(r.waiting, 2);
+  assert.equal(r.joined[0], 'jobs');
+  assert.ok(['million', 'cat', 'night'].every((x) => r.joined.includes(x)));
+  assert.equal(headcount(c), seats(c.floors));
+  throws(() => g.assignMany(u.id, ['jobs']), /已經在公司/);
+  throws(() => g.assignMany(u.id, all), /座位滿了/);
+});
+
+test('每個人的薪水加起來就是公司的薪水支出', () => {
+  const c = newStaffing();
+  assert.equal(personPay(c, 'sales'), 4);
+  assert.equal(talentPay(c, 'jobs'), 8);
+  c.dept.sales = { n: 3, lv: 4 }; c.dept.rd = { n: 2, lv: 2 }; c.wage = 1;
+  c.team = [{ id: 'jobs', star: 2 }, { id: 'beethoven', star: 1 }, { id: 'million', star: 1 }];
+  const sum = 3 * personPay(c, 'sales') + 2 * personPay(c, 'rd') + c.team.reduce((n, m) => n + talentPay(c, m.id), 0);
+  assert.ok(Math.abs(sum - payroll(c)) < 1e-9);
+  assert.ok(Math.abs(payroll(c) - (3 * 1.45 + 2 * 1.15 + 2 * 1.15 + 2 + 1.5 * 1.45) * 10 * 0.65) < 1e-9); // 技能減薪 35%
 });

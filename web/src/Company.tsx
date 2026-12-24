@@ -6,9 +6,9 @@ import {
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
 } from '../../shared/economy.ts';
 import { coins } from './effects.ts';
-import { personInfo, talentById } from '../../shared/talents.ts';
+import { personInfo, strongest, talentById, type Member } from '../../shared/talents.ts';
 import { Offer } from './Offer.tsx';
-import { PersonCard, TalentCard } from './Talent.tsx';
+import { HiringNote, PersonCard, TalentCard, hiring } from './Talent.tsx';
 import { BossFace, PersonFace, TalentFace } from './Emblem.tsx';
 import { act, big, int, livePending, set, span, toast, useStore } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, heatLevel } from './ui.tsx';
@@ -27,7 +27,7 @@ export function Founding() {
   return (
     <form className="stack" onSubmit={submit}>
       <h2>開一間公司</h2>
-      <p className="hint">一開始只有你和一名員工。開張免費，還有 {int(CFG.startCash)} 起始資金，可以投進公司，也可以先去股市試手氣。</p>
+      <p className="hint">一開始只有你和一名員工。開張免費，之後放著也會自己賺錢，不用一直投錢，也不會因為沒上線就倒閉。</p>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
       <fieldset><legend>選一個產業，開張後不能換</legend>
@@ -70,19 +70,31 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
       <div className="line"><BossFace userId={me.id} /><span className="who2"><b>{me.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
-      <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司資金<small>用來請人、培訓、加蓋</small></span><b id="treasury">{int(s.treasury)}</b></div>
+      <p className="note">薪水會自動從營收扣掉，不用另外付。放著不管也不會倒閉。</p>
+      <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司資金<small>每次收成自動存進七成，用來請人、培訓、加蓋</small></span><b id="treasury">{int(s.treasury)}</b></div>
     </section>
   );
 }
 
 /** 一次只給一個當下最有用的提示。 */
 function Tips({ s, full }: { s: StudioView; full: boolean }) {
-  const now = useStore((x) => x.now), cash = useStore((x) => x.me!.cash);
+  const now = useStore((x) => x.now), cash = useStore((x) => x.me!.cash), mine = useStore((x) => x.me!.talents);
   if (s.debtUntil > now) return <p className="tip bad">公司負債 {int(-s.treasury)}，{span(s.debtUntil - now)}內沒補上就會倒閉。收成或<button className="link" onClick={() => set({ tab: 'expand' })}>投進個人現金</button>都可以還。</p>;
   if (s.moraleUntil > now) return <p className="tip bad">剛減薪，士氣低落，產能打八折。還有 {span(s.moraleUntil - now)}。</p>;
+  const idle = Object.entries(mine).filter(([id]) => !s.team.some((m) => m.id === id)).map(([id, star]) => ({ id, star }));
+  if (idle.length && !full) return <WaitingTalents s={s} joining={strongest(idle, seats(s.floors) - headcount(s))} total={idle.length} now={now} />;
   if (full && !s.buildUntil) return <p className="tip">座位滿了。<button className="link" onClick={() => set({ tab: 'expand' })}>去加蓋一層樓</button></p>;
-  if (s.treasury < hireCost(s) && cash > 5000) return <p className="tip">公司資金不夠請人。<button className="link" onClick={() => set({ tab: 'expand' })}>把個人現金投進公司</button></p>;
+  if (s.treasury < hireCost(s) && cash > 5000) return <p className="tip">等收成存夠錢就能請人。想快一點，可以<button className="link" onClick={() => set({ tab: 'expand' })}>投一些個人現金</button>。</p>;
   return null;
+}
+
+/** 抽到但還沒來上班的人才，一鍵請來。 */
+function WaitingTalents({ s, joining, total, now }: { s: StudioView; joining: Member[]; total: number; now: number }) {
+  const [busy, setBusy] = useState(false), plan = hiring(s, joining, now);
+  const join = async () => { setBusy(true); if (await act('studio/assign-many', { talents: joining.map((m) => m.id) })) toast(`${joining.length} 位人才來上班了`); setBusy(false); };
+  return (
+    <div className="tip waiting"><div><b>{total} 位人才還沒上班</b><HiringNote pay={plan.pay} gain={plan.gain} /></div><button className="cta" disabled={busy} onClick={() => void join()}>請 {joining.length} 位來上班</button></div>
+  );
 }
 
 const effect = (s: StudioView, d: DeptId) => {

@@ -1,0 +1,19 @@
+<title>股得人生新版介面</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;800&display=swap">
+<style>
+/* 版面：單一深色世界，跟遊戲同一個夜晚；大圖由上而下，手機並排。 */
+:root { --bg: #0d1628; --fg: #f4f7ff; --mute: #b3bfda; --edge: rgb(255 255 255 / .16); --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; } body { background: var(--bg); color: var(--fg); font: 400 16px/1.7 var(--sans); }
+main { max-width: 1240px; margin: 0 auto; display: grid; gap: 52px; padding-block: 36px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { margin: 0; font-size: clamp(28px, 5vw, 42px); font-weight: 800; line-height: 1.2; } h2 { margin: 0; font-size: clamp(21px, 3vw, 27px); font-weight: 800; line-height: 1.3; } p { margin: 6px 0 0; max-width: 44em; color: var(--mute); }
+figure { margin: 0; display: grid; gap: 16px; } img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--edge); } .phones { display: grid; grid-template-columns: repeat(2, minmax(0, 340px)); gap: 24px; } @media (max-width: 560px) { .phones { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<main>
+  <header><h1>股得人生新版介面</h1><p>總資產、賺賠和組成隨時看得到。畫面是模擬五天的示範資料。</p></header>
+  <figure><figcaption><h2>資產頁</h2><p>直接寫賺或賠多少，從本金開始算，也看得到今日和本週。</p></figcaption><img src="assets.png" alt="資產頁：總資產、賺賠、走勢圖與組成"></figure>
+  <figure><figcaption><h2>持股明細</h2><p>每一檔的股數、均價、成本、現價和賺賠。</p></figcaption><img src="holdings.png" alt="每檔持股的成本與賺賠"></figure>
+  <figure><figcaption><h2>公司</h2><p>營收扣掉薪水剩多少，一眼看得懂；每個部門有自己的顏色和員工頭像。</p></figcaption><img src="company.png" alt="公司頁：營收、薪水、淨賺與部門"></figure>
+  <figure><figcaption><h2>股市</h2><p>大盤指數、漲跌家數、每檔的小走勢圖和公司標誌。</p></figcaption><img src="market.png" alt="股市頁：大盤指數與股票清單"></figure>
+  <figure><figcaption><h2>手機版</h2></figcaption><div class="phones"><img src="phone1.png" alt="手機版公司頁"><img src="phone2.png" alt="手機版資產頁"></div></figure>
+</main>

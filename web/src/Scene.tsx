@@ -38,7 +38,7 @@ export function Scene() {
     const fit = () => {
       hudBox.current = document.querySelector('.hud .purse')?.getBoundingClientRect() ?? null;
       const r = document.querySelector('.panel')?.getBoundingClientRect(), wide = innerWidth > 960;
-      s.setInsets(wide ? { left: innerWidth > 1250 ? 300 : 24, top: 40, right: r ? innerWidth - r.left : 24, bottom: 80 } : { left: 0, top: 106, right: 0, bottom: r ? Math.min(innerHeight * 0.62, innerHeight - r.top) : 0 });
+      s.setInsets(wide ? { left: hudBox.current ? hudBox.current.right - 20 : 24, top: 40, right: r ? innerWidth - r.left : 24, bottom: 80 } : { left: 0, top: 106, right: 0, bottom: r ? Math.min(innerHeight * 0.62, innerHeight - r.top) : 0 });
     };
     const ro = new ResizeObserver(fit), watch = () => { ro.disconnect(); ro.observe(document.body); const p = document.querySelector('.panel'); if (p) ro.observe(p); fit(); };
     const mo = new MutationObserver(watch);
