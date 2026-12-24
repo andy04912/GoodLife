@@ -1,0 +1,106 @@
+// 資產頁：總資產＝現金＋股票＋公司，直接說賺還是賠，每一項都能展開看細項。
+import { useEffect, useMemo, useState } from 'react';
+import type { LedgerView, WorthPoint } from '../../shared/api.ts';
+import { CFG } from '../../shared/economy.ts';
+import { Emblem, Gain, Spark } from './Emblem.tsx';
+import { LineChart, Ranges } from './LineChart.tsx';
+import { LedgerList } from './Records.tsx';
+import { act, change, get, int, liveParts, load, set, useSparks, useStore } from './store.ts';
+import { Delta, Rolling } from './ui.tsx';
+
+const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
+
+/** 三段式組成長條；寬度就是比例。 */
+export function MixBar({ tall }: { tall?: boolean }) {
+  const cash = useStore((s) => Math.round(liveParts(s).cash)), stocks = useStore((s) => Math.round(liveParts(s).stocks)), company = useStore((s) => Math.round(liveParts(s).company));
+  const v = { cash, stocks, company }, total = Math.max(1, cash + stocks + company);
+  return (
+    <div className={tall ? 'mix tall' : 'mix'} role="img" aria-label={PARTS.map(([k, l]) => `${l} ${Math.round((v[k] / total) * 100)}%`).join('、')}>
+      {PARTS.map(([k, , c]) => v[k] > 0 && <i key={k} style={{ flexGrow: v[k] / total, background: c }}>{tall && v[k] / total > 0.13 && `${Math.round((v[k] / total) * 100)}%`}</i>)}
+    </div>
+  );
+}
+
+export function Assets() {
+  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), stocks = useStore((s) => liveParts(s).stocks), company = useStore((s) => liveParts(s).company), cash = useStore((s) => liveParts(s).cash);
+  const cost = me.holdings.reduce((n, h) => n + h.cost, 0), paper = stocks - cost, stockPL = paper + me.realized + me.dividends, all = total - me.capital;
+  const [open, setOpen] = useState<'cash' | 'stocks' | 'company' | null>('stocks');
+  const reserved = me.orders.reduce((n, o) => n + (o.side === 'buy' ? o.qty * o.limit * (1 + CFG.fee) : 0), 0), st = me.studio;
+  const head = (k: 'cash' | 'stocks' | 'company', name: string, color: string, value: number, note: React.ReactNode) => (
+    <button className="parthead" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}><i style={{ background: color }} /><span><b>{name}</b><small>{note}</small></span><strong>{int(value)}</strong><em aria-hidden="true">{open === k ? '−' : '+'}</em></button>
+  );
+  return (
+    <div className="stack">
+      <section className="hero">
+        <small>總資產</small><strong><Rolling value={total} /></strong>
+        <p className="verdict"><Gain v={all} base={me.capital} /><small>從本金 {int(me.capital)} 開始算</small></p>
+        <div className="pls"><div><small>今日</small><Gain v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週</small><Gain v={total - me.baseline} base={me.baseline} /></div></div>
+      </section>
+      <History />
+      <section className="card">
+        <header><b>錢都在哪裡</b><small>點開看細項</small></header>
+        <MixBar tall />
+        {head('cash', '現金', PARTS[0][2], cash, '隨時可以用')}
+        {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
+        {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length ? <Gain v={paper} base={cost} plain /> : '還沒有持股')}
+        {open === 'stocks' && <Holdings />}
+        {head('company', '我的公司', PARTS[2][2], company, st ? `${st.name}，你持有 ${(st.ownership * 100).toFixed(0)}%` : '還沒開公司')}
+        {open === 'company' && st && (
+          <ul className="rows inner"><li><span>公司總市值<small>{st.status === 'listed' ? '依目前股價計算' : '依獲利能力估算，還沒上市'}</small></span><b>{int(st.value)}</b></li><li><span>你的持股比例</span><b>{(st.ownership * 100).toFixed(1)}%</b></li><li><span>公司帳上資金<small>已經算在市值裡</small></span><b>{int(st.treasury)}</b></li><li><span>每小時獲利</span><b>{int(st.rate)}</b></li></ul>
+        )}
+      </section>
+      <section className="card">
+        <header><b>賺賠從哪裡來</b><small>從開始到現在</small></header>
+        <ul className="rows inner">
+          <li><span>股票合計</span><Gain v={stockPL} /></li>
+          <li className="sub"><span>還沒賣的（未實現）</span><Gain v={paper} plain /></li>
+          <li className="sub"><span>已經賣掉的（已實現）</span><Gain v={me.realized} plain /></li>
+          <li className="sub"><span>領到的分紅</span><Gain v={me.dividends} plain /></li>
+          <li><span>公司合計<small>市值成長加上收成</small></span><Gain v={all - stockPL} /></li>
+          <li className="sum"><span>總共</span><Gain v={all} /></li>
+        </ul>
+      </section>
+      <Recent />
+    </div>
+  );
+}
+
+function Holdings() {
+  const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices), sparks = useSparks();
+  if (!me.holdings.length) return <p className="hint pad">還沒買股票。<button className="link" onClick={() => set({ tab: 'market', sheet: null })}>去股市看看</button></p>;
+  const rows = me.holdings.map((h) => ({ ...h, c: companies.find((x) => x.id === h.companyId), price: prices[h.companyId] ?? 0 })).filter((h) => h.c).sort((a, b) => b.qty * b.price - a.qty * a.price);
+  return (
+    <ul className="holds">
+      {rows.map((h) => { const v = h.qty * h.price, c = h.c!; return (
+        <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}>
+          <Emblem id={c.id} name={c.name} industry={c.industry} />
+          <span className="who2"><b>{c.name}</b><small>{int(h.qty)} 股・均價 {(h.cost / h.qty).toFixed(2)}</small></span>
+          <Spark data={sparks[h.companyId]} now={h.price} />
+          <span className="px">{int(v)}<Gain v={v - h.cost} base={h.cost} plain /></span>
+          <span className="facts"><small>現價 {h.price.toFixed(2)}</small><small>今天 <Delta x={change(c, h.price)} /></small><small>成本 {int(h.cost)}</small></span>
+        </button></li>); })}
+      {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small>{o.limit.toFixed(2)} {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
+    </ul>
+  );
+}
+
+const RANGES = [['1d', '1 天'], ['1w', '1 週'], ['1m', '1 個月']] as const;
+function History() {
+  const [range, setRange] = useState<'1d' | '1w' | '1m'>('1d'), [data, setData] = useState<{ range: string; list: WorthPoint[] } | null>(null), total = useStore((s) => Math.round(liveParts(s).total)), capital = useStore((s) => s.me!.capital);
+  useEffect(() => {
+    let on = true;
+    const pull = () => void load<WorthPoint[]>(`worth?range=${range}`).then((list) => { if (on) setData({ range, list }); }, () => {});
+    pull();
+    const t = setInterval(pull, 120_000);
+    return () => { on = false; clearInterval(t); };
+  }, [range]);
+  const pts = useMemo(() => (data?.list ?? []).map((p, i, a) => ({ t: p.t, v: i === a.length - 1 ? total : p.cash + p.stocks + p.company })), [data, total]);
+  return <section className="card"><Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={170} format={int} label="總資產走勢" mark={{ v: capital, text: `本金 ${int(capital)}` }} /></section>;
+}
+
+function Recent() {
+  const [rows, setRows] = useState<LedgerView[] | null>(null), cash = useStore((s) => s.me!.cash);
+  useEffect(() => { void load<LedgerView[]>('ledger').then(setRows, () => {}); }, [cash]);
+  if (!rows?.length) return null;
+  return <section className="card"><header><b>最近的錢</b><button className="link" onClick={() => { set({ tab: 'log', sheet: null }); }}>看全部</button></header><LedgerList rows={rows.slice(0, 6)} now={get().now} /></section>;
+}

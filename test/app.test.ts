@@ -120,6 +120,31 @@ test('重新啟動後狀態與關機前一致，並補算停機期間的收入',
   assert.ok(again.studioOf(id)!.pending > before + 60);
 });
 
+test('舊版存檔缺少新欄位時會自動補上', async () => {
+  const c = await join('Olduser');
+  await store.commit(game, [], true);
+  await db.query(`UPDATE users SET data = data - 'realized' - 'dividends' - 'capital' - 'dayWorth'`);
+  await db.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'index') WHERE key = 'game'`);
+  const old = await new Store(db).load(Date.now(), makeRng(8));
+  for (const u of old.users.values()) {
+    assert.deepEqual([u.realized, u.dividends], [0, 0]);
+    assert.ok(u.capital >= 100_000 && Math.abs(u.dayWorth - old.networth(u.id)) < 0.02);
+  }
+  assert.equal(old.meta.index.v, 10_000);
+  old.advance(old.meta.now + 1000);
+  assert.equal((await c.get('worth?range=1d')).status, 200);
+});
+
+test('大盤、小走勢圖與資產走勢都有資料', async () => {
+  const c = await join('Grace');
+  game.advance(game.meta.now + HOUR);
+  await store.commit(game, [], true);
+  assert.ok((await c.get('history?id=0&range=1h')).data.length > 10);
+  assert.ok((await c.get('sparks')).data[1].length >= 20);
+  assert.ok((await c.get('worth?range=1d')).data.length >= 6);
+  assert.equal((await c.get('worth?range=constructor')).status, 400);
+});
+
 test('推播會送出每秒股價，自己的資產有變時會收到通知', async () => {
   const c = await join('Frank');
   const res = await fetch(`${base}/api/stream`, { headers: { Cookie: c.jar() } });

@@ -280,4 +280,6 @@ function usePortrait(key: string | null, look: () => Look) {
   return url;
 }
 export const useTalentFace = (id: string) => { const shot = usePortrait(ART[id] ? null : `t:${id}`, () => LOOKS[id]!); return ART[id] ?? shot; };
+/** 老闆：每位玩家長相不同，都穿金色西裝。 */
+export const useBossFace = (userId: number) => usePortrait(`b:${userId}`, () => ({ ...plainLook(Math.imul(userId + 77, 2654435761) >>> 0), top: 'suit', cloth: '#d9a03a', accent: '#ffffff', mood: 'smile', bg: ['#f4c778', '#8a5218'] }));
 export const usePersonFace = (companyId: number, id: number) => { const { seed } = personInfo(companyId, id); return usePortrait(`p:${seed}`, () => plainLook(seed)); };

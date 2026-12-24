@@ -627,3 +627,61 @@ test('用公司資金買履歷：越買越貴、每天有上限', () => {
   g.advance(g.meta.now + DAY);
   g.buyResume(u.id);
 });
+
+test('已實現損益：買賣、收購、倒閉都算進去；分紅另計', () => {
+  const g = world(), u = g.addUser('甲'), c = npc(g);
+  g.trade(u.id, c.id, 'buy', 40);
+  const cost = g.holding(u.id, c.id).cost;
+  const s = g.trade(u.id, c.id, 'sell', 10);
+  assert.ok(Math.abs(u.realized - (s.total - cost / 4)) < 0.02);
+  assert.equal(s.profit, u.realized);
+  assert.ok(s.profit < 0, '馬上賣會賠手續費與滑價');
+  const before = u.realized, left = g.holding(u.id, c.id).cost;
+  g.advance(g.meta.now + 3 * HOUR);
+  assert.ok(u.dividends > 0);
+  g.meta.crises.push({ id: c.id, until: g.meta.now + 1000, dies: true });
+  g.advance(g.meta.now + 2000);
+  assert.ok(Math.abs(u.realized - (before - left)) < 0.02, '倒閉時虧掉全部成本');
+});
+
+test('資產組成加總等於淨資產，每 10 分鐘記錄一次', () => {
+  const g = world(), u = g.addUser('甲');
+  g.found(u.id, '阿金工坊', 'food');
+  g.trade(u.id, npc(g).id, 'buy', 10);
+  g.placeOrder(u.id, npc(g).id, 'buy', 1, 1);
+  const p = g.worthParts(u.id);
+  assert.ok(Math.abs(p.cash + p.stocks + p.company - g.networth(u.id)) < 0.02);
+  g.advance(g.meta.now + HOUR);
+  assert.equal(g.dirty.worths.filter((w) => w.userId === u.id).length, 6);
+});
+
+test('大盤指數跟著市場走，上市與倒閉不會造成跳動', () => {
+  const g = world();
+  assert.equal(g.meta.index.v, 10_000);
+  listStudio(g);
+  const a = g.meta.index.v;
+  g.meta.crises.push({ id: npc(g).id, until: g.meta.now, dies: true });
+  g.advance(g.meta.now + 1000);
+  assert.ok(Math.abs(g.meta.index.v / a - 1) < 0.005);
+  const r = g.spawnSwan();
+  g.advance(r.start);
+  const before = g.meta.index.v;
+  g.advance(r.end);
+  assert.ok(g.meta.index.v < before * 0.93, `黑天鵝後 ${g.meta.index.v / before}`);
+});
+
+test('總損益：開業估值與東山再起金不算賺的', () => {
+  const g = world(), u = g.addUser('甲'), pl = () => g.networth(u.id) - u.capital;
+  assert.equal(pl(), 0);
+  const c = g.found(u.id, '阿金工坊', 'food');
+  assert.ok(Math.abs(pl()) < 0.02);
+  g.inject(u.id, 90_000);
+  assert.ok(Math.abs(pl()) < 0.02, '投進自己的公司只是換口袋');
+  ruin(g, u.id, c);
+  c.pending = 0;
+  c.lastCollect = g.meta.now;
+  g.advance(c.debtUntil + 1000);
+  assert.equal(u.busts, 1);
+  assert.equal(u.cash, CFG.comeback);
+  assert.ok(pl() < -80_000, `賠了 ${pl()}`);
+});
