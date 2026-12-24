@@ -65,7 +65,7 @@ export function Reveal() {
 
 /** 倒閉畫面；離線時倒閉，下次登入也會看到。 */
 export function Bust() {
-  const id = useStore((s) => s.me?.id ?? 0), busts = useStore((s) => s.me?.busts ?? 0), [show, setShow] = useState(false);
+  const id = useStore((s) => s.me?.id ?? 0), left = useStore((s) => s.me?.studios.length ?? 0), busts = useStore((s) => s.me?.busts ?? 0), [show, setShow] = useState(false);
   useEffect(() => {
     if (id && busts > Number(recall(`busts-${id}`) ?? 0)) setShow(true);
   }, [id, busts]);
@@ -73,8 +73,8 @@ export function Bust() {
   return (
     <div className="reveal lost" role="alertdialog" aria-label="公司倒閉">
       <svg className="pants" viewBox="0 0 120 140" aria-hidden="true"><path d="M18 8h84l12 122H76L61 52h-2L44 130H6z" fill="#3c5a8f" stroke="#a9c8ff" strokeWidth="3" strokeLinejoin="round" /><path d="M17 20h86M60 20v26M24 34q10 8 18-14M96 34q-10 8-18-14" fill="none" stroke="#a9c8ff" strokeWidth="3" /><circle cx="60" cy="14" r="3.500" fill="#ffc990" /></svg>
-      <div className="box"><small>公司倒閉</small><strong>賠到脫褲</strong><p>大樓、員工和股票都沒了，這是你第 {busts} 次。</p><p>東山再起金會把你的現金補到至少 {int(CFG.comeback)}，換一間公司重新來過。</p>
-        <button className="cta big" onClick={() => { remember(`busts-${id}`, String(busts)); setShow(false); set({ tab: 'company', sheet: null, tall: true }); }}>穿上褲子，重新開始</button></div>
+      <div className="box"><small>公司倒閉</small><strong>賠到脫褲</strong><p>大樓、員工和股票都沒了，史詩和傳說人才也回到市場。這是你第 {busts} 次。</p><p>{left > 0 ? `還好你還有 ${left} 間公司，繼續拚。` : `身家不到 ${int(CFG.comeback)} 的話會幫你補滿，三天內沒人能攻擊你，換一間公司重新來過。`}</p>
+        <button className="cta big" onClick={() => { remember(`busts-${id}`, String(busts)); setShow(false); set({ tab: 'company', sheet: null, tall: true }); }}>{left > 0 ? '穿上褲子，繼續' : '穿上褲子，重新開始'}</button></div>
     </div>
   );
 }

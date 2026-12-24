@@ -14,6 +14,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY shared ./shared
 COPY server ./server
+COPY scripts/codes.ts ./scripts/codes.ts
 COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 8080

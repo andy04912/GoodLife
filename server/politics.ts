@@ -90,8 +90,9 @@ export function quote(g: Game, u: User, c: Company, up: boolean): AdQuote {
 
 /** 被打滿上限或一天內被成功攻擊三次，全城開始聲援：免疫兩天，營收增加。 */
 function struck(g: Game, c: Company) {
-  const hits = recent(g, c, false, DAY).length + g.meta.audits.filter((a) => a.target === c.id && a.hit && g.meta.now - a.t < DAY).length;
-  if (c.fansUntil > g.meta.now || (hits < MEDIA.fansHits && adRoom(g, c, false) > 0.01)) return;
+  const hits = [...recent(g, c, false, DAY).map((a) => a.buyer), ...g.meta.audits.filter((a) => a.target === c.id && a.hit && g.meta.now - a.t < DAY).map((a) => a.by)];
+  // 要兩個人以上打才算圍毆，免得找一個朋友假裝攻擊來換免疫
+  if (c.fansUntil > g.meta.now || ((hits.length < MEDIA.fansHits || new Set(hits).size < 2) && adRoom(g, c, false) > 0.01)) return;
   c.fansUntil = g.meta.now + MEDIA.fansMs;
   g.addBuff(c, '全城聲援', MEDIA.fans, MEDIA.fansMs / HOUR);
   g.event('pact', 'up', `大家看不下去了！全城開始聲援「${c.name}」，兩天內沒人能再打它`, c);

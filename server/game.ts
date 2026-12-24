@@ -584,7 +584,8 @@ export class Game {
     need(u.cash >= amount, '現金不夠');
     let newShares = 0;
     if (c.status === 'listed') {
-      newShares = Math.floor(amount / this.price(c));
+      const price = Math.max(this.price(c), this.average(c)); // 不能趁股價被打跌時便宜增加自己的股份
+      newShares = Math.floor(amount / price);
       need(newShares > 0, '金額太小，買不到一股');
       c.shares += newShares;
       c.founderShares += newShares;
