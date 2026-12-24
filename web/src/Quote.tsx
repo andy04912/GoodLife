@@ -37,10 +37,10 @@ export function Quote({ id }: { id: number }) {
 }
 
 /** 在現金、持股上限與市場剩餘股數內最多能買幾股。 */
-function maxBuy(cash: number, price: number, float: number, limit: number) {
+function maxBuy(cash: number, price: number, float: number, limit: number, prior: number) {
   let lo = 0, hi = Math.max(0, limit);
   while (lo < hi) {
-    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float) * q);
+    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior) * q);
     if (gross + round2(gross * CFG.fee) <= cash) lo = q;
     else hi = q - 1;
   }
@@ -53,8 +53,8 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
   const [qty, setQty] = useState(''), [limit, setLimit] = useState(''), [busy, setBusy] = useState(false);
   const q = Number(qty) || 0, buy = side === 'buy', lim = Number(limit) || 0;
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
-  const max = !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room);
-  const unit = byLimit ? lim : q ? execPrice(price, side, q, c.float) : price, gross = unit * q, fee = gross * CFG.fee;
+  const max = !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
+  const unit = byLimit ? lim : q ? execPrice(price, side, q, c.float, c.prior[side]) : price, gross = unit * q, fee = gross * CFG.fee;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -75,7 +75,7 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
       <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setByLimit(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setByLimit(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>
       {byLimit && <label>{buy ? '低於或等於' : '高於或等於'}<input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} required /></label>}
       <label>股數（最多 {int(max)}）<span className="combo"><input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} required /><Quick last="最多" onPick={(r) => setQty(String(Math.floor(max * r)))} /></span></label>
-      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '單筆越大，成交價會越不利。'}</p>
+      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '一小時內買賣越多，成交價會越不利。'}</p>
       <button className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
     </form>
   );

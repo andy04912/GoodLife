@@ -108,7 +108,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     };
   }
 
-  async function companyDetail(id: number) {
+  async function companyDetail(id: number, viewer: number) {
     const c = game.company(id);
     const holders: { name: string; pct: number; owner: boolean }[] = [];
     if (c.status === 'listed') {
@@ -119,7 +119,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       }
       holders.sort((a, b) => b.pct - a.pct);
     }
-    return { ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0 };
+    return { ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') } };
   }
 
   /** 離開超過 10 分鐘才有報告。 */
@@ -306,7 +306,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'me': return meView(uid);
       case 'away': return away(uid);
       case 'market': return marketView();
-      case 'company': return companyDetail(id);
+      case 'company': return companyDetail(id, uid);
       case 'history': return history(id, query.get('range') ?? '');
       case 'sparks': return sparks();
       case 'worth': return worthHistory(uid, query.get('range') ?? '');

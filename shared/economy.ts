@@ -48,7 +48,9 @@ export const CFG = {
   offerTtlMs: 6 * HOUR, // 突發抉擇的有效時間
   offerGapH: [2.5, 6], // 兩次抉擇之間的間隔（小時）
   debtMs: 24 * HOUR, // 負債多久沒補上就倒閉
-  comeback: 30_000, // 東山再起金：現金補到這個數
+  comeback: 30_000, // 東山再起金：全部身家補到這個數
+  comebackMs: 7 * DAY, // 多久能領一次
+  slipMs: HOUR, // 滑價累計多久內的成交
   crisisMinDays: 3, // 電腦公司財務危機的間隔
   crisisMaxDays: 7,
   crisisDeath: 0.5, // 危機後真的倒閉的機率
@@ -158,9 +160,9 @@ export const newStaffing = (): Staffing => ({
 
 export const slipFor = (qty: number, float: number) => Math.min(CFG.maxSlip, (CFG.slip * qty) / Math.max(1, float));
 
-/** 含滑價的成交單價。 */
-export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, float: number) => {
-  const s = slipFor(qty, float);
+/** 含滑價的成交單價。prior 是同一方向最近一小時已成交的股數：拆成很多小單，總成本跟一次買一樣。 */
+export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, float: number, prior = 0) => {
+  const s = slipFor(qty + 2 * prior, float);
   return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
 };
 

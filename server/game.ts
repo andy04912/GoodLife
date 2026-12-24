@@ -38,6 +38,7 @@ export interface User {
   dividends: number; // 累計股票分紅
   capital: number; // 本金，總損益＝淨資產 − 本金；開業估值與東山再起金不算賺的
   dayWorth: number; // 今天 00:00 的淨資產
+  comebackAt: number; // 上次領東山再起金的時間
   seen: { t: number; worth: number }; // 最後在線的時間與當時的淨資產
 }
 
@@ -55,6 +56,7 @@ export interface Company extends Staffing {
   fund: number; // 電腦公司的日獲利
   ema: number; // 工作室平滑後的每小時獲利
   hype: number; // 市場情緒造成的溢價（對數），會慢慢消退
+  mean: number; // 股價對數的 24 小時均值；貸款、增資與賣公司都看這個，不看一時的高低
   treasury: number;
   pending: number; // 還沒收成的獲利
   works: number; // 剛花掉的升級費用；隨獲利反映到市值而遞減，避免一升級市值就掉
@@ -78,9 +80,9 @@ export interface Company extends Staffing {
 }
 
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
-export const userDefaults = () => ({ realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash });
+export const userDefaults = () => ({ comebackAt: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId }) => ({ logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[] });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0 });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -215,7 +217,7 @@ export class Game {
       c.status = 'listed';
       c.fund = c.report = fund;
       c.shares = Math.round((fund * CFG.peDays) / price);
-      c.lp = Math.log(this.fairPrice(c));
+      c.lp = c.mean = Math.log(this.fairPrice(c));
       c.dayOpen = this.price(c);
     }
     this.advance(now, 20_000);
@@ -298,6 +300,8 @@ export class Game {
     return base * Math.exp(this.meta.cycles[i] - (amp * amp) / 2);
   }
   morale = (c: Company) => (this.meta.now < c.moraleUntil ? CFG.payCutOutput : 1);
+  /** 估值用的獲利：不含任何暫時加減，免得短短幾小時的加成被當成永久獲利。 */
+  steady = (c: Company) => studioRate(c, this.cycle(c.industry));
   /** 暫時加減合起來的營收倍率。 */
   boost = (c: Company) => Math.max(0.2, c.buffs.reduce((n, b) => n + (b.until > this.meta.now ? b.pct : 0), 1));
   rate = (c: Company) => studioRate(c, this.cycle(c.industry) * this.boost(c), this.morale(c));
@@ -314,6 +318,8 @@ export class Game {
       ? c.fund * this.cycle(c.industry) * CFG.peDays
       : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout);
   }
+  /** 24 小時均價。 */
+  average = (c: Company) => round2(Math.exp(c.mean));
   private fairPrice = (c: Company) => Math.max(0.5, this.fairValue(c) / c.shares);
   float = (c: Company) => c.shares - c.founderShares;
   heldTotal(companyId: number) {
@@ -370,7 +376,7 @@ export class Game {
     const c = this.blankCompany('studio', name, industry as IndustryId, motto);
     c.ownerId = userId;
     if (logo) c.logo = { i: logo.i, c: logo.c, s: logo.s };
-    c.ema = this.rate(c);
+    c.ema = this.steady(c);
     // 開業本身會讓淨資產增加，同步調高基準，免得開業當週的成長率灌水
     this.grant(u, this.fairValue(c));
     this.event('founded', null, `${u.name}的「${name}」開張了，進軍${INDUSTRIES[c.industry].name}業`, c);
@@ -760,8 +766,9 @@ export class Game {
       const u = this.user(c.ownerId);
       u.busts++;
       this.dirty.users.add(u.id);
-      const gift = round2(CFG.comeback - u.cash);
-      if (gift > 0) { this.grant(u, gift); this.credit(u.id, gift, 'comeback', c); }
+      // 看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領
+      const gift = round2(CFG.comeback - this.networth(u.id));
+      if (gift > 0 && this.meta.now - u.comebackAt >= CFG.comebackMs && !this.studiosOf(u.id).length) { u.comebackAt = this.meta.now; this.grant(u, gift); this.credit(u.id, gift, 'comeback', c); }
       this.onUserChange(u.id);
     }
     if (listed && this.active().filter((x) => x.status === 'listed').length < CFG.marketSize) this.spawnNpc();
@@ -778,7 +785,7 @@ export class Game {
     c.fund = average * (0.5 + 0.6 * this.rng.uniform());
     c.report = c.fund;
     c.shares = Math.round((c.fund * CFG.peDays) / price);
-    c.lp = Math.log(this.fairPrice(c));
+    c.lp = c.mean = Math.log(this.fairPrice(c));
     c.dayOpen = this.price(c);
     c.listedAt = this.meta.now;
     this.event('ipo', 'up', `新公司「${name}」遞補上市`, c);
@@ -826,7 +833,7 @@ export class Game {
     c.founderShares = founder;
     c.shares = founder + issued;
     c.treasury = round2(c.treasury + raised);
-    c.lp = Math.log(price);
+    c.lp = c.mean = Math.log(price);
     c.dayOpen = this.price(c);
     c.report = c.ema * 24;
     c.status = 'listed';
@@ -848,7 +855,7 @@ export class Game {
     need(this.meta.now - c.lastRaise >= CFG.raiseCooldownMs, '距離上次募資還不到 7 天');
     const issued = Math.round((c.shares * pct) / (1 - pct));
     need(c.founderShares / (c.shares + issued) >= CFG.founderFloor, '增資後你的持股會低於 51%');
-    const price = this.price(c);
+    const price = Math.min(this.price(c), this.average(c)); // 拉高股價再增資沒有好處
     const raised = round2(issued * price * (1 - underwriteFee(c)));
     c.shares += issued;
     c.treasury = round2(c.treasury + raised);
@@ -896,7 +903,7 @@ export class Game {
     need(side === 'buy' || side === 'sell', '請選擇買進或賣出');
     need(c.ownerId !== userId, '老闆不能買賣自家股票');
     const qty = int(rawQty, '請輸入股數');
-    const price = execPrice(this.price(c), side, qty, this.float(c));
+    const price = execPrice(this.price(c), side, qty, this.float(c), this.prior(userId, c.id, side));
     const gross = round2(price * qty), fee = round2(gross * CFG.fee), realized = u.realized;
     if (side === 'buy') {
       const { available, cap } = this.buyLimit(userId, c);
@@ -913,12 +920,24 @@ export class Game {
     return { side, qty, price, fee, profit: round2(u.realized - realized), total: round2(side === 'buy' ? gross + fee : gross - fee) };
   }
 
+  private fills = new Map<string, { t: number; qty: number }[]>(); // 最近一小時的成交，只用來算滑價
+  /** 同一人、同一檔、同一方向最近一小時已經成交的股數。 */
+  prior(userId: number, companyId: number, side: 'buy' | 'sell') {
+    return (this.fills.get(`${userId}:${companyId}:${side}`) ?? []).reduce((n, f) => n + (this.meta.now - f.t < CFG.slipMs ? f.qty : 0), 0);
+  }
+  private filled(userId: number, companyId: number, side: 'buy' | 'sell', qty: number) {
+    const key = `${userId}:${companyId}:${side}`;
+    this.fills.set(key, [...(this.fills.get(key) ?? []).filter((f) => this.meta.now - f.t < CFG.slipMs), { t: this.meta.now, qty }]);
+  }
+
   private fillBuy(userId: number, c: Company, qty: number, price: number, total: number) {
+    this.filled(userId, c.id, 'buy', qty);
     const h = this.holding(userId, c.id);
     this.setHolding(userId, c.id, h.qty + qty, round2(h.cost + total));
     this.credit(userId, -round2(total), 'buy', c, qty, price);
   }
   private fillSell(userId: number, c: Company, qty: number, price: number, total: number) {
+    this.filled(userId, c.id, 'sell', qty);
     const h = this.holding(userId, c.id), u = this.user(userId);
     u.realized = round2(u.realized + total - (h.cost * qty) / h.qty);
     this.setHolding(userId, c.id, h.qty - qty, round2(h.cost * (1 - qty / h.qty)));
@@ -975,7 +994,7 @@ export class Game {
         this.dirty.ledger.push({ userId: o.userId, t: this.meta.now, kind: 'expire', amount: 0, companyId: c.id, qty: o.qty, price: o.limit });
         continue;
       }
-      const price = execPrice(this.price(c), o.side, o.qty, this.float(c));
+      const price = execPrice(this.price(c), o.side, o.qty, this.float(c), this.prior(o.userId, c.id, o.side));
       const gross = round2(price * o.qty), fee = round2(gross * CFG.fee);
       if (o.side === 'buy') {
         if (price > o.limit) continue;
@@ -1048,7 +1067,7 @@ export class Game {
 
     const market = CFG.marketVol * root * rng.normal();
     const sector = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, INDUSTRIES[i].vol * 0.5 * root * rng.normal()]));
-    const pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt);
+    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt);
     const broke: Company[] = [];
     let capBefore = 0, capAfter = 0;
     for (const c of this.companies.values()) {
@@ -1070,11 +1089,11 @@ export class Game {
         if (c.debtUntil && now >= c.debtUntil) { broke.push(c); continue; }
         const rate = this.rate(c);
         const full = c.lastCollect + offlineCapMs(c);
-        if (now >= full && c.pending >= 1 && skillSum(c.team, 'auto')) { this.at(c.id, () => this.collect(c.ownerId!, true)); c.ema = c.ema * emaKeep + rate * (1 - emaKeep); c.works *= emaKeep; }
+        if (now >= full && c.pending >= 1 && skillSum(c.team, 'auto')) { this.at(c.id, () => this.collect(c.ownerId!, true)); c.ema = c.ema * emaKeep + this.steady(c) * (1 - emaKeep); c.works *= emaKeep; }
         else {
         c.pending += (rate * Math.max(0, Math.min(now, full) - prev)) / HOUR;
         c.works *= emaKeep;
-        c.ema = c.ema * emaKeep + (now > full ? rate * CFG.idleRate : rate) * (1 - emaKeep);
+        c.ema = c.ema * emaKeep + this.steady(c) * (now > full ? CFG.idleRate : 1) * (1 - emaKeep);
         }
       }
       if (c.status !== 'listed') continue;
@@ -1082,6 +1101,7 @@ export class Game {
       const before = Math.exp(c.lp - (moved.get(c.id) ?? 0));
       c.hype *= hypeKeep;
       c.lp += (Math.log(this.fairPrice(c)) + c.hype - c.lp) * pull + market + sector[c.industry]! + own;
+      c.mean += (c.lp - c.mean) * settle;
       capBefore += c.shares * before;
       capAfter += c.shares * Math.exp(c.lp);
       for (const res of ['m', 'h'] as const) this.tickCandle(res, c.id, this.price(c), now);

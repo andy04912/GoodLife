@@ -26,6 +26,7 @@ export interface CompanyView {
 export interface CompanyDetail extends CompanyView {
   holders: { name: string; pct: number; owner: boolean }[];
   available: number;
+  prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
 }
 /** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝 */
 export interface Mood { hot: number[]; crises: number[]; swan: string | null }
