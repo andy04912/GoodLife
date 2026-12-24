@@ -120,10 +120,13 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
 
 // ───────── 買賣公司 ─────────
 
-/** 人才會跟原老闆走，所以估價要扣掉他們的貢獻。 */
-const bare = (c: Company) => { const all = studioRate(c), none = studioRate({ ...c, team: [] }); return all > 0 ? Math.min(1, none / all) : 1; };
-/** 老闆全部股份的成交價：現價與 24 小時均價取低，不能自己喊價，免得用高價或低價送錢。 */
-export const salePrice = (g: Game, c: Company) => round2(c.founderShares * Math.min(g.price(c), g.average(c)) * bare(c));
+/** 人才會跟原老闆走：獲利扣掉他們的貢獻之後，公司值多少。公司資金照算。 */
+function bareValue(g: Game, c: Company) {
+  const all = studioRate(c), none = studioRate({ ...c, team: [] });
+  return Math.max(0, g.fairValue({ ...c, team: [], ema: c.ema * (all > 0 ? Math.min(1, none / all) : 1) }));
+}
+/** 老闆全部股份的成交價：現價、24 小時均價與人才離開後的價值取最低。不能自己喊價，免得用高價或低價送錢。 */
+export const salePrice = (g: Game, c: Company) => round2(c.founderShares * Math.min(g.price(c), g.average(c), bareValue(g, c) / c.shares));
 function needSellable(g: Game, c: Company) {
   need(c.status === 'listed', '上市的公司才能賣');
   need(g.meta.now - c.listedAt >= DEAL.listedMs, '上市滿 7 天才能賣');
