@@ -1,8 +1,9 @@
 // 把遊戲的記憶體狀態寫進資料庫，以及開機時讀回來。
 // 每次寫入都包含所有營運中的公司與時間點，所以資料庫裡永遠是同一瞬間的完整狀態。
 import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
+import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
-import { Game, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
+import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (id integer PRIMARY KEY, name_key text NOT NULL UNIQUE, salt text NOT NULL, hash text NOT NULL, data jsonb NOT NULL)`,
@@ -19,6 +20,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS worth (user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, cash double precision NOT NULL, stocks double precision NOT NULL, company double precision NOT NULL, PRIMARY KEY (user_id, t))`,
   `CREATE TABLE IF NOT EXISTS logs (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, data jsonb NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS logs_user ON logs (user_id, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS gem_ledger (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, amount integer NOT NULL, why text NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS codes (code_hash text PRIMARY KEY, gems integer NOT NULL, note text NOT NULL DEFAULT '', created_at bigint NOT NULL, used_by integer REFERENCES users(id), used_at bigint)`,
   `CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL)`,
 ];
 
@@ -45,11 +48,12 @@ export class Store {
       await this.commit(game, [], true);
       return game;
     }
+    const old = !meta.state.gov; // 第一次讀到對抗玩法之前的存檔
     const last = async (table: string) => ((await this.db.query(`SELECT max(id) AS id FROM ${table}`))[0]?.id ?? 0) + 1;
     // 舊存檔沒有的欄位用預設值補上
     game.meta = { ...game.meta, ...meta.state };
-    for (const r of await this.db.query('SELECT data FROM users')) game.users.set(r.data.id, { ...userDefaults(), ...r.data });
-    for (const r of await this.db.query('SELECT data FROM companies')) game.companies.set(r.data.id, { ...companyDefaults(r.data), ...r.data });
+    for (const r of await this.db.query('SELECT data FROM users')) game.users.set(r.data.id, { ...userDefaults(), ...r.data, stats: { ...newStats(), ...r.data.stats }, daily: { ...r.data.daily, count: { ...newStats(), ...r.data.daily.count } } });
+    for (const r of await this.db.query('SELECT data FROM companies ORDER BY id')) game.companies.set(r.data.id, { ...companyDefaults(r.data), ...r.data });
     for (const r of await this.db.query('SELECT data FROM orders ORDER BY id')) game.orders.set(r.data.id, r.data);
     for (const r of await this.db.query('SELECT * FROM holdings')) {
       if (!game.holdings.has(r.user_id)) game.holdings.set(r.user_id, new Map());
@@ -63,12 +67,16 @@ export class Store {
     }
     for (const r of await this.db.query('SELECT DISTINCT ON (company_id, res) * FROM candles ORDER BY company_id, res, t DESC'))
       if (r.company_id === 0 || game.companies.get(r.company_id)?.status === 'listed') game.live[r.res as 'm' | 'h'].set(r.company_id, toCandle(r));
+    // 規則改變時全城停火三天，讓已經上市的人有時間準備
+    if (old) for (const u of game.users.values()) { u.safeUntil = now + 3 * DAY; game.dirty.users.add(u.id); }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
     return game;
   }
 
   /** 先同步取出這一刻的狀態，再排隊寫入；同一時間只會有一筆交易在進行。 */
   commit(game: Game, extra: Statement[] = [], withLive = false): Promise<void> {
+    const bad = broken(game);
+    if (bad) { const e = new Error(`數值壞掉，停止寫入：${bad}`); this.onFatal(e); return Promise.reject(e); }
     const d = game.dirty;
     game.dirty = newDirty();
     const out: Statement[] = [];
@@ -93,6 +101,7 @@ export class Store {
     if (d.events.length) add(`INSERT INTO events (id, t, data) SELECT (x->>'id')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) x`, json(d.events));
     if (d.ledger.length) add(`INSERT INTO ledger (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.ledger));
     if (d.logs.length) add(`INSERT INTO logs (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.logs));
+    for (const x of d.gems) add('INSERT INTO gem_ledger (user_id, t, amount, why) VALUES ($1,$2,$3,$4)', x.userId, x.t, x.amount, x.why);
     for (const w of d.weeks) add('INSERT INTO weeks (week, rank, user_id, name, growth, networth) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', w.week, w.rank, w.userId, w.name, w.growth, w.networth);
     if (d.worths.length) add(`INSERT INTO worth (user_id, t, cash, stocks, company) SELECT (x->>'userId')::int, (x->>'t')::bigint, (x->>'cash')::float8, (x->>'stocks')::float8, (x->>'company')::float8 FROM jsonb_array_elements($1::jsonb) x ON CONFLICT DO NOTHING`, json(d.worths));
     const candles = withLive ? [...d.candles, ...game.live.m.values(), ...game.live.h.values()] : d.candles;

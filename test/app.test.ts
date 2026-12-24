@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { HOUR } from '../shared/economy.ts';
+import { DAY, HOUR } from '../shared/economy.ts';
 import { createApp } from '../server/app.ts';
 import { openEmbedded, openPostgres, type Db } from '../server/db.ts';
 import { makeRng } from '../server/game.ts';
@@ -182,3 +182,70 @@ test('公司紀錄只看得到自己的；市場清單與自己的公司都帶�
   assert.deepEqual((await a.get('me')).data.studios[0].logo, { i: 'cat', c: 3, s: 1 });
   assert.ok((await b.get('market')).data.companies.every((c: any) => c.logo?.i));
 });
+
+test('對抗玩法的 API：動作、報價、權謀頁與通知；存檔後讀回來一致', async () => {
+  const a = await join('對抗甲'), b = await join('對抗乙');
+  await a.post('studio/found', { name: '對抗一號', industry: 'food' });
+  await b.post('studio/found', { name: '對抗二號', industry: 'farm' });
+  const ids = [a, b].map(async (x) => (await x.get('me')).data), [ma, mb] = await Promise.all(ids);
+  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = 1e6; }
+  const cid = mb.studios[0].id, d = (await a.get(`company?id=${cid}`)).data;
+  assert.equal(d.media.down.ok, true, JSON.stringify(d.media.down));
+  assert.ok(d.media.down.plans.front.cost >= 2500 && d.media.down.plans.front.hit[0] > 0);
+  assert.equal(d.audit.ok, false); assert.match(d.audit.why, /人情/);
+  assert.equal(d.fight.ok, false); assert.equal(d.pact.ok, true);
+  assert.equal((await a.post('media/buy', { companyId: cid, up: false, plan: 'nope' })).status, 400);
+  const ad = await a.post('media/buy', { companyId: cid, up: false, plan: 'front' });
+  assert.equal(ad.status, 200, JSON.stringify(ad.data)); assert.ok(ad.data.result.effects.length >= 2);
+  assert.ok(!JSON.stringify((await b.get('arena')).data).includes('對抗甲') || ad.data.result.caught, '沒被抓到就不能洩漏是誰');
+  assert.equal((await a.post('gov/donate', { party: 'chill', amount: 5000 })).status, 200);
+  const arena = (await b.get('arena')).data;
+  assert.ok(arena.gov.donors.some((x: any) => x.name === '對抗甲' && x.amount === 5000) && arena.gov.poll > 0.5);
+  assert.equal((await a.post('bank/borrow', { amount: 2000 })).data.me.studios[0].loan.owed, 2000);
+  assert.equal((await a.post('pact/propose', { companyId: cid })).status, 200);
+  assert.equal((await b.get('me')).data.studios[0].pacts[0].ok, false);
+  assert.equal((await b.post('pact/reply', { companyId: ma.studios[0].id, yes: true })).status, 200);
+  assert.ok((await b.get('logs')).data.some((l: any) => l.go?.tab === 'power'));
+  assert.equal((await a.post('studio/hire', { dept: 'sales', at: cid })).status, 400, '不能操作別人的公司');
+  assert.equal((await a.post('shop/pass')).status, 400);
+  await store.commit(game, [], true);
+  const again = await new Store(db).load(game.meta.now, makeRng(9));
+  assert.deepEqual(again.meta, game.meta);
+  assert.deepEqual([...again.companies.keys()].filter((k) => game.companies.get(k)!.status !== 'retired'), [...game.companies.keys()].filter((k) => game.companies.get(k)!.status !== 'retired'), '公司順序要固定');
+  assert.deepEqual(again.user(ma.id), game.user(ma.id));
+});
+
+test('兌換碼只能用一次，鑽石與帳本一致；數字壞掉時拒絕寫入', async () => {
+  const a = await join('兌換甲'), code = 'ABCDEFGHJKMN', { createHash } = await import('node:crypto');
+  await db.query('INSERT INTO codes (code_hash, gems, note, created_at) VALUES ($1, 500, $2, $3)', [createHash('sha256').update(code).digest('hex'), '測試', Date.now()]);
+  assert.equal((await a.post('shop/redeem', { code: 'WRONG' })).status, 400);
+  const r = await a.post('shop/redeem', { code: 'abcd-efgh-jkmn' });
+  assert.equal(r.data.me.gems, 500);
+  assert.equal((await a.post('shop/redeem', { code })).status, 400);
+  await a.post('shop/pass'); await store.idle();
+  const id = r.data.me.id, sum = (await db.query('SELECT sum(amount)::int AS n FROM gem_ledger WHERE user_id = $1', [id]))[0]!.n;
+  assert.equal(sum, game.user(id).gems); assert.equal(sum, 200);
+  assert.ok((await a.get('me')).data.passUntil > Date.now());
+  const s = new Store(db); let fatal = ''; s.onFatal = (e) => { fatal = e.message; };
+  const g2 = await s.load(game.meta.now, makeRng(1)); g2.active()[0]!.lp = NaN;
+  await assert.rejects(s.commit(g2)); assert.match(fatal, /停止寫入/);
+});
+
+test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 NaN，全城停火三天', async () => {
+  const { openEmbedded: open } = await import('../server/db.ts'), d2 = await open(), s2 = new Store(d2), g1 = await s2.load(Date.now(), makeRng(3)), u = g1.addUser('老玩家');
+  u.talents = { jobs: 2 }; const c = g1.found(u.id, '老公司', 'food'); g1.assign(u.id, 'jobs');
+  await s2.commit(g1, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
+  // 還原成第一版的格式
+  for (const k of ['pay', 'away', 'moved', 'locks', 'guard', 'leads', 'favor', 'gems', 'dog', 'used', 'safeUntil', 'deals', 'sold']) await d2.query(`UPDATE users SET data = data - '${k}'`);
+  await d2.query(`UPDATE users SET data = jsonb_set(data, '{stats}', (data->'stats') - 'poach' - 'ad')`);
+  for (const k of ['loan', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
+  await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
+  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'gov' - 'ads' - 'pacts' - 'poaches' - 'battles' - 'claims' - 'audits' - 'serial')`);
+  const g2 = await new Store(d2).load(Date.now(), makeRng(4)), u2 = g2.user(u.id);
+  assert.equal(u2.stats.poach, 0); assert.ok(g2.shielded(u2) && u2.safeUntil > Date.now() + 2 * DAY);
+  g2.advance(Date.now() + 6 * HOUR);
+  const { broken } = await import('../server/game.ts');
+  assert.equal(broken(g2), null); assert.ok(g2.rate(g2.studioOf(u.id)!) > 0);
+  await d2.close();
+});
+

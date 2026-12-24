@@ -2,13 +2,14 @@
 import { DAY, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, floorCost, headcount, hireCost, seats, studioRate, trainCost, type Staffing } from '../shared/economy.ts';
 import { talentById, talentPower } from '../shared/talents.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
+import { draw } from '../server/roster.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
 
 const clone = (c: Staffing): Staffing => ({ floors: c.floors, wage: c.wage, dept: structuredClone(c.dept), people: c.people, team: c.team });
 /** 有履歷就抽，座位滿了就用人才換掉普通員工。 */
 function cards(g: Game, u: User, c: Company) {
-  while (u.resumes > 0) g.draw(u.id, u.resumes >= 10 ? 10 : 1);
+  while (u.resumes > 0) draw(g, u.id, u.resumes >= 10 ? 10 : 1);
   const best = Object.keys(u.talents).map((id) => ({ id, star: u.talents[id]! })).filter((m) => ['sales', 'rd'].includes(talentById.get(m.id)!.dept) || m.id === 'cat').sort((a, b) => talentPower(b) - talentPower(a));
   for (const m of best.slice(0, seats(c.floors) - 2)) {
     if (c.team.some((x) => x.id === m.id)) continue;

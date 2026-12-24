@@ -1,6 +1,6 @@
 // 數值設定與純計算公式，前後端共用。所有平衡調整都集中在這個檔案。
 
-import { RARITY, skillSum, talentById, talentPower, type Member, type Person } from './talents.ts';
+import { basePay, skillSum, talentById, talentPower, type Member, type Person } from './talents.ts';
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -29,16 +29,16 @@ export const CFG = {
   npcGrowthPerDay: 0.006,
   marketVol: 0.015,
   marketSize: 20,
-  minNpc: 4,
+  minNpc: 8, // 電腦公司至少幾家，新手才有安全的投資
   buyoutPremium: 0.05,
   ipoFloors: 4,
   ipoPrice: 50,
   ipoMinPct: 0.1,
-  ipoMaxPct: 0.25,
+  ipoMaxPct: 0.4,
   raiseMinPct: 0.05,
-  raiseMaxPct: 0.15,
-  raiseCooldownMs: 7 * DAY,
-  founderFloor: 0.51,
+  raiseMaxPct: 0.25,
+  raiseCooldownMs: 3 * DAY,
+  founderFloor: 0.15, // 低於 50% 就可能被搶走經營權
   orderTtlMs: 7 * DAY,
   maxOrders: 10,
   newsPerHour: 1.7,
@@ -141,15 +141,17 @@ export const floorTimeMs = (c: Pick<Staffing, 'floors' | 'team'>) => Math.min(24
 
 /** 每小時營收；cycle 是產業景氣倍率（1＝持平）。 */
 export const revenue = (c: Staffing, cycle = 1) => {
-  const { n, lv } = c.dept.sales, crew = (n + stars(c, 'sales')) * WAGES[c.wage]!.output + 1; // 加薪激勵的是員工，老闆自己那份不變
+  const { n, lv } = c.dept.sales, crew = n * WAGES[c.wage]!.output + stars(c, 'sales') + 1; // 薪資水準只影響一般員工；人才照合約、老闆不領薪
   return crew * (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + CFG.rdBoost * power(c, 'rd')) * (1 + skillSum(c.team, 'revenue')) * cycle;
 };
 /** 一名一般員工每小時的薪水；部門等級越高、薪資水準越好就越貴。 */
-export const personPay = (c: Staffing, d: DeptId) => (1 + CFG.trainPay * (c.dept[d].lv - 1)) * WAGES[c.wage]!.pay * cut(skillSum(c.team, 'pay'));
-/** 一位人才每小時的薪水。 */
-export const talentPay = (c: Staffing, id: string) => { const t = talentById.get(id)!; return RARITY[t.rarity].pay * personPay(c, t.dept); };
+export const personPay = (c: Staffing, d: DeptId) => (1 + CFG.trainPay * (c.dept[d].lv - 1)) * WAGES[c.wage]!.pay;
+/** 一位人才每小時的薪水：固定金額，被挖角競價後會變貴。 */
+export const talentPay = (m: Member) => m.pay ?? basePay(m.id);
+/** 有「薪水支出減少」技能的人才讓總薪水打幾折。 */
+export const payCut = (c: Staffing) => cut(skillSum(c.team, 'pay'));
 /** 全公司每小時薪水支出。 */
-export const payroll = (c: Staffing) => DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.team.reduce((n, m) => n + talentPay(c, m.id), 0);
+export const payroll = (c: Staffing) => (DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.team.reduce((n, m) => n + talentPay(m), 0)) * payCut(c);
 /** 每小時獲利，最低為 0；morale 是士氣倍率。 */
 export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, revenue(c, cycle) * morale - payroll(c));
 

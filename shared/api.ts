@@ -1,5 +1,6 @@
 // 前後端共用的資料格式。
 import type { IndustryId, Staffing } from './economy.ts';
+import type { AdId, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
 
 export type Heat = Record<IndustryId, number>; // 產業景氣，約 -2（寒冬）到 2（熱絡）
@@ -13,6 +14,12 @@ export interface CompanyView {
   status: 'private' | 'listed' | 'retired';
   motto: string;
   owner: string | null;
+  ownerId: number | null;
+  group: string | null; // 所屬集團
+  forSale: boolean;
+  open: boolean; // 老闆持股低於一半，可以挑戰經營權
+  battle: boolean; // 經營權大戰進行中
+  fans: boolean; // 全城聲援中，不能被攻擊
   crown: boolean;
   floors: number;
   building: boolean;
@@ -27,6 +34,26 @@ export interface CompanyDetail extends CompanyView {
   holders: { name: string; pct: number; owner: boolean }[];
   available: number;
   prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
+  banned: boolean; // 你剛買過它的新聞，暫時不能交易
+  sale: number | null; // 掛牌出售的成交價（老闆全部股份）
+  /** 你能對這家公司做的事；why 是不能做的原因。 */
+  media: { up: AdQuote; down: AdQuote } | null;
+  audit: Can & { cost: number; chance: number };
+  pact: Can & { state: 'none' | 'asked' | 'invited' | 'allied' };
+  fight: Can & { stake: number; fee: number };
+}
+export interface Can { ok: boolean; why?: string }
+/** 買新聞的報價：每個方案的現金價、鑽石價與預估漲跌範圍。 */
+export interface AdQuote extends Can { room: number; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
+export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
+export interface PoachView { id: number; talent: string; other: string; pay: number; until: number; incoming: boolean }
+/** 權謀頁的公開與個人資料。 */
+export interface ArenaView {
+  gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; room: number; donors: { name: string; party: PartyId; amount: number }[] };
+  battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; mySpend: number; room: { atk: number; def: number } }[];
+  claims: { companyId: number; company: string; from: string; qty: number; cost: number; until: number }[];
+  traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息
+  sales: { companyId: number; price: number }[];
 }
 /** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝 */
 export interface Mood { hot: number[]; crises: number[]; swan: string | null }
@@ -38,11 +65,16 @@ export interface OfferView {
 }
 /** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票。 */
 export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number }
+/** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
+export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
+/** 抽到別人的員工：在哪裡上班、現在薪水、至少要開多少。 */
+export interface LeadView { talent: string; from: number; boss: string; company: string | null; pay: number; min: number; until: number }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
-export interface DrawnCard { id: string; star: number; fresh: boolean; refund: number; bonus: number }
+/** busy：這位人才全城都有工作了；是物件就可以挖角，'none' 代表現在沒有人挖得到。 */
+export interface DrawnCard { id: string; star: number; fresh: boolean; refund: number; bonus: number; busy?: LeadView | 'none' }
 /** 離線報告。 */
-export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[] }
+export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
 export interface MarketView extends Mood { index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
 export interface TickMessage extends Mood { i: number; t: number; v: number; p: Record<number, number>; heat: Heat }
@@ -73,6 +105,13 @@ export interface StudioView extends Staffing {
   raiseAt: number;
   totalProfit: number;
   resumePrice: number | null; // 用這間公司的資金買履歷的價錢；null＝今天買完了
+  factors: Factor[]; // 營收加減的明細
+  loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
+  sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
+  pacts: PactView[];
+  shieldUntil: number;
+  fansUntil: number;
+  battle: boolean;
 }
 export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
 export interface MeView {
@@ -95,13 +134,29 @@ export interface MeView {
   growth: number;
   weekEnds: number;
   studios: StudioView[];
+  safeUntil: number; // 保護期到什麼時候；0＝已經結束
+  earned: number; // 賺來的錢，可以用在買公司、買新聞與獻金
+  dog: number; // 今天的黑馬加成
+  favor: number;
+  group: { name: string; logo: Logo } | null;
+  slotFee: number | null; // 開下一間公司的名額費；null＝滿了
+  pay: Record<string, number>; // 人才的薪水
+  away: string[];
+  locks: string[];
+  guard: boolean;
+  leads: LeadView[];
+  poaches: PoachView[];
+  gems: number;
+  passUntil: number;
+  insured: boolean;
+  gemsUsed: Record<string, number>; // 今天各項目用過幾次
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   orders: OrderView[];
 }
 export interface NewsView {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
@@ -109,16 +164,16 @@ export interface NewsView {
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
 }
 export interface RankingView {
-  now: { userId: number; name: string; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
+  now: { userId: number; name: string; group: { name: string; logo: Logo } | null; firms: number; dog: number; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
   past: { week: number; name: string; growth: number; networth: number }[];
 }
 export interface LedgerView {
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyout' | 'expire' | 'bust' | 'comeback';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus';
   amount: number;
   company: string;
   qty: number;
   price: number;
 }
 /** 公司紀錄：每一筆公司資金變動與發生在你身上的事。 */
-export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null }
+export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number } }

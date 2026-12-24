@@ -9,18 +9,23 @@ export const ARENA = {
 
 /** 銀行。比例都是欠款占公司價值。 */
 export const BANK = {
-  limit: { private: 0.3, listed: 0.5 }, // 最多借到公司價值的幾成
+  limit: { private: 0.2, listed: 0.4 }, // 最多借到公司價值的幾成
   daily: { private: 0.06, listed: 0.04 }, // 每天利率
   callAt: 0.75, // 超過就催收
   safeAt: 0.6, // 還到這個比例才解除催收
+  autoPay: 0.3, // 每次收成，公司那份自動拿幾成還款
+  seize: 0.9, // 斷頭時銀行用幾成的市價賣掉老闆的股份
+  seizeKeep: 0.1, // 老闆至少留下的持股比例
+  newOwnerMs: 7 * DAY, // 公司換老闆後多久不能借錢、付簽約金，免得把別人的公司掏空
   callMs: DAY,
   min: 1000,
 };
 
-/** 第 N 間公司的名額費（個人現金）；自己開或買別人的都一樣。 */
+/** 開第 N 間公司要準備的開辦資金（個人現金），全部放進新公司的公司資金。 */
 export const SLOTS = [0, 80_000, 250_000, 600_000, 1_500_000];
-export const SLOT_FLOORS = 4; // 要先有一間蓋到幾層，才能有第二間
-export const GROUP = { cost: 50_000, same: 0.06, other: 0.03, cap: 0.3 };
+export const GROUP = { cost: 50_000, same: 0.06, sameMax: 2, other: 0.03, cap: 0.3 };
+/** 所有營收加成相加；常駐類與限時類各有上限，限時類最多也只扣這麼多。 */
+export const BOOST_CAP = { lasting: 0.6, brief: 0.4 };
 /** 集團裡兩間公司的加成；對方太小會打折，空殼公司沒有用。 */
 export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same : SYNERGY.find((x) => x.pair.includes(a) && x.pair.includes(b))?.bonus ?? GROUP.other);
 
@@ -30,20 +35,22 @@ export const DEAL = {
   tax: 0.05,
   fund: 0.75, // 創投收購價
   lockMs: 3 * DAY, // 成交後多久不能再轉手
-  holdMin: 0.05, // 挑戰經營權要持有多少股份
+  holdMin: 0.15, // 挑戰經營權要持有多少股份
   launchFee: 0.02, // 發動挑戰的宣傳費，占市值
   battleMs: DAY,
+  takeMs: 2 * DAY, takePremium: 0.1, // 贏家多久內可以加價幾成，買下原老闆的全部股份
   restMs: DAY, // 一場打完後休息多久
   loserMs: 7 * DAY, // 輸掉的挑戰者多久不能再挑戰同一家
-  retailBase: 0.02, // 散戶的基本盤，占市值；宣傳費要跟這個比
+  campaignCap: 0.05, // 每一邊的宣傳費上限，占市值
+  retailBase: 0.02, // 散戶本來就挺現任老闆，相當於這個比例市值的宣傳費
 };
 
 export type AdId = 'whisper' | 'front' | 'blitz';
 /** 買新聞的三種方案；hit 是股價影響範圍。 */
 export const ADS: Record<AdId, { name: string; rate: number; min: number; hit: [number, number]; caught: number; buff: number }> = {
-  whisper: { name: '小道消息', rate: 0.01, min: 2000, hit: [0.03, 0.05], caught: 0.1, buff: 0 },
-  front: { name: '報紙頭版', rate: 0.025, min: 5000, hit: [0.07, 0.1], caught: 0.2, buff: 0 },
-  blitz: { name: '全台連播', rate: 0.05, min: 10_000, hit: [0.13, 0.18], caught: 0.35, buff: 0.08 },
+  whisper: { name: '小道消息', rate: 0.004, min: 1000, hit: [0.03, 0.05], caught: 0.1, buff: 0 },
+  front: { name: '報紙頭版', rate: 0.01, min: 2500, hit: [0.07, 0.1], caught: 0.2, buff: 0 },
+  blitz: { name: '全台連播', rate: 0.016, min: 4000, hit: [0.13, 0.18], caught: 0.25, buff: 0.08 },
 };
 export const AD_IDS = Object.keys(ADS) as AdId[];
 export const MEDIA = {
@@ -56,8 +63,13 @@ export const MEDIA = {
   noTradeMs: DAY, // 買了新聞的人多久不能買賣那檔股票
   rebound: 1.2, // 被抓包時目標反彈的倍數
   shame: 0.08, // 被抓包時自己公司跌多少
-  detective: 0.01, detectiveMin: 1000, reveal: 0.6,
+  steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
+  perTarget: 3, // 同一家公司一天內最多被幾位不同玩家的壞消息打中
+  detective: 1000, reveal: 0.6,
+  fans: 0.1, fansMs: 2 * DAY, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
 };
+/** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
+export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));
 /** 以小博大：打比自己大的公司更有效，打小的比較弱。 */
 export const upset = (mine: number, target: number) => Math.min(1.5, Math.max(0.7, (target / Math.max(1, mine)) ** 0.2));
 
@@ -73,27 +85,49 @@ export const GOV = {
   lateMs: DAY, // 選前多久捐的不加倍
   keep: 0.5, // 每次選舉後人情留下幾成
   audit: 3, shield: 2, contract: 3, bailout: 4, // 花費的人情
-  auditWin: 0.6, auditDirty: 0.3, auditHours: 6, auditCap: 0.05, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2,
+  auditWin: 0.6, auditDirty: 0.3, auditHours: 6, auditCap: 0.05, weekly: 0.1, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: 3 * DAY, // 每家公司三天內最多被查稅成功幾次；同一人三天內也只能檢舉同一家一次
+ 
   shieldMs: 2 * DAY, contractPct: 0.2,
-  bailoutCut: 0.2, bailoutRestMs: 7 * DAY,
+  bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金
+  gemFavor: 2, // 用鑽石捐一次拿到的人情
 };
-/** 本週累計獻金換人情；拆成很多筆不會比較多。 */
-export const favorOf = (total: number) => Math.sqrt(Math.max(0, total) / 1000);
+/** 本週累計獻金換人情；拆成很多筆不會比較多。身家越大，一點人情越貴。 */
+export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));
 
-export const PACT = { bonus: 0.04, synergy: 0.5, max: 3, warmMs: DAY, idleMs: 7 * DAY, betray: 0.08, betrayMs: DAY, offerMs: 2 * DAY };
+/** 結盟：基本加成，加上盟友持有對方股份的比例（每 1% 股份再 +1%）。 */
+export const PACT = { bonus: 0.02, perShare: 1, cap: 0.1, max: 3, idleMs: 7 * DAY, betray: 0.08, betrayMs: DAY, offerMs: 2 * DAY };
 
-/** 黑馬：總資產低於全城平均的幾成，營收加多少。 */
-export const DOG: [number, number][] = [[0.1, 0.5], [0.25, 0.3], [0.5, 0.15]];
-export const dogBonus = (mine: number, average: number) => DOG.find(([below]) => mine < average * below)?.[1] ?? 0;
+/** 黑馬：總資產低於活躍玩家平均就有加成，落後越多加越多，最多 +50%；每天 00:00 算一次，固定一整天。 */
+export const dogBonus = (mine: number, average: number) => Math.round(Math.min(0.5, Math.max(0, 0.5 * (1 - mine / Math.max(1, average)))) * 100) / 100;
+export const DOG_ACTIVE = 3 * DAY; // 幾天內上線過才算活躍
 export const DOG_WIN = 1.5; // 黑馬賭贏時多拿幾倍
+
+/** 上市的好處：招牌加成；老闆持股低於一半（可能被搶）再加。 */
+export const LISTED = { sign: 0.15, open: 0.1 };
 
 /** 挖角。 */
 export const POACH = {
   raise: 1.25, // 出價至少是現在薪水的幾倍
-  answerMs: 12 * HOUR,
-  signing: 24, // 簽約金＝新薪水 × 幾小時，付給人才
+  answerMs: DAY, // 對方多久內要決定留不留人
+  signing: 24, // 簽約金＝（新薪水＋他每小時幫你多賺的錢）× 幾小時，付給人才
+  sorry: { SR: 1, SSR: 3 }, // 被挖走的人得到幾份履歷
   settleMs: DAY, // 剛換公司多久不會再被挖
-  guard: 2, // 預設自動加薪到原本的幾倍
-  spread: { R: 3, SR: 6, SSR: 0 }, // 每幾位玩家多一位分身；0＝永遠只有一位
+  restMs: DAY, // 同一位玩家多久內最多被挖走一位
+  locks: 2, // 可以鎖定幾位不能被挖
+  guard: 0.6, guardBase: 2, // 自動留人：加薪到他每小時幫公司多賺的六成，至少底薪兩倍
+  leadMs: DAY, // 抽到別人的員工後，多久內要決定要不要挖
+  busy: 0.35, // 抽到史詩或傳說時，有多少機率抽到的是別人的員工
+  swap: { SR: 2, SSR: 8 }, // 不挖了或沒挖到，換回幾份履歷
 };
-export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => 1 + (POACH.spread[rarity] ? Math.floor(Math.max(0, players - 1) / POACH.spread[rarity]) : 0);
+/** 全城有幾位分身：傳說永遠只有一位，史詩每兩位玩家一位。 */
+export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity === 'R' ? Infinity : rarity === 'SSR' ? 1 : Math.max(1, Math.ceil(players / 2)));
+
+// ───────── 鑽石 ─────────
+
+/** 鑽石價。 */
+export const GEMS = { pass: 300, sprint: 30, finish: 20, resumes: 100, insure: 80, donate: 30 };
+/** 每天最多用幾次。 */
+export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, resumes: 3, insure: 1, pass: 1 } as const;
+export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, resumes: 10 };
+/** 用鑽石買新聞：跟現金價一樣看公司規模，規模每大一倍貴五成。 */
+export const gemAd = (id: AdId, cost: number) => Math.round({ whisper: 10, front: 25, blitz: 40 }[id] * Math.max(1, (cost / ADS[id].min) ** 0.585));

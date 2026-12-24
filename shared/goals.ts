@@ -1,6 +1,6 @@
 // 每日任務與成就，獎勵都是履歷（抽卡用）。
-export interface Stats { collect: number; grow: number; trade: number; decide: number; draw: number; hire: number; win: number; lose: number; build: number; dividend: number }
-export const newStats = (): Stats => ({ collect: 0, grow: 0, trade: 0, decide: 0, draw: 0, hire: 0, win: 0, lose: 0, build: 0, dividend: 0 });
+export interface Stats { collect: number; grow: number; trade: number; decide: number; draw: number; hire: number; win: number; lose: number; build: number; dividend: number; borrow: number; poach: number; won: number; ad: number; donate: number; favor: number; pact: number; betray: number; deal: number; fight: number; conquer: number; defend: number }
+export const newStats = (): Stats => ({ collect: 0, grow: 0, trade: 0, decide: 0, draw: 0, hire: 0, win: 0, lose: 0, build: 0, dividend: 0, borrow: 0, poach: 0, won: 0, ad: 0, donate: 0, favor: 0, pact: 0, betray: 0, deal: 0, fight: 0, conquer: 0, defend: 0 });
 
 export const TASKS: { key: keyof Stats; goal: number; text: string }[] = [
   { key: 'collect', goal: 2, text: '收成 2 次' },

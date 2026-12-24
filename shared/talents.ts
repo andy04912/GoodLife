@@ -6,9 +6,9 @@ export type SkillKind = 'revenue' | 'train' | 'hire' | 'offline' | 'market' | 'l
 export interface Talent { id: string; name: string; title: string; rarity: Rarity; dept: DeptId; skill: { kind: SkillKind; value: number }; quote: string }
 
 export const RARITY: Record<Rarity, { name: string; rate: number; power: number; pay: number; refund: number }> = {
-  R: { name: '稀有', rate: 0.72, power: 1.2, pay: 1.2, refund: 0 }, // power：抵幾個普通員工；pay：薪水是普通員工的幾倍；refund：滿星再抽到時退回的履歷
-  SR: { name: '史詩', rate: 0.24, power: 1.6, pay: 1.5, refund: 1 },
-  SSR: { name: '傳說', rate: 0.04, power: 2.4, pay: 2, refund: 5 },
+  R: { name: '稀有', rate: 0.72, power: 1.2, pay: 5, refund: 0 }, // power：抵幾個普通員工；pay：底薪（每小時）；refund：滿星再抽到或搶不到人時退回的履歷
+  SR: { name: '史詩', rate: 0.24, power: 1.6, pay: 8, refund: 1 },
+  SSR: { name: '傳說', rate: 0.04, power: 2.4, pay: 14, refund: 5 },
 };
 export const GACHA = {
   start: 10, // 新玩家的履歷
@@ -58,7 +58,10 @@ export const TALENTS: Talent[] = [
 ];
 export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 
-export interface Member { id: string; star: number }
+export interface Member { id: string; star: number; pay?: number } // pay：每小時薪水，沒寫就是底薪
+export const basePay = (id: string) => RARITY[talentById.get(id)!.rarity].pay;
+/** 史詩與傳說全城共用，別人可以挖角；稀有不限量。 */
+export const shared = (id: string) => talentById.get(id)!.rarity !== 'R';
 export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + GACHA.starPower * (m.star - 1));
 /** 座位不夠時誰先上班：戰力高的優先。 */
 export const strongest = (list: Member[], seats: number) => [...list].sort((a, b) => talentPower(b) - talentPower(a)).slice(0, Math.max(0, seats));
@@ -68,7 +71,7 @@ export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) 
 
 export const skillText = (m: Member) => {
   const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), p = `${Math.round(v * 100)}%`;
-  return { revenue: `全公司營收 +${p}`, train: `培訓費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '離線滿了會自動收成' }[kind];
+  return { revenue: `全公司營收 +${p}`, train: `培訓費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
 };
 
 // ───────── 一般員工 ─────────
