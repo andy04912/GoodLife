@@ -1,0 +1,22 @@
+{
+  "model": "qwen_image_edit_2511_bf16 + Qwen-Image-Edit-2511-Lightning-4steps",
+  "size": [
+    896,
+    1216
+  ],
+  "seeds": [
+    101,
+    202,
+    303
+  ],
+  "cards": {
+    "jobs": {
+      "name": "假伯斯",
+      "prompt": "Transform this simple 3D render into a premium collectible trading-card illustration. Keep the exact same character: same cartoon proportions, big round head, same face shape and simple dot eyes, same hairstyle, same outfit and colours, same pose, same hand position, same camera angle and framing. Upgrade only the rendering quality: feature-animation film look, finely sculpted hair, real fabric texture, soft skin shading, cinematic key light and coloured rim light, shallow depth of field. It must stay a stylised cartoon character, not a photorealistic human. No text, no letters, no logo, no watermark, no border. Monochrome black-and-white studio portrait. Black ribbed-knit turtleneck, thin round glasses with subtle reflections, short thinning grey hair, light stubble, one hand thoughtfully cupping the chin with thumb and index finger. Clean light-grey seamless backdrop with a soft vignette. Calm, slightly amused expression."
+    },
+    "engineer": {
+      "name": "頂尖工程師",
+      "prompt": "Transform this simple 3D render into a premium collectible trading-card illustration. Keep the exact same character: same cartoon proportions, big round head, same face shape and simple dot eyes, same hairstyle, same outfit and colours, same pose, same hand position, same camera angle and framing. Upgrade only the rendering quality: feature-animation film look, finely sculpted hair, real fabric texture, soft skin shading, cinematic key light and coloured rim light, shallow depth of field. It must stay a stylised cartoon character, not a photorealistic human. No text, no letters, no logo, no watermark, no border. Spiky black hair, square black glasses reflecting soft blue screen light, blue hoodie, holding a plain silver laptop with a blank round emblem. Background: a dark teal late-night office, out of focus, with floating abstract cyan light particles and glowing monitor shapes without any readable text. Confident smirk."
+    }
+  }
+}

@@ -1,0 +1,78 @@
+// 把遊戲狀態接到 3D 舞台。
+import { useEffect, useRef, useState } from 'react';
+import { DEPTS } from '../../shared/economy.ts';
+import { talentById } from '../../shared/talents.ts';
+import { LOOKS } from './portrait.ts';
+import type { Neighbor } from './scene/city.ts';
+import { BD, BW, type FloorLabel, type OfficeState } from './scene/office.ts';
+import { Stage } from './scene/stage.ts';
+import { get, set, useStore } from './store.ts';
+
+const DEMO: OfficeState = { id: 7, name: '股得人生', industry: 'food', floors: 4, building: true, crown: false, staff: { sales: 9, rd: 6, mkt: 4, fin: 3, hr: 2 }, team: [] };
+const FONT = "800 100px 'Noto Sans TC Variable'";
+
+export function Scene() {
+  const host = useRef<HTMLDivElement>(null), stage = useRef<Stage | null>(null), pins = useRef<HTMLDivElement>(null);
+  const [labels, setLabels] = useState<FloorLabel[]>([]), [broken, setBroken] = useState(false);
+  const low = useStore((s) => s.low), crisis = useStore((s) => s.swan !== null), version = useStore((s) => s.version), mine = useStore((s) => s.me?.studio?.id ?? 0);
+  // 只有外觀相關的欄位改變時才重建大樓
+  const office = useStore((s) => {
+    const st = s.me?.studio;
+    if (st) return JSON.stringify({ id: st.id, name: st.name, industry: st.industry, floors: st.floors, building: st.buildUntil > 0, crown: st.crown, staff: Object.fromEntries(Object.entries(st.dept).map(([k, d]) => [k, d.n])), team: st.team.map((m) => ({ d: talentById.get(m.id)!.dept, cloth: LOOKS[m.id]!.cloth })) });
+    if (s.phase === 'ready') return JSON.stringify({ ...DEMO, name: s.preview?.name || '你的招牌', industry: s.preview?.industry ?? 'food', floors: 1, building: false, staff: { sales: 1, rd: 0, mkt: 0, fin: 0, hr: 0 } });
+    return JSON.stringify(DEMO);
+  });
+
+  useEffect(() => {
+    let s: Stage;
+    try { s = new Stage(host.current!); } catch { return setBroken(true); } // 裝置不支援 3D 時只顯示底色
+    stage.current = s;
+    s.onPick = (id) => set({ sheet: id, tab: 'market', tall: true });
+    s.onFrame = (project) => {
+      const el = pins.current;
+      if (el) for (const p of el.children as Iterable<HTMLElement>) { const [x, y] = project(-BW / 2 - 0.2, Number(p.dataset.y) + 1.7, BD / 2); p.style.transform = `translate(${Math.max(x - 20, p.offsetWidth + 10)}px, ${y}px) translate(-100%, -50%)`; }
+    };
+    // 讓出面板遮住的區域，大樓永遠在看得到的地方置中
+    const fit = () => {
+      const r = document.querySelector('.panel')?.getBoundingClientRect(), wide = innerWidth > 960;
+      s.setInsets(wide ? { left: 24, top: 60, right: r ? innerWidth - r.left : 24, bottom: 70 } : { left: 0, top: 84, right: 0, bottom: r ? Math.min(innerHeight * 0.62, innerHeight - r.top) : 0 });
+    };
+    const ro = new ResizeObserver(fit), watch = () => { ro.disconnect(); ro.observe(document.body); const p = document.querySelector('.panel'); if (p) ro.observe(p); fit(); };
+    const mo = new MutationObserver(watch);
+    mo.observe(document.querySelector('.app')!, { childList: true });
+    watch();
+    return () => { mo.disconnect(); ro.disconnect(); s.dispose(); stage.current = null; };
+  }, []);
+
+  useEffect(() => {
+    let on = true;
+    const o = JSON.parse(office) as OfficeState;
+    void document.fonts.load(FONT, o.name).catch(() => {}).then(() => {
+      if (!on || !stage.current) return;
+      stage.current.setOffice(o);
+      setLabels(stage.current.labels);
+    });
+    return () => { on = false; };
+  }, [office]);
+
+  useEffect(() => {
+    const { companies, prices } = get();
+    const size = (cap: number) => Math.min(1, Math.max(0, (Math.log10(Math.max(1, cap)) - 5.4) / 1.5));
+    // 同事的公司優先放在最近的位置
+    const list: (Neighbor & { rank: number })[] = companies.filter((c) => c.id !== mine).map((c) => ({ id: c.id, name: c.name, size: c.status === 'listed' ? size(c.shares * (prices[c.id] ?? c.price)) : c.floors * 0.05, rank: c.kind === 'studio' ? 1 : 0 }));
+    list.sort((a, b) => b.rank - a.rank || b.size - a.size);
+    let on = true;
+    void document.fonts.load(FONT, list.map((n) => n.name).join('')).catch(() => {}).then(() => { if (on) stage.current?.setNeighbors(list.slice(0, 13)); });
+    return () => { on = false; };
+  }, [version, mine]);
+
+  useEffect(() => stage.current?.setLow(low), [low]);
+  useEffect(() => stage.current?.setCrisis(crisis), [crisis]);
+
+  return (
+    <>
+      <div ref={host} className={broken ? 'stage3d flat' : 'stage3d'} role="img" aria-label="公司大樓的立體剖面，看得到各樓層的員工" />
+      {mine > 0 && <div ref={pins} className="pins" aria-hidden="true">{labels.map((l) => <span key={l.y} data-y={l.y}>{l.dept ? DEPTS[l.dept].name : '空樓層'}{l.n > 0 && <i>{l.n} 人</i>}{l === labels.at(-1) && <i>＋老闆</i>}</span>)}</div>}
+    </>
+  );
+}

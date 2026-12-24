@@ -1,0 +1,48 @@
+// 每日任務與成就，獎勵都是履歷（抽卡用）。
+export interface Stats { collect: number; grow: number; trade: number; decide: number; draw: number; hire: number; win: number; lose: number; build: number; dividend: number }
+export const newStats = (): Stats => ({ collect: 0, grow: 0, trade: 0, decide: 0, draw: 0, hire: 0, win: 0, lose: 0, build: 0, dividend: 0 });
+
+export const TASKS: { key: keyof Stats; goal: number; text: string }[] = [
+  { key: 'collect', goal: 2, text: '收成 2 次' },
+  { key: 'grow', goal: 3, text: '招募或培訓 3 次' },
+  { key: 'trade', goal: 2, text: '買賣股票 2 次' },
+  { key: 'decide', goal: 1, text: '做一次突發抉擇' },
+  { key: 'draw', goal: 1, text: '抽一次卡' },
+];
+export const TASKS_PER_DAY = 3, TASK_REWARD = 1, TASK_BONUS = 2; // 全部完成再加 TASK_BONUS
+/** 同一位玩家同一天的任務固定。 */
+export const tasksOf = (userId: number, day: number) => {
+  const start = (userId * 7 + day * 3) % TASKS.length, step = 1 + ((userId + day) % 2);
+  return Array.from({ length: TASKS_PER_DAY }, (_, i) => (start + i * step) % TASKS.length);
+};
+
+export interface Progress { stats: Stats; floors: number; staff: number; listed: boolean; worth: number; crowns: number; busts: number; cards: number; ssr: number; maxStar: number; holdings: number }
+export interface Goal { id: string; name: string; text: string; reward: number; done: (p: Progress) => boolean }
+const g = (id: string, name: string, text: string, reward: number, done: Goal['done']): Goal => ({ id, name, text, reward, done });
+export const GOALS: Goal[] = [
+  g('hire1', '不再孤單', '招募第一名員工', 1, (p) => p.stats.hire >= 1),
+  g('staff10', '小有規模', '公司達到 10 人', 2, (p) => p.staff >= 10),
+  g('staff25', '叫不出名字了', '公司達到 25 人', 3, (p) => p.staff >= 25),
+  g('floor3', '往上長', '大樓蓋到 3 層', 1, (p) => p.floors >= 3),
+  g('floor6', '看得到夜景', '大樓蓋到 6 層', 3, (p) => p.floors >= 6),
+  g('floor10', '擋到別人的夜景', '大樓蓋到 10 層', 5, (p) => p.floors >= 10),
+  g('ipo', '敲鐘', '公司上市', 3, (p) => p.listed),
+  g('collect10', '按到手痠', '收成 10 次', 1, (p) => p.stats.collect >= 10),
+  g('collect100', '收成達人', '收成 100 次', 5, (p) => p.stats.collect >= 100),
+  g('trade1', '第一次就上手', '完成第一筆買賣', 1, (p) => p.stats.trade >= 1),
+  g('trade50', '手癢', '買賣 50 次', 3, (p) => p.stats.trade >= 50),
+  g('hold5', '雞蛋分籃', '同時持有 5 家公司', 2, (p) => p.holdings >= 5),
+  g('worth30', '三十萬俱樂部', '淨資產達到 30 萬', 1, (p) => p.worth >= 3e5),
+  g('worth100', '百萬富翁', '淨資產達到 100 萬', 3, (p) => p.worth >= 1e6),
+  g('worth500', '全城側目', '淨資產達到 500 萬', 5, (p) => p.worth >= 5e6),
+  g('win1', '運氣也是實力', '賭贏一次突發抉擇', 1, (p) => p.stats.win >= 1),
+  g('win10', '賭神本人', '賭贏 10 次突發抉擇', 3, (p) => p.stats.win >= 10),
+  g('lose5', '越挫越勇', '賭輸 5 次突發抉擇', 2, (p) => p.stats.lose >= 5),
+  g('bust1', '脫褲之後', '第一次倒閉', 5, (p) => p.busts >= 1),
+  g('crown1', '金冠加身', '拿下一次週冠軍', 5, (p) => p.crowns >= 1),
+  g('card5', '伯樂', '收集 5 位人才', 1, (p) => p.cards >= 5),
+  g('card15', '人才濟濟', '收集 15 位人才', 3, (p) => p.cards >= 15),
+  g('cardall', '全員到齊', '收集全部人才', 10, (p) => p.cards >= 29),
+  g('ssr1', '傳說降臨', '抽到第一位傳說人才', 2, (p) => p.ssr >= 1),
+  g('star5', '栽培有成', '把一位人才升到五星', 3, (p) => p.maxStar >= 5),
+];

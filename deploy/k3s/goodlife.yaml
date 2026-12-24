@@ -1,0 +1,162 @@
+# 股得人生在 VPS Master（K3s）上的正式環境。說明見 README。
+# 套用前：建立 Secret goodlife-env（POSTGRES_PASSWORD、INVITE_CODE）與 ghcr-registry，並把 REPLACE_GAME_DIGEST 換成 CI 產生的 digest。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: goodlife
+  labels:
+    pod-security.kubernetes.io/enforce: baseline  # 叢集預設是 restricted，postgres 會被拒絕
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: goodlife
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: goodlife
+  labels: &pg { app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: goodlife }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: postgres }
+  template:
+    metadata:
+      labels: *pg  # 正式機的每日備份靠 app.kubernetes.io/name=postgres 找到資料庫
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+          env:
+            - { name: POSTGRES_USER, value: goodlife }
+            - { name: POSTGRES_DB, value: goodlife }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: goodlife-env, key: POSTGRES_PASSWORD } }
+          ports: [{ containerPort: 5432 }]
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+          securityContext: { allowPrivilegeEscalation: false }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-h", "127.0.0.1", "-U", "goodlife", "-d", "goodlife"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 30m, memory: 96Mi }
+            limits: { memory: 256Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: postgres-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: goodlife
+spec:
+  selector: { app.kubernetes.io/name: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game
+  namespace: goodlife
+  labels: &game { app.kubernetes.io/name: game, app.kubernetes.io/part-of: goodlife }
+spec:
+  replicas: 1  # 股價在行程的記憶體裡計算，不可增加
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: game }
+  template:
+    metadata:
+      labels: *game
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30  # 關機前要把最後的狀態寫進資料庫
+      imagePullSecrets: [{ name: ghcr-registry }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: game
+          image: ghcr.io/andy04912/goodlife-game@REPLACE_GAME_DIGEST
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: goodlife-env, key: POSTGRES_PASSWORD } }
+            - name: INVITE_CODE
+              valueFrom: { secretKeyRef: { name: goodlife-env, key: INVITE_CODE } }
+            - { name: DATABASE_URL, value: "postgres://goodlife:$(POSTGRES_PASSWORD)@db:5432/goodlife" }
+            - { name: APP_ORIGIN, value: "https://goodlife.damove.app" }
+          ports: [{ containerPort: 8080 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /api/health, port: 8080 }
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: 8080 }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: "1", memory: 384Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: game
+  namespace: goodlife
+spec:
+  selector: { app.kubernetes.io/name: game }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+# HTTPS 由 Cloudflare 處理，經 tunnel 送到 Traefik 的 80。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: game
+  namespace: goodlife
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: goodlife.damove.app
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: game, port: { number: 80 } } }
+---
+# 資料庫只接受遊戲伺服器。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-from-game
+  namespace: goodlife
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: game } } }]
+      ports: [{ port: 5432 }]

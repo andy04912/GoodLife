@@ -1,0 +1,52 @@
+<title>鎏金城三款樣張</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;800&display=swap">
+<style>
+/* 版面：三個方向由上而下，每段先看電腦版、旁邊是手機版；窄螢幕改成上下排列。 */
+:root { --bg: #f3f5f8; --fg: #1a2333; --mute: #56637a; --edge: #11161f; --shadow: 0 18px 46px rgb(24 36 66 / .24); --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #131822; --fg: #eef2f9; --mute: #a5b1c6; --edge: #39455a; --shadow: 0 18px 46px rgb(0 0 0 / .5); color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #131822; --fg: #eef2f9; --mute: #a5b1c6; --edge: #39455a; --shadow: 0 18px 46px rgb(0 0 0 / .5); color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 400 16px/1.7 var(--sans); }
+main { max-width: 1500px; margin: 0 auto; display: grid; gap: 64px; padding-block: 36px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 800; line-height: 1.25; }
+h2 { margin: 0; font-size: clamp(21px, 3vw, 28px); font-weight: 800; line-height: 1.3; }
+p { margin: 6px 0 0; max-width: 42em; color: var(--mute); }
+section { display: grid; gap: 20px; }
+.pair { display: grid; grid-template-columns: minmax(0, 3.55fr) minmax(0, 1fr); gap: clamp(16px, 2.4vw, 36px); align-items: center; }
+/* 同一張圖裁出電腦與手機兩塊 */
+.crop { overflow: hidden; box-shadow: var(--shadow); }
+.crop img { display: block; max-width: none; }
+.desk { aspect-ratio: 1440 / 900; border-radius: 14px; }
+.desk img { width: 137.5%; margin: -7.708% 0 0 -3.056%; }
+.phone { aspect-ratio: 390 / 844; border-radius: 9% / 4.2%; outline: 5px solid var(--edge); }
+.phone img { width: 507.7%; margin: -35.64% 0 0 -393.85%; }
+@media (max-width: 760px) { main { gap: 52px; } .pair { grid-template-columns: minmax(0, 1fr); } .phone { width: min(300px, 82%); justify-self: center; } }
+</style>
+<main>
+  <header>
+    <h1>鎏金城三款樣張</h1>
+    <p>內容都一樣，只比風格。畫面上的數字是示範用的。</p>
+  </header>
+  <section>
+    <div><h2>A　立體辦公室・夜景</h2><p>3D 剖面大樓，看得到每個部門的人在上班。升級、請人、加蓋都會直接反映在樓裡。</p></div>
+    <div class="pair">
+      <div class="crop desk"><img src="a.png" alt="A 款電腦版：夜晚城市裡的四層剖面辦公大樓，右側是職位升級面板"></div>
+      <div class="crop phone"><img src="a.png" alt="A 款手機版：上半部是大樓，下半部是收成按鈕與職位列表"></div>
+    </div>
+  </section>
+  <section>
+    <div><h2>B　雕版股票</h2><p>每家公司有一張獨一無二的股票花紋，乾淨、精緻，像私人銀行。</p></div>
+    <div class="pair">
+      <div class="crop desk"><img src="b.png" alt="B 款電腦版：左側是有雕版花紋的股票，右側是職位列表，下方是股價走勢"></div>
+      <div class="crop phone"><img src="b.png" alt="B 款手機版：上方是股票，下方是職位列表"></div>
+    </div>
+  </section>
+  <section>
+    <div><h2>C　明亮手遊</h2><p>同樣是 3D 大樓，換成飽滿的色彩和立體按鈕，最輕鬆好玩。</p></div>
+    <div class="pair">
+      <div class="crop desk"><img src="c.png" alt="C 款電腦版：白天彩色城市裡的四層剖面辦公大樓，右側是彩色職位面板"></div>
+      <div class="crop phone"><img src="c.png" alt="C 款手機版：上半部是大樓，下半部是彩色職位卡片與收成按鈕"></div>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,40 @@
+# 股得人生 Good Life
+
+給同事玩的掛機經營＋虛擬股市。開公司、請人、加薪、蓋樓、上市讓同事投資，24 小時開盤，每週一結算。
+
+規則與數值見 [遊戲設計](docs/遊戲設計.md)。遊戲幣與獎勵不能兌換現金或獎品。
+
+## 開發
+
+需要 Node.js 24。
+
+```sh
+npm ci
+npm run dev        # http://127.0.0.1:5173 ，邀請碼 goodlife-dev，資料存在 data/pg（內嵌資料庫）
+npm test           # 規則、API 與資料庫測試
+npm run typecheck
+npm run balance    # 模擬各種打法四週後的淨資產，改數值後一定要跑
+```
+
+| 位置 | 內容 |
+| --- | --- |
+| `shared/economy.ts` | 全部數值與公式，前後端共用 |
+| `server/content.ts`、`server/gambles.ts` | 公司名稱、新聞、梗、突發抉擇的文字 |
+| `server/game.ts` | 遊戲規則與股價引擎，所有金錢變動都在這裡 |
+| `server/store.ts` | 狀態寫入與讀回資料庫 |
+| `server/app.ts` | 登入、API、每秒推播 |
+| `web/src/scene/` | Three.js 立體大樓與城市 |
+
+## 運作方式
+
+股價每秒在伺服器記憶體裡計算；每 10 秒與每次玩家操作後寫進 PostgreSQL。重新啟動時會補算停機期間的行情與掛機收入。
+
+- **只能跑一個伺服器**。啟動時會取得資料庫鎖，第二個會等待。
+- 寫入失敗或資料庫斷線時會主動結束，由 Kubernetes 重新啟動並從資料庫讀回。
+- 必要環境變數：`INVITE_CODE`、`DATABASE_URL`、`APP_ORIGIN`（見 `.env.example`）。
+
+## 部署
+
+`deploy/k3s/goodlife.yaml` 是 VPS Master 的設定。合併到 `main` 後，CI 會測試、建置映像、用正式機的資源上限實際啟動並重啟一次，再推到私有 GHCR。
+
+PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機的每日備份靠它找到資料庫。

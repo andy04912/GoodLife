@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/lib/@fontsource-variable/noto-sans-tc/index.css"><link rel="stylesheet" href="/lib/@fontsource-variable/outfit/index.css"><script type="importmap">{"imports":{"three":"/lib/three/build/three.module.js","three/addons/":"/lib/three/examples/jsm/"}}</script>
+<style>
+*{box-sizing:border-box;margin:0}body{height:100vh;overflow:hidden;color:#fff;font:400 15px/1.5 'Noto Sans TC Variable',sans-serif;background:#0d1628}
+#s{position:absolute;inset:0}.num{font-family:'Outfit Variable','Noto Sans TC Variable'}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgb(8 13 26/.55),transparent 30%),linear-gradient(rgb(8 13 26/.72),transparent 22%)}
+.glass{background:linear-gradient(160deg,rgb(30 41 66/.78),rgb(14 20 36/.86));border:1px solid rgb(255 255 255/.14);box-shadow:0 24px 60px rgb(3 6 16/.5),inset 0 1px 0 rgb(255 255 255/.16);backdrop-filter:blur(18px)}
+.top{position:absolute;left:36px;top:30px}.top h1{font-size:30px;font-weight:750;letter-spacing:.02em}.top p{color:#c3cde4;margin-top:2px}
+.worth{position:absolute;left:36px;top:112px}.worth small{color:#c3cde4;font-size:14px}.worth b{display:block;font-size:42px;font-weight:600;line-height:1.05;letter-spacing:-.02em}.up{color:#ff8a78;font-weight:650}
+.panel{position:absolute;right:28px;top:28px;width:410px;border-radius:26px;padding:22px 24px;display:flex;flex-direction:column}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:rgb(4 8 18/.45);margin-bottom:8px}.tabs span{flex:1;text-align:center;padding:8px 0;border-radius:11px;color:#b9c4dd;font-weight:600}.tabs .on{color:#23150a;background:linear-gradient(180deg,#ffe0b8,#ffb566)}
+.row{display:grid;grid-template-columns:46px 1fr auto;gap:13px;align-items:center;padding:12px 0;border-bottom:1px solid rgb(255 255 255/.09)}
+.ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#ffd3a1;background:linear-gradient(150deg,#4a3a3b,#262d45);box-shadow:inset 0 1px 0 rgb(255 255 255/.2)}.ic svg{width:25px}
+.row b{font-size:17px;font-weight:700}.row em{font-style:normal;color:#ffc990;font-size:13.5px;margin-left:7px}.row small{display:block;color:#b9c4dd;font-size:13.5px}
+.buy{min-width:86px;padding:10px 0;text-align:center;border-radius:13px;font-weight:650;color:#23150a;background:linear-gradient(180deg,#ffe3bf,#ffb566);box-shadow:0 6px 18px rgb(255 160 80/.28),inset 0 1px 0 #fff6}.buy.no{color:#aeb9d2;background:rgb(255 255 255/.09);box-shadow:none}
+.pay{margin-top:14px;padding:14px 16px;border-radius:18px;background:rgb(4 8 18/.42)}.pay header{display:flex;justify-content:space-between}.pay header b{font-size:16px}.pay header small{color:#b9c4dd}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.seg span{padding:7px 0;text-align:center;border-radius:11px;background:rgb(255 255 255/.07);color:#c9d3e8;font-size:14px}.seg .on{color:#fff;background:#3c5a8f;box-shadow:inset 0 0 0 1.5px #a9c8ff}
+.till{margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:14px}.till small{color:#b9c4dd}.till strong{display:block;font-size:34px;font-weight:600;line-height:1.1}.till .buy{padding:17px 34px;font-size:20px;font-weight:800;border-radius:18px}
+.pin{position:absolute;transform:translate(-100%,-50%);padding:7px 14px;border-radius:12px;white-space:nowrap;font-weight:650;font-size:14.5px}.pin i{font-style:normal;color:#ffc990;margin-left:7px;font-weight:600}.pin:after{content:'';position:absolute;left:100%;top:50%;width:18px;height:1.5px;background:#ffcf9c}
+.dock{position:absolute;left:36px;bottom:30px;display:flex;gap:12px}.dock>div{border-radius:18px;padding:13px 18px;min-width:196px}.dock small{color:#b9c4dd;font-size:13.5px;display:block}.dock b{font-size:17px}.dock svg{display:block;margin-top:5px}
+.m{display:none}
+@media(max-width:700px){.top{left:18px;top:18px}.top h1{font-size:21px}.top p{font-size:13px}.worth{left:auto;right:18px;top:16px;text-align:right}.worth b{font-size:27px}.worth small{font-size:12.5px}.worth .up{font-size:13px}
+.panel{left:0;right:0;bottom:0;top:auto;width:auto;border-radius:26px 26px 0 0;padding:14px 18px 16px}.panel .row:nth-of-type(n+4),.pay,.dock,.pin{display:none}.row{padding:9px 0}.till{order:-1;padding:2px 0 12px;margin:0}.till .buy{padding:14px 28px}.pin{font-size:12px;padding:4px 9px;border-radius:9px}.pin i{display:none}.pin:after{width:9px}.shade{background:linear-gradient(rgb(8 13 26/.82),transparent 24%)}}
+</style><div id="s"></div><div class="shade"></div>
+<div class="top"><h1>深夜泡麵研究室</h1><p>餐飲業・景氣回溫</p></div>
+<div class="worth"><small>淨資產</small><b class="num">1,284,500</b><span class="up num">▲ 本週 +18.6%</span></div>
+<div class="panel glass"><div class="tabs"><span class="on">職位</span><span>擴展</span><span>股市</span><span>排行</span></div><div id="rows"></div>
+<div class="pay"><header><b>薪資水準</b><small>產能 +15%・每日薪水 9,600</small></header><div class="seg"><span>標準</span><span class="on">優渥</span><span>頂級</span></div></div>
+<div class="till"><div><small>待收成</small><strong class="num">8,240</strong></div><div class="buy">收成</div></div></div>
+<div class="dock"><div class="glass"><small>自家股價</small><b class="num">52.36 <span class="up">▲ 3.42%</span></b><svg width="160" height="34"><path id="sp" fill="none" stroke="#ffb566" stroke-width="2.200" stroke-linejoin="round"/></svg></div><div class="glass"><small>5 樓加蓋中</small><b class="num">剩 2 小時 14 分</b><small style="margin-top:8px">完工後多 4 個座位</small></div><div class="glass"><small>第二間公司・相關產業加成</small><b>餐飲 × 航運 +12%</b><small style="margin-top:8px">兩間公司的獲利都增加</small></div></div>
+<script type="module">
+import { mount } from './scene.js'; import { depts, icon, spark } from './data.js'; const m = innerWidth < 700;
+rows.innerHTML = depts.map((d, i) => `<div class="row"><div class="ic">${icon(d.id)}</div><div><b>${d.name}</b><em class="num">Lv.${d.lv}</em><small>${d.seat}・${d.effect}</small></div><div class="buy num ${i === 1 ? 'no' : ''}">${d.cost}</div></div>`).join(''); sp.setAttribute('d', spark(160, 34));
+const at = await mount(document.getElementById('s'), 'night', m ? { look: [0, 8, 0], dist: 134, shift: [0.0, 0.163], sign: '深夜泡麵研究室', font: "'Noto Sans TC Variable'" } : { shift: [0.085, 0.03], dist: 88, sign: '深夜泡麵研究室', font: "'Noto Sans TC Variable'" });
+[['門市・行銷部', 3, 0], ['研發部', 4, 1], ['業務部', 5, 2], ['董事長室・財務部', 2, 3]].forEach(([n, l, f]) => { const [x, y] = at(-6.7, f, 4.2); document.body.insertAdjacentHTML('beforeend', `<div class="pin glass" style="left:${x - (m ? 8 : 20)}px;top:${y}px">${m ? n.split('・').at(-1) : n}<i class="num">Lv.${l}</i></div>`); });
+document.title = 'done';
+</script></html>

@@ -1,0 +1,107 @@
+// 前後端共用的資料格式。
+import type { IndustryId, Staffing } from './economy.ts';
+
+export type Heat = Record<IndustryId, number>; // 產業景氣，約 -2（寒冬）到 2（熱絡）
+
+export interface CompanyView {
+  id: number;
+  name: string;
+  industry: IndustryId;
+  kind: 'npc' | 'studio';
+  status: 'private' | 'listed' | 'retired';
+  motto: string;
+  owner: string | null;
+  crown: boolean;
+  floors: number;
+  building: boolean;
+  staff: number;
+  price: number;
+  dayOpen: number;
+  shares: number;
+  float: number;
+  report: number;
+}
+export interface CompanyDetail extends CompanyView {
+  holders: { name: string; pct: number; owner: boolean }[];
+  available: number;
+}
+/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝 */
+export interface Mood { hot: number[]; crises: number[]; swan: string | null }
+export interface OfferView {
+  title: string;
+  text: string;
+  until: number;
+  choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean }[];
+}
+export interface DrawnCard { id: string; star: number; fresh: boolean; refund: number; bonus: number }
+/** 離線報告。 */
+export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[] }
+export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean }
+export interface MarketView extends Mood { t: number; v: number; heat: Heat; companies: CompanyView[] }
+export interface TickMessage extends Mood { t: number; v: number; p: Record<number, number>; heat: Heat }
+export interface Candle2 { t: number; o: number; h: number; l: number; c: number }
+
+export interface StudioView extends Staffing {
+  id: number;
+  name: string;
+  industry: IndustryId;
+  status: 'private' | 'listed' | 'retired';
+  motto: string;
+  crown: boolean;
+  treasury: number;
+  pending: number;
+  rate: number; // 每小時獲利
+  cycle: number; // 產業景氣倍率
+  moraleUntil: number;
+  buildUntil: number;
+  offer: OfferView | null;
+  debtUntil: number;
+  at: number; // pending 的計算時間
+  fullAt: number; // 離線累積滿的時間
+  value: number;
+  ownership: number;
+  raiseAt: number;
+  totalProfit: number;
+}
+export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
+export interface MeView {
+  id: number;
+  name: string;
+  cash: number;
+  crowns: number;
+  busts: number;
+  talents: Record<string, number>;
+  resumes: number;
+  pity: { sr: number; ssr: number };
+  resumePrice: number | null; // 用公司資金買履歷的價錢；null＝今天賣完了
+  tasks: { bonus: boolean; list: { text: string; goal: number; now: number }[] };
+  goals: string[];
+  networth: number;
+  growth: number;
+  weekEnds: number;
+  studio: StudioView | null;
+  holdings: { companyId: number; qty: number; cost: number; locked: number }[];
+  orders: OrderView[];
+}
+export interface NewsView {
+  id: number;
+  t: number;
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent';
+  tone: 'up' | 'down' | null;
+  text: string;
+  companyId: number | null;
+  industry: IndustryId | null;
+  effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
+}
+export interface RankingView {
+  now: { userId: number; name: string; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
+  past: { week: number; name: string; growth: number; networth: number }[];
+}
+export interface LedgerView {
+  t: number;
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyout' | 'expire' | 'bust' | 'comeback';
+  amount: number;
+  company: string;
+  qty: number;
+  price: number;
+}

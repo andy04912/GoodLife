@@ -1,0 +1,371 @@
+// HTTP API、登入與每秒推播。
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { promisify } from 'node:util';
+import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, headcount, offlineCapMs, round2, weekIndex, weekStart } from '../shared/economy.ts';
+import type { AwayView, Candle2, CompanyView, MarketView, MeView, Mood, TickMessage } from '../shared/api.ts';
+import type { Statement } from './db.ts';
+import { GameError, type Company, type Game } from './game.ts';
+import type { Store } from './store.ts';
+
+export interface AppOptions {
+  inviteCode: string;
+  production?: boolean;
+  origin?: string; // 正式網址；沒設定時用 Host 標頭比對
+  staticDir?: string;
+}
+
+const SESSION_MS = 30 * DAY;
+const MINUTE = 60_000;
+const COOKIE = 'goodlife_session';
+const RANGES = {
+  '1h': { res: 'm', span: HOUR, bucket: MINUTE },
+  '1d': { res: 'm', span: DAY, bucket: 10 * MINUTE },
+  '1w': { res: 'h', span: 7 * DAY, bucket: HOUR },
+  '1m': { res: 'h', span: 30 * DAY, bucket: 4 * HOUR },
+} as const;
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json',
+};
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+const derive = promisify(scrypt) as (p: string, s: string, n: number) => Promise<Buffer>;
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const sameText = (a: string, b: string) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+const nameKey = (s: string) => s.normalize('NFKC').toLowerCase();
+
+export function createApp(game: Game, store: Store, opts: AppOptions) {
+  const streams = new Map<ServerResponse, number>();
+  const changed = new Set<number>();
+  const failures = new Map<string, { n: number; until: number }>();
+
+  game.onEvent = (e) => broadcast('news', e);
+  game.onGoal = (id, name, reward) => { for (const [res, uid] of streams) if (uid === id) send(res, 'goal', { name, reward }); };
+  game.onUserChange = (id) => void changed.add(id);
+
+  // ───────── 推播 ─────────
+
+  function send(res: ServerResponse, type: string, data: unknown) {
+    if (res.writableLength > 512_000) return res.destroy(); // 對方收不動就斷線，讓它重連
+    res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+  }
+  function broadcast(type: string, data: unknown) {
+    for (const res of streams.keys()) send(res, type, data);
+  }
+  const heat = () => Object.fromEntries(INDUSTRY_IDS.map((i) => [i, Math.round((game.meta.cycles[i] / INDUSTRIES[i].amp) * 10) / 10])) as MarketView['heat'];
+
+  /** 只公布已經發布消息的飆股與黑天鵝，不洩漏還沒發生的。 */
+  const mood = (): Mood => {
+    const { now, hot, swan } = game.meta;
+    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null };
+  };
+
+  /** 每秒呼叫一次。 */
+  function tick() {
+    for (const id of new Set(streams.values())) game.touch(id);
+    const p: Record<number, number> = {};
+    for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
+    broadcast('tick', { t: game.meta.now, v: game.listVersion, p, heat: heat(), ...mood() } satisfies TickMessage);
+    notify();
+  }
+  function notify() {
+    if (!changed.size) return;
+    for (const [res, uid] of streams) if (changed.has(uid)) send(res, 'me', {});
+    changed.clear();
+  }
+
+  // ───────── 畫面資料（只給公開資訊，不含合理價值與新聞的真實影響） ─────────
+
+  const companyView = (c: Company): CompanyView => ({
+    id: c.id, name: c.name, industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
+    owner: c.ownerId ? game.user(c.ownerId).name : null, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
+    price: c.status === 'listed' ? game.price(c) : 0, dayOpen: c.dayOpen, shares: c.shares, float: game.float(c), report: Math.round(c.report),
+  });
+  const marketView = (): MarketView => ({ t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
+
+  function meView(userId: number): MeView {
+    const u = game.user(userId), s = game.studioOf(userId);
+    return {
+      id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts, talents: u.talents, resumes: u.resumes, pity: u.pity,
+      resumePrice: s ? game.resumePrice(s, u) : null, tasks: game.tasks(u), goals: u.goals, networth: game.networth(userId), growth: game.growth(userId),
+      weekEnds: weekStart(weekIndex(game.meta.now) + 1),
+      studio: s && {
+        id: s.id, name: s.name, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
+        floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry),
+        treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + offlineCapMs(s),
+        value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
+        ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
+        raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
+      },
+      holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
+      orders: [...game.orders.values()].filter((o) => o.userId === userId),
+    };
+  }
+
+  async function companyDetail(id: number) {
+    const c = game.company(id);
+    const holders: { name: string; pct: number; owner: boolean }[] = [];
+    if (c.status === 'listed') {
+      if (c.ownerId) holders.push({ name: game.user(c.ownerId).name, pct: c.founderShares / c.shares, owner: true });
+      for (const [uid, m] of game.holdings) {
+        const h = m.get(id);
+        if (h) holders.push({ name: game.user(uid).name, pct: h.qty / c.shares, owner: false });
+      }
+      holders.sort((a, b) => b.pct - a.pct);
+    }
+    return { ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0 };
+  }
+
+  /** 離開超過 10 分鐘才有報告。 */
+  async function away(userId: number): Promise<AwayView | null> {
+    const u = game.user(userId), s = game.studioOf(userId), since = u.seen.t, ms = game.meta.now - since;
+    if (ms < 10 * MINUTE) return null;
+    const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
+    const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
+    const major = `('swan','bust','crown','ipo','talent','gamble','surge')`;
+    const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
+    return {
+      ms, worthFrom: u.seen.worth, worthTo: game.networth(userId), pending: s ? Math.floor(s.pending) : 0, full: s ? game.meta.now >= s.lastCollect + offlineCapMs(s) : false,
+      dividend: sum('dividend'), collected: sum('collect'), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news,
+    };
+  }
+
+  async function history(id: number, range: string): Promise<Candle2[]> {
+    const c = game.company(id);
+    if (!Object.hasOwn(RANGES, range)) throw new GameError('沒有這個時間範圍');
+    const { res, span, bucket } = RANGES[range as keyof typeof RANGES];
+    const rows = await store.candles(id, res, game.meta.now - span);
+    const live = game.live[res].get(c.id);
+    if (live) {
+      if (rows.at(-1)?.t === live.t) rows.pop();
+      rows.push(live);
+    }
+    const out: Candle2[] = [];
+    for (const k of rows) {
+      const t = Math.floor(k.t / bucket) * bucket, b = out.at(-1);
+      if (b && b.t === t) {
+        b.h = Math.max(b.h, k.h);
+        b.l = Math.min(b.l, k.l);
+        b.c = k.c;
+      } else out.push({ t, o: k.o, h: k.h, l: k.l, c: k.c });
+    }
+    return out;
+  }
+
+  // ───────── 登入 ─────────
+
+  const clientIp = (req: IncomingMessage) =>
+    (opts.production && (req.headers['cf-connecting-ip'] as string)) || req.socket.remoteAddress || '?';
+
+  function guard(key: string, max = 10) {
+    const f = failures.get(key);
+    if (f && f.until < Date.now()) failures.delete(key);
+    else if (f && f.n >= max) throw new GameError('試太多次了，請 10 分鐘後再試', 429);
+  }
+  function fail(key: string) {
+    const f = failures.get(key);
+    failures.set(key, { n: (f?.n ?? 0) + 1, until: Date.now() + 10 * MINUTE });
+    if (failures.size > 5000) failures.clear();
+  }
+
+  function sessionFor(userId: number): { cookie: string; statement: Statement } {
+    const token = randomBytes(32).toString('base64url');
+    return {
+      cookie: cookie(token, SESSION_MS / 1000),
+      statement: { sql: 'INSERT INTO sessions (token_hash, user_id, expires) VALUES ($1,$2,$3)', params: [sha(token), userId, Date.now() + SESSION_MS] },
+    };
+  }
+  const cookie = (value: string, age: number) => `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${opts.production ? '; Secure' : ''}`;
+  const tokenOf = (req: IncomingMessage) => req.headers.cookie?.match(new RegExp(`(?:^|; )${COOKIE}=([\\w-]+)`))?.[1];
+
+  async function currentUser(req: IncomingMessage) {
+    const token = tokenOf(req);
+    const row = token && (await store.db.query('SELECT user_id FROM sessions WHERE token_hash = $1 AND expires > $2', [sha(token), Date.now()]))[0];
+    if (!row) throw new GameError('請先登入', 401);
+    return row.user_id as number;
+  }
+
+  async function register(req: IncomingMessage, res: ServerResponse, b: any) {
+    const key = `reg:${clientIp(req)}`;
+    guard(key);
+    if (typeof b.invite !== 'string' || !sameText(b.invite.trim(), opts.inviteCode)) {
+      fail(key);
+      throw new GameError('邀請碼不對', 403);
+    }
+    const name = typeof b.name === 'string' ? b.name.trim() : '';
+    if (!/^[\p{L}\p{N}_\-. ]{2,10}$/u.test(name)) throw new GameError('暱稱要 2 到 10 個字，不能有特殊符號');
+    if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 200) throw new GameError('密碼至少 8 個字');
+    const salt = randomBytes(16).toString('hex'), hash = (await derive(b.password, salt, 32)).toString('hex');
+    // 檢查與新增之間沒有 await，不會有兩個人同時搶到同一個名字
+    if ([...game.users.values()].some((u) => nameKey(u.name) === nameKey(name))) throw new GameError('這個暱稱有人用了');
+    const u = game.addUser(name), s = sessionFor(u.id);
+    await store.commit(game, [
+      { sql: 'INSERT INTO users (id, name_key, salt, hash, data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, nameKey(name), salt, hash, JSON.stringify(u)] },
+      s.statement,
+    ]);
+    res.setHeader('Set-Cookie', s.cookie);
+    return meView(u.id);
+  }
+
+  async function login(req: IncomingMessage, res: ServerResponse, b: any) {
+    if (typeof b.name !== 'string' || typeof b.password !== 'string' || b.password.length > 200) throw new GameError('請輸入暱稱和密碼');
+    const id = nameKey(b.name.trim()), keys = [`ip:${clientIp(req)}`, `name:${id}`];
+    guard(keys[0]!);
+    guard(keys[1]!, 60);
+    const row = (await store.db.query('SELECT id, salt, hash FROM users WHERE name_key = $1', [id]))[0];
+    const hash = await derive(b.password, row?.salt ?? 'x', 32);
+    if (!row || !timingSafeEqual(hash, Buffer.from(row.hash, 'hex'))) {
+      keys.forEach(fail);
+      throw new GameError('暱稱或密碼不對', 401);
+    }
+    keys.forEach((k) => failures.delete(k));
+    const s = sessionFor(row.id);
+    await store.db.query(s.statement.sql, s.statement.params);
+    res.setHeader('Set-Cookie', s.cookie);
+    return meView(row.id);
+  }
+
+  // ───────── 路由 ─────────
+
+  const act = async (userId: number, fn: () => unknown) => {
+    const result = fn();
+    await store.commit(game);
+    notify();
+    return { result: result ?? null, me: meView(userId) };
+  };
+
+  const actions: Record<string, (uid: number, b: any) => unknown> = {
+    'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? ''),
+    'studio/collect': (u) => game.collect(u),
+    'studio/inject': (u, b) => game.inject(u, b.amount),
+    'studio/hire': (u, b) => game.hire(u, b.dept),
+    'studio/train': (u, b) => game.train(u, b.dept),
+    'studio/move': (u, b) => game.move(u, b.person, b.to),
+    'studio/fire': (u, b) => game.fire(u, b.person),
+    'studio/assign': (u, b) => void game.assign(u, b.talent),
+    'studio/recall': (u, b) => void game.recall(u, b.talent),
+    'talent/draw': (u, b) => game.draw(u, b.times),
+    'talent/buy': (u) => game.buyResume(u),
+    'studio/wage': (u, b) => void game.setWage(u, b.wage),
+    'studio/build': (u) => game.build(u),
+    'studio/decide': (u, b) => game.decide(u, b.choice ?? null),
+    'studio/ipo': (u, b) => game.ipo(u, b.pct),
+    'studio/raise': (u, b) => game.raise(u, b.pct),
+    trade: (u, b) => game.trade(u, b.companyId, b.side, b.qty),
+    order: (u, b) => void game.placeOrder(u, b.companyId, b.side, b.qty, b.limit),
+    'order/cancel': (u, b) => game.cancelOrder(u, b.id),
+  };
+
+  async function api(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams): Promise<unknown> {
+    if (path === 'health') return { ok: true };
+    if (req.method === 'POST') {
+      const origin = req.headers.origin;
+      if (!origin || (opts.origin ? origin !== opts.origin : origin.replace(/^https?:\/\//, '') !== req.headers.host)) throw new GameError('來源不符', 403);
+      const b = await readBody(req);
+      if (path === 'register') return register(req, res, b);
+      if (path === 'login') return login(req, res, b);
+      const uid = await currentUser(req);
+      if (path === 'logout') {
+        await store.db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(tokenOf(req)!)]);
+        res.setHeader('Set-Cookie', cookie('', 0));
+        return {};
+      }
+      if (Object.hasOwn(actions, path)) return act(uid, () => actions[path]!(uid, b));
+      throw new GameError('沒有這個功能', 404);
+    }
+    if (req.method !== 'GET') throw new GameError('不支援的方法', 405);
+    const uid = await currentUser(req);
+    const id = Number(query.get('id'));
+    switch (path) {
+      case 'me': return meView(uid);
+      case 'away': return away(uid);
+      case 'market': return marketView();
+      case 'company': return companyDetail(id);
+      case 'history': return history(id, query.get('range') ?? '');
+      case 'ranking': return {
+        now: game.ranking(),
+        past: await store.db.query('SELECT week, name, growth, networth FROM weeks WHERE rank = 1 ORDER BY week DESC LIMIT 12'),
+      };
+      case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
+      case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
+        .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));
+      default: throw new GameError('沒有這個功能', 404);
+    }
+  }
+
+  async function stream(req: IncomingMessage, res: ServerResponse) {
+    const uid = await currentUser(req);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 2000\n\n');
+    streams.set(res, uid);
+    res.on('close', () => streams.delete(res));
+  }
+
+  async function serveStatic(res: ServerResponse, path: string) {
+    const root = opts.staticDir!;
+    let file = normalize(join(root, decodeURIComponent(path)));
+    if (file !== root && !file.startsWith(root + sep)) throw new GameError('找不到檔案', 404);
+    let ok = await stat(file).then((s) => s.isFile(), () => false);
+    if (!ok) {
+      if (extname(path)) throw new GameError('找不到檔案', 404);
+      file = join(root, 'index.html');
+      ok = await stat(file).then((s) => s.isFile(), () => false);
+      if (!ok) throw new GameError('找不到檔案', 404);
+    }
+    res.writeHead(200, {
+      'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+    });
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  }
+
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://x');
+      // 正式站由 Cloudflare 處理 HTTPS；用 http 開啟的訪客轉到正式網址，否則登入 Cookie 不會生效
+      if (opts.production && opts.origin && String(req.headers['cf-visitor'] ?? '').includes('"http"')) {
+        res.writeHead(301, { Location: opts.origin + url.pathname });
+        return void res.end();
+      }
+      if (url.pathname === '/api/stream' && req.method === 'GET') return await stream(req, res);
+      if (url.pathname.startsWith('/api/')) {
+        const data = JSON.stringify(await api(req, res, url.pathname.slice(5), url.searchParams));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return void res.end(data);
+      }
+      if (!opts.staticDir) throw new GameError('找不到檔案', 404);
+      await serveStatic(res, url.pathname);
+    } catch (e) {
+      const known = e instanceof GameError;
+      if (!known) console.error(e);
+      if (res.headersSent) return void res.destroy();
+      res.writeHead(known ? e.status : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: known ? e.message : '伺服器出錯了，請稍後再試' }));
+    }
+  });
+
+  return {
+    server, tick,
+    closeStreams: () => { for (const res of streams.keys()) res.end(); },
+  };
+}
+
+async function readBody(req: IncomingMessage): Promise<any> {
+  let text = '';
+  req.setEncoding('utf8');
+  for await (const chunk of req) {
+    text += chunk;
+    if (text.length > 10_000) throw new GameError('資料太大', 413);
+  }
+  try {
+    const b = JSON.parse(text || '{}');
+    if (b && typeof b === 'object' && !Array.isArray(b)) return b;
+  } catch { /* 下面統一回報 */ }
+  throw new GameError('資料格式不對');
+}

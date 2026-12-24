@@ -1,0 +1,120 @@
+// 把遊戲的記憶體狀態寫進資料庫，以及開機時讀回來。
+// 每次寫入都包含所有營運中的公司與時間點，所以資料庫裡永遠是同一瞬間的完整狀態。
+import { CFG, DAY, HOUR } from '../shared/economy.ts';
+import type { Db, Row, Statement } from './db.ts';
+import { Game, newDirty, type Candle, type Rng } from './game.ts';
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id integer PRIMARY KEY, name_key text NOT NULL UNIQUE, salt text NOT NULL, hash text NOT NULL, data jsonb NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires bigint NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS companies (id integer PRIMARY KEY, data jsonb NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS holdings (user_id integer NOT NULL REFERENCES users(id), company_id integer NOT NULL REFERENCES companies(id), qty bigint NOT NULL CHECK (qty > 0), cost double precision NOT NULL, PRIMARY KEY (user_id, company_id))`,
+  `CREATE TABLE IF NOT EXISTS orders (id integer PRIMARY KEY, data jsonb NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS events (id integer PRIMARY KEY, t bigint NOT NULL, data jsonb NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ledger (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, data jsonb NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ledger_user ON ledger (user_id, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS candles (company_id integer NOT NULL, res text NOT NULL, t bigint NOT NULL, o double precision NOT NULL, h double precision NOT NULL, l double precision NOT NULL, c double precision NOT NULL, PRIMARY KEY (company_id, res, t))`,
+  `CREATE INDEX IF NOT EXISTS candles_age ON candles (res, t)`,
+  `CREATE TABLE IF NOT EXISTS weeks (week integer NOT NULL, rank integer NOT NULL, user_id integer NOT NULL, name text NOT NULL, growth double precision NOT NULL, networth double precision NOT NULL, PRIMARY KEY (week, rank))`,
+  `CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL)`,
+];
+
+const json = JSON.stringify;
+
+export class Store {
+  db: Db;
+  private queue: Promise<void> = Promise.resolve();
+  private lastClean = 0;
+  onFatal: (e: Error) => void = (e) => { throw e; };
+
+  constructor(db: Db) {
+    this.db = db;
+  }
+
+  async load(now: number, rng?: Rng): Promise<Game> {
+    for (const sql of SCHEMA) await this.db.query(sql);
+    const game = new Game(rng);
+    const meta = (await this.db.query(`SELECT value FROM meta WHERE key = 'game'`))[0]?.value;
+    if (!meta) {
+      game.seed(now);
+      // 暖機只留最近三天的分鐘線
+      game.dirty.candles = game.dirty.candles.filter((k) => k.res === 'h' || k.t >= now - CFG.minuteKeepMs);
+      await this.commit(game, [], true);
+      return game;
+    }
+    const last = async (table: string) => ((await this.db.query(`SELECT max(id) AS id FROM ${table}`))[0]?.id ?? 0) + 1;
+    game.meta = meta.state;
+    for (const r of await this.db.query('SELECT data FROM users')) game.users.set(r.data.id, r.data);
+    for (const r of await this.db.query('SELECT data FROM companies')) game.companies.set(r.data.id, r.data);
+    for (const r of await this.db.query('SELECT data FROM orders ORDER BY id')) game.orders.set(r.data.id, r.data);
+    for (const r of await this.db.query('SELECT * FROM holdings')) {
+      if (!game.holdings.has(r.user_id)) game.holdings.set(r.user_id, new Map());
+      game.holdings.get(r.user_id)!.set(r.company_id, { qty: r.qty, cost: r.cost });
+    }
+    for (const r of await this.db.query('SELECT DISTINCT ON (company_id, res) * FROM candles ORDER BY company_id, res, t DESC'))
+      if (game.companies.get(r.company_id)?.status === 'listed') game.live[r.res as 'm' | 'h'].set(r.company_id, toCandle(r));
+    game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
+    return game;
+  }
+
+  /** 先同步取出這一刻的狀態，再排隊寫入；同一時間只會有一筆交易在進行。 */
+  commit(game: Game, extra: Statement[] = [], withLive = false): Promise<void> {
+    const d = game.dirty;
+    game.dirty = newDirty();
+    const out: Statement[] = [];
+    const add = (sql: string, ...params: unknown[]) => out.push({ sql, params });
+
+    const companies = [...game.companies.values()].filter((c) => c.status !== 'retired' || d.companies.has(c.id));
+    add(`INSERT INTO companies (id, data) SELECT (x->>'id')::int, x FROM jsonb_array_elements($1::jsonb) x ON CONFLICT (id) DO UPDATE SET data = excluded.data`, json(companies));
+    add(`INSERT INTO meta (key, value) VALUES ('game', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, json({ state: game.meta, nextOrder: game.nextId.order }));
+    out.push(...extra); // 新帳號要先寫入，後面的資料才有對應的玩家
+    for (const id of d.users) add('UPDATE users SET data = $2::jsonb WHERE id = $1', id, json(game.users.get(id)));
+    for (const key of d.holdings) {
+      const [uid, cid] = key.split(':').map(Number) as [number, number];
+      const h = game.holding(uid, cid);
+      if (h.qty > 0) add('INSERT INTO holdings (user_id, company_id, qty, cost) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, company_id) DO UPDATE SET qty = excluded.qty, cost = excluded.cost', uid, cid, h.qty, h.cost);
+      else add('DELETE FROM holdings WHERE user_id = $1 AND company_id = $2', uid, cid);
+    }
+    for (const id of d.orders) {
+      const o = game.orders.get(id);
+      if (o) add('INSERT INTO orders (id, data) VALUES ($1, $2::jsonb) ON CONFLICT (id) DO UPDATE SET data = excluded.data', id, json(o));
+      else add('DELETE FROM orders WHERE id = $1', id);
+    }
+    if (d.events.length) add(`INSERT INTO events (id, t, data) SELECT (x->>'id')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) x`, json(d.events));
+    if (d.ledger.length) add(`INSERT INTO ledger (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.ledger));
+    for (const w of d.weeks) add('INSERT INTO weeks (week, rank, user_id, name, growth, networth) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', w.week, w.rank, w.userId, w.name, w.growth, w.networth);
+    const candles = withLive ? [...d.candles, ...game.live.m.values(), ...game.live.h.values()] : d.candles;
+    for (let i = 0; i < candles.length; i += 5000) out.push(candleInsert(candles.slice(i, i + 5000)));
+
+    const now = game.meta.now;
+    if (now - this.lastClean > HOUR) {
+      this.lastClean = now;
+      add(`DELETE FROM candles WHERE res = 'm' AND t < $1`, now - CFG.minuteKeepMs);
+      add('DELETE FROM events WHERE t < $1', now - 30 * DAY);
+      add('DELETE FROM ledger WHERE t < $1', now - 60 * DAY);
+      add('DELETE FROM sessions WHERE expires < $1', now);
+    }
+
+    const job = this.queue.then(() => this.db.batch(out));
+    // 寫入失敗代表記憶體與資料庫已經不一致：停止服務，重啟後從資料庫讀回
+    this.queue = job.catch((e) => this.onFatal(e));
+    return job;
+  }
+
+  idle = () => this.queue;
+
+  async candles(companyId: number, res: 'm' | 'h', since: number): Promise<Candle[]> {
+    return (await this.db.query('SELECT * FROM candles WHERE company_id = $1 AND res = $2 AND t >= $3 ORDER BY t', [companyId, res, since])).map(toCandle);
+  }
+}
+
+const toCandle = (r: Row): Candle => ({ companyId: r.company_id, res: r.res, t: r.t, o: r.o, h: r.h, l: r.l, c: r.c });
+
+function candleInsert(ks: Candle[]): Statement {
+  const col = (k: keyof Candle) => ks.map((x) => x[k]);
+  return {
+    sql: `INSERT INTO candles (company_id, res, t, o, h, l, c) SELECT * FROM unnest($1::int[], $2::text[], $3::bigint[], $4::float8[], $5::float8[], $6::float8[], $7::float8[])
+      ON CONFLICT (company_id, res, t) DO UPDATE SET o = excluded.o, h = excluded.h, l = excluded.l, c = excluded.c`,
+    params: [col('companyId'), col('res'), col('t'), col('o'), col('h'), col('l'), col('c')],
+  };
+}

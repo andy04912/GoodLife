@@ -1,0 +1,27 @@
+<title>股得人生 Good Life</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;800&display=swap">
+<style>
+/* 版面：單一深色世界，跟遊戲同一個夜晚；每段一張大圖，手機圖並排。 */
+:root { --bg: #0d1628; --fg: #f4f7ff; --mute: #b3bfda; --warm: #ffc990; --edge: rgb(255 255 255 / .16); --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 400 16px/1.7 var(--sans); }
+main { max-width: 1240px; margin: 0 auto; display: grid; gap: 56px; padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { margin: 0; font-size: clamp(38px, 7vw, 64px); font-weight: 800; line-height: 1.1; } h1 small { display: block; margin-top: 6px; font-size: .4em; font-weight: 600; letter-spacing: .16em; color: var(--warm); }
+h2 { margin: 0; font-size: clamp(21px, 3vw, 27px); font-weight: 800; line-height: 1.3; } p { margin: 6px 0 0; max-width: 44em; color: var(--mute); }
+figure { margin: 0; display: grid; gap: 16px; } img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--edge); }
+.phones { display: grid; grid-template-columns: repeat(2, minmax(0, 330px)); gap: 24px; } @media (max-width: 560px) { .phones { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<main>
+  <header><h1>股得人生<small>GOOD LIFE</small></h1><p>遊戲實際執行的畫面。公司與資產是模擬五天的示範資料；大樓、員工和車子在遊戲裡都會動。</p></header>
+  <figure><figcaption><h2>剛開張</h2><p>只有老闆和一名員工。老闆穿黃衣服，自己站在店裡招呼客人。</p></figcaption><img src="start.jpg" alt="單層水果店，老闆站在店裡，一名員工坐在桌前"></figure>
+  <figure><figcaption><h2>抽卡</h2><p>用履歷挖角人才。履歷從每日任務和成就取得，新玩家一開始送十抽。</p></figcaption><img src="draw.jpg" alt="十連抽結果，十張人才卡"></figure>
+  <figure><figcaption><h2>假伯斯</h2><p>人才有專屬技能，抽到重複的會升星。公司倒閉，人才也不會消失。</p></figcaption><img src="jobs.jpg" alt="假伯斯的傳說卡：黑白照風格，黑色高領、圓眼鏡、手撐下巴"></figure>
+  <figure><figcaption><h2>收藏</h2><p>共 29 位人才，還沒抽到的只看得到模糊的輪廓。</p></figcaption><img src="album.jpg" alt="人才收藏頁"></figure>
+  <figure><figcaption><h2>自己的公司</h2><p>請幾個人，樓裡就坐幾個人。加蓋時屋頂會出現鋼架，完工後長高一層。</p></figcaption><img src="company.jpg" alt="夜晚城市中的三層辦公大樓剖面，右側是部門、薪資與收成面板"></figure>
+  <figure><figcaption><h2>突發抉擇</h2><p>每個選項都標明成功率和輸贏。全押輸了會負債，還會走掉員工。</p></figcaption><img src="offer.jpg" alt="紫色的突發抉擇卡片，裁縫師要求先付全額訂金"></figure>
+  <figure><figcaption><h2>股市與飆股</h2><p>二十家公司每秒跳動。突然急漲的會標成紅色，但不會告訴你是真利多還是炒作。</p></figcaption><img src="market.jpg" alt="股市面板，兩檔股票標示飆漲中"></figure>
+  <figure><figcaption><h2>城市快報</h2><p>趣聞會標出影響哪些產業，傳聞只有一半會成真。</p></figcaption><img src="news.jpg" alt="城市快報列表，有八點檔與鄉民風格的新聞"></figure>
+  <figure><figcaption><h2>黑天鵝</h2><p>隔四到十天來一次，全市場重挫。</p></figcaption><img src="swan.jpg" alt="紅色緊急快報橫幅：貓踩到總電源"></figure>
+  <figure><figcaption><h2>手機版與倒閉</h2><p>負債一天沒補上，公司就沒了。</p></figcaption><div class="phones"><img src="phone.jpg" alt="手機版公司畫面"><img src="bust.jpg" alt="手機版倒閉畫面：賠到脫褲，附一條牛仔褲"></div></figure>
+</main>

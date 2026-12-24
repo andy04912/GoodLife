@@ -1,0 +1,172 @@
+// 數值設定與純計算公式，前後端共用。所有平衡調整都集中在這個檔案。
+
+import { RARITY, skillSum, talentById, talentPower, type Member, type Person } from './talents.ts';
+
+export const HOUR = 3_600_000;
+export const DAY = 24 * HOUR;
+const TAIPEI = 8 * HOUR;
+
+export const CFG = {
+  startCash: 100_000,
+  payout: 0.3, // 獲利發給股東的比例，其餘留在公司
+  fee: 0.003,
+  slip: 0.6, // 滑價＝slip × 成交股數／流通股數
+  maxSlip: 0.08,
+  holdCap: 0.4, // 單一玩家最多持有流通股的比例
+  peDays: 14, // 合理市值＝日獲利 × peDays
+  salesRate: 34, // 每位業務每小時帶來的營收
+  rdBoost: 0.07, // 每點研發戰力提高的營收比例
+  trainBoost: 0.2, // 每升一級，該部門戰力加多少
+  trainPay: 0.15, // 每升一級，該部門薪水加多少
+  seatsPerFloor: 6,
+  moveCost: 0.3, // 調職費用＝招募費用 × moveCost
+  payCutMs: 6 * HOUR, // 減薪後士氣低落的時間
+  payCutOutput: 0.8,
+  idleRate: 0.5, // 離線收入滿了之後，市場只用一半獲利評價
+  emaHalfLifeH: 4, // 獲利反映到股價的速度
+  priceHalfLifeH: 8, // 股價回到合理價值的速度
+  cycleHalfLifeH: 18,
+  npcGrowthPerDay: 0.006,
+  marketVol: 0.015,
+  marketSize: 20,
+  minNpc: 4,
+  buyoutPremium: 0.05,
+  ipoFloors: 4,
+  ipoPrice: 50,
+  ipoMinPct: 0.1,
+  ipoMaxPct: 0.25,
+  raiseMinPct: 0.05,
+  raiseMaxPct: 0.15,
+  raiseCooldownMs: 7 * DAY,
+  founderFloor: 0.51,
+  orderTtlMs: 7 * DAY,
+  maxOrders: 10,
+  newsPerHour: 1.7,
+  hypeHalfLifeH: 12, // 飆漲與恐慌的情緒消退速度
+  surgesPerDay: 3,
+  surgeReal: 0.4, // 飆股裡真的有利多的比例
+  offerTtlMs: 6 * HOUR, // 突發抉擇的有效時間
+  offerGapH: [2.5, 6], // 兩次抉擇之間的間隔（小時）
+  debtMs: 24 * HOUR, // 負債多久沒補上就倒閉
+  comeback: 30_000, // 東山再起金：現金補到這個數
+  crisisMinDays: 3, // 電腦公司財務危機的間隔
+  crisisMaxDays: 7,
+  crisisDeath: 0.5, // 危機後真的倒閉的機率
+  swanMinDays: 4,
+  swanMaxDays: 10,
+  rankMinMs: 2 * DAY,
+  minuteKeepMs: 3 * DAY,
+} as const;
+
+export type IndustryId = 'tech' | 'bio' | 'food' | 'show' | 'ship' | 'energy' | 'farm' | 'sport';
+
+export type DeptId = 'sales' | 'rd' | 'mkt' | 'fin' | 'hr';
+export const DEPTS: Record<DeptId, { name: string; train: number; about: string }> = {
+  sales: { name: '業務部', train: 2500, about: '帶進營收，公司的主力' },
+  rd: { name: '研發部', train: 3000, about: '放大業務帶來的營收，人多時最有感' },
+  mkt: { name: '行銷部', train: 3000, about: '提高市場評價，股價更高、募資更多' },
+  fin: { name: '財務部', train: 2500, about: '離線能累積更久，募資手續費更低' },
+  hr: { name: '人資部', train: 2000, about: '招募和培訓比較便宜' },
+};
+export const DEPT_IDS = Object.keys(DEPTS) as DeptId[];
+
+export type Wage = 0 | 1 | 2;
+export const WAGES: { name: string; output: number; pay: number }[] = [
+  { name: '標準', output: 1, pay: 4 }, // pay：每人每小時薪水
+  { name: '優渥', output: 1.15, pay: 10 },
+  { name: '頂級', output: 1.3, pay: 18 },
+];
+
+export interface Staffing {
+  floors: number;
+  dept: Record<DeptId, { n: number; lv: number }>; // n：一般員工人數，跟 people 一致
+  people: Person[];
+  team: Member[]; // 派駐的人才
+  wage: Wage;
+}
+
+// amp：景氣起伏；vol：每日股價波動；base：長期獲利倍率（起伏大的略高，補償風險）
+export const INDUSTRIES: Record<IndustryId, { name: string; amp: number; vol: number; base: number; trait: string }> = {
+  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, trait: '起伏偏大，長期略高' },
+  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, trait: '大起大落，看準景氣才賺' },
+  food: { name: '餐飲', amp: 0.06, vol: 0.035, base: 1.0, trait: '最穩定，適合長期掛機' },
+  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, trait: '跟著話題走，波動明顯' },
+  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, trait: '循環清楚，中等風險' },
+  energy: { name: '能源', amp: 0.09, vol: 0.045, base: 1.01, trait: '偏穩，偶爾有大行情' },
+  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, trait: '看天吃飯，也看阿公心情' },
+  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, trait: '贏球就漲，輸球就跌' },
+};
+export const INDUSTRY_IDS = Object.keys(INDUSTRIES) as IndustryId[];
+
+/** 開第二間公司時的相關產業加成（尚未開放）。 */
+export const SYNERGY: { pair: [IndustryId, IndustryId]; bonus: number; why: string }[] = [
+  { pair: ['food', 'farm'], bonus: 0.12, why: '自己種、自己煮、自己誇好吃' },
+  { pair: ['tech', 'bio'], bonus: 0.12, why: '運算加速新藥研發' },
+  { pair: ['show', 'sport'], bonus: 0.12, why: '轉播、周邊、應援曲一次包辦' },
+  { pair: ['ship', 'energy'], bonus: 0.12, why: '加油不用排隊' },
+  { pair: ['tech', 'show'], bonus: 0.08, why: '特效與線上播映' },
+  { pair: ['bio', 'sport'], bonus: 0.08, why: '痠痛貼布吃到飽' },
+  { pair: ['farm', 'ship'], bonus: 0.08, why: '產地直送，真的直送' },
+  { pair: ['food', 'energy'], bonus: 0.08, why: '瓦斯自己來' },
+];
+
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// ───────── 工作室 ─────────
+
+const soft = (max: number, k: number, power: number) => max * (1 - Math.exp(-k * power));
+
+/** 一般員工人數。 */
+export const regulars = (c: Staffing) => DEPT_IDS.reduce((n, d) => n + c.dept[d].n, 0);
+/** 占用的座位：一般員工加上派駐的人才。 */
+export const headcount = (c: Staffing) => regulars(c) + c.team.length;
+const stars = (c: Staffing, d: DeptId) => c.team.reduce((n, m) => n + (talentById.get(m.id)!.dept === d ? talentPower(m) : 0), 0);
+const cut = (x: number) => Math.max(0.3, 1 - x); // 折扣最多打三折
+export const seats = (floors: number) => floors * CFG.seatsPerFloor;
+/** 部門戰力：人數 × 等級加成。老闆自己也跑業務，算一個人，不領薪水也不占座位。 */
+export const power = (c: Staffing, d: DeptId) => (c.dept[d].n + stars(c, d) + (d === 'sales' ? 1 : 0)) * (1 + CFG.trainBoost * (c.dept[d].lv - 1));
+
+export const marketBoost = (c: Staffing) => soft(0.8, 0.04, power(c, 'mkt')) + skillSum(c.team, 'market');
+export const offlineCapMs = (c: Staffing) => (10 + soft(10, 0.08, power(c, 'fin')) + skillSum(c.team, 'offline')) * HOUR;
+export const underwriteFee = (c: Staffing) => 0.05 * Math.exp(-0.05 * power(c, 'fin'));
+export const hrDiscount = (c: Staffing) => soft(0.3, 0.06, power(c, 'hr'));
+
+export const hireCost = (c: Staffing) => Math.round(1200 * 1.13 ** (regulars(c) - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'hire')));
+export const moveCost = (c: Staffing) => Math.round(hireCost(c) * CFG.moveCost);
+export const trainCost = (c: Staffing, d: DeptId) => Math.round(DEPTS[d].train * 1.95 ** (c.dept[d].lv - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'train')));
+export const floorCost = (floors: number) => Math.round(6000 * 1.75 ** (floors - 1));
+export const floorTimeMs = (c: Pick<Staffing, 'floors' | 'team'>) => Math.min(24, 0.25 * 2 ** (c.floors - 1)) * HOUR * cut(skillSum(c.team, 'build'));
+
+/** 每小時營收；cycle 是產業景氣倍率（1＝持平）。 */
+export const revenue = (c: Staffing, cycle = 1) => {
+  const { n, lv } = c.dept.sales, crew = (n + stars(c, 'sales')) * WAGES[c.wage]!.output + 1; // 加薪激勵的是員工，老闆自己那份不變
+  return crew * (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + CFG.rdBoost * power(c, 'rd')) * (1 + skillSum(c.team, 'revenue')) * cycle;
+};
+/** 每小時薪水支出。 */
+export const payroll = (c: Staffing) => {
+  const raise = (d: DeptId) => 1 + CFG.trainPay * (c.dept[d].lv - 1);
+  const units = DEPT_IDS.reduce((n, d) => n + c.dept[d].n * raise(d), 0) + c.team.reduce((n, m) => { const t = talentById.get(m.id)!; return n + RARITY[t.rarity].pay * raise(t.dept); }, 0);
+  return units * WAGES[c.wage]!.pay * cut(skillSum(c.team, 'pay'));
+};
+/** 每小時獲利，最低為 0；morale 是士氣倍率。 */
+export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, revenue(c, cycle) * morale - payroll(c));
+
+export const newStaffing = (): Staffing => ({
+  floors: 1, wage: 0, people: [{ id: 1, d: 'sales' }], team: [],
+  dept: { sales: { n: 1, lv: 1 }, rd: { n: 0, lv: 1 }, mkt: { n: 0, lv: 1 }, fin: { n: 0, lv: 1 }, hr: { n: 0, lv: 1 } },
+});
+
+export const slipFor = (qty: number, float: number) => Math.min(CFG.maxSlip, (CFG.slip * qty) / Math.max(1, float));
+
+/** 含滑價的成交單價。 */
+export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, float: number) => {
+  const s = slipFor(qty, float);
+  return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
+};
+
+export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * dtMs) / (halfLifeH * HOUR));
+
+export const dayIndex = (t: number) => Math.floor((t + TAIPEI) / DAY);
+/** 台北時間的週次。1970-01-01 是週四，加 3 對齊週一。 */
+export const weekIndex = (t: number) => Math.floor((dayIndex(t) + 3) / 7);
+export const weekStart = (w: number) => (w * 7 - 3) * DAY - TAIPEI;
