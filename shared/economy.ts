@@ -142,12 +142,12 @@ export const revenue = (c: Staffing, cycle = 1) => {
   const { n, lv } = c.dept.sales, crew = (n + stars(c, 'sales')) * WAGES[c.wage]!.output + 1; // 加薪激勵的是員工，老闆自己那份不變
   return crew * (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + CFG.rdBoost * power(c, 'rd')) * (1 + skillSum(c.team, 'revenue')) * cycle;
 };
-/** 每小時薪水支出。 */
-export const payroll = (c: Staffing) => {
-  const raise = (d: DeptId) => 1 + CFG.trainPay * (c.dept[d].lv - 1);
-  const units = DEPT_IDS.reduce((n, d) => n + c.dept[d].n * raise(d), 0) + c.team.reduce((n, m) => { const t = talentById.get(m.id)!; return n + RARITY[t.rarity].pay * raise(t.dept); }, 0);
-  return units * WAGES[c.wage]!.pay * cut(skillSum(c.team, 'pay'));
-};
+/** 一名一般員工每小時的薪水；部門等級越高、薪資水準越好就越貴。 */
+export const personPay = (c: Staffing, d: DeptId) => (1 + CFG.trainPay * (c.dept[d].lv - 1)) * WAGES[c.wage]!.pay * cut(skillSum(c.team, 'pay'));
+/** 一位人才每小時的薪水。 */
+export const talentPay = (c: Staffing, id: string) => { const t = talentById.get(id)!; return RARITY[t.rarity].pay * personPay(c, t.dept); };
+/** 全公司每小時薪水支出。 */
+export const payroll = (c: Staffing) => DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.team.reduce((n, m) => n + talentPay(c, m.id), 0);
 /** 每小時獲利，最低為 0；morale 是士氣倍率。 */
 export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, revenue(c, cycle) * morale - payroll(c));
 

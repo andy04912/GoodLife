@@ -60,6 +60,8 @@ export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 
 export interface Member { id: string; star: number }
 export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + GACHA.starPower * (m.star - 1));
+/** 座位不夠時誰先上班：戰力高的優先。 */
+export const strongest = (list: Member[], seats: number) => [...list].sort((a, b) => talentPower(b) - talentPower(a)).slice(0, Math.max(0, seats));
 export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + GACHA.starSkill * (m.star - 1));
 /** 團隊裡某種技能的總和。 */
 export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);

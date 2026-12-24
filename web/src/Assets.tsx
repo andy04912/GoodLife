@@ -53,9 +53,9 @@ export function Assets() {
         <header><b>賺賠從哪裡來</b><small>從開始到現在</small></header>
         <ul className="rows inner">
           <li><span>股票合計</span><Gain v={stockPL} /></li>
-          <li className="sub"><span>還沒賣的（未實現）</span><Gain v={paper} plain /></li>
-          <li className="sub"><span>已經賣掉的（已實現）</span><Gain v={me.realized} plain /></li>
-          <li className="sub"><span>領到的分紅</span><Gain v={me.dividends} plain /></li>
+          <li className="sub"><span>未實現損益</span><Gain v={paper} plain /></li>
+          <li className="sub"><span>已實現損益</span><Gain v={me.realized} plain /></li>
+          <li className="sub"><span>股票分紅</span><Gain v={me.dividends} plain /></li>
           <li><span>公司合計<small>市值成長加上收成</small></span><Gain v={all - stockPL} /></li>
           <li className="sum"><span>總共</span><Gain v={all} /></li>
         </ul>

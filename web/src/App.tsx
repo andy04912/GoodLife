@@ -82,7 +82,7 @@ function Income() {
 function Panel() {
   const offer = useStore((s) => Boolean(s.me?.studio?.offer));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
-  useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet, founded]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
   return (
     <section className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>

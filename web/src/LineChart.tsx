@@ -32,7 +32,8 @@ export function LineChart({ pts, range, stale, mark, height = 196, format, label
   const at = hover !== null ? pts[hover] : undefined, last = pts.at(-1);
   const move = (clientX: number) => {
     if (!geo) return;
-    const px = clientX - box.current!.getBoundingClientRect().left;
+    // 介面放大時，畫面上的距離要換算回圖表自己的座標
+    const r = box.current!.getBoundingClientRect(), px = (clientX - r.left) * (W / r.width);
     let best = 0;
     pts.forEach((p, i) => { if (Math.abs(geo.x(p.t) - px) < Math.abs(geo.x(pts[best]!.t) - px)) best = i; });
     setHover(best);

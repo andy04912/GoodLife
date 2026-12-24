@@ -30,7 +30,7 @@ export function Expand() {
       <form className="card" onSubmit={inject}>
         <header><b>把個人現金投進公司</b><small>現金 {int(cash)}</small></header>
         <div className="combo"><input aria-label="投入金額" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="金額" required /><Quick onPick={(r) => setAmount(String(Math.floor(cash * r)))} /></div>
-        <div className="line"><p className="hint">投進去就不能拿回來。{listed && '會依市價換成你的新股。'}</p><button className="cta" disabled={busy || !Number(amount) || Number(amount) > cash}>投入</button></div>
+        <div className="line"><p className="hint">這是加速用的，不投也沒關係。投進去就不能拿回來{listed && '，會依市價換成你的新股'}。</p><button className="cta" disabled={busy || !Number(amount) || Number(amount) > cash}>投入</button></div>
       </form>
       <section className="card">
         <header><b>{listed ? '增資' : '上市'}</b><small>{listed ? `你持股 ${(s.ownership * 100).toFixed(1)}%` : `估值 ${int(s.value)}`}</small></header>
