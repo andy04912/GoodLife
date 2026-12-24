@@ -37,8 +37,9 @@ export interface DrawnCard { id: string; star: number; fresh: boolean; refund: n
 /** 離線報告。 */
 export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean }
-export interface MarketView extends Mood { t: number; v: number; heat: Heat; companies: CompanyView[] }
-export interface TickMessage extends Mood { t: number; v: number; p: Record<number, number>; heat: Heat }
+export interface MarketView extends Mood { index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
+export interface TickMessage extends Mood { i: number; t: number; v: number; p: Record<number, number>; heat: Heat }
+export interface WorthPoint { t: number; cash: number; stocks: number; company: number }
 export interface Candle2 { t: number; o: number; h: number; l: number; c: number }
 
 export interface StudioView extends Staffing {
@@ -76,6 +77,11 @@ export interface MeView {
   resumePrice: number | null; // 用公司資金買履歷的價錢；null＝今天賣完了
   tasks: { bonus: boolean; list: { text: string; goal: number; now: number }[] };
   goals: string[];
+  realized: number;
+  dividends: number;
+  capital: number; // 本金：起始資金、開業時的公司估值、東山再起金
+  dayWorth: number; // 今天 00:00 的淨資產
+  baseline: number; // 本週開始的淨資產
   networth: number;
   growth: number;
   weekEnds: number;

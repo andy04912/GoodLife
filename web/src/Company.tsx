@@ -9,7 +9,8 @@ import { coins } from './effects.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { Offer } from './Offer.tsx';
 import { PersonCard, TalentCard } from './Talent.tsx';
-import { act, int, livePending, set, span, toast, useStore } from './store.ts';
+import { BossFace, PersonFace, TalentFace } from './Emblem.tsx';
+import { act, big, int, livePending, set, span, toast, useStore } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, heatLevel } from './ui.tsx';
 
 export function Founding() {
@@ -44,17 +45,33 @@ export function CompanyTab() {
   const used = headcount(s), room = seats(s.floors);
   return (
     <div className="stack">
+      <CompanyNav />
       {s.offer && <Offer key={s.offer.until} o={s.offer} />}
-      <dl className="tiles">
-        <div className={s.treasury < 0 ? 'debt' : ''}><dt>公司資金</dt><dd id="treasury">{int(s.treasury)}</dd></div>
-        <div><dt>每小時獲利</dt><dd>{int(s.rate)}</dd></div>
-        <div className={used >= room ? 'full' : ''}><dt>座位</dt><dd>{used}／{room}</dd></div>
-      </dl>
+      <Overview s={s} used={used} room={room} />
       <Tips s={s} full={used >= room} />
       <ul className="depts">{DEPT_IDS.map((d) => <Dept key={d} s={s} d={d} full={used >= room} />)}</ul>
       <Wages s={s} />
       <Harvest s={s} />
     </div>
+  );
+}
+
+/** 公司與擴展共用一個分頁，上方切換。 */
+export function CompanyNav() {
+  const tab = useStore((s) => s.tab);
+  return <div className="seg"><button aria-pressed={tab === 'company'} onClick={() => set({ tab: 'company' })}>部門與員工</button><button aria-pressed={tab === 'expand'} onClick={() => set({ tab: 'expand' })}>加蓋與募資</button></div>;
+}
+
+/** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
+function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
+  const me = useStore((x) => x.me!), now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
+  return (
+    <section className="overview">
+      <div className="line"><BossFace userId={me.id} /><span className="who2"><b>{me.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
+      <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
+      <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
+      <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司資金<small>用來請人、培訓、加蓋</small></span><b id="treasury">{int(s.treasury)}</b></div>
+    </section>
   );
 }
 
@@ -71,7 +88,7 @@ function Tips({ s, full }: { s: StudioView; full: boolean }) {
 const effect = (s: StudioView, d: DeptId) => {
   const p = power(s, d);
   switch (d) {
-    case 'sales': return `加上老闆，營收每小時 ${int(revenue(s, s.cycle))}`;
+    case 'sales': return '加上老闆，一起帶進營收';
     case 'rd': return `營收 +${Math.round(CFG.rdBoost * p * 100)}%`;
     case 'mkt': return `市場評價 +${Math.round(marketBoost(s) * 100)}%`;
     case 'fin': return `離線累積 ${(offlineCapMs(s) / 3_600_000).toFixed(1)} 小時`;
@@ -86,8 +103,8 @@ function Dept({ s, d, full }: { s: StudioView; d: DeptId; full: boolean }) {
   return (
     <li>
       <button className="info" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="badge"><Icon name={d} /></span>
-        <span><b>{DEPTS[d].name}</b><em>Lv.{lv}</em><small>{n + stars.length} 人・{effect(s, d)}</small></span>
+        <span className={`badge ${d}`}><Icon name={d} /></span>
+        <span><b>{DEPTS[d].name}</b><em>Lv.{lv}</em><small>{effect(s, d)}</small><span className="crew">{stars.slice(0, 3).map((m) => <TalentFace key={m.id} id={m.id} />)}{s.people.filter((p) => p.d === d).slice(0, Math.max(0, 5 - stars.length)).map((p) => <PersonFace key={p.id} companyId={s.id} id={p.id} />)}<small>{n + stars.length ? `${n + stars.length} 人` : '還沒有人'}</small></span></span>
       </button>
       <button className="cta two" disabled={busy || full || s.treasury < hire} onClick={() => void run('studio/hire')}><small>{full ? '沒座位' : '招募'}</small>{int(hire)}</button>
       <button className="cta two" disabled={busy || n + stars.length < 1 || s.treasury < train} onClick={() => void run('studio/train')}><small>培訓</small>{int(train)}</button>

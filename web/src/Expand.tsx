@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { CFG, INDUSTRIES, SYNERGY, floorCost, floorTimeMs, underwriteFee } from '../../shared/economy.ts';
 import { act, int, span, toast, useStore } from './store.ts';
+import { CompanyNav } from './Company.tsx';
 import { Confirm, Quick } from './ui.tsx';
 
 export function Expand() {
@@ -16,6 +17,7 @@ export function Expand() {
   };
   return (
     <div className="stack">
+      <CompanyNav />
       <section className="card">
         <header><b>加蓋樓層</b><small>現在 {s.floors} 層</small></header>
         {s.buildUntil > now ? (

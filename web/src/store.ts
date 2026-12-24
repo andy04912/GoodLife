@@ -1,9 +1,9 @@
 // 前端狀態、API 呼叫與每秒推播。
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, TickMessage } from '../../shared/api.ts';
 import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
 
-export type Tab = 'company' | 'talent' | 'expand' | 'market' | 'rank' | 'log';
+export type Tab = 'company' | 'talent' | 'expand' | 'market' | 'assets' | 'rank' | 'log';
 export interface Toast { id: number; text: string; bad: boolean; go?: number | 'offer' }
 interface State {
   phase: 'loading' | 'guest' | 'ready';
@@ -11,6 +11,9 @@ interface State {
   companies: CompanyView[];
   prices: Record<number, number>;
   heat: Heat | null;
+  index: number; // 大盤指數
+  indexOpen: number;
+  sparks: Record<number, number[]>; // 每檔最近 24 小時
   news: NewsView[];
   now: number;
   version: number;
@@ -38,7 +41,7 @@ export function setLow(low: boolean) {
 }
 
 let state: State = {
-  phase: 'loading', me: null, companies: [], prices: {}, heat: null, news: [], now: Date.now(), version: 0,
+  phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
   online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, drawn: null, card: null, swan: null, preview: null, low: recall('low') === '1',
 };
 const listeners = new Set<() => void>();
@@ -144,7 +147,7 @@ async function enter(me: MeView) {
 }
 function applyMarket(m: MarketView) {
   set({
-    companies: m.companies, version: m.v, heat: m.heat, now: m.t, hot: m.hot, crises: m.crises, swan: m.swan,
+    companies: m.companies, version: m.v, heat: m.heat, now: m.t, hot: m.hot, crises: m.crises, swan: m.swan, index: m.index, indexOpen: m.indexOpen,
     prices: Object.fromEntries(m.companies.filter((c) => c.status === 'listed').map((c) => [c.id, c.price])),
   });
 }
@@ -183,7 +186,7 @@ function connect() {
   };
   source.addEventListener('tick', (e) => {
     const m = JSON.parse((e as MessageEvent).data) as TickMessage;
-    set({ prices: m.p, heat: m.heat, now: m.t, swan: m.swan, hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
+    set({ prices: m.p, heat: m.heat, now: m.t, index: m.i, swan: m.swan, hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
     if (m.v !== state.version) void refreshMarket();
   });
   source.addEventListener('goal', (e) => {
@@ -213,18 +216,31 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
 
 // ───────── 由即時股價推算的數字 ─────────
 
-export function liveNetworth(s: State) {
+/** 總資產的三個部分，跟著股價每秒變動。 */
+export function liveParts(s: State) {
   const { me, prices, companies } = s;
-  if (!me) return 0;
-  let n = me.cash;
-  for (const o of me.orders) if (o.side === 'buy') n += o.qty * o.limit * (1 + CFG.fee);
-  for (const h of me.holdings) n += h.qty * (prices[h.companyId] ?? 0);
+  if (!me) return { cash: 0, stocks: 0, company: 0, total: 0 };
+  let cash = me.cash, stocks = 0, company = 0;
+  for (const o of me.orders) if (o.side === 'buy') cash += o.qty * o.limit * (1 + CFG.fee);
+  for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
   const st = me.studio;
   if (st) {
     const c = st.status === 'listed' ? companies.find((x) => x.id === st.id) : undefined;
-    n += c && prices[c.id] ? c.shares * st.ownership * prices[c.id]! : st.value;
+    company = c && prices[c.id] ? c.shares * st.ownership * prices[c.id]! : Math.max(0, st.value);
   }
-  return Math.round(n);
+  return { cash, stocks, company, total: cash + stocks + company };
+}
+export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
+
+let sparkAt = 0;
+/** 小走勢圖資料；5 分鐘內不重抓。 */
+export function useSparks() {
+  useEffect(() => {
+    if (Date.now() - sparkAt < 300_000) return;
+    sparkAt = Date.now();
+    void load<Record<number, number[]>>('sparks').then((sparks) => set({ sparks }), () => { sparkAt = 0; });
+  }, []);
+  return useStore((s) => s.sparks);
 }
 export function livePending(s: State) {
   const st = s.me?.studio;

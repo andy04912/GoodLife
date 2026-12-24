@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/
 .env
+.env.invite
 *.log
 # 樣張、截圖與試做圖片不進版本庫
 design/**/*.png

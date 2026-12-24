@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, headcount, offlineCapMs, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import type { AwayView, Candle2, CompanyView, MarketView, MeView, Mood, TickMessage } from '../shared/api.ts';
+import type { AwayView, Candle2, WorthPoint, CompanyView, MarketView, MeView, Mood, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
 import { GameError, type Company, type Game } from './game.ts';
 import type { Store } from './store.ts';
@@ -70,7 +70,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     for (const id of new Set(streams.values())) game.touch(id);
     const p: Record<number, number> = {};
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
-    broadcast('tick', { t: game.meta.now, v: game.listVersion, p, heat: heat(), ...mood() } satisfies TickMessage);
+    broadcast('tick', { t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
     notify();
   }
   function notify() {
@@ -86,13 +86,13 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     owner: c.ownerId ? game.user(c.ownerId).name : null, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
     price: c.status === 'listed' ? game.price(c) : 0, dayOpen: c.dayOpen, shares: c.shares, float: game.float(c), report: Math.round(c.report),
   });
-  const marketView = (): MarketView => ({ t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
+  const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
   function meView(userId: number): MeView {
     const u = game.user(userId), s = game.studioOf(userId);
     return {
       id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts, talents: u.talents, resumes: u.resumes, pity: u.pity,
-      resumePrice: s ? game.resumePrice(s, u) : null, tasks: game.tasks(u), goals: u.goals, networth: game.networth(userId), growth: game.growth(userId),
+      resumePrice: s ? game.resumePrice(s, u) : null, tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studio: s && {
         id: s.id, name: s.name, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
@@ -136,11 +136,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   }
 
   async function history(id: number, range: string): Promise<Candle2[]> {
-    const c = game.company(id);
+    if (id !== 0) game.company(id); // 0 是大盤指數
     if (!Object.hasOwn(RANGES, range)) throw new GameError('沒有這個時間範圍');
     const { res, span, bucket } = RANGES[range as keyof typeof RANGES];
     const rows = await store.candles(id, res, game.meta.now - span);
-    const live = game.live[res].get(c.id);
+    const live = game.live[res].get(id);
     if (live) {
       if (rows.at(-1)?.t === live.t) rows.pop();
       rows.push(live);
@@ -155,6 +155,24 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       } else out.push({ t, o: k.o, h: k.h, l: k.l, c: k.c });
     }
     return out;
+  }
+
+  /** 每檔最近 24 小時的小走勢圖，一分鐘重算一次。 */
+  let sparkCache = { at: 0, data: {} as Record<number, number[]> };
+  async function sparks() {
+    if (game.meta.now - sparkCache.at < MINUTE) return sparkCache.data;
+    const data: Record<number, number[]> = {};
+    for (const r of await store.db.query(`SELECT company_id, c FROM candles WHERE res = 'h' AND t >= $1 ORDER BY t`, [game.meta.now - DAY])) (data[r.company_id] ??= []).push(r.c);
+    sparkCache = { at: game.meta.now, data };
+    return data;
+  }
+
+  async function worthHistory(userId: number, range: string): Promise<WorthPoint[]> {
+    const spans: Record<string, number> = { '1d': DAY, '1w': 7 * DAY, '1m': 30 * DAY };
+    if (!Object.hasOwn(spans, range)) throw new GameError('沒有這個時間範圍');
+    const span = spans[range]!;
+    const rows = await store.db.query(`SELECT t, cash, stocks, company FROM worth WHERE user_id = $1 AND t >= $2 ${range === '1d' ? '' : 'AND t % 3600000 = 0'} ORDER BY t`, [userId, game.meta.now - span]);
+    return [...rows, { t: game.meta.now, ...game.worthParts(userId) }] as WorthPoint[];
   }
 
   // ───────── 登入 ─────────
@@ -287,6 +305,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'market': return marketView();
       case 'company': return companyDetail(id);
       case 'history': return history(id, query.get('range') ?? '');
+      case 'sparks': return sparks();
+      case 'worth': return worthHistory(uid, query.get('range') ?? '');
       case 'ranking': return {
         now: game.ranking(),
         past: await store.db.query('SELECT week, name, growth, networth FROM weeks WHERE rank = 1 ORDER BY week DESC LIMIT 12'),
@@ -320,6 +340,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(opts.production && { 'Strict-Transport-Security': 'max-age=31536000' }),
       'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
     });
     createReadStream(file).on('error', () => res.destroy()).pipe(res);

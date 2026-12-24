@@ -13,6 +13,7 @@ const FONT = "800 100px 'Noto Sans TC Variable'";
 
 export function Scene() {
   const host = useRef<HTMLDivElement>(null), stage = useRef<Stage | null>(null), pins = useRef<HTMLDivElement>(null);
+  const hudBox = useRef<DOMRect | null>(null); // 資產卡的位置，避免樓層標籤疊在下面
   const [labels, setLabels] = useState<FloorLabel[]>([]), [broken, setBroken] = useState(false);
   const low = useStore((s) => s.low), crisis = useStore((s) => s.swan !== null), version = useStore((s) => s.version), mine = useStore((s) => s.me?.studio?.id ?? 0);
   // 只有外觀相關的欄位改變時才重建大樓
@@ -30,12 +31,14 @@ export function Scene() {
     s.onPick = (id) => set({ sheet: id, tab: 'market', tall: true });
     s.onFrame = (project) => {
       const el = pins.current;
-      if (el) for (const p of el.children as Iterable<HTMLElement>) { const [x, y] = project(-BW / 2 - 0.2, Number(p.dataset.y) + 1.7, BD / 2); p.style.transform = `translate(${Math.max(x - 20, p.offsetWidth + 10)}px, ${y}px) translate(-100%, -50%)`; }
+      const hud = hudBox.current;
+      if (el) for (const p of el.children as Iterable<HTMLElement>) { const [x, y] = project(-BW / 2 - 0.2, Number(p.dataset.y) + 1.7, BD / 2); p.style.transform = `translate(${Math.max(x - 20, p.offsetWidth + 10)}px, ${y}px) translate(-100%, -50%)`; p.style.visibility = hud && y < hud.bottom + 16 && x - 20 - p.offsetWidth < hud.right ? 'hidden' : 'visible'; }
     };
     // 讓出面板遮住的區域，大樓永遠在看得到的地方置中
     const fit = () => {
+      hudBox.current = document.querySelector('.hud .purse')?.getBoundingClientRect() ?? null;
       const r = document.querySelector('.panel')?.getBoundingClientRect(), wide = innerWidth > 960;
-      s.setInsets(wide ? { left: 24, top: 60, right: r ? innerWidth - r.left : 24, bottom: 70 } : { left: 0, top: 84, right: 0, bottom: r ? Math.min(innerHeight * 0.62, innerHeight - r.top) : 0 });
+      s.setInsets(wide ? { left: innerWidth > 1250 ? 300 : 24, top: 40, right: r ? innerWidth - r.left : 24, bottom: 80 } : { left: 0, top: 106, right: 0, bottom: r ? Math.min(innerHeight * 0.62, innerHeight - r.top) : 0 });
     };
     const ro = new ResizeObserver(fit), watch = () => { ro.disconnect(); ro.observe(document.body); const p = document.querySelector('.panel'); if (p) ro.observe(p); fit(); };
     const mo = new MutationObserver(watch);

@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import type { CompanyView } from '../../shared/api.ts';
+import { useEffect, useMemo, useState } from 'react';
+import type { Candle2, CompanyView } from '../../shared/api.ts';
 import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.ts';
-import { act, big, change, int, set, useStore } from './store.ts';
+import { Emblem, Gain, Spark } from './Emblem.tsx';
+import { LineChart, Ranges } from './LineChart.tsx';
+import { change, int, liveParts, load, set, useSparks, useStore } from './store.ts';
 import { Delta, HEAT, HeatBar, heatLevel } from './ui.tsx';
 
 export function Market() {
@@ -16,7 +18,8 @@ export function Market() {
   const waiting = companies.filter((c) => c.status === 'private' && (!filter || c.industry === filter));
   return (
     <div className="stack">
-      <Portfolio />
+      <Index />
+      <Mine />
       <div className="sectors" role="group" aria-label="依產業篩選">
         {INDUSTRY_IDS.map((id) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? null : id)}><b>{INDUSTRIES[id].name}</b><HeatBar z={heat[id]} /><small>{HEAT[heatLevel(heat[id])]}</small></button>)}
       </div>
@@ -28,29 +31,32 @@ export function Market() {
 }
 
 function Row({ c }: { c: CompanyView }) {
-  const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id));
+  const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), sparks = useSparks();
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
-      <span><b>{c.name}</b>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}・市值 {big(price * c.shares)}</small></span>
+      <Emblem id={c.id} name={c.name} industry={c.industry} />
+      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</span>
+      <Spark data={sparks[c.id]} now={price} />
       <span className="px">{price.toFixed(2)}<Delta x={change(c, price)} /></span>
     </button></li>
   );
 }
 
-function Portfolio() {
-  const [all, setAll] = useState(false);
-  const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices);
-  const name = (id: number) => companies.find((c) => c.id === id)?.name ?? '';
-  const total = me.holdings.reduce((n, h) => n + h.qty * (prices[h.companyId] ?? 0), 0), cost = me.holdings.reduce((n, h) => n + h.cost, 0);
+const RANGES = [['1h', '1 小時'], ['1d', '1 天'], ['1w', '1 週']] as const;
+/** 大盤指數與今天漲跌家數。 */
+function Index() {
+  const v = useStore((s) => s.index), open = useStore((s) => s.indexOpen), up = useStore((s) => s.companies.filter((c) => c.status === 'listed' && change(c, s.prices[c.id]) > 0.0005).length), down = useStore((s) => s.companies.filter((c) => c.status === 'listed' && change(c, s.prices[c.id]) < -0.0005).length);
+  const [range, setRange] = useState<'1h' | '1d' | '1w'>('1d'), [data, setData] = useState<{ range: string; list: Candle2[] } | null>(null);
+  useEffect(() => { let on = true; void load<Candle2[]>(`history?id=0&range=${range}`).then((list) => { if (on) setData({ range, list }); }, () => {}); return () => { on = false; }; }, [range]);
+  const pts = useMemo(() => (data?.list ?? []).map((k, i, a) => ({ t: k.t, v: i === a.length - 1 ? v : k.c })), [data, v]), x = open ? v / open - 1 : 0;
   return (
-    <section className="card">
-      <header><b>我的持股</b>{cost > 0 ? <small>{int(total)} <Delta x={total / cost - 1} /></small> : <small>現金 {int(me.cash)}</small>}</header>
-      {me.holdings.length === 0 && <p className="hint">還沒有持股。點下面任何一家公司就能買。</p>}
-      <ul className="rows">
-        {(all ? me.holdings : me.holdings.slice(0, 4)).map((h) => { const v = h.qty * (prices[h.companyId] ?? 0); return <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}><span>{name(h.companyId)}<small>{int(h.qty)} 股</small></span><span className="px">{int(v)}<Delta x={v / h.cost - 1} /></span></button></li>; })}
-        {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{name(o.companyId)}<small>{o.limit.toFixed(2)} {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
-      </ul>
-      {me.holdings.length > 4 && <button className="link" onClick={() => setAll(!all)}>{all ? '收合' : `看全部 ${me.holdings.length} 檔`}</button>}
-    </section>
+    <section className="card index"><div className="line"><div><small>人生加權指數</small><strong>{v.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}</strong> <Delta x={x} /></div><p className="breadth"><span className="up">{up} 家漲</span><span className="down">{down} 家跌</span></p></div>
+      <Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={130} format={(n) => n.toFixed(0)} label="大盤指數" /></section>
   );
+}
+
+/** 持股摘要，細節在資產頁。 */
+function Mine() {
+  const me = useStore((s) => s.me)!, stocks = useStore((s) => Math.round(liveParts(s).stocks)), cost = me.holdings.reduce((n, h) => n + h.cost, 0);
+  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {me.holdings.length} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <Gain v={stocks - cost} base={cost} />}<em>看明細 ›</em></button>;
 }
