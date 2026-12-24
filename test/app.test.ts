@@ -179,6 +179,6 @@ test('公司紀錄只看得到自己的；市場清單與自己的公司都帶�
   assert.equal(logs[1].amount, 5000);
   assert.match(logs[0].text, /招募/);
   assert.equal((await b.get('logs')).data.length, 0);
-  assert.deepEqual((await a.get('me')).data.studio.logo, { i: 'cat', c: 3, s: 1 });
+  assert.deepEqual((await a.get('me')).data.studios[0].logo, { i: 'cat', c: 3, s: 1 });
   assert.ok((await b.get('market')).data.companies.every((c: any) => c.logo?.i));
 });

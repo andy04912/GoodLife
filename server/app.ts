@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, headcount, offlineCapMs, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import type { AwayView, Candle2, WorthPoint, CompanyView, MarketView, MeView, Mood, TickMessage } from '../shared/api.ts';
+import type { AwayView, Candle2, WorthPoint, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
 import { GameError, type Company, type Game } from './game.ts';
 import type { Store } from './store.ts';
@@ -88,20 +88,21 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   });
   const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
+  const studioView = (s: Company): StudioView => ({
+    id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
+    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
+    treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + offlineCapMs(s),
+    value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
+    ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
+    raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit, resumePrice: game.resumePrice(s, game.user(s.ownerId!)),
+  });
   function meView(userId: number): MeView {
-    const u = game.user(userId), s = game.studioOf(userId);
+    const u = game.user(userId);
     return {
       id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts, talents: u.talents, resumes: u.resumes, pity: u.pity,
-      resumePrice: s ? game.resumePrice(s, u) : null, tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
+      tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
-      studio: s && {
-        id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
-        floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
-        treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + offlineCapMs(s),
-        value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
-        ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
-        raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
-      },
+      studios: game.studiosOf(userId).map(studioView),
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
       orders: [...game.orders.values()].filter((o) => o.userId === userId),
     };
@@ -123,14 +124,14 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   /** 離開超過 10 分鐘才有報告。 */
   async function away(userId: number): Promise<AwayView | null> {
-    const u = game.user(userId), s = game.studioOf(userId), since = u.seen.t, ms = game.meta.now - since;
+    const u = game.user(userId), all = game.studiosOf(userId), since = u.seen.t, ms = game.meta.now - since;
     if (ms < 10 * MINUTE) return null;
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
     const major = `('swan','bust','crown','ipo','talent','gamble','surge')`;
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {
-      ms, worthFrom: u.seen.worth, worthTo: game.networth(userId), pending: s ? Math.floor(s.pending) : 0, full: s ? game.meta.now >= s.lastCollect + offlineCapMs(s) : false,
+      ms, worthFrom: u.seen.worth, worthTo: game.networth(userId), pending: all.reduce((n, s) => n + Math.floor(s.pending), 0), full: all.some((s) => game.meta.now >= s.lastCollect + offlineCapMs(s)),
       dividend: sum('dividend'), collected: sum('collect'), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news,
     };
   }
@@ -295,7 +296,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         res.setHeader('Set-Cookie', cookie('', 0));
         return {};
       }
-      if (Object.hasOwn(actions, path)) return act(uid, () => actions[path]!(uid, b));
+      if (Object.hasOwn(actions, path)) return act(uid, () => game.at(b.at, () => actions[path]!(uid, b))); // at：對哪一間公司做
       throw new GameError('沒有這個功能', 404);
     }
     if (req.method !== 'GET') throw new GameError('不支援的方法', 405);

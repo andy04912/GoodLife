@@ -42,7 +42,7 @@ export function TalentTab() {
 }
 
 function Recruit() {
-  const n = useStore((s) => s.me!.resumes), pity = useStore((s) => s.me!.pity), price = useStore((s) => s.me!.resumePrice), funds = useStore((s) => s.me!.studio?.treasury ?? 0), hasStudio = useStore((s) => Boolean(s.me!.studio));
+  const n = useStore((s) => s.me!.resumes), pity = useStore((s) => s.me!.pity), price = useStore((s) => s.me!.studio?.resumePrice ?? null), funds = useStore((s) => s.me!.studio?.treasury ?? 0), hasStudio = useStore((s) => Boolean(s.me!.studio));
   const [busy, setBusy] = useState(false), [odds, setOdds] = useState(false);
   const draw = async (times: number) => {
     setBusy(true);

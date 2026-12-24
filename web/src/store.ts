@@ -1,14 +1,16 @@
 // 前端狀態、API 呼叫與每秒推播。
 import { useEffect, useSyncExternalStore } from 'react';
-import type { CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, TickMessage } from '../../shared/api.ts';
+import type { CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, StudioView, TickMessage } from '../../shared/api.ts';
 import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'market' | 'assets' | 'rank' | 'log';
-export interface Toast { id: number; text: string; bad: boolean; go?: number | 'offer' }
+export interface Toast { id: number; text: string; bad: boolean; go?: number | { offer: number } }
+/** studio 是目前選到的那一間公司。 */
+export type Me = MeView & { studio: StudioView | null };
 interface State {
   phase: 'loading' | 'guest' | 'ready';
-  me: MeView | null;
+  me: Me | null;
   companies: CompanyView[];
   prices: Record<number, number>;
   heat: Heat | null;
@@ -57,6 +59,15 @@ export function useStore<T>(selector: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
+let picked = Number(recall('at')) || 0;
+const withStudio = (me: MeView): Me => ({ ...me, studio: me.studios.find((s) => s.id === picked) ?? me.studios[0] ?? null });
+/** 切換要管理的公司。 */
+export function manage(id: number) {
+  picked = id;
+  remember('at', String(id));
+  if (state.me) set({ me: withStudio(state.me) });
+}
+
 // ───────── API ─────────
 
 export class ApiError extends Error {
@@ -83,7 +94,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const load = <T>(path: string) => call<T>('GET', path);
 
 let toastId = 0;
-export function toast(text: string, bad = false, go?: number | 'offer') {
+export function toast(text: string, bad = false, go?: number | { offer: number }) {
   const t = { id: ++toastId, text, bad, go };
   set({ toasts: [...state.toasts.slice(-2), t] });
   setTimeout(() => set({ toasts: state.toasts.filter((x) => x !== t) }), go ? 9000 : bad ? 5000 : 3500);
@@ -92,8 +103,8 @@ export function toast(text: string, bad = false, go?: number | 'offer') {
 /** 執行動作；失敗時顯示原因並回傳 null。 */
 export async function act<T = unknown>(path: string, body: object = {}): Promise<{ result: T } | null> {
   try {
-    const r = await call<{ result: T; me: MeView }>('POST', path, body);
-    set({ me: r.me });
+    const r = await call<{ result: T; me: MeView }>('POST', path, { at: state.me?.studio?.id, ...body });
+    set({ me: withStudio(r.me) });
     return r;
   } catch (e) {
     toast((e as Error).message, true);
@@ -106,9 +117,9 @@ let holding = false;
 const waiting: NewsView[] = [];
 export async function suspense<T>(path: string, body: object, ms: number): Promise<T | null> {
   holding = true;
-  const [r] = await Promise.all([call<{ result: T; me: MeView }>('POST', path, body).catch((e: Error) => e), new Promise((ok) => setTimeout(ok, ms))]);
+  const [r] = await Promise.all([call<{ result: T; me: MeView }>('POST', path, { at: state.me?.studio?.id, ...body }).catch((e: Error) => e), new Promise((ok) => setTimeout(ok, ms))]);
   holding = false;
-  if (!(r instanceof Error)) set({ me: r.me });
+  if (!(r instanceof Error)) set({ me: withStudio(r.me) });
   else toast(r.message, true);
   for (const n of waiting.splice(0)) onNews(n);
   return r instanceof Error ? null : r.result;
@@ -143,7 +154,7 @@ function leave() {
 async function enter(me: MeView) {
   const [market, news] = await Promise.all([load<MarketView>('market'), load<NewsView[]>('news')]);
   applyMarket(market);
-  set({ me, news, phase: 'ready', tab: 'company' });
+  set({ me: withStudio(me), news, phase: 'ready', tab: 'company' });
   connect();
 }
 function applyMarket(m: MarketView) {
@@ -155,9 +166,12 @@ function applyMarket(m: MarketView) {
 export async function refreshMe() {
   const me = await load<MeView>('me').catch(() => null);
   if (!me || state.phase !== 'ready' || holding) return;
-  const old = state.me?.studio?.offer, fresh = me.studio?.offer;
-  set({ me });
-  if (fresh && fresh.until !== old?.until && (state.tab !== 'company' || state.sheet)) toast(`突發抉擇：${fresh.title}`, false, 'offer');
+  const old = state.me?.studios ?? [];
+  set({ me: withStudio(me) });
+  for (const s of me.studios) {
+    const seen = s.offer && old.find((x) => x.id === s.id)?.offer?.until === s.offer.until, here = state.me?.studio?.id === s.id && state.tab === 'company' && !state.sheet;
+    if (s.offer && !seen && !here) toast(`${me.studios.length > 1 ? `${s.name}・` : ''}突發抉擇：${s.offer.title}`, false, { offer: s.id });
+  }
 }
 
 let fetching = false;
@@ -217,18 +231,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
 
 // ───────── 由即時股價推算的數字 ─────────
 
+/** 老闆手上這間公司現在值多少。 */
+export function liveStake(s: State, st: StudioView) {
+  const c = st.status === 'listed' ? s.companies.find((x) => x.id === st.id) : undefined;
+  return c && s.prices[c.id] ? c.shares * st.ownership * s.prices[c.id]! : Math.max(0, st.value);
+}
 /** 總資產的三個部分，跟著股價每秒變動。 */
 export function liveParts(s: State) {
-  const { me, prices, companies } = s;
+  const { me, prices } = s;
   if (!me) return { cash: 0, stocks: 0, company: 0, total: 0 };
   let cash = me.cash, stocks = 0, company = 0;
   for (const o of me.orders) if (o.side === 'buy') cash += o.qty * o.limit * (1 + CFG.fee);
   for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
-  const st = me.studio;
-  if (st) {
-    const c = st.status === 'listed' ? companies.find((x) => x.id === st.id) : undefined;
-    company = c && prices[c.id] ? c.shares * st.ownership * prices[c.id]! : Math.max(0, st.value);
-  }
+  for (const st of me.studios) company += liveStake(s, st);
   return { cash, stocks, company, total: cash + stocks + company };
 }
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);

@@ -71,6 +71,7 @@ export interface StudioView extends Staffing {
   ownership: number;
   raiseAt: number;
   totalProfit: number;
+  resumePrice: number | null; // 用這間公司的資金買履歷的價錢；null＝今天買完了
 }
 export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
 export interface MeView {
@@ -82,7 +83,6 @@ export interface MeView {
   talents: Record<string, number>;
   resumes: number;
   pity: { sr: number; ssr: number };
-  resumePrice: number | null; // 用公司資金買履歷的價錢；null＝今天賣完了
   tasks: { bonus: boolean; list: { text: string; goal: number; now: number }[] };
   goals: string[];
   realized: number;
@@ -93,7 +93,7 @@ export interface MeView {
   networth: number;
   growth: number;
   weekEnds: number;
-  studio: StudioView | null;
+  studios: StudioView[];
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   orders: OrderView[];
 }

@@ -272,13 +272,21 @@ export class Game {
     need(c.status === 'listed', c.status === 'private' ? `${c.name}還沒上市` : `${c.name}已經下市`);
     return c;
   }
-  studioOf(userId: number) {
-    for (const c of this.companies.values()) if (c.ownerId === userId && c.status !== 'retired') return c;
-    return null;
+  /** 玩家名下還在營運的公司，先開的在前面。 */
+  studiosOf = (userId: number) => [...this.companies.values()].filter((c) => c.ownerId === userId && c.status !== 'retired');
+  studioOf = (userId: number) => this.studiosOf(userId)[0] ?? null;
+  private focus = 0;
+  /** 指定接下來的公司動作要做在哪一間；沒指定時是第一間。 */
+  at<T>(companyId: unknown, fn: () => T): T {
+    const old = this.focus;
+    this.focus = typeof companyId === 'number' ? companyId : 0;
+    try { return fn(); } finally { this.focus = old; }
   }
-  private ownStudio(userId: number) {
-    const c = this.studioOf(userId);
-    need(c, '你還沒有公司，先開一間吧');
+  ownStudio(userId: number) {
+    const list = this.studiosOf(userId);
+    need(list.length, '你還沒有公司，先開一間吧');
+    const c = this.focus ? list.find((x) => x.id === this.focus) : list[0];
+    need(c, '這間公司不是你的');
     return c;
   }
   active() {
@@ -320,12 +328,15 @@ export class Game {
     this.userOrders(userId).reduce((s, o) => s + (o.companyId === companyId && o.side === 'sell' ? o.qty : 0), 0);
   reserve = (o: Order) => (o.side === 'buy' ? round2(o.qty * o.limit * (1 + CFG.fee)) : 0);
 
+  /** 老闆手上這間公司值多少。 */
+  stake = (s: Company) => (s.status === 'listed' ? s.founderShares * this.price(s) : Math.max(0, this.fairValue(s)));
+
   /** 淨資產的組成；cash 包含掛單凍結的錢。 */
   worthParts(userId: number) {
     let cash = this.user(userId).cash, stocks = 0;
     for (const o of this.userOrders(userId)) cash += this.reserve(o);
     for (const [cid, h] of this.holdings.get(userId) ?? []) stocks += h.qty * this.price(this.company(cid));
-    const s = this.studioOf(userId), company = !s ? 0 : s.status === 'listed' ? s.founderShares * this.price(s) : Math.max(0, this.fairValue(s));
+    const company = this.studiosOf(userId).reduce((n, s) => n + this.stake(s), 0);
     return { cash: round2(cash), stocks: round2(stocks), company: round2(company) };
   }
   networth(userId: number) {
@@ -489,11 +500,13 @@ export class Game {
 
   // ───────── 人才與抽卡 ─────────
 
+  /** 正在上班的人才，不管在哪一間。 */
+  working = (userId: number) => new Set(this.studiosOf(userId).flatMap((c) => c.team.map((m) => m.id)));
   /** 把收藏的人才派進公司，占一個座位。 */
   assign(userId: number, talent: unknown) {
     const u = this.user(userId), c = this.ownStudio(userId);
     need(typeof talent === 'string' && Object.hasOwn(u.talents, talent), '你還沒有這位人才');
-    need(!c.team.some((m) => m.id === talent), '已經在公司上班了');
+    need(!this.working(userId).has(talent), '已經在公司上班了');
     need(headcount(c) < seats(c.floors), '座位滿了，先加蓋樓層或請一名員工離職');
     c.team.push({ id: talent, star: u.talents[talent]! });
     this.recount(c);
@@ -502,7 +515,7 @@ export class Game {
   assignMany(userId: number, talents: unknown) {
     const u = this.user(userId), c = this.ownStudio(userId);
     need(Array.isArray(talents) && talents.length <= TALENTS.length && talents.every((t) => typeof t === 'string' && Object.hasOwn(u.talents, t)), '你還沒有這些人才');
-    const free = seats(c.floors) - headcount(c), list = [...new Set(talents as string[])].filter((t) => !c.team.some((m) => m.id === t)).map((id) => ({ id, star: u.talents[id]! }));
+    const free = seats(c.floors) - headcount(c), list = [...new Set(talents as string[])].filter((t) => !this.working(userId).has(t)).map((id) => ({ id, star: u.talents[id]! }));
     need(list.length, '他們都已經在公司上班了');
     need(free > 0, '座位滿了，先加蓋樓層或請一名員工離職');
     const joined = strongest(list, free);
@@ -540,7 +553,7 @@ export class Game {
       if (rarity === 'SSR' && old === 0) this.event('talent', 'up', `${u.name}挖到傳說人才「${talentById.get(id)!.name}」`, studio);
     }
     // 公司裡的同一位人才跟著升星
-    if (studio) { for (const m of studio.team) m.star = u.talents[m.id]!; this.dirty.companies.add(studio.id); }
+    for (const s of this.studiosOf(userId)) for (const m of s.team) m.star = u.talents[m.id]!;
     this.dirty.users.add(userId);
     this.count(userId, ...Array.from({ length: times }, () => 'draw' as const));
     this.onUserChange(userId);
@@ -584,9 +597,9 @@ export class Game {
     return { bonus: d.bonus, list: tasksOf(u.id, d.day).map((i) => ({ text: TASKS[i]!.text, goal: TASKS[i]!.goal, now: Math.min(TASKS[i]!.goal, d.count[TASKS[i]!.key]) })) };
   }
   progress(u: User): Progress {
-    const c = this.studioOf(u.id), owned = Object.keys(u.talents);
+    const all = this.studiosOf(u.id), owned = Object.keys(u.talents), top = (f: (c: Company) => number) => Math.max(0, ...all.map(f));
     return {
-      stats: u.stats, floors: c?.floors ?? 0, staff: c ? headcount(c) : 0, listed: c?.status === 'listed', worth: this.networth(u.id), crowns: u.crowns, busts: u.busts,
+      stats: u.stats, floors: top((c) => c.floors), staff: top(headcount), listed: all.some((c) => c.status === 'listed'), worth: this.networth(u.id), crowns: u.crowns, busts: u.busts,
       cards: owned.length, ssr: owned.filter((id) => talentById.get(id)!.rarity === 'SSR').length, maxStar: Math.max(0, ...Object.values(u.talents)), holdings: this.holdings.get(u.id)?.size ?? 0,
     };
   }
@@ -1057,7 +1070,7 @@ export class Game {
         if (c.debtUntil && now >= c.debtUntil) { broke.push(c); continue; }
         const rate = this.rate(c);
         const full = c.lastCollect + offlineCapMs(c);
-        if (now >= full && c.pending >= 1 && skillSum(c.team, 'auto')) { this.collect(c.ownerId!, true); c.ema = c.ema * emaKeep + rate * (1 - emaKeep); c.works *= emaKeep; }
+        if (now >= full && c.pending >= 1 && skillSum(c.team, 'auto')) { this.at(c.id, () => this.collect(c.ownerId!, true)); c.ema = c.ema * emaKeep + rate * (1 - emaKeep); c.works *= emaKeep; }
         else {
         c.pending += (rate * Math.max(0, Math.min(now, full) - prev)) / HOUR;
         c.works *= emaKeep;

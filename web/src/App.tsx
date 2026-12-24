@@ -13,7 +13,7 @@ import { Log, Ranking } from './Records.tsx';
 import { Modals } from './Modal.tsx';
 import { Scene } from './Scene.tsx';
 import { Quote } from './Quote.tsx';
-import { big, change, liveParts, livePending, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
+import { big, change, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
 import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
@@ -146,7 +146,7 @@ function Alerts() {
 
 function Toasts() {
   const toasts = useStore((s) => s.toasts);
-  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => set(t.go === 'offer' ? { tab: 'company', sheet: null } : { sheet: t.go as number, tall: true })}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
+  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => { if (typeof t.go === 'object') { manage(t.go.offer); set({ tab: 'company', sheet: null }); } else set({ sheet: t.go as number, tall: true }); }}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
 }
 
 export function App() {
