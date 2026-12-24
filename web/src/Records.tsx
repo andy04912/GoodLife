@@ -1,6 +1,6 @@
 // 排行榜、快報、帳本與設定。
 import { useEffect, useState } from 'react';
-import type { LedgerView, NewsView, RankingView } from '../../shared/api.ts';
+import type { LedgerView, LogView, NewsView, RankingView } from '../../shared/api.ts';
 import { INDUSTRIES, weekStart, type IndustryId } from '../../shared/economy.ts';
 import { ago, big, int, load, logout, set, setLow, useStore } from './store.ts';
 import { BossFace } from './Emblem.tsx';
@@ -36,11 +36,11 @@ export function Ranking() {
 }
 
 export function Log() {
-  const [view, setView] = useState<'news' | 'ledger'>('news'), low = useStore((s) => s.low), name = useStore((s) => s.me!.name);
+  const [view, setView] = useState<'news' | 'logs' | 'ledger'>('news'), low = useStore((s) => s.low), name = useStore((s) => s.me!.name);
   return (
     <div className="stack">
-      <div className="seg"><button aria-pressed={view === 'news'} onClick={() => setView('news')}>城市快報</button><button aria-pressed={view === 'ledger'} onClick={() => setView('ledger')}>個人帳本</button></div>
-      {view === 'news' ? <News /> : <Ledger />}
+      <div className="seg"><button aria-pressed={view === 'news'} onClick={() => setView('news')}>城市快報</button><button aria-pressed={view === 'logs'} onClick={() => setView('logs')}>公司紀錄</button><button aria-pressed={view === 'ledger'} onClick={() => setView('ledger')}>個人帳本</button></div>
+      <div key={view} className="stack">{view === 'news' ? <News /> : view === 'logs' ? <Logs /> : <Ledger />}</div>
       <div className="card"><header><b>{name}</b><button className="link" onClick={() => void logout()}>登出</button></header>
         <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label></div>
     </div>
@@ -57,6 +57,14 @@ function News() {
       {news.map((n) => { const inner = <><em className={n.kind}>{LABEL[n.kind]}</em><span>{n.text}<small>{ago(n.t, now)}<Effects of={n} /></small></span></>; return <li key={n.id}>{n.companyId ? <button onClick={() => set({ sheet: n.companyId })}>{inner}</button> : <div>{inner}</div>}</li>; })}
     </ul>
   );
+}
+
+/** 公司資金的每一筆進出，加上突發事件的結果。 */
+function Logs() {
+  const rows = usePoll<LogView[]>('logs'), now = useMinute();
+  if (!rows) return <p className="hint">載入中…</p>;
+  if (!rows.length) return <p className="hint">還沒有紀錄。收成、請人、突發抉擇的結果都會記在這裡。</p>;
+  return <ul className="rows logs">{rows.map((r, i) => { const x = <><span>{r.text}<small>{ago(r.t, now)}</small></span>{r.amount !== null ? <b className={`px ${r.tone}`}>{r.amount >= 0 ? '+' : '−'}{int(Math.abs(r.amount))}</b> : r.tone && <b className={`px ${r.tone}`}>{r.tone === 'up' ? '▲' : '▼'}</b>}</>; return <li key={i}>{x}</li>; })}</ul>;
 }
 
 const KIND: Record<LedgerView['kind'], string> = { buy: '買進', sell: '賣出', dividend: '分紅', collect: '公司收入', inject: '投進公司', buyout: '下市收購', expire: '掛單到期', bust: '倒閉歸零', comeback: '東山再起金' };

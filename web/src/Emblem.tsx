@@ -1,17 +1,10 @@
 // 公司標誌、頭像與賺賠文字。
-import type { IndustryId } from '../../shared/economy.ts';
+import type { Logo } from '../../shared/logos.ts';
+import { LogoMark } from './Logo.tsx';
 import { useBossFace, usePersonFace, useTalentFace } from './portrait.ts';
 import { int, pct, tone } from './store.ts';
 
-const HUE: Record<IndustryId, [string, string]> = {
-  tech: ['#5fb4ff', '#1f5fc4'], bio: ['#5fe0a8', '#13805a'], food: ['#ffb765', '#c65a17'], show: ['#ff8ab8', '#b02a66'], ship: ['#6fdcec', '#1a7f95'], energy: ['#ffdd6b', '#b98408'], farm: ['#b4e36a', '#4f8f1c'], sport: ['#ff9583', '#c23a28'],
-};
-const SHAPES = ['22%', '50%', '50% 50% 22% 22%', '50% 14% 50% 14%'];
-/** 每家公司固定的標誌：產業決定顏色，編號決定形狀，取名稱裡最有代表性的一個字。 */
-export function Emblem({ id, name, industry, size = 42 }: { id: number; name: string; industry: IndustryId; size?: number }) {
-  const [a, b] = HUE[industry], chars = [...name], char = chars[id % Math.min(2, chars.length)]!;
-  return <span className="emblem" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.5, borderRadius: SHAPES[id % SHAPES.length], background: `linear-gradient(145deg, ${a}, ${b})` }}>{char}</span>;
-}
+export const Emblem = ({ c, size = 42 }: { c: { logo: Logo }; size?: number }) => <LogoMark logo={c.logo} size={size} />;
 
 const Face = ({ url, label }: { url: string | null; label: string }) => <span className="face1">{url ? <img src={url} alt="" /> : label[0]}</span>;
 export const BossFace = ({ userId }: { userId: number }) => <Face url={useBossFace(userId)} label="闆" />;

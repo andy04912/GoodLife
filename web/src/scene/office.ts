@@ -1,11 +1,13 @@
 // 自己的大樓：依樓層、部門人數與產業擺出室內。員工人數與遊戲裡的真實人數一致。
 import * as THREE from 'three';
+import type { Logo } from '../../../shared/logos.ts';
 import { CFG, DEPT_IDS, type DeptId, type IndustryId } from '../../../shared/economy.ts';
-import { Baker, C, OUTFITS, canvasTexture, crowd, pick, reseed, rnd, sample, type Person } from './kit.ts';
+import { Baker, C, OUTFITS, canvasTexture, crowd, drawLogo, pick, reseed, rnd, sample, type Person } from './kit.ts';
 
 export interface OfficeState {
   id: number;
   name: string;
+  logo: Logo;
   industry: IndustryId;
   floors: number;
   building: boolean;
@@ -299,11 +301,13 @@ function sign(o: OfficeState) {
   const g = new THREE.Group(), map = canvasTexture(1024, 170, (c, w, h) => {
     c.fillStyle = '#1a1210';
     c.fillRect(0, 0, w, h);
-    c.font = "800 108px 'Noto Sans TC Variable', sans-serif";
-    c.textAlign = 'center';
+    c.font = "800 108px 'Chiron GoRound TC Variable', sans-serif";
     c.textBaseline = 'middle';
     c.fillStyle = '#ffd596';
-    c.fillText(o.name, w / 2, h / 2 + 6, w - 60);
+    // 標誌加店名一起置中
+    const mark = 128, gap = 26, text = Math.min(c.measureText(o.name).width, w - 60 - mark - gap), left = (w - text - mark - gap) / 2;
+    c.fillText(o.name, left + mark + gap, h / 2 + 6, text);
+    drawLogo(c, o.logo, left, (h - mark) / 2, mark);
   });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 1.035), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
   const frame = new Baker();

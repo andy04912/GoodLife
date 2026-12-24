@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { CFG, INDUSTRIES, SYNERGY, floorCost, floorTimeMs, underwriteFee } from '../../shared/economy.ts';
 import { act, int, span, toast, useStore } from './store.ts';
 import { CompanyNav } from './Company.tsx';
+import { ask } from './Modal.tsx';
 import { Confirm, Quick } from './ui.tsx';
 
 export function Expand() {
@@ -13,7 +14,8 @@ export function Expand() {
   const money = ((s.value * p) / (1 - p)) * (1 - underwriteFee(s));
   const inject = (e: FormEvent) => {
     e.preventDefault();
-    void run(async () => { if (await act('studio/inject', { amount: Number(amount) })) { toast(`投進公司 ${int(Number(amount))}`); setAmount(''); } });
+    const n = Number(amount);
+    void run(async () => { if (!await ask({ title: `把 ${int(n)} 投進公司？`, yes: '投進去', lines: [{ text: `個人現金 −${int(n)}`, tone: 'down' }, { text: `公司資金 +${int(n)}`, tone: 'up' }], text: '投進去就不能直接拿回來，會變成公司價值。' })) return; if (await act('studio/inject', { amount: Number(amount) })) { toast(`投進公司 ${int(Number(amount))}`); setAmount(''); } });
   };
   return (
     <div className="stack">
@@ -40,7 +42,7 @@ export function Expand() {
               <p className="hint">發行新股換資金，錢只進公司。你的持股和之後的分紅都會變少。</p>
               <label>釋出 {pct}% 股份<input type="range" min={(listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100} max={(listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
               <div className="line"><p>約募得 <b>{int(money)}</b><br />持股剩 <b>{(s.ownership * (1 - p) * 100).toFixed(1)}%</b></p>
-                <Confirm sure="確定，不能反悔" disabled={busy} onRun={() => void run(async () => { if (await act(listed ? 'studio/raise' : 'studio/ipo', { pct: p })) toast(listed ? '增資完成' : '敲鐘上市！'); })}>{listed ? '增資發行' : '敲鐘上市'}</Confirm></div>
+                <Confirm disabled={busy} about={{ title: listed ? `增資 ${pct}%？` : `讓「${s.name}」上市？`, text: listed ? undefined : '上市後就不能再變回私人公司。', yes: listed ? '發行新股' : '敲鐘', lines: [{ text: `公司資金約 +${int(money)}`, tone: 'up' }, { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(s.ownership * (1 - p) * 100).toFixed(1)}%`, tone: 'down' }, { text: '之後的分紅照持股比例分給股東', tone: 'down' }] }} onRun={() => void run(async () => { if (await act(listed ? 'studio/raise' : 'studio/ipo', { pct: p })) toast(listed ? '增資完成' : '敲鐘上市！'); })}>{listed ? '增資發行' : '敲鐘上市'}</Confirm></div>
             </>
           )}
       </section>

@@ -1,6 +1,7 @@
 // 街道與周圍的公司大樓。
 import * as THREE from 'three';
-import { Baker, C, OUTFITS, canvasTexture, crowd, pick, reseed, rnd, type Person } from './kit.ts';
+import type { Logo } from '../../../shared/logos.ts';
+import { Baker, C, OUTFITS, canvasTexture, crowd, drawLogo, pick, reseed, rnd, type Person } from './kit.ts';
 
 export function buildStreet() {
   reseed(77);
@@ -42,7 +43,7 @@ export function buildCars() {
   });
 }
 
-export interface Neighbor { id: number; name: string; size: number } // size：0–1，越大越高
+export interface Neighbor { id: number; name: string; logo: Logo; size: number } // size：0–1，越大越高
 
 const LOTS: [x: number, z: number, w: number, d: number, tall: number][] = [
   [-15, -10, 7, 7, 1], [20.5, -9, 7, 8, 1], [-9, -22, 7, 6, 1.35], [8, -23, 6.5, 6, 1.3], [-23, -13, 7, 7, 1.3], [21, 1, 7, 7, 0.6], [-19, 0, 6, 7, 0.6], [-1, -25, 7, 6, 1.2],
@@ -93,11 +94,12 @@ export function buildNeighbors(list: Neighbor[]) {
     const map = canvasTexture(512, 128, (c, cw, ch) => {
       c.fillStyle = '#0c1424';
       c.fillRect(0, 0, cw, ch);
-      c.font = "700 74px 'Noto Sans TC Variable', sans-serif";
-      c.textAlign = 'center';
+      c.font = "700 74px 'Chiron GoRound TC Variable', sans-serif";
       c.textBaseline = 'middle';
       c.fillStyle = ['#ffd9a0', '#bfe0ff', '#ffc2b0', '#c9f2d9'][i % 4]!;
-      c.fillText(n.name, cw / 2, ch / 2 + 5, cw - 30);
+      const mark = 92, gap = 14, text = Math.min(c.measureText(n.name).width, cw - 30 - mark - gap), left = (cw - text - mark - gap) / 2;
+      c.fillText(n.name, left + mark + gap, ch / 2 + 5, text);
+      drawLogo(c, n.logo, left, (ch - mark) / 2, mark);
     });
     const s = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }));
     s.position.set(x, h + 1.4, z + d / 2 - 0.1);

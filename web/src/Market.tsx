@@ -4,7 +4,7 @@ import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.
 import { Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { change, int, liveParts, load, set, useSparks, useStore } from './store.ts';
-import { Delta, HEAT, HeatBar, heatLevel } from './ui.tsx';
+import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
   const [filter, setFilter] = useState<IndustryId | null>(null), [mode, setMode] = useState<'all' | 'gain' | 'loss'>('all');
@@ -25,7 +25,7 @@ export function Market() {
       </div>
       <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
-      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}>{c.name}<small>{c.owner}・{c.floors} 層樓</small></button></li>)}</ul></>}
+      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.floors} 層樓</small></span></button></li>)}</ul></>}
     </div>
   );
 }
@@ -34,10 +34,10 @@ function Row({ c }: { c: CompanyView }) {
   const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), sparks = useSparks();
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
-      <Emblem id={c.id} name={c.name} industry={c.industry} />
+      <Emblem c={c} />
       <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</span>
       <Spark data={sparks[c.id]} now={price} />
-      <span className="px">{price.toFixed(2)}<Delta x={change(c, price)} /></span>
+      <span className="px"><Tick v={price} /><Delta x={change(c, price)} /></span>
     </button></li>
   );
 }

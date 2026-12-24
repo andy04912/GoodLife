@@ -73,7 +73,7 @@ function Holdings() {
     <ul className="holds">
       {rows.map((h) => { const v = h.qty * h.price, c = h.c!; return (
         <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}>
-          <Emblem id={c.id} name={c.name} industry={c.industry} />
+          <Emblem c={c} />
           <span className="who2"><b>{c.name}</b><small>{int(h.qty)} 股・均價 {(h.cost / h.qty).toFixed(2)}</small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Gain v={v - h.cost} base={h.cost} plain /></span>

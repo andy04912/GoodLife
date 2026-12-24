@@ -7,9 +7,10 @@ import {
   type DeptId, type IndustryId, type Staffing, type Wage,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
-import { GACHA, RARITY, TALENTS, skillSum, strongest, talentById, type Rarity } from '../shared/talents.ts';
-import { BUST, GAMBLES, NEWCOMERS, TIERS, type Tier } from './gambles.ts';
-import type { DrawnCard } from '../shared/api.ts';
+import { GACHA, RARITY, TALENTS, skillSum, personInfo, strongest, talentById, type Rarity } from '../shared/talents.ts';
+import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
+import type { Buff, DrawnCard, Effect } from '../shared/api.ts';
+import { defaultLogo, validLogo, type Logo } from '../shared/logos.ts';
 import { COMPANY_NEWS, INDUSTRY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from './content.ts';
 
 const MINUTE = 60_000, SAMPLE = 10 * MINUTE; // SAMPLE：多久記錄一次玩家資產
@@ -72,10 +73,14 @@ export interface Company extends Staffing {
   report: number; // 每天 00:00 公布的日獲利
   totalProfit: number;
   crown: boolean;
+  logo: Logo;
+  buffs: Buff[]; // 暫時的營收加減
 }
 
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({ realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash });
+
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId }) => ({ logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[] });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -106,6 +111,8 @@ export interface LedgerRow {
   qty: number;
   price: number;
 }
+/** 公司紀錄：公司資金的進出，以及發生在玩家身上的事。 */
+export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null }
 export interface Candle { companyId: number; res: 'm' | 'h'; t: number; o: number; h: number; l: number; c: number }
 export interface WorthRow { userId: number; t: number; cash: number; stocks: number; company: number }
 export interface WeekRow { week: number; rank: number; userId: number; name: string; growth: number; networth: number }
@@ -171,6 +178,7 @@ export const newDirty = () => ({
   candles: [] as Candle[],
   weeks: [] as WeekRow[],
   worths: [] as WorthRow[],
+  logs: [] as LogRow[],
 });
 export type Dirty = ReturnType<typeof newDirty>;
 
@@ -221,8 +229,9 @@ export class Game {
 
   private blankCompany(kind: Company['kind'], name: string, industry: IndustryId, motto: string): Company {
     const now = this.meta.now;
+    const id = this.nextId.company++;
     const c: Company = {
-      id: this.nextId.company++, kind, ownerId: null, name, industry, motto, status: 'private',
+      ...companyDefaults({ id, name, industry }), id, kind, ownerId: null, name, industry, motto, status: 'private',
       shares: 0, founderShares: 0, lp: 0, fund: 0, ema: 0, hype: 0, treasury: 0, pending: 0, works: 0,
       ...newStaffing(), offer: null, nextOffer: now + 0.4 * HOUR, offered: [], nextPerson: 2, debtUntil: 0, buildUntil: 0, moraleUntil: 0,
       lastCollect: now, foundedAt: now, listedAt: 0, lastRaise: 0, dayOpen: 0, report: 0, totalProfit: 0, crown: false,
@@ -281,7 +290,17 @@ export class Game {
     return base * Math.exp(this.meta.cycles[i] - (amp * amp) / 2);
   }
   morale = (c: Company) => (this.meta.now < c.moraleUntil ? CFG.payCutOutput : 1);
-  rate = (c: Company) => studioRate(c, this.cycle(c.industry), this.morale(c));
+  /** 暫時加減合起來的營收倍率。 */
+  boost = (c: Company) => Math.max(0.2, c.buffs.reduce((n, b) => n + (b.until > this.meta.now ? b.pct : 0), 1));
+  rate = (c: Company) => studioRate(c, this.cycle(c.industry) * this.boost(c), this.morale(c));
+  private addBuff(c: Company, name: string, pct: number, hours: number) {
+    c.buffs = [...c.buffs.filter((b) => b.until > this.meta.now), { name, pct, until: this.meta.now + hours * HOUR }];
+    this.dirty.companies.add(c.id);
+  }
+  /** 寫進公司紀錄；amount 是公司資金的變化。 */
+  private log(userId: number, text: string, c: Company | null = null, amount: number | null = null, tone: LogRow['tone'] = amount === null ? null : amount >= 0 ? 'up' : 'down') {
+    this.dirty.logs.push({ userId, t: this.meta.now, text, amount: amount === null ? null : round2(amount), tone, companyId: c?.id ?? null });
+  }
   fairValue(c: Company) {
     return c.kind === 'npc'
       ? c.fund * this.cycle(c.industry) * CFG.peDays
@@ -327,7 +346,7 @@ export class Game {
 
   // ───────── 工作室 ─────────
 
-  found(userId: number, rawName: unknown, industry: unknown, rawMotto: unknown = '') {
+  found(userId: number, rawName: unknown, industry: unknown, rawMotto: unknown = '', logo: unknown = undefined) {
     const u = this.user(userId);
     need(!this.studioOf(userId), '你已經有公司了');
     need(typeof rawName === 'string' && typeof rawMotto === 'string', '請輸入公司名稱');
@@ -336,14 +355,25 @@ export class Game {
     need([...motto].length <= 30, '標語最多 30 個字');
     need(!this.active().some((c) => c.name === name), '已經有同名的公司');
     need(typeof industry === 'string' && Object.hasOwn(INDUSTRIES, industry), '請選擇產業');
+    need(logo === undefined || validLogo(logo), '沒有這個標誌');
     const c = this.blankCompany('studio', name, industry as IndustryId, motto);
     c.ownerId = userId;
+    if (logo) c.logo = { i: logo.i, c: logo.c, s: logo.s };
     c.ema = this.rate(c);
     // 開業本身會讓淨資產增加，同步調高基準，免得開業當週的成長率灌水
     this.grant(u, this.fairValue(c));
     this.event('founded', null, `${u.name}的「${name}」開張了，進軍${INDUSTRIES[c.industry].name}業`, c);
     this.onUserChange(userId);
     return c;
+  }
+
+  setLogo(userId: number, logo: unknown) {
+    const c = this.ownStudio(userId);
+    need(validLogo(logo), '沒有這個標誌');
+    c.logo = { i: logo.i, c: logo.c, s: logo.s };
+    this.dirty.companies.add(c.id);
+    this.listVersion++;
+    this.onUserChange(userId);
   }
 
   /** 白得的資產（開業估值、東山再起金）算進本金，不算賺的。 */
@@ -367,6 +397,7 @@ export class Game {
     c.totalProfit += profit;
     c.lastCollect = this.meta.now;
     this.clearDebt(c);
+    this.log(userId, auto ? '自動收成' : '收成', c, profit - pool);
     this.credit(userId, income, 'collect', c);
     if (c.status === 'listed') this.payDividend(c, pool / total);
     if (!auto) this.count(userId, 'collect');
@@ -386,14 +417,16 @@ export class Game {
     }
     c.treasury = round2(c.treasury + amount);
     this.clearDebt(c);
+    this.log(userId, '老闆投入個人現金', c, amount);
     this.credit(userId, -amount, 'inject', c, newShares, newShares ? this.price(c) : 0);
     return { amount, newShares };
   }
 
-  private spend(c: Company, cost: number) {
+  private spend(c: Company, cost: number, what: string) {
     need(c.treasury >= cost, '公司資金不夠');
     c.treasury = round2(c.treasury - cost);
     c.works += cost;
+    this.log(c.ownerId!, what, c, -cost);
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
   }
@@ -413,8 +446,9 @@ export class Game {
   hire(userId: number, dept: unknown) {
     const c = this.ownStudio(userId), d = this.dept(dept), cost = hireCost(c);
     need(headcount(c) < seats(c.floors), '座位滿了，先加蓋樓層');
-    this.spend(c, cost);
-    const person = { id: c.nextPerson++, d };
+    const person = { id: c.nextPerson, d };
+    this.spend(c, cost, `招募${personInfo(c.id, person.id).name}進${DEPTS[d].name}`);
+    c.nextPerson++;
     c.people.push(person);
     this.recount(c);
     this.count(userId, 'hire', 'grow');
@@ -424,7 +458,7 @@ export class Game {
   train(userId: number, dept: unknown) {
     const c = this.ownStudio(userId), d = this.dept(dept), cost = trainCost(c, d);
     need(c.dept[d].n > 0 || c.team.some((m) => talentById.get(m.id)!.dept === d), `${DEPTS[d].name}還沒有人，先招募`);
-    this.spend(c, cost);
+    this.spend(c, cost, `${DEPTS[d].name}培訓到 ${c.dept[d].lv + 1} 級`);
     c.dept[d].lv++;
     this.count(userId, 'grow');
     return { cost };
@@ -439,7 +473,7 @@ export class Game {
   move(userId: number, personId: unknown, to: unknown) {
     const c = this.ownStudio(userId), p = this.personOf(c, personId), d = this.dept(to), cost = moveCost(c);
     need(p.d !== d, '他已經在這個部門了');
-    this.spend(c, cost);
+    this.spend(c, cost, `${personInfo(c.id, p.id).name}調到${DEPTS[d].name}`);
     p.d = d;
     this.recount(c);
     return { cost };
@@ -447,7 +481,7 @@ export class Game {
   /** 請員工離職，空出座位；資遣費跟調職費一樣。 */
   fire(userId: number, personId: unknown) {
     const c = this.ownStudio(userId), p = this.personOf(c, personId), cost = moveCost(c);
-    this.spend(c, cost);
+    this.spend(c, cost, `${personInfo(c.id, p.id).name}的資遣費`);
     c.people = c.people.filter((x) => x !== p);
     this.recount(c);
     return { cost };
@@ -499,7 +533,7 @@ export class Game {
       const full = old >= GACHA.maxStar, star = full ? old : old + 1, refund = full ? RARITY[rarity].refund : 0;
       // 退回的履歷平均一定少於 1 份，否則滿星後可以無限抽
       const bonus = full && !refund && studio ? Math.round(Math.max(200, studio.ema * GACHA.bonusHours)) : 0;
-      if (bonus) { studio!.treasury = round2(studio!.treasury + bonus); this.clearDebt(studio!); }
+      if (bonus) { studio!.treasury = round2(studio!.treasury + bonus); this.log(userId, `重複抽到${talentById.get(id)!.name}的獎金`, studio, bonus); this.clearDebt(studio!); }
       u.talents[id] = star;
       u.resumes += refund;
       cards.push({ id, star, fresh: old === 0, refund, bonus });
@@ -521,7 +555,7 @@ export class Game {
   buyResume(userId: number) {
     const u = this.user(userId), c = this.ownStudio(userId), cost = this.resumePrice(c, u), day = dayIndex(this.meta.now);
     need(cost !== null, '今天的履歷賣完了，明天再來');
-    this.spend(c, cost);
+    this.spend(c, cost, '買一份履歷');
     u.bought = { day, n: (u.bought.day === day ? u.bought.n : 0) + 1 };
     u.resumes++;
     this.dirty.users.add(userId);
@@ -590,7 +624,7 @@ export class Game {
   build(userId: number) {
     const c = this.ownStudio(userId), cost = floorCost(c.floors);
     need(!c.buildUntil, '已經在加蓋了');
-    this.spend(c, cost);
+    this.spend(c, cost, `加蓋 ${c.floors + 1} 樓`);
     c.buildUntil = this.meta.now + floorTimeMs(c);
     this.count(userId, 'build');
     this.listVersion++;
@@ -620,11 +654,27 @@ export class Game {
     const { gamble, until, base } = c.offer, g = GAMBLES[gamble]!;
     return {
       title: g.title, text: g.text, until,
-      choices: g.choices.map(({ tier, label }) => {
-        const t = TIERS[tier], loss = Math.round(base * t.loss);
-        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > c.treasury };
+      choices: g.choices.map((x) => {
+        const { tier, label } = x, t = TIERS[tier], loss = Math.round(base * t.loss);
+        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > c.treasury, win: this.extras(c, x, true), lose: tier === 'safe' ? [] : this.extras(c, x, false) };
       }),
     };
+  }
+
+  /** 金額以外的效果，寫成看得懂的句子；選之前和揭曉時用同一份。 */
+  private extras(c: Company, x: Choice, win: boolean): Effect[] {
+    const out: Effect[] = [], change = win ? x.boost : x.bane, hype = TIERS[x.tier].hype * (win ? 1 : -1.2), sign = (n: number) => `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) * 100)}%`;
+    if (change) out.push({ text: `營收 ${sign(change[0])}，持續 ${change[1]} 小時`, tone: win ? 'up' : 'down' });
+    if (win && x.picks) out.push({ text: `${x.picks} 檔股票會真的上漲，選完就告訴你是哪${x.picks > 1 ? '幾檔' : '一檔'}`, tone: 'up' });
+    if (c.status === 'listed' && hype) out.push({ text: `自家股價約 ${sign(hype)}`, tone: win ? 'up' : 'down' });
+    return out;
+  }
+  /** 挑幾檔股票，十五分鐘內真的漲上去；消息晚五分鐘才公開，讓選的人有時間先買。 */
+  private risers(c: Company, n: number) {
+    const { meta, rng } = this, pool = this.active().filter((x) => x.status === 'listed' && x.id !== c.id && !meta.crises.some((k) => k.id === x.id)), picks: { c: Company; pct: number }[] = [];
+    while (picks.length < n && pool.length) picks.push({ c: pool.splice(Math.floor(rng.uniform() * pool.length), 1)[0]!, pct: 0.08 + 0.08 * rng.uniform() });
+    for (const p of picks) meta.drifts.push({ target: 'price', id: p.c.id, perMs: Math.log(1 + p.pct) / (15 * MINUTE), from: meta.now + MINUTE, until: meta.now + 16 * MINUTE });
+    return picks;
   }
 
   private chance = (c: Company, tier: Tier) => Math.min(1, TIERS[tier].chance + (tier === 'safe' ? 0 : skillSum(c.team, 'luck')));
@@ -648,12 +698,23 @@ export class Game {
     }
     if (c.treasury < 0 && !c.debtUntil) c.debtUntil = this.meta.now + CFG.debtMs;
     else this.clearDebt(c);
-    const text = win ? pick.win : pick.lose!;
-    if (tier !== 'safe') this.event('gamble', win ? 'up' : 'down', `${c.name}${text}`, c);
+    const picks = win && pick.picks ? this.risers(c, pick.picks) : [], change = win ? pick.boost : pick.bane;
+    if (change) this.addBuff(c, g.title, change[0], change[1]);
+    const text = (win ? pick.win : pick.lose!).replace('{p}', picks.map((p) => `「${p.c.name}」`).join('')), tone = win ? 'up' as const : 'down' as const;
+    if (picks.length) this.meta.queue.push({ t: this.meta.now + 5 * MINUTE, kind: 'gamble', tone, text: `${c.name}${text}`, companyId: picks[0]!.c.id });
+    else if (tier !== 'safe') this.event('gamble', tone, `${c.name}${text}`, c);
+    const effects: Effect[] = [
+      { text: `公司資金 ${delta >= 0 ? '+' : '−'}${Math.abs(delta).toLocaleString('zh-TW')}`, tone },
+      ...picks.map((p) => ({ text: `${p.c.name}未來 15 分鐘約漲 ${Math.round(p.pct * 100)}%`, tone: 'up' as const, companyId: p.c.id })),
+      ...this.extras(c, { ...pick, picks: 0 }, win),
+      ...(quit ? [{ text: `${quit} 名員工離職`, tone: 'down' as const }] : []),
+    ];
+    this.log(userId, `${g.title}・${pick.label}：${text.replace(/^的/, '')}`, c, delta);
+    for (const e of effects.slice(1)) this.log(userId, e.text, e.companyId ? this.company(e.companyId) : c, null, e.tone);
     this.closeOffer(c);
     if (tier === 'safe') this.count(userId, 'decide');
     else this.count(userId, 'decide', win ? 'win' : 'lose');
-    return { win, tier, delta, quit, text, debt: c.treasury < 0 };
+    return { win, tier, delta, quit, text, debt: c.treasury < 0, effects };
   }
 
   private clearDebt(c: Company) {
@@ -682,6 +743,7 @@ export class Game {
     this.listVersion++;
     this.event('bust', 'down', text.replace('{c}', c.name), c);
     if (c.ownerId) {
+      this.log(c.ownerId, `${c.name}倒閉了`, c, null, 'down');
       const u = this.user(c.ownerId);
       u.busts++;
       this.dirty.users.add(u.id);
@@ -758,6 +820,7 @@ export class Game {
     c.listedAt = c.lastRaise = this.meta.now;
     this.dirty.companies.add(c.id);
     this.listVersion++;
+    this.log(userId, '上市募得資金', c, raised);
     this.event('ipo', 'up', `${c.name}敲鐘上市，發行價 ${this.price(c).toFixed(2)}，募得 ${Math.round(raised).toLocaleString('zh-TW')}`, c);
     this.trimMarket();
     this.onUserChange(userId);
@@ -779,6 +842,7 @@ export class Game {
     c.lastRaise = this.meta.now;
     this.dirty.companies.add(c.id);
     this.listVersion++;
+    this.log(userId, '增資募得資金', c, raised);
     this.event('raise', null, `${c.name}增資發行 ${issued.toLocaleString('zh-TW')} 股，募得 ${Math.round(raised).toLocaleString('zh-TW')}`, c);
     this.onUserChange(userId);
     return { raised, price, issued };
@@ -984,9 +1048,11 @@ export class Game {
           c.floors++;
           this.dirty.companies.add(c.id);
           this.listVersion++;
+          this.log(c.ownerId!, `${c.floors} 樓完工，多了 ${CFG.seatsPerFloor} 個座位`, c, null, 'up');
           this.event('floor', 'up', `${c.name}加蓋完工，現在有 ${c.floors} 層樓`, c);
           this.onUserChange(c.ownerId!);
         }
+        if (c.buffs.length && c.buffs.some((b) => b.until <= now)) { c.buffs = c.buffs.filter((b) => b.until > now); this.onUserChange(c.ownerId!); }
         if (c.offer ? now >= c.offer.until : now >= c.nextOffer) c.offer ? this.closeOffer(c) : this.makeOffer(c);
         if (c.debtUntil && now >= c.debtUntil) { broke.push(c); continue; }
         const rate = this.rate(c);

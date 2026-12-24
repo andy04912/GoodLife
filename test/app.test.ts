@@ -167,3 +167,18 @@ test('連續輸錯密碼會被暫時鎖住', async () => {
   for (let i = 0; i < 12; i++) last = (await c.post('login', { name: 'nobody', password: 'x' })).status;
   assert.equal(last, 429);
 });
+
+test('公司紀錄只看得到自己的；市場清單與自己的公司都帶標誌', async () => {
+  const a = await join('紀錄甲'), b = await join('紀錄乙');
+  await a.post('studio/found', { name: '紀錄公司', industry: 'food', logo: { i: 'cat', c: 3, s: 1 } });
+  await a.post('studio/inject', { amount: 5000 });
+  await a.post('studio/hire', { dept: 'rd' });
+  await store.idle();
+  const logs = (await a.get('logs')).data;
+  assert.equal(logs.length, 2);
+  assert.equal(logs[1].amount, 5000);
+  assert.match(logs[0].text, /招募/);
+  assert.equal((await b.get('logs')).data.length, 0);
+  assert.deepEqual((await a.get('me')).data.studio.logo, { i: 'cat', c: 3, s: 1 });
+  assert.ok((await b.get('market')).data.companies.every((c: any) => c.logo?.i));
+});

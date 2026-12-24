@@ -9,25 +9,28 @@ import { coins } from './effects.ts';
 import { personInfo, strongest, talentById, type Member } from '../../shared/talents.ts';
 import { Offer } from './Offer.tsx';
 import { HiringNote, PersonCard, TalentCard, hiring } from './Talent.tsx';
-import { BossFace, PersonFace, TalentFace } from './Emblem.tsx';
+import { PersonFace, TalentFace } from './Emblem.tsx';
+import { defaultLogo, type Logo } from '../../shared/logos.ts';
+import { LogoMark, pickLogo } from './Logo.tsx';
 import { act, big, int, livePending, set, span, toast, useStore } from './store.ts';
-import { Confirm, HEAT, HeatBar, Icon, heatLevel } from './ui.tsx';
+import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
 export function Founding() {
   const heat = useStore((s) => s.heat)!;
-  const [industry, setIndustry] = useState<IndustryId>('food'), [name, setName] = useState(''), [busy, setBusy] = useState(false);
-  useEffect(() => { set({ preview: { name: name.trim(), industry } }); return () => set({ preview: null }); }, [name, industry]);
+  const [industry, setIndustry] = useState<IndustryId>('food'), [name, setName] = useState(''), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Logo | null>(null), logo = picked ?? defaultLogo('', industry, 0);
+  useEffect(() => { set({ preview: { name: name.trim(), industry, logo } }); return () => set({ preview: null }); }, [name, industry, picked]);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     const motto = new FormData(e.currentTarget).get('motto');
-    if (await act('studio/found', { name, industry, motto })) toast(`「${name.trim()}」開張了`);
+    if (await act('studio/found', { name, industry, motto, logo })) toast(`「${name.trim()}」開張了`);
     setBusy(false);
   };
   return (
     <form className="stack" onSubmit={submit}>
       <h2>開一間公司</h2>
       <p className="hint">一開始只有你和一名員工。開張免費，之後放著也會自己賺錢，不用一直投錢，也不會因為沒上線就倒閉。</p>
+      <button type="button" className="brand" onClick={() => void pickLogo(logo, setPicked)}><LogoMark logo={logo} size={64} /><span><b>公司標誌</b><small>選圖案、顏色和外框，之後隨時可以換</small></span><em>設計</em></button>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
       <fieldset><legend>選一個產業，開張後不能換</legend>
@@ -64,14 +67,15 @@ export function CompanyNav() {
 
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
 function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
-  const me = useStore((x) => x.me!), now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
+  const now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
   return (
     <section className="overview">
-      <div className="line"><BossFace userId={me.id} /><span className="who2"><b>{me.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
+      <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) toast('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><b>{s.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
       <p className="note">薪水會自動從營收扣掉，不用另外付。放著不管也不會倒閉。</p>
-      <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司資金<small>每次收成自動存進七成，用來請人、培訓、加蓋</small></span><b id="treasury">{int(s.treasury)}</b></div>
+      {s.buffs.filter((b) => b.until > now).map((b) => <p key={b.name + b.until} className={`buff ${b.pct > 0 ? 'up' : 'down'}`}><b>營收 {b.pct > 0 ? '+' : '−'}{Math.round(Math.abs(b.pct) * 100)}%</b><span>{b.name}</span><small>剩 {span(b.until - now)}</small></p>)}
+      <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司資金<small>每次收成自動存進七成，用來請人、培訓、加蓋</small></span><b id="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
     </section>
   );
 }
@@ -137,7 +141,11 @@ function Wages({ s }: { s: StudioView }) {
       <div className="wages">
         {WAGES.map((w, i) => {
           const wage = i as Wage, gain = <><b>{w.name}</b><small>淨賺 {int(studioRate({ ...s, wage }, s.cycle, morale))}／時</small></>;
-          return wage === s.wage ? <span key={i} aria-current="true">{gain}</span> : <Confirm key={i} className="" sure={wage < s.wage ? '確定減薪？' : '確定加薪？'} onRun={() => void change(wage)}>{gain}</Confirm>;
+          return wage === s.wage ? <span key={i} aria-current="true">{gain}</span> : <Confirm key={i} className="" onRun={() => void change(wage)} about={{ title: `薪資改成「${w.name}」？`, yes: wage < s.wage ? '減薪' : '加薪', danger: wage < s.wage, lines: [
+            { text: `每小時薪水 ${int(payroll(s))} → ${int(payroll({ ...s, wage }))}`, tone: wage > s.wage ? 'down' : 'up' },
+            { text: `每小時淨賺 ${int(studioRate(s, s.cycle, morale))} → ${int(studioRate({ ...s, wage }, s.cycle, 1))}`, tone: studioRate({ ...s, wage }, s.cycle, 1) >= studioRate(s, s.cycle, morale) ? 'up' : 'down' },
+            ...(wage < s.wage ? [{ text: '士氣低落 6 小時，產能打八折', tone: 'down' as const }] : []),
+          ] }}>{gain}</Confirm>;
         })}
       </div>
     </div>
@@ -162,7 +170,7 @@ function Harvest({ s }: { s: StudioView }) {
       <div><small>待收成</small><strong>{int(pending)}</strong>
         <div className="meter" role="meter" aria-label="離線累積時間" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}><i style={{ width: `${fill * 100}%` }} /></div>
         <small>{left > 0 ? `${span(left)}後滿` : '滿了，快收成'}</small></div>
-      <button ref={btn} className="cta big" disabled={busy || pending < 1} onClick={collect}>收成</button>
+      <button ref={btn} className={left > 0 ? 'cta big' : 'cta big call'} disabled={busy || pending < 1} onClick={collect}>收成</button>
     </div>
   );
 }

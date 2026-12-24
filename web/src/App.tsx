@@ -10,6 +10,7 @@ import { Assets, MixBar } from './Assets.tsx';
 import { BossFace, Gain } from './Emblem.tsx';
 import { Bust, Reveal } from './Offer.tsx';
 import { Log, Ranking } from './Records.tsx';
+import { Modals } from './Modal.tsx';
 import { Scene } from './Scene.tsx';
 import { Quote } from './Quote.tsx';
 import { big, change, liveParts, livePending, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
@@ -50,7 +51,7 @@ function Dock() {
       {offer && <button className="glass pick" onClick={() => set({ tab: 'company', sheet: null })}><small>突發抉擇</small><b>{offer}</b></button>}
       {own && <button className="glass" onClick={() => set({ sheet: own.id })}><small>自家股價</small><b>{price.toFixed(2)} <Delta x={change(own, price)} /></b></button>}
       {until > 0 && <button className="glass" onClick={() => set({ tab: 'expand', sheet: null })}><small>{floors + 1} 樓加蓋中</small><b>剩 {span(until - now)}</b></button>}
-      {news && <button className="glass news" onClick={() => (news.companyId ? set({ sheet: news.companyId }) : set({ tab: 'log', sheet: null }))}><small>城市快報</small><b>{news.text}</b></button>}
+      {news && <button key={news.id} className="glass news" onClick={() => (news.companyId ? set({ sheet: news.companyId }) : set({ tab: 'log', sheet: null }))}><small>城市快報</small><b>{news.text}</b></button>}
     </div>
   );
 }
@@ -86,8 +87,8 @@ function Panel() {
   return (
     <section className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>
-      <nav aria-label="主選單">
-        {TABS.map(([id, label]) => <button key={id} aria-current={(tab === id || (id === 'company' && tab === 'expand')) && !sheet ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}{id === 'company' && offer && <i className="dot" aria-label="有突發抉擇" />}</span></button>)}
+      <nav aria-label="主選單" style={{ '--at': TABS.findIndex(([id]) => id === tab || (id === 'company' && tab === 'expand')), '--of': TABS.length } as React.CSSProperties}>
+        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && tab === 'expand') ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}{id === 'company' && offer && <i className="dot" aria-label="有突發抉擇" />}</span></button>)}
       </nav>
       <div className="body" ref={body}>
         <Guard key={sheet ?? tab}>{sheet ? <Quote key={sheet} id={sheet} /> : tab === 'market' ? <Market /> : tab === 'assets' ? <Assets /> : tab === 'talent' ? <TalentTab /> : tab === 'rank' ? <Ranking /> : tab === 'log' ? <Log /> : !founded ? <Founding /> : tab === 'expand' ? <Expand /> : <CompanyTab />}</Guard>
@@ -158,6 +159,7 @@ export function App() {
       {phase === 'guest' && <Auth />}
       {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><DrawResult /><Reveal /><Bust /><AwayReport /></>}
       <Alerts />
+      <Modals />
       <Toasts />
     </div>
   );

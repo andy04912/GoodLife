@@ -2,7 +2,7 @@
 // 每次寫入都包含所有營運中的公司與時間點，所以資料庫裡永遠是同一瞬間的完整狀態。
 import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import type { Db, Row, Statement } from './db.ts';
-import { Game, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
+import { Game, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (id integer PRIMARY KEY, name_key text NOT NULL UNIQUE, salt text NOT NULL, hash text NOT NULL, data jsonb NOT NULL)`,
@@ -17,6 +17,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS candles_age ON candles (res, t)`,
   `CREATE TABLE IF NOT EXISTS weeks (week integer NOT NULL, rank integer NOT NULL, user_id integer NOT NULL, name text NOT NULL, growth double precision NOT NULL, networth double precision NOT NULL, PRIMARY KEY (week, rank))`,
   `CREATE TABLE IF NOT EXISTS worth (user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, cash double precision NOT NULL, stocks double precision NOT NULL, company double precision NOT NULL, PRIMARY KEY (user_id, t))`,
+  `CREATE TABLE IF NOT EXISTS logs (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, data jsonb NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS logs_user ON logs (user_id, id DESC)`,
   `CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL)`,
 ];
 
@@ -47,7 +49,7 @@ export class Store {
     // 舊存檔沒有的欄位用預設值補上
     game.meta = { ...game.meta, ...meta.state };
     for (const r of await this.db.query('SELECT data FROM users')) game.users.set(r.data.id, { ...userDefaults(), ...r.data });
-    for (const r of await this.db.query('SELECT data FROM companies')) game.companies.set(r.data.id, r.data);
+    for (const r of await this.db.query('SELECT data FROM companies')) game.companies.set(r.data.id, { ...companyDefaults(r.data), ...r.data });
     for (const r of await this.db.query('SELECT data FROM orders ORDER BY id')) game.orders.set(r.data.id, r.data);
     for (const r of await this.db.query('SELECT * FROM holdings')) {
       if (!game.holdings.has(r.user_id)) game.holdings.set(r.user_id, new Map());
@@ -90,6 +92,7 @@ export class Store {
     }
     if (d.events.length) add(`INSERT INTO events (id, t, data) SELECT (x->>'id')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) x`, json(d.events));
     if (d.ledger.length) add(`INSERT INTO ledger (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.ledger));
+    if (d.logs.length) add(`INSERT INTO logs (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.logs));
     for (const w of d.weeks) add('INSERT INTO weeks (week, rank, user_id, name, growth, networth) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', w.week, w.rank, w.userId, w.name, w.growth, w.networth);
     if (d.worths.length) add(`INSERT INTO worth (user_id, t, cash, stocks, company) SELECT (x->>'userId')::int, (x->>'t')::bigint, (x->>'cash')::float8, (x->>'stocks')::float8, (x->>'company')::float8 FROM jsonb_array_elements($1::jsonb) x ON CONFLICT DO NOTHING`, json(d.worths));
     const candles = withLive ? [...d.candles, ...game.live.m.values(), ...game.live.h.values()] : d.candles;
@@ -103,6 +106,7 @@ export class Store {
       add('DELETE FROM worth WHERE t < $1 AND t % 3600000 <> 0', now - 2 * DAY); // 兩天前的只留整點
       add('DELETE FROM worth WHERE t < $1', now - 90 * DAY);
       add('DELETE FROM ledger WHERE t < $1', now - 60 * DAY);
+      add('DELETE FROM logs WHERE t < $1', now - 60 * DAY);
       add('DELETE FROM sessions WHERE expires < $1', now);
     }
 

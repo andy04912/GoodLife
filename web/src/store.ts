@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, TickMessage } from '../../shared/api.ts';
 import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
+import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'market' | 'assets' | 'rank' | 'log';
 export interface Toast { id: number; text: string; bad: boolean; go?: number | 'offer' }
@@ -28,7 +29,7 @@ interface State {
   card: { talent: string } | { person: number } | null; // 正在看的員工卡
   reveal: { label: string; result: DecideResult | null } | null;
   swan: string | null;
-  preview: { name: string; industry: IndustryId } | null; // 開業前的大樓預覽
+  preview: { name: string; industry: IndustryId; logo: Logo } | null; // 開業前的大樓預覽
   low: boolean; // 省電模式
 }
 
@@ -156,7 +157,7 @@ export async function refreshMe() {
   if (!me || state.phase !== 'ready' || holding) return;
   const old = state.me?.studio?.offer, fresh = me.studio?.offer;
   set({ me });
-  if (fresh && fresh.until !== old?.until) toast(`突發抉擇：${fresh.title}`, false, 'offer');
+  if (fresh && fresh.until !== old?.until && (state.tab !== 'company' || state.sheet)) toast(`突發抉擇：${fresh.title}`, false, 'offer');
 }
 
 let fetching = false;

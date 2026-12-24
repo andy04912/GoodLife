@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DeptId } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
+import { ask, type Ask } from './Modal.tsx';
 import { arrow, int, pct, tone, type Tab } from './store.ts';
 
 const PATHS: Record<DeptId | Tab, string> = {
@@ -42,19 +43,22 @@ export function Rolling({ value }: { value: number }) {
   return <>{int(shown)}</>;
 }
 
+/** 股價一次跳動夠大時閃一下底色；小波動不閃，畫面才不會一直閃。 */
+export function Tick({ v }: { v: number }) {
+  const last = useRef(v), n = useRef(0), up = v > last.current;
+  if (last.current && Math.abs(v / last.current - 1) > 0.0025) { n.current++; }
+  const color = useRef('');
+  if (v !== last.current) { color.current = up ? 'rgb(255 110 90 / .55)' : 'rgb(40 200 140 / .5)'; last.current = v; }
+  return <span key={n.current} className={n.current ? 'flash' : undefined} style={{ '--flash': color.current } as React.CSSProperties}>{v.toFixed(2)}</span>;
+}
+
 export const HEAT = ['寒冬', '走弱', '持平', '回溫', '熱絡'];
 export const heatLevel = (z: number) => (z < -1.2 ? 0 : z < -0.4 ? 1 : z < 0.4 ? 2 : z < 1.2 ? 3 : 4);
 export const HeatBar = ({ z }: { z: number }) => <span className="heat" aria-hidden="true">{HEAT.map((_, i) => <i key={i} className={i <= heatLevel(z) ? 'on' : ''} />)}</span>;
 
-/** 需要按兩次才會執行的按鈕。 */
-export function Confirm({ children, sure, onRun, disabled, className = 'cta' }: { children: ReactNode; sure: string; onRun: () => void; disabled?: boolean; className?: string }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  return <button type="button" className={className} disabled={disabled} onClick={() => { if (armed) onRun(); setArmed(!armed); }}>{armed ? sure : children}</button>;
+/** 不能反悔的按鈕：按下後跳出視窗，說明會發生什麼事，確定才執行。 */
+export function Confirm({ children, about, onRun, disabled, className = 'cta' }: { children: ReactNode; about: Ask; onRun: () => void; disabled?: boolean; className?: string }) {
+  return <button type="button" className={className} disabled={disabled} onClick={() => void ask(about).then((ok) => { if (ok) onRun(); })}>{children}</button>;
 }
 
 export const Quick = ({ onPick, last = '全部' }: { onPick: (r: number) => void; last?: string }) => <>{[0.25, 0.5, 1].map((r) => <button type="button" key={r} onClick={() => onPick(r)}>{r === 1 ? last : `${r * 100}%`}</button>)}</>;

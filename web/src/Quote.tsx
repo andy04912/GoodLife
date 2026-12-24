@@ -5,7 +5,7 @@ import { CFG, INDUSTRIES, execPrice, round2 } from '../../shared/economy.ts';
 import { Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { act, big, change, int, load, set, toast, useStore } from './store.ts';
-import { Delta, HEAT, Quick, heatLevel } from './ui.tsx';
+import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
   const c = useStore((s) => s.companies.find((x) => x.id === id)), price = useStore((s) => s.prices[id] ?? 0), hot = useStore((s) => s.hot.includes(id)), crisis = useStore((s) => s.crises.includes(id));
@@ -19,12 +19,12 @@ export function Quote({ id }: { id: number }) {
   return (
     <div className="stack">
       {back}
-      <div className="title"><Emblem id={c.id} name={c.name} industry={c.industry} size={58} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</h2>
+      <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</h2>
         <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
       {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
       {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
         <>
-          <p className="spot"><strong>{price.toFixed(2)}</strong><Delta x={change(c, price)} /></p>
+          <p className="spot"><strong><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日公布日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><Gain v={mine.qty * price - mine.cost} base={mine.cost} /></div></section>}

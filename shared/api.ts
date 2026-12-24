@@ -1,11 +1,13 @@
 // 前後端共用的資料格式。
 import type { IndustryId, Staffing } from './economy.ts';
+import type { Logo } from './logos.ts';
 
 export type Heat = Record<IndustryId, number>; // 產業景氣，約 -2（寒冬）到 2（熱絡）
 
 export interface CompanyView {
   id: number;
   name: string;
+  logo: Logo;
   industry: IndustryId;
   kind: 'npc' | 'studio';
   status: 'private' | 'listed' | 'retired';
@@ -31,12 +33,16 @@ export interface OfferView {
   title: string;
   text: string;
   until: number;
-  choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean }[];
+  choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
 }
+/** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票。 */
+export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number }
+/** 暫時的營收加減。 */
+export interface Buff { name: string; pct: number; until: number }
 export interface DrawnCard { id: string; star: number; fresh: boolean; refund: number; bonus: number }
 /** 離線報告。 */
 export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[] }
-export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean }
+export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
 export interface MarketView extends Mood { index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
 export interface TickMessage extends Mood { i: number; t: number; v: number; p: Record<number, number>; heat: Heat }
 export interface WorthPoint { t: number; cash: number; stocks: number; company: number }
@@ -45,6 +51,8 @@ export interface Candle2 { t: number; o: number; h: number; l: number; c: number
 export interface StudioView extends Staffing {
   id: number;
   name: string;
+  logo: Logo;
+  buffs: Buff[];
   industry: IndustryId;
   status: 'private' | 'listed' | 'retired';
   motto: string;
@@ -52,7 +60,7 @@ export interface StudioView extends Staffing {
   treasury: number;
   pending: number;
   rate: number; // 每小時獲利
-  cycle: number; // 產業景氣倍率
+  cycle: number; // 產業景氣與暫時加成合起來的倍率
   moraleUntil: number;
   buildUntil: number;
   offer: OfferView | null;
@@ -111,3 +119,5 @@ export interface LedgerView {
   qty: number;
   price: number;
 }
+/** 公司紀錄：每一筆公司資金變動與發生在你身上的事。 */
+export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null }

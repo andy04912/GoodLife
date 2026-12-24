@@ -82,7 +82,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   // ───────── 畫面資料（只給公開資訊，不含合理價值與新聞的真實影響） ─────────
 
   const companyView = (c: Company): CompanyView => ({
-    id: c.id, name: c.name, industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
+    id: c.id, name: c.name, logo: c.logo, industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
     owner: c.ownerId ? game.user(c.ownerId).name : null, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
     price: c.status === 'listed' ? game.price(c) : 0, dayOpen: c.dayOpen, shares: c.shares, float: game.float(c), report: Math.round(c.report),
   });
@@ -95,8 +95,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       resumePrice: s ? game.resumePrice(s, u) : null, tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studio: s && {
-        id: s.id, name: s.name, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
-        floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry),
+        id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
+        floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
         treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + offlineCapMs(s),
         value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
         ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
@@ -258,7 +258,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   };
 
   const actions: Record<string, (uid: number, b: any) => unknown> = {
-    'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? ''),
+    'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? '', b.logo),
+    'studio/logo': (u, b) => void game.setLogo(u, b.logo),
     'studio/collect': (u) => game.collect(u),
     'studio/inject': (u, b) => game.inject(u, b.amount),
     'studio/hire': (u, b) => game.hire(u, b.dept),
@@ -315,6 +316,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));
+      case 'logs': return (await store.db.query('SELECT data FROM logs WHERE user_id = $1 ORDER BY id DESC LIMIT 120', [uid])).map((r) => r.data);
       default: throw new GameError('沒有這個功能', 404);
     }
   }

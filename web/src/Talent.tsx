@@ -148,7 +148,7 @@ function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () =
         <p>薪水每小時 <b>{wage(personPay(s, p.d))}</b></p>
         <p>調去別的部門（{int(cost)}）</p>
         <div className="chips">{DEPT_IDS.filter((d) => d !== p.d).map((d) => <button key={d} className="chip" disabled={busy || poor} onClick={() => void run('studio/move', { to: d }, `${name}調到${DEPTS[d].name}`)}>{DEPTS[d].name}</button>)}</div>
-        <Confirm className="chip danger" sure="確定請他離職？" disabled={busy || poor} onRun={() => void run('studio/fire', {}, `${name}離職了`).then(close)}>請他離職，空出座位（{int(cost)}）</Confirm>
+        <Confirm className="chip danger" about={{ title: `請${name}離職？`, text: '離職後就找不回來了。', yes: '請他離職', danger: true, lines: [{ text: `公司付資遣費 ${int(cost)}`, tone: 'down' }, { text: '空出一個座位', tone: 'up' }] }} disabled={busy || poor} onRun={() => void run('studio/fire', {}, `${name}離職了`).then(close)}>請他離職，空出座位（{int(cost)}）</Confirm>
         <button className="link" onClick={close}>關閉</button>
       </div>
     </div>

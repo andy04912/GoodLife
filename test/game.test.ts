@@ -4,6 +4,7 @@ import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, WAGES, newStaffing, offlineCapMs, payroll, personPay, power, round2, seats, studioRate, talentPay, weekIndex, weekStart } from '../shared/economy.ts';
 import { GACHA, RARITY, TALENTS, personInfo, talentById } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
+import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4); // 週三中午（台北）
@@ -712,4 +713,81 @@ test('每個人的薪水加起來就是公司的薪水支出', () => {
   const sum = 3 * personPay(c, 'sales') + 2 * personPay(c, 'rd') + c.team.reduce((n, m) => n + talentPay(c, m.id), 0);
   assert.ok(Math.abs(sum - payroll(c)) < 1e-9);
   assert.ok(Math.abs(payroll(c) - (3 * 1.45 + 2 * 1.15 + 2 * 1.15 + 2 + 1.5 * 1.45) * 10 * 0.65) < 1e-9); // 技能減薪 35%
+});
+
+/** 指定突發事件與輸贏。 */
+function decideAs(g: Game, uid: number, title: string, label: string, win: boolean) {
+  const c = g.studioOf(uid)!, gamble = GAMBLES.findIndex((x) => x.title === title), uniform = g.rng.uniform;
+  c.offer = { gamble, until: g.meta.now + HOUR, base: 1000 };
+  let first = true;
+  g.rng.uniform = () => (first ? ((first = false), win ? 0 : 0.999) : uniform());
+  const r = g.decide(uid, GAMBLES[gamble]!.choices.findIndex((x) => x.label === label))!;
+  g.rng.uniform = uniform;
+  return r;
+}
+
+test('橘貓踩中的股票真的會漲，而且寫出是哪幾檔', () => {
+  const g = world(3), u = g.addUser('甲');
+  g.found(u.id, '貓貓公司', 'food');
+  const r = decideAs(g, u.id, '貓來了', '讓牠決定投資標的', true), picks = r.effects.filter((e) => e.companyId);
+  assert.equal(picks.length, 3);
+  assert.equal(new Set(picks.map((e) => e.companyId)).size, 3);
+  for (const e of picks) assert.ok(r.text.includes(g.company(e.companyId!).name) && e.text.includes(g.company(e.companyId!).name));
+  assert.ok(!r.text.includes('{p}'));
+  const before = picks.map((e) => g.price(g.company(e.companyId!))), events = g.dirty.events.length;
+  assert.ok(!g.dirty.events.some((e) => e.text.includes('橘貓')), '五分鐘後才公開');
+  g.advance(g.meta.now + 17 * 60_000);
+  assert.ok(g.dirty.events.slice(events).some((e) => e.text.includes('橘貓')));
+  const gain = picks.map((e, i) => g.price(g.company(e.companyId!)) / before[i]! - 1);
+  assert.ok(gain.reduce((a, b) => a + b) / 3 > 0.05, gain.join());
+});
+
+test('突發抉擇的每個效果都列出來並寫進公司紀錄；加成真的影響營收、時間到就消失', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '貓貓公司', 'food'), before = g.rate(c);
+  const r = decideAs(g, u.id, '貓來了', '請牠當吉祥物', true);
+  assert.deepEqual(r.effects.map((e) => e.text), ['公司資金 +80', '營收 +10%，持續 12 小時']);
+  assert.ok(Math.abs(g.boost(c) - 1.1) < 1e-9 && g.rate(c) > before);
+  assert.ok(g.dirty.logs.some((l) => l.userId === u.id && l.amount === 80 && l.text.includes('吉祥物')));
+  assert.ok(g.dirty.logs.some((l) => l.text === '營收 +10%，持續 12 小時'));
+  decideAs(g, u.id, '再多一點電', '擠！', false);
+  assert.ok(Math.abs(g.boost(c) - 0.95) < 1e-9);
+  g.advance(g.meta.now + 13 * HOUR);
+  assert.equal(c.buffs.length, 0);
+  assert.equal(g.boost(c), 1);
+});
+
+test('台詞提到上漲的股票時一定真的有股票會漲', () => {
+  for (const x of GAMBLES) for (const o of x.choices) {
+    assert.equal(o.win.includes('{p}'), Boolean(o.picks), `${x.title}・${o.label}`);
+    assert.ok(!o.lose?.includes('{p}'));
+    if (o.boost) assert.ok(o.boost[0] > 0 && o.boost[0] <= 0.25 && o.boost[1] <= 24);
+    if (o.bane) assert.ok(o.bane[0] < 0 && o.bane[0] >= -0.15 && o.lose);
+  }
+});
+
+test('公司資金的每一筆進出都有紀錄，加總等於公司資金', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'tech');
+  g.inject(u.id, 60_000);
+  g.hire(u.id, 'rd'); g.train(u.id, 'sales'); g.build(u.id); g.move(u.id, 1, 'hr'); g.buyResume(u.id);
+  g.advance(g.meta.now + 3 * HOUR);
+  g.collect(u.id);
+  c.floors = 5;
+  g.ipo(u.id, 0.2);
+  decideAs(g, u.id, '貓來了', '讓牠決定投資標的', false);
+  const sum = g.dirty.logs.filter((l) => l.companyId === c.id).reduce((n, l) => n + (l.amount ?? 0), 0);
+  assert.ok(Math.abs(sum - c.treasury) < 0.05, `${sum} ${c.treasury}`);
+});
+
+test('公司標誌：電腦公司都有專屬標誌，玩家可以自選，亂填會被擋', () => {
+  const g = world(), u = g.addUser('甲');
+  const all = [...NPC.map((n) => [n[0], n[1]] as const), ...NEWCOMERS.map((n) => [n[0], n[1]] as const)].map(([name, i]) => defaultLogo(name, i, 1));
+  assert.ok(all.every(validLogo));
+  assert.equal(new Set(all.map((l) => l.i)).size, all.length, '電腦公司的圖案不重複');
+  for (const bad of [{ i: 'nope', c: 0, s: 0 }, { i: 'cat', c: 99, s: 0 }, { i: 'cat', c: 0, s: -1 }, { i: 'constructor', c: 0, s: 0 }, 'cat', null]) throws(() => g.found(u.id, '貓貓公司', 'food', '', bad), /沒有這個標誌/);
+  const c = g.found(u.id, '貓貓公司', 'food', '', { i: 'cat', c: 7, s: 3, extra: '<script>' });
+  assert.deepEqual(c.logo, { i: 'cat', c: 7, s: 3 });
+  throws(() => g.setLogo(u.id, { i: 'cat', c: 1.5, s: 0 }), /沒有這個標誌/);
+  g.setLogo(u.id, { i: 'dog', c: 1, s: 0 });
+  assert.equal(c.logo.i, 'dog');
+  assert.ok(Object.keys(LOGO_ICONS).length >= 48);
 });
