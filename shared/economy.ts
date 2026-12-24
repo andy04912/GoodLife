@@ -48,8 +48,7 @@ export const CFG = {
   offerTtlMs: 6 * HOUR, // 突發抉擇的有效時間
   offerGapH: [2.5, 6], // 兩次抉擇之間的間隔（小時）
   debtMs: 24 * HOUR, // 負債多久沒補上就倒閉
-  comeback: 30_000, // 東山再起金：全部身家補到這個數
-  comebackMs: 7 * DAY, // 多久能領一次
+  comeback: 30_000, // 東山再起金：全部身家（不只現金）補到這個數
   slipMs: HOUR, // 滑價累計多久內的成交
   crisisMinDays: 3, // 電腦公司財務危機的間隔
   crisisMaxDays: 7,
@@ -154,6 +153,12 @@ export const payCut = (c: Staffing) => cut(skillSum(c.team, 'pay'));
 export const payroll = (c: Staffing) => (DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.team.reduce((n, m) => n + talentPay(m), 0)) * payCut(c);
 /** 每小時獲利，最低為 0；morale 是士氣倍率。 */
 export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, revenue(c, cycle) * morale - payroll(c));
+
+/** 這位人才每小時替公司多賺多少（還沒扣他的薪水）。 */
+export function talentValue(c: Staffing, id: string, star: number) {
+  const rest = c.team.filter((m) => m.id !== id);
+  return Math.max(0, studioRate({ ...c, team: [...rest, { id, star, pay: 0 }] }) - studioRate({ ...c, team: rest }));
+}
 
 export const newStaffing = (): Staffing => ({
   floors: 1, wage: 0, people: [{ id: 1, d: 'sales' }], team: [],

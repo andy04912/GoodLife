@@ -4,6 +4,8 @@ import type { Candle2, CompanyDetail } from '../../shared/api.ts';
 import { CFG, INDUSTRIES, execPrice, round2 } from '../../shared/economy.ts';
 import { Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
+import { Flags } from './Power.tsx';
+import { Strike } from './Strike.tsx';
 import { act, big, change, int, load, set, toast, useStore } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
@@ -12,15 +14,15 @@ export function Quote({ id }: { id: number }) {
   const heat = useStore((s) => (c && s.heat ? s.heat[c.industry] : 0)), me = useStore((s) => s.me)!;
   const [detail, setDetail] = useState<CompanyDetail | null>(null);
   const refresh = () => void load<CompanyDetail>(`company?id=${id}`).then(setDetail, () => {});
-  useEffect(refresh, [id]);
+  useEffect(refresh, [id, me]);
   const back = <button className="link back" onClick={() => set({ sheet: null })}>‹ 返回</button>;
   if (!c) return <div className="stack">{back}<p>這家公司已經下市了。</p></div>;
   const mine = me.holdings.find((h) => h.companyId === id);
   return (
     <div className="stack">
       {back}
-      <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</h2>
-        <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
+      <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></h2>
+        <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${c.group}集團`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
       {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
       {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
         <>
@@ -28,7 +30,8 @@ export function Quote({ id }: { id: number }) {
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日公布日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><Gain v={mine.qty * price - mine.cost} base={mine.cost} /></div></section>}
-          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} done={refresh} />}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} done={refresh} />}
+          {detail && <Strike c={detail} done={refresh} />}
           {detail && detail.holders.length > 0 && <><h3>股東</h3><ul className="holders">{detail.holders.map((h, i) => <li key={i}><span>{h.name}{h.owner && '（老闆）'}</span><i style={{ width: `${Math.max(1, h.pct * 100)}%` }} /><b>{(h.pct * 100).toFixed(h.pct < 0.01 ? 2 : 1)}%</b></li>)}</ul></>}
         </>
       )}

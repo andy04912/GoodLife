@@ -251,12 +251,12 @@ test('週一 00:00（台北）結算：頒金冠、重設基準、資產保留',
   g.advance(end - 1000);
   assert.equal(g.dirty.weeks.length, 0);
   g.advance(end + 1000);
-  assert.deepEqual(g.dirty.weeks.map((r) => [r.week, r.rank, r.name]), [[w, 1, '甲'], [w, 2, '乙']]);
+  assert.deepEqual(g.dirty.weeks.map((r) => [r.week, r.rank, r.name]), [[w, 11, '甲'], [w, 12, '乙'], [w, 1, '甲']], '1～3 是各組冠軍，11 以後是總名次');
   assert.equal(a.crowns, 1);
   assert.equal(a.cash, 150_000);
   assert.equal(b.baseline, g.networth(b.id));
   g.advance(end + 2 * HOUR);
-  assert.equal(g.dirty.weeks.length, 2);
+  assert.equal(g.dirty.weeks.length, 3);
 });
 
 test('開業不會讓當週成長率灌水', () => {

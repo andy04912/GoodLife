@@ -35,7 +35,7 @@ export interface CompanyDetail extends CompanyView {
   available: number;
   prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
   banned: boolean; // 你剛買過它的新聞，暫時不能交易
-  sale: number | null; // 掛牌出售的成交價（老闆全部股份）
+  sale: { price: number; now: number; after: number } | null; // 掛牌出售：老闆全部股份的成交價、現在與人才離開後的每小時淨賺
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
   audit: Can & { cost: number; chance: number };
@@ -77,7 +77,7 @@ export interface DrawnCard { id: string; star: number; fresh: boolean; refund: n
 export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
 export interface MarketView extends Mood { index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
-export interface TickMessage extends Mood { i: number; t: number; v: number; p: Record<number, number>; heat: Heat }
+export interface TickMessage extends Mood { b: string; i: number; t: number; v: number; p: Record<number, number>; heat: Heat }
 export interface WorthPoint { t: number; cash: number; stocks: number; company: number }
 export interface Candle2 { t: number; o: number; h: number; l: number; c: number }
 
@@ -135,7 +135,7 @@ export interface MeView {
   weekEnds: number;
   studios: StudioView[];
   safeUntil: number; // 保護期到什麼時候；0＝已經結束
-  earned: number; // 賺來的錢，可以用在買公司、買新聞與獻金
+  purse: number; // 出手預算：可以花在新聞、獻金與大戰的錢
   dog: number; // 今天的黑馬加成
   favor: number;
   group: { name: string; logo: Logo } | null;
@@ -146,6 +146,7 @@ export interface MeView {
   guard: boolean;
   leads: LeadView[];
   poaches: PoachView[];
+  players: number; // 全城玩家數，決定史詩人才有幾位
   gems: number;
   passUntil: number;
   insured: boolean;
@@ -164,8 +165,9 @@ export interface NewsView {
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
 }
 export interface RankingView {
-  now: { userId: number; name: string; group: { name: string; logo: Logo } | null; firms: number; dog: number; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
-  past: { week: number; name: string; growth: number; networth: number }[];
+  now: { userId: number; name: string; group: { name: string; logo: Logo } | null; firms: number; dog: number; league: number; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
+  past: { week: number; rank: number; name: string; growth: number; networth: number }[]; // rank 1～3 是三組冠軍
+  lord: { userId: number; name: string; since: number } | null;
 }
 export interface LedgerView {
   t: number;

@@ -188,7 +188,7 @@ test('對抗玩法的 API：動作、報價、權謀頁與通知；存檔後讀�
   await a.post('studio/found', { name: '對抗一號', industry: 'food' });
   await b.post('studio/found', { name: '對抗二號', industry: 'farm' });
   const ids = [a, b].map(async (x) => (await x.get('me')).data), [ma, mb] = await Promise.all(ids);
-  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = 1e6; }
+  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = u.purse = 1e6; }
   const cid = mb.studios[0].id, d = (await a.get(`company?id=${cid}`)).data;
   assert.equal(d.media.down.ok, true, JSON.stringify(d.media.down));
   assert.ok(d.media.down.plans.front.cost >= 2500 && d.media.down.plans.front.hit[0] > 0);

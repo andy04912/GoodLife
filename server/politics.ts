@@ -1,6 +1,6 @@
 // 買新聞、政府與結盟。
 import type { AdQuote } from '../shared/api.ts';
-import { ADS, AD_IDS, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
+import { ADS, AD_IDS, DOG_MIN, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { DAY, HOUR, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { AD_LINES } from './content.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
@@ -28,7 +28,7 @@ const recent = (g: Game, c: Company, up: boolean, ms: number) => g.meta.ads.filt
 /** 這家公司今天還能被買出多少漲跌。 */
 export const adRoom = (g: Game, c: Company, up: boolean) => Math.max(0, (c.kind === 'npc' ? MEDIA.npc : up ? MEDIA.up : MEDIA.down) - recent(g, c, up, MEDIA.capMs).reduce((n, a) => n + a.hit, 0));
 /** 別人已經買了同方向的新聞，你再買會更有效。 */
-export const teamwork = (g: Game, c: Company, up: boolean, me: number) => Math.min(MEDIA.allyMax, 1 + MEDIA.allyBonus * new Set(recent(g, c, up, MEDIA.windowMs).map((a) => a.buyer).filter((x) => x !== me)).size);
+export const teamwork = (g: Game, c: Company, up: boolean, me: number) => c.kind === 'npc' ? 1 : Math.min(MEDIA.allyMax, 1 + MEDIA.allyBonus * new Set(recent(g, c, up, MEDIA.windowMs).map((a) => a.buyer).filter((x) => x !== me)).size);
 export const banned = (g: Game, userId: number, companyId: number) => g.meta.ads.some((a) => a.buyer === userId && a.target === companyId && g.meta.now - a.t < MEDIA.noTradeMs);
 
 /** 檢查能不能買這則新聞；可以的話回傳出手的公司。 */
@@ -40,7 +40,6 @@ function checkAd(g: Game, u: User, c: Company, up: boolean) {
   need(up || !own, '不用買自己的壞消息');
   need(up || !allied(g, u, c), '盟友之間不能互相買壞消息，要先解除結盟');
   need(up || c.fansUntil <= g.meta.now, `全城都在聲援「${c.name}」，現在沒有媒體敢報壞消息`);
-  if (!up && c.ownerId) need(new Set([...recent(g, c, false, DAY).map((a) => a.buyer), u.id]).size <= MEDIA.perTarget, '今天已經有三個人買過它的壞消息，版面滿了');
   need(adRoom(g, c, up) > 0.005, `「${c.name}」今天的${up ? '好' : '壞'}消息已經夠多了，明天再來`);
   return home;
 }
@@ -123,7 +122,7 @@ export const poll = (g: Game) => {
   const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + 20_000); }, 0);
   return Math.min(0.9, Math.max(0.1, 0.5 + lean));
 };
-export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.min(g.earned(u), Math.max(5000, g.networth(u.id) * GOV.weekly) - (x ? x.chill + x.grind : 0)))); };
+export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.min(u.purse, Math.max(5000, g.networth(u.id) * GOV.weekly) - (x ? x.chill + x.grind : 0)))); };
 
 export function donate(g: Game, userId: number, party: unknown, rawAmount: unknown, gem = false) {
   const u = g.user(userId), { gov } = g.meta;
@@ -133,7 +132,7 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   if (gem) g.payGems(u, 'donate', GEMS.donate);
   else {
     need(amount >= GOV.donateMin, `最少捐 ${GOV.donateMin.toLocaleString('zh-TW')}`);
-    need(amount <= donateRoom(g, u), `這週最多還能捐 ${donateRoom(g, u).toLocaleString('zh-TW')}（總資產的一成，而且只能用賺來的錢）`);
+    need(amount <= donateRoom(g, u), `這週最多還能捐 ${donateRoom(g, u).toLocaleString('zh-TW')}（每週最多總資產的一成，而且只能用出手預算）`);
     g.spendEarned(u, amount, 'donate', null);
   }
   const x = giftOf(g, userId), worth = g.networth(userId), before = favorOf(x[party], worth);
@@ -180,7 +179,7 @@ export function checkAudit(g: Game, u: User, c: Company) {
   need(past.filter((a) => a.hit).length < GOV.auditMax, '這家公司三天內已經被查過兩次了');
   need(!past.some((a) => a.by === u.id), '三天內只能檢舉同一家公司一次');
 }
-export const favorCost = (g: Game, u: User, n: number) => Math.max(1, n - (g.dog(u.id) > 0 ? 1 : 0));
+export const favorCost = (g: Game, u: User, n: number) => Math.max(1, n - (g.dog(u.id) >= DOG_MIN ? 1 : 0));
 export function audit(g: Game, userId: number, companyId: unknown) {
   const u = g.user(userId), c = g.company(int(companyId, '找不到這家公司'));
   checkAudit(g, u, c);

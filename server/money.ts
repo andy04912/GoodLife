@@ -84,8 +84,8 @@ export function bankStep(g: Game, c: Company, dt: number) {
 
 // ───────── 多間公司與集團 ─────────
 
-/** 開下一間公司要準備的資金；賣掉再開也要，免得重複開張賺估值。 */
-export const slotFee = (g: Game, u: User) => { const n = g.studiosOf(u.id).length; return n >= SLOTS.length ? null : SLOTS[Math.max(n, u.sold ? 1 : 0)]!; };
+/** 開下一間公司要準備的資金。 */
+export const slotFee = (g: Game, u: User) => { const n = g.studiosOf(u.id).length; return n >= SLOTS.length ? null : SLOTS[n]!; };
 export function needSlot(g: Game, u: User) {
   const fee = slotFee(g, u), list = g.studiosOf(u.id);
   need(fee !== null, `最多同時經營 ${SLOTS.length} 間公司`);
@@ -165,7 +165,6 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
   needSlot(g, u);
   need(!u.deals.some((d) => d.with === seller.id && g.meta.now - d.t < 30 * DAY), '30 天內已經跟同一個人買賣過公司');
   need(u.cash >= price, `需要 ${Math.ceil(price).toLocaleString('zh-TW')}，個人現金不夠`);
-  need(g.earned(u) >= price, '只能用賺來的錢買公司，開局送的本金不算');
   g.credit(userId, -price, 'acquire', c);
   g.credit(seller.id, round2(price * (1 - DEAL.tax)), 'sold', c);
   seller.sold++;
@@ -299,7 +298,6 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   need(h.qty > 0, '對方已經沒有股份了');
   const price = round2(Math.max(g.price(c), g.average(c)) * (1 + DEAL.takePremium)), cost = round2(h.qty * price);
   need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
-  need(g.earned(u) >= cost, '只能用賺來的錢收購，開局送的本金不算');
   if (locked) for (const o of [...g.orders.values()]) if (o.userId === x.from && o.companyId === c.id) g.dropOrder(o);
   const seller = g.user(x.from);
   seller.realized = round2(seller.realized + cost - h.cost);

@@ -67,6 +67,11 @@ export class Store {
     }
     for (const r of await this.db.query('SELECT DISTINCT ON (company_id, res) * FROM candles ORDER BY company_id, res, t DESC'))
       if (r.company_id === 0 || game.companies.get(r.company_id)?.status === 'listed') game.live[r.res as 'm' | 'h'].set(r.company_id, toCandle(r));
+    // 舊玩家的出手預算從過去的分紅與股票獲利補上
+    for (const r of await this.db.query(`SELECT id FROM users WHERE NOT data ? 'purse'`)) {
+      const u = game.users.get(r.id)!;
+      u.purse = Math.round(game.studiosOf(u.id).reduce((n, c) => n + c.totalProfit * CFG.payout, 0) + u.dividends + Math.max(0, u.realized));
+    }
     // 規則改變時全城停火三天，讓已經上市的人有時間準備
     if (old) for (const u of game.users.values()) { u.safeUntil = now + 3 * DAY; game.dirty.users.add(u.id); }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };

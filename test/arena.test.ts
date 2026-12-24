@@ -27,7 +27,7 @@ function boss(g: Game, name: string, { pct = 0.2, cash = 500_000, industry = 'fo
   c.ema = g.steady(c);
   g.ipo(u.id, pct);
   u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; c.lastRaise = 0;
-  u.cash = cash;
+  u.cash = u.purse = cash;
   u.goals = GOALS.map((x) => x.id); // 成就獎勵的履歷不要干擾計算
   return { u, c };
 }
@@ -97,7 +97,7 @@ test('加薪留人：自動或手動，薪水永久變貴、簽約金退回並�
   assert.equal(a.c.team[0]!.pay, 20); assert.equal(a.u.pay.million, 20);
   lead();
   throws(() => roster.bid(g, b.u.id, 'million', a.u.id, 1000), /挖不到/);
-  g.advance(g.meta.now + 25 * HOUR); lead();
+  g.advance(g.meta.now + POACH.settleMs + HOUR); lead();
   assert.equal(roster.bid(g, b.u.id, 'million', a.u.id, round2(limit + 500)).state, 'waiting');
   roster.answer(g, a.u.id, g.meta.poaches[0]!.id, true);
   assert.ok(roster.holds(a.u, 'million') && a.c.team[0]!.pay! > limit);
@@ -241,7 +241,7 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   const price = money.salePrice(g, a.c), full = a.c.founderShares * g.price(a.c);
   assert.ok(price < full, '人才會走，估價比市價低');
   const poor = g.addUser('人頭'); poor.createdAt -= 30 * DAY; poor.cash = 100_000;
-  throws(() => money.buyCompany(g, poor.id, a.c.id), /現金不夠|賺來的錢/);
+  throws(() => money.buyCompany(g, poor.id, a.c.id), /現金不夠/);
   g.trade(b.u.id, a.c.id, 'buy', 10);
   const cash = a.u.cash;
   money.buyCompany(g, b.u.id, a.c.id);
@@ -250,19 +250,20 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   assert.equal(g.holding(b.u.id, a.c.id).qty, 0, '原本的持股併進老闆股份');
   assert.ok(roster.holds(a.u, 'jobs') && a.c.team.length === 0, '人才跟原老闆走');
   throws(() => g.at(a.c.id, () => money.setForSale(g, b.u.id, true)), /3 天後/);
-  assert.equal(money.slotFee(g, a.u), SLOTS[1], '賣過公司，再開要準備資金');
+  assert.equal(money.slotFee(g, a.u), 0, '賣光了可以重新開始');
 });
 
-test('開局送的本金不能拿來買公司、買新聞、捐獻', () => {
-  const g = world(), a = boss(g, '甲'), alt = boss(g, '人頭', { cash: 100_000 });
-  alt.u.capital = g.networth(alt.u.id); // 沒有賺到錢
-  assert.equal(g.earned(alt.u), 0);
-  money.setForSale(g, a.u.id, true);
-  alt.u.cash = 1e7; alt.u.capital = g.networth(alt.u.id);
-  throws(() => money.buyCompany(g, alt.u.id, a.c.id), /賺來的錢/);
-  a.c.forSale = false;
-  throws(() => pol.buyAd(g, alt.u.id, a.c.id, false, 'whisper'), /賺來的錢/);
-  throws(() => pol.donate(g, alt.u.id, 'chill', 5000), /賺來的錢/);
+test('開局送的本金不能拿來買新聞或捐獻；賺到的錢可以，賠錢不會倒扣', () => {
+  const g = world(), a = boss(g, '甲'), alt = boss(g, '人頭', { cash: 100_000 }), npc = g.active().find((c) => c.kind === 'npc')!;
+  alt.u.purse = 0;
+  throws(() => pol.buyAd(g, alt.u.id, a.c.id, false, 'whisper'), /出手預算/);
+  throws(() => pol.donate(g, alt.u.id, 'chill', 5000), /最多還能捐 0/);
+  alt.c.pending = 10_000; const r = g.collect(alt.u.id);
+  assert.equal(alt.u.purse, r.income);
+  g.trade(alt.u.id, npc.id, 'buy', 20); g.trade(alt.u.id, npc.id, 'sell', 20);
+  assert.equal(alt.u.purse, r.income, '賠錢不倒扣');
+  pol.donate(g, alt.u.id, 'chill', 1000);
+  assert.equal(alt.u.purse, round2(r.income - 1000));
 });
 
 test('賣給創投：立刻拿七五折，公司變電腦經營，股價不會崩', () => {
@@ -278,11 +279,10 @@ test('賣給創投：立刻拿七五折，公司變電腦經營，股價不會�
   throws(() => money.launch(g, a.u.id, a.c.id), /其他玩家/);
 });
 
-test('反覆開公司賣給創投，不會比好好經營賺得多', () => {
-  const g = world(), { u, c } = boss(g, '甲'); void c;
+test('賣掉再開：上市滿 7 天才能再賣一次', () => {
+  const g = world(), { u } = boss(g, '甲');
   money.sellToFund(g, u.id);
   const next = g.found(u.id, '再一間', 'food');
-  assert.equal(next.treasury, SLOTS[1]);
   next.floors = 5; g.ipo(u.id, 0.1);
   throws(() => money.sellToFund(g, u.id), /7 天/);
 });
@@ -472,7 +472,7 @@ test('結盟：雙方同意、加成看盟友持股、不能互打；背刺有�
 test('黑馬加成連續遞減，每天固定；所有加成相加且有上限', () => {
   assert.deepEqual([dogBonus(0, 100), dogBonus(50, 100), dogBonus(100, 100), dogBonus(300, 100)], [0.5, 0.25, 0, 0]);
   const g = world(), a = boss(g, '甲', { cash: 9e6 }), b = boss(g, '乙', { cash: 9e6 }), s = g.addUser('小'), c = g.found(s.id, '小小公司', 'food');
-  g.advance(Date.UTC(2026, 11, 23, 16) + 1000);
+  g.advance(Date.UTC(2026, 11, 24, 10));
   for (const u of [a.u, b.u, s]) g.touch(u.id);
   g.advance(Date.UTC(2026, 11, 24, 16) + 1000);
   assert.ok(s.dog > 0.4 && a.u.dog === 0, `${s.dog}`);

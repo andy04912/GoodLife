@@ -1,5 +1,6 @@
 // 對抗玩法的數值與純計算公式，前後端共用。規則說明在 docs/大亂鬥設計.md。
-import { DAY, HOUR, SYNERGY, type IndustryId } from './economy.ts';
+import type { Factor } from './api.ts';
+import { DAY, HOUR, SYNERGY, talentValue, type IndustryId, type Staffing } from './economy.ts';
 
 export const ARENA = {
   rookieMs: 3 * DAY, // 新帳號多久內不會被攻擊、也不能攻擊
@@ -26,6 +27,11 @@ export const SLOTS = [0, 80_000, 250_000, 600_000, 1_500_000];
 export const GROUP = { cost: 50_000, same: 0.06, sameMax: 2, other: 0.03, cap: 0.3 };
 /** 所有營收加成相加；常駐類與限時類各有上限，限時類最多也只扣這麼多。 */
 export const BOOST_CAP = { lasting: 0.6, brief: 0.4 };
+export function boostOf(list: Factor[]) {
+  let long = 0, brief = 0;
+  for (const f of list) if (f.until) brief += f.pct; else long += f.pct;
+  return 1 + Math.min(BOOST_CAP.lasting, long) + Math.max(-BOOST_CAP.brief, Math.min(BOOST_CAP.brief, brief));
+}
 /** 集團裡兩間公司的加成；對方太小會打折，空殼公司沒有用。 */
 export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same : SYNERGY.find((x) => x.pair.includes(a) && x.pair.includes(b))?.bonus ?? GROUP.other);
 
@@ -64,7 +70,6 @@ export const MEDIA = {
   rebound: 1.2, // 被抓包時目標反彈的倍數
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
-  perTarget: 3, // 同一家公司一天內最多被幾位不同玩家的壞消息打中
   detective: 1000, reveal: 0.6,
   fans: 0.1, fansMs: 2 * DAY, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
 };
@@ -81,7 +86,7 @@ export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: str
 export const GOV = {
   offline: 4 * HOUR, loan: 0.75, revenue: 0.06, build: 0.2,
   donateMin: 1000, sway: 0.15, // 一個人最多影響民調多少
-  underdogWin: 1.5, // 捐在野黨又選贏，人情幾倍
+  underdogWin: 2, // 捐在野黨又選贏，人情幾倍
   lateMs: DAY, // 選前多久捐的不加倍
   keep: 0.5, // 每次選舉後人情留下幾成
   audit: 3, shield: 2, contract: 3, bailout: 4, // 花費的人情
@@ -100,6 +105,7 @@ export const PACT = { bonus: 0.02, perShare: 1, cap: 0.1, max: 3, idleMs: 7 * DA
 /** 黑馬：總資產低於活躍玩家平均就有加成，落後越多加越多，最多 +50%；每天 00:00 算一次，固定一整天。 */
 export const dogBonus = (mine: number, average: number) => Math.round(Math.min(0.5, Math.max(0, 0.5 * (1 - mine / Math.max(1, average)))) * 100) / 100;
 export const DOG_ACTIVE = 3 * DAY; // 幾天內上線過才算活躍
+export const DOG_MIN = 0.25; // 加成到這個數才算黑馬，享有抉擇與人情的優惠
 export const DOG_WIN = 1.5; // 黑馬賭贏時多拿幾倍
 
 /** 上市的好處：招牌加成；老闆持股低於一半（可能被搶）再加。 */
@@ -111,7 +117,7 @@ export const POACH = {
   answerMs: DAY, // 對方多久內要決定留不留人
   signing: 24, // 簽約金＝（新薪水＋他每小時幫你多賺的錢）× 幾小時，付給人才
   sorry: { SR: 1, SSR: 3 }, // 被挖走的人得到幾份履歷
-  settleMs: DAY, // 剛換公司多久不會再被挖
+  settleMs: 2 * DAY, // 剛換公司或剛加薪多久不會再被挖
   restMs: DAY, // 同一位玩家多久內最多被挖走一位
   locks: 2, // 可以鎖定幾位不能被挖
   guard: 0.6, guardBase: 2, // 自動留人：加薪到他每小時幫公司多賺的六成，至少底薪兩倍
@@ -119,6 +125,8 @@ export const POACH = {
   busy: 0.35, // 抽到史詩或傳說時，有多少機率抽到的是別人的員工
   swap: { SR: 2, SSR: 8 }, // 不挖了或沒挖到，換回幾份履歷
 };
+/** 簽約金：新薪水加上他能幫你多賺的錢，各算一天份。看名下最賺的那間公司，不能開小公司來便宜挖角。 */
+export const signingFee = (firms: Staffing[], id: string, star: number, pay: number) => Math.round((pay + Math.max(0, ...firms.map((c) => talentValue(c, id, star)))) * POACH.signing);
 /** 全城有幾位分身：傳說永遠只有一位，史詩每兩位玩家一位。 */
 export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity === 'R' ? Infinity : rarity === 'SSR' ? 1 : Math.max(1, Math.ceil(players / 2)));
 
@@ -131,3 +139,7 @@ export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, resumes: 3, i
 export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, resumes: 10 };
 /** 用鑽石買新聞：跟現金價一樣看公司規模，規模每大一倍貴五成。 */
 export const gemAd = (id: AdId, cost: number) => Math.round({ whisper: 10, front: 25, blitz: 40 }[id] * Math.max(1, (cost / ADS[id].min) ** 0.585));
+
+/** 週排行分三組，用週一開始時的身家跟全城平均比。 */
+export const LEAGUES = [{ name: '大戶組', about: '身家高於平均' }, { name: '中堅組', about: '平均的四分之一以上' }, { name: '黑馬組', about: '低於平均的四分之一' }];
+export const leagueOf = (worth: number, average: number) => (worth >= average ? 0 : worth >= average / 4 ? 1 : 2);

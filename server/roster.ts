@@ -1,10 +1,10 @@
 // 全城共用的人才：抽卡、挖角、加薪留人。
 // 星等是玩家自己的收藏，永遠記得；合約（人現在在誰那裡）才會被挖走。
 import type { DrawnCard, LeadView } from '../shared/api.ts';
-import { BANK, POACH, copiesOf } from '../shared/arena.ts';
-import { headcount, round2, seats, studioRate } from '../shared/economy.ts';
+import { BANK, POACH, copiesOf, signingFee } from '../shared/arena.ts';
+import { headcount, round2, seats, talentValue } from '../shared/economy.ts';
 import { GACHA, RARITY, TALENTS, basePay, shared, talentById, type Rarity } from '../shared/talents.ts';
-import { need, type Company, type Game, type User } from './game.ts';
+import { need, type Game, type User } from './game.ts';
 
 export interface Lead { talent: string; from: number; until: number }
 /** 進行中的挖角；cost 是先凍結的簽約金。 */
@@ -89,17 +89,10 @@ export function leadView(g: Game, l: Lead): LeadView {
   return { talent: l.talent, from: u.id, boss: u.name, company: at?.name ?? null, pay, min: Math.ceil(pay * POACH.raise * 10) / 10, until: l.until };
 }
 
-/** 這位人才每小時替公司多賺多少（還沒扣他的薪水）。 */
-export function valueOf(c: Company, id: string, star: number) {
-  const rest = c.team.filter((m) => m.id !== id);
-  return Math.max(0, studioRate({ ...c, team: [...rest, { id, star, pay: 0 }] }) - studioRate({ ...c, team: rest }));
-}
-/** 簽約金：新薪水加上他能幫你多賺的錢，各算一天份。公司越大，挖人越貴。 */
-export const signing = (c: Company, id: string, star: number, pay: number) => Math.round((pay + valueOf(c, id, star)) * POACH.signing);
 /** 自動留人最多加到多少。 */
 export function guardLimit(g: Game, u: User, id: string) {
   const c = g.studiosOf(u.id).find((x) => x.team.some((m) => m.id === id));
-  return round2(Math.max(basePay(id) * POACH.guardBase, c ? valueOf(c, id, u.talents[id]!) * POACH.guard : 0));
+  return round2(Math.max(basePay(id) * POACH.guardBase, c ? talentValue(c, id, u.talents[id]!) * POACH.guard : 0));
 }
 
 export function bid(g: Game, userId: number, talent: unknown, from: unknown, rawPay: unknown) {
@@ -109,7 +102,7 @@ export function bid(g: Game, userId: number, talent: unknown, from: unknown, raw
   const target = g.user(lead.from), id = lead.talent;
   need(targets(g, u, id).includes(target), '現在挖不到他了，可以換回履歷');
   need(typeof rawPay === 'number' && Number.isFinite(rawPay) && rawPay <= 1e5, '請輸入薪水');
-  const now = payOf(target, id), pay = round2(rawPay), cost = signing(c, id, Math.min(GACHA.maxStar, (u.talents[id] ?? 0) + 1), pay);
+  const now = payOf(target, id), pay = round2(rawPay), cost = signingFee(g.studiosOf(userId), id, Math.min(GACHA.maxStar, (u.talents[id] ?? 0) + 1), pay);
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能付簽約金');
   need(pay >= Math.ceil(now * POACH.raise * 10) / 10, `至少要開到每小時 ${Math.ceil(now * POACH.raise * 10) / 10}`);
   need(c.treasury >= cost, `公司資金不夠付簽約金 ${cost.toLocaleString('zh-TW')}`);

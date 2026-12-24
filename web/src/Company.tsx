@@ -8,28 +8,31 @@ import {
 import { coins } from './effects.ts';
 import { personInfo, strongest, talentById, type Member } from '../../shared/talents.ts';
 import { Offer } from './Offer.tsx';
+import { Safety, Switcher, explain, slotText } from './Firms.tsx';
 import { HiringNote, PersonCard, TalentCard, hiring } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
-import { act, big, int, livePending, set, span, toast, useStore } from './store.ts';
+import { act, big, get, int, livePending, manage, set, span, toast, useStore } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
 export function Founding() {
-  const heat = useStore((s) => s.heat)!;
+  const heat = useStore((s) => s.heat)!, count = useStore((s) => s.me!.studios.length), fee = useStore((s) => s.me!.slotFee ?? 0), cash = useStore((s) => s.me!.cash);
   const [industry, setIndustry] = useState<IndustryId>('food'), [name, setName] = useState(''), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Logo | null>(null), logo = picked ?? defaultLogo('', industry, 0);
   useEffect(() => { set({ preview: { name: name.trim(), industry, logo } }); return () => set({ preview: null }); }, [name, industry, picked]);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     const motto = new FormData(e.currentTarget).get('motto');
-    if (await act('studio/found', { name, industry, motto, logo })) toast(`「${name.trim()}」開張了`);
+    const r = await act('studio/found', { name, industry, motto, logo });
+    if (r) { toast(`「${name.trim()}」開張了`); manage(get().me!.studios.at(-1)!.id); set({ tab: 'company' }); }
     setBusy(false);
   };
   return (
     <form className="stack" onSubmit={submit}>
-      <h2>開一間公司</h2>
-      <p className="hint">一開始只有你和一名員工。開張免費，之後放著也會自己賺錢，不用一直投錢，也不會因為沒上線就倒閉。</p>
+      {count > 0 && <Switcher />}
+      <h2>{count ? `開第 ${count + 1} 間公司` : '開一間公司'}</h2>
+      <p className="hint">{count ? `${slotText(count)}你有現金 ${int(cash)}。` : '一開始只有你和一名員工。開張免費，之後放著也會自己賺錢，不用一直投錢，也不會因為沒上線就倒閉。'}</p>
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setPicked)}><LogoMark logo={logo} size={64} /><span><b>公司標誌</b><small>選圖案、顏色和外框，之後隨時可以換</small></span><em>設計</em></button>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
@@ -38,7 +41,7 @@ export function Founding() {
           <label key={id}><input type="radio" name="industry" checked={industry === id} onChange={() => setIndustry(id)} /><b>{INDUSTRIES[id].name}</b><small>{INDUSTRIES[id].trait}</small><small className="now"><HeatBar z={heat[id]} />{HEAT[heatLevel(heat[id])]}</small></label>
         ))}</div>
       </fieldset>
-      <button className="cta big" disabled={busy}>開張</button>
+      <button className="cta big" disabled={busy || cash < fee}>{cash < fee ? `還差 ${int(fee - cash)}` : count ? `投入 ${int(fee)}，開張` : '開張'}</button>
     </form>
   );
 }
@@ -51,6 +54,7 @@ export function CompanyTab() {
       <CompanyNav />
       {s.offer && <Offer key={s.offer.until} o={s.offer} />}
       <Overview s={s} used={used} room={room} />
+      <Safety s={s} />
       <Tips s={s} full={used >= room} />
       <ul className="depts">{DEPT_IDS.map((d) => <Dept key={d} s={s} d={d} full={used >= room} />)}</ul>
       <Wages s={s} />
@@ -61,20 +65,19 @@ export function CompanyTab() {
 
 /** 公司與擴展共用一個分頁，上方切換。 */
 export function CompanyNav() {
-  const tab = useStore((s) => s.tab);
-  return <div className="seg"><button aria-pressed={tab === 'company'} onClick={() => set({ tab: 'company' })}>部門與員工</button><button aria-pressed={tab === 'expand'} onClick={() => set({ tab: 'expand' })}>加蓋與募資</button></div>;
+  const tab = useStore((s) => s.tab), owed = useStore((s) => (s.me?.studio?.loan.callUntil ?? 0) > 0);
+  return <><Switcher /><div className="seg"><button aria-pressed={tab === 'company'} onClick={() => set({ tab: 'company' })}>部門與員工</button><button aria-pressed={tab === 'expand'} onClick={() => set({ tab: 'expand' })}>加蓋與募資</button><button aria-pressed={tab === 'bank'} onClick={() => set({ tab: 'bank' })}>銀行{owed && <i className="dot" />}</button></div></>;
 }
 
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
 function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
-  const now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
+  const now = useStore((x) => x.now), heat = useStore((x) => x.heat?.[s.industry] ?? 0), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
   return (
     <section className="overview">
       <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) toast('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><b>{s.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
-      <p className="note">薪水會自動從營收扣掉，不用另外付。放著不管也不會倒閉。</p>
-      {s.buffs.filter((b) => b.until > now).map((b) => <p key={b.name + b.until} className={`buff ${b.pct > 0 ? 'up' : 'down'}`}><b>營收 {b.pct > 0 ? '+' : '−'}{Math.round(Math.abs(b.pct) * 100)}%</b><span>{b.name}</span><small>剩 {span(b.until - now)}</small></p>)}
+      <button className="factors" onClick={() => explain(s, morale, heat, now)}>{s.factors.length ? s.factors.map((f) => <i key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}>{f.name} {f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</i>) : <i>目前沒有加成</i>}<em>營收怎麼來的 ›</em></button>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司資金<small>每次收成自動存進七成，用來請人、培訓、加蓋</small></span><b id="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
     </section>
   );
@@ -82,10 +85,9 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
 
 /** 一次只給一個當下最有用的提示。 */
 function Tips({ s, full }: { s: StudioView; full: boolean }) {
-  const now = useStore((x) => x.now), cash = useStore((x) => x.me!.cash), mine = useStore((x) => x.me!.talents);
-  if (s.debtUntil > now) return <p className="tip bad">公司負債 {int(-s.treasury)}，{span(s.debtUntil - now)}內沒補上就會倒閉。收成或<button className="link" onClick={() => set({ tab: 'expand' })}>投進個人現金</button>都可以還。</p>;
+  const now = useStore((x) => x.now), cash = useStore((x) => x.me!.cash), me = useStore((x) => x.me!), mine = me.talents;
   if (s.moraleUntil > now) return <p className="tip bad">剛減薪，士氣低落，產能打八折。還有 {span(s.moraleUntil - now)}。</p>;
-  const idle = Object.entries(mine).filter(([id]) => !s.team.some((m) => m.id === id)).map(([id, star]) => ({ id, star }));
+  const idle = Object.entries(mine).filter(([id]) => !me.away.includes(id) && !me.studios.some((x) => x.team.some((m) => m.id === id))).map(([id, star]) => ({ id, star, pay: me.pay[id] }));
   if (idle.length && !full) return <WaitingTalents s={s} joining={strongest(idle, seats(s.floors) - headcount(s))} total={idle.length} now={now} />;
   if (full && !s.buildUntil) return <p className="tip">座位滿了。<button className="link" onClick={() => set({ tab: 'expand' })}>去加蓋一層樓</button></p>;
   if (s.treasury < hireCost(s) && cash > 5000) return <p className="tip">等收成存夠錢就能請人。想快一點，可以<button className="link" onClick={() => set({ tab: 'expand' })}>投一些個人現金</button>。</p>;
@@ -153,12 +155,12 @@ function Wages({ s }: { s: StudioView }) {
 }
 
 function Harvest({ s }: { s: StudioView }) {
-  const pending = useStore((x) => Math.floor(livePending(x))), now = useStore((x) => x.now);
+  const pending = useStore((x) => Math.floor(livePending(x))), now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length > 1), waiting = useStore((x) => x.me!.studios.some((k) => k.pending >= 1));
   const [busy, setBusy] = useState(false), btn = useRef<HTMLButtonElement>(null);
   const left = s.fullAt - now, fill = Math.min(1, Math.max(0, 1 - left / offlineCapMs(s)));
   const collect = async () => {
     setBusy(true);
-    const r = await act<{ profit: number; treasury: number; income: number }>('studio/collect');
+    const r = await act<{ profit: number; treasury: number; income: number }>(many ? 'studio/collect-all' : 'studio/collect');
     if (r) {
       if (btn.current) { coins(btn.current, document.getElementById('treasury')); coins(btn.current, document.getElementById('cash'), 7); }
       toast(`收成 ${int(r.result.profit)}：公司 ${int(r.result.treasury)}，你分到 ${int(r.result.income)}`);
@@ -170,7 +172,7 @@ function Harvest({ s }: { s: StudioView }) {
       <div><small>待收成</small><strong>{int(pending)}</strong>
         <div className="meter" role="meter" aria-label="離線累積時間" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}><i style={{ width: `${fill * 100}%` }} /></div>
         <small>{left > 0 ? `${span(left)}後滿` : '滿了，快收成'}</small></div>
-      <button ref={btn} className={left > 0 ? 'cta big' : 'cta big call'} disabled={busy || pending < 1} onClick={collect}>收成</button>
+      <button ref={btn} className={left > 0 ? 'cta big' : 'cta big call'} disabled={busy || (pending < 1 && !(many && waiting))} onClick={collect}>{many ? '全部收成' : '收成'}</button>
     </div>
   );
 }

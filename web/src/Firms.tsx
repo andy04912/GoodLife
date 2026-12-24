@@ -1,0 +1,100 @@
+// 多間公司：切換、開新公司、集團、賣公司，以及公司安全度與營收明細。
+import type { StudioView } from '../../shared/api.ts';
+import { BOOST_CAP, DEAL, GROUP, SLOTS, boostOf } from '../../shared/arena.ts';
+import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
+import type { Logo } from '../../shared/logos.ts';
+import { LogoMark, pickLogo } from './Logo.tsx';
+import { ask, openModal } from './Modal.tsx';
+import { act, goTab, int, manage, set, span, toast, useStore } from './store.ts';
+import { HEAT, heatLevel } from './ui.tsx';
+import { useState } from 'react';
+
+/** 公司切換列；只有一間而且還不能開第二間時不顯示。 */
+export function Switcher() {
+  const me = useStore((s) => s.me)!, tab = useStore((s) => s.tab), can = me.slotFee !== null && me.studios.some((s) => s.status === 'listed');
+  if (me.studios.length < 2 && !can) return null;
+  return (
+    <div className="firms">
+      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span>{(s.offer || s.debtUntil > 0 || s.loan.callUntil > 0) && <i className="dot" aria-label="需要處理" />}</button>)}
+      {can && <button className="add" aria-pressed={tab === 'found'} onClick={() => set({ tab: 'found' })}><i aria-hidden="true">＋</i><span>開新公司</span></button>}
+    </div>
+  );
+}
+
+function GroupForm({ close, start }: { close: (ok: boolean) => void; start: { name: string; logo: Logo } | null }) {
+  const [name, setName] = useState(start?.name ?? ''), [logo, setLogo] = useState<Logo>(start?.logo ?? { i: 'crown', c: 1, s: 2 }), [busy, setBusy] = useState(false);
+  const save = async () => { setBusy(true); if (await act('group/set', { name, logo })) { toast(start ? '集團資料改好了' : `「${name.trim()}」集團成立！`); close(true); } setBusy(false); };
+  return (
+    <form className="amount" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      {!start && <div className="says">旗下公司會互相加成：相關產業最多 +12%，同產業 +6%，其他 +3%。規模太小的公司加成會打折。</div>}
+      <button type="button" className="brand" onClick={() => void pickLogo(logo, setLogo)}><LogoMark logo={logo} size={64} /><span><b>集團標誌</b><small>圖案、顏色、外框都能換</small></span><em>設計</em></button>
+      <input autoFocus aria-label="集團名稱" value={name} maxLength={8} placeholder="集團名稱，2 到 8 個字" onChange={(e) => setName(e.target.value)} />
+      <div className="acts"><button type="button" className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big" disabled={busy || [...name.trim()].length < 2}>{start ? '儲存' : `成立（${int(GROUP.cost)}）`}</button></div>
+    </form>
+  );
+}
+/** 集團卡片。 */
+export function GroupCard() {
+  const me = useStore((s) => s.me)!;
+  if (me.studios.length < 2) return null;
+  const edit = () => void openModal({ title: me.group ? '集團資料' : '成立集團', tone: 'gold', body: (close) => <GroupForm close={close} start={me.group} /> });
+  if (!me.group) return <button className="card groupup" onClick={edit}><LogoMark logo={{ i: 'crown', c: 1, s: 2 }} size={48} /><span><b>成立集團</b><small>{me.studios.length} 間公司組成集團，營收互相加成</small></span><em>{int(GROUP.cost)}</em></button>;
+  return <button className="card groupup on" onClick={edit}><LogoMark logo={me.group.logo} size={48} /><span><b>{me.group.name}集團</b><small>旗下 {me.studios.length} 間公司，綜效 {me.studios.map((s) => `+${Math.round((s.factors.find((f) => f.name === '集團綜效')?.pct ?? 0) * 100)}%`).join('、')}</small></span><em>編輯</em></button>;
+}
+
+/** 一句話說明公司現在安不安全，最危險的先講。 */
+export function Safety({ s }: { s: StudioView }) {
+  const now = useStore((x) => x.now), owed = s.loan.owed, rows: [string, string, [string, () => void] | null][] = [];
+  if (s.debtUntil > now) rows.push(['danger', `公司資金是負的（${int(s.treasury)}），${span(s.debtUntil - now)}內沒補上就會倒閉`, ['投入現金', () => goTab('expand')]]);
+  if (s.loan.callUntil > now) rows.push(['danger', `銀行催收中！${span(s.loan.callUntil - now)}內要把欠款還到公司價值的六成以下`, ['去還款', () => goTab('bank')]]);
+  if (s.battle) rows.push(['warn', '經營權大戰進行中，快去拉票', ['去看戰況', () => goTab('power')]]);
+  if (s.fansUntil > now) rows.push(['good', `全城聲援中，${span(s.fansUntil - now)}內沒人能打你`, null]);
+  if (owed > 0 && s.loan.callUntil <= now) rows.push([s.loan.fall < 0.2 ? 'warn' : 'good', `有貸款 ${int(owed)}，公司價值再跌 ${Math.round(s.loan.fall * 100)}% 會被催收`, ['銀行', () => goTab('bank')]]);
+  if (s.status === 'listed' && s.ownership < 0.5) rows.push(['warn', `你只剩 ${(s.ownership * 100).toFixed(0)}% 股份，別人可以挑戰經營權`, null]);
+  if (!rows.length) rows.push(['good', '安全。沒有欠債，放著不管也不會倒閉，薪水自動從營收扣', null]);
+  const [level, text, go] = rows[0]!;
+  return <p className={`safety ${level}`}><i aria-hidden="true">{level === 'good' ? '✓' : '!'}</i><span>{text}{rows.length > 1 && <small>還有 {rows.length - 1} 件事要注意</small>}</span>{go && <button className="chip" onClick={go[1]}>{go[0]}</button>}</p>;
+}
+
+/** 營收為什麼是這個數字：逐條列出。 */
+export function explain(s: StudioView, morale: number, heat: number, now: number) {
+  const boost = boostOf(s.factors), base = revenue(s, s.cycle / boost), pay = payroll(s), total = base * boost * morale, long = s.factors.filter((f) => !f.until).reduce((n, f) => n + f.pct, 0), brief = s.factors.filter((f) => f.until).reduce((n, f) => n + f.pct, 0);
+  const pct = (x: number) => `${x > 0 ? '+' : '−'}${Math.round(Math.abs(x) * 1000) / 10}%`;
+  void openModal({
+    title: '營收怎麼來的',
+    body: (close) => (
+      <>
+        <ul className="bill">
+          <li><span>本業營收<small>員工與部門等級，{INDUSTRIES[s.industry].name}景氣{HEAT[heatLevel(heat)]}</small></span><b>{int(base)}</b></li>
+          {s.factors.map((f) => <li key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}><span>{f.name} {pct(f.pct)}{f.until && <small>剩 {span(f.until - now)}</small>}</span><b>{f.pct > 0 ? '+' : '−'}{int(Math.abs(base * f.pct))}</b></li>)}
+          {long > BOOST_CAP.lasting && <li><span>長期加成最多 +{BOOST_CAP.lasting * 100}%</span><b>−{int(base * (long - BOOST_CAP.lasting))}</b></li>}
+          {Math.abs(brief) > BOOST_CAP.brief && <li><span>限時加成最多 ±{BOOST_CAP.brief * 100}%</span><b>{brief > 0 ? '−' : '+'}{int(base * (Math.abs(brief) - BOOST_CAP.brief))}</b></li>}
+          {morale < 1 && <li className="down"><span>士氣低落 −{Math.round((1 - morale) * 100)}%</span><b>−{int(base * boost * (1 - morale))}</b></li>}
+          <li><span>薪水<small>自動扣，不用另外付</small></span><b>−{int(pay)}</b></li>
+          <li className="sum"><span>每小時淨賺</span><b>{int(Math.max(0, total - pay))}</b></li>
+        </ul>
+        <p className="hint">限時加成只影響收成，不會影響股價。</p>
+        <div className="acts one"><button autoFocus className="cta big" onClick={() => close(true)}>看懂了</button></div>
+      </>
+    ),
+  });
+}
+
+/** 賣公司：掛牌等人買，或馬上賣給創投。 */
+export function SellCard({ s }: { s: StudioView }) {
+  const now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length), wait = s.sale.from - now;
+  if (s.status !== 'listed') return <section className="card"><header><b>賣公司</b></header><p className="hint">上市滿 7 天就能把公司賣給其他玩家或創投。</p></section>;
+  const talents = s.team.length ? `${s.team.length} 位人才會跟你走，估價已經扣掉他們的貢獻。` : '';
+  const list = async () => {
+    if (s.sale.on) { if (await act('deal/sell', { on: false })) toast('不賣了'); return; }
+    if (await ask({ title: `掛牌出售「${s.name}」？`, yes: '掛牌', text: `價格跟著市價走，不能自己喊價。${talents}`, lines: [{ text: `成交時你約拿到 ${int(s.sale.price * (1 - DEAL.tax))}（已扣 5% 稅）`, tone: 'up' }, { text: '有人買下後，公司就是他的了', tone: 'down' }] }) && await act('deal/sell', { on: true })) toast('掛牌了，全城都看得到');
+  };
+  const fund = async () => { if (await ask({ title: `把「${s.name}」賣給創投？`, danger: true, yes: '賣掉', text: `立刻成交，不能反悔。${talents}`, lines: [{ text: `個人現金 +${int(s.sale.price * DEAL.fund)}`, tone: 'up' }, { text: '公司之後由電腦經營', tone: 'down' }, ...(many === 1 ? [{ text: '你會變成沒有公司，可以免費重新開一間', tone: 'down' as const }] : [])] }) && await act('deal/fund')) { toast('成交！錢已經進你的口袋'); set({ tab: 'company' }); } };
+  return (
+    <section className="card"><header><b>賣公司</b><small>估價 {int(s.sale.price)}</small></header>
+      {wait > 0 ? <p className="hint">{span(wait)}後才能賣。</p> : <><p className="hint">{s.sale.on ? '掛牌中，任何人都能買下你的全部股份。' : '賣給玩家拿 95%，賣給創投拿 75% 但馬上成交。'}</p>
+        <div className="pair even"><button className={s.sale.on ? 'cta ghost' : 'cta'} onClick={() => void list()}>{s.sale.on ? '取消掛牌' : '掛牌出售'}</button><button className="cta ghost" onClick={() => void fund()}>賣給創投 {int(s.sale.price * DEAL.fund)}</button></div></>}
+    </section>
+  );
+}
+export const slotText = (n: number) => `第 ${n + 1} 間公司要準備 ${int(SLOTS[n]!)} 開辦資金，會全部放進新公司的公司資金。`;

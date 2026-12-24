@@ -1,11 +1,13 @@
 // 前端狀態、API 呼叫與每秒推播。
-import { useEffect, useSyncExternalStore } from 'react';
-import type { CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, StudioView, TickMessage } from '../../shared/api.ts';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { ArenaView, CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, StudioView, TickMessage } from '../../shared/api.ts';
 import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
-export type Tab = 'company' | 'talent' | 'expand' | 'market' | 'assets' | 'rank' | 'log';
-export interface Toast { id: number; text: string; bad: boolean; go?: number | { offer: number } }
+export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
+/** 公司分頁底下的子頁。 */
+export const inCompany = (t: Tab) => t === 'company' || t === 'expand' || t === 'bank' || t === 'found';
+export interface Toast { id: number; text: string; bad: boolean; go?: number | { offer: number } | { tab?: string; sheet?: number } }
 /** studio 是目前選到的那一間公司。 */
 export type Me = MeView & { studio: StudioView | null };
 interface State {
@@ -94,7 +96,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const load = <T>(path: string) => call<T>('GET', path);
 
 let toastId = 0;
-export function toast(text: string, bad = false, go?: number | { offer: number }) {
+export function toast(text: string, bad = false, go?: Toast['go']) {
   const t = { id: ++toastId, text, bad, go };
   set({ toasts: [...state.toasts.slice(-2), t] });
   setTimeout(() => set({ toasts: state.toasts.filter((x) => x !== t) }), go ? 9000 : bad ? 5000 : 3500);
@@ -127,7 +129,7 @@ export async function suspense<T>(path: string, body: object, ms: number): Promi
 
 // ───────── 登入狀態與連線 ─────────
 
-let source: EventSource | null = null;
+let source: EventSource | null = null, build = '';
 let meTimer: ReturnType<typeof setTimeout> | undefined;
 
 export async function start() {
@@ -201,8 +203,13 @@ function connect() {
   };
   source.addEventListener('tick', (e) => {
     const m = JSON.parse((e as MessageEvent).data) as TickMessage;
+    if (m.b && build && m.b !== build) { toast('遊戲更新了，馬上重新整理'); build = ''; setTimeout(() => location.reload(), 2500); } else if (m.b) build ||= m.b;
     set({ prices: m.p, heat: m.heat, now: m.t, index: m.i, swan: m.swan, hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
     if (m.v !== state.version) void refreshMarket();
+  });
+  source.addEventListener('notice', (e) => {
+    const n = JSON.parse((e as MessageEvent).data) as { text: string; tone: 'up' | 'down' | null; go?: { tab?: string; sheet?: number } };
+    toast(n.text, n.tone === 'down', n.go);
   });
   source.addEventListener('goal', (e) => {
     const g = JSON.parse((e as MessageEvent).data) as { name: string; reward: number };
@@ -247,6 +254,21 @@ export function liveParts(s: State) {
   return { cash, stocks, company, total: cash + stocks + company };
 }
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
+
+/** 權謀頁資料；自己的狀態變了或每 15 秒重抓一次。 */
+export function useArena() {
+  const [data, setData] = useState<ArenaView | null>(null), me = useStore((s) => s.me);
+  useEffect(() => {
+    let on = true;
+    const pull = () => void load<ArenaView>('arena').then((d) => { if (on) setData(d); }, () => {});
+    pull();
+    const t = setInterval(pull, 15_000);
+    return () => { on = false; clearInterval(t); };
+  }, [me]);
+  return data;
+}
+/** 前往某個分頁；公司子頁與其他分頁共用。 */
+export const goTab = (tab: Tab) => set({ tab, sheet: null, tall: true });
 
 let sparkAt = 0;
 /** 小走勢圖資料；5 分鐘內不重抓。 */

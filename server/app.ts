@@ -1,12 +1,12 @@
 // HTTP API、登入與每秒推播。
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { BANK, DEAL, GOV, type AdId } from '../shared/arena.ts';
-import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, studioRate, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { answer, bid, draw, dropLead, leadView, release, setGuard, toggleLock } from './roster.ts';
@@ -54,6 +54,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   game.onUserChange = (id) => void changed.add(id);
   game.onNotice = (row) => { for (const [res, uid] of streams) if (uid === row.userId) send(res, 'notice', { text: row.text, tone: row.tone, go: row.go }); };
 
+  // 前端版本：打包檔名改變就代表有更新，開著的分頁會自動重新整理
+  let build = '';
+  if (opts.staticDir) void readFile(join(opts.staticDir, 'index.html'), 'utf8').then((h) => { build = h.match(/assets\/index-[\w-]+\.js/)?.[0] ?? ''; }, () => {});
+
   // ───────── 推播 ─────────
 
   function send(res: ServerResponse, type: string, data: unknown) {
@@ -76,7 +80,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     for (const id of new Set(streams.values())) game.touch(id);
     const p: Record<number, number> = {};
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
-    broadcast('tick', { t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
+    broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
     notify();
   }
   function notify() {
@@ -113,10 +117,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
-      safeUntil: game.shielded(u) ? Math.max(u.createdAt + 3 * DAY, u.safeUntil) : 0, earned: round2(game.earned(u)), dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
+      safeUntil: game.shielded(u) ? Math.max(u.createdAt + 3 * DAY, u.safeUntil) : 0, purse: u.purse, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
       pay: u.pay, away: u.away, locks: u.locks, guard: u.guard, leads: u.leads.map((l) => leadView(game, l)),
       poaches: game.meta.poaches.filter((p) => p.from === userId || p.to === userId).map((p) => ({ id: p.id, talent: p.talent, other: game.user(p.from === userId ? p.to : p.from).name, pay: p.pay, until: p.until, incoming: p.from === userId })),
-      gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
+      players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
       orders: [...game.orders.values()].filter((o) => o.userId === userId),
     };
@@ -140,7 +144,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const dirty = game.meta.ads.some((a) => a.buyer === c.ownerId && a.known && game.meta.now - a.t < DAY); // 只算已經曝光的，不洩漏誰買過新聞
     return {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
-      banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? salePrice(game, c) : null,
+      banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), now: game.rate(c), after: studioRate({ ...c, team: [] }, game.cycle(c.industry) * game.boost(c)) } : null,
       media: c.status === 'listed' ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
       audit: { ...can(() => { checkAudit(game, u, c); if (u.favor < favorCost(game, u, GOV.audit)) throw new GameError(`人情不夠，需要 ${favorCost(game, u, GOV.audit)} 點`); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
       pact: { ...can(() => { if (!rival) throw new GameError('只能跟其他玩家的上市公司結盟'); if (!home) throw new GameError('你要先有一間上市公司'); checkPact(game, home, c); }), state: !pact ? 'none' : pact.ok ? 'allied' : game.company(pact.by).ownerId === viewer ? 'asked' : 'invited' },
@@ -318,6 +322,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? '', b.logo),
     'studio/logo': (u, b) => void game.setLogo(u, b.logo),
     'studio/collect': (u) => game.collect(u),
+    'studio/collect-all': (u) => game.collectAll(u),
     'studio/inject': (u, b) => game.inject(u, b.amount),
     'studio/hire': (u, b) => game.hire(u, b.dept),
     'studio/train': (u, b) => game.train(u, b.dept),
@@ -402,7 +407,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'worth': return worthHistory(uid, query.get('range') ?? '');
       case 'ranking': return {
         now: game.ranking(),
-        past: await store.db.query('SELECT week, name, growth, networth FROM weeks WHERE rank = 1 ORDER BY week DESC LIMIT 12'),
+        past: await store.db.query('SELECT week, rank, name, growth, networth FROM weeks WHERE rank <= 3 ORDER BY week DESC, rank LIMIT 24'),
+        lord: game.meta.lord && { userId: game.meta.lord.id, name: game.users.get(game.meta.lord.id)?.name ?? '', since: game.meta.lord.since },
       };
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
