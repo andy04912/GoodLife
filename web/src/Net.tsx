@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import type { LeadView, StudioView } from '../../shared/api.ts';
 import { POACH, copiesOf, signingFee } from '../../shared/arena.ts';
-import { CAREER, brandGoal, brandParts, brandWord, dealChance, loyaltyWord, walkRate } from '../../shared/career.ts';
-import { DEPTS, headcount, seats, worthHiring } from '../../shared/economy.ts';
+import { CAREER, brandGoal, brandParts, brandWord, dealChance, fairPay, loyaltyWord, walkRate } from '../../shared/career.ts';
+import { DEPTS, headcount, seats, talentPay, worthHiring } from '../../shared/economy.ts';
 import { GACHA, RARITY, skillText, talentById, type Member } from '../../shared/talents.ts';
 import type { DrawnCard } from '../../shared/api.ts';
 import { TalentFace } from './Emblem.tsx';
@@ -188,10 +188,12 @@ function Urgent() {
 
 export function MyTalents() {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), ids = Object.keys(me.talents).filter((id) => mineNow(me, id)), rows = ids.map((id) => ({ id, at: workplace(me, id), b: me.bonds[id] ?? { loy: 60, until: 0 } })).sort((a, b) => Number(!a.at) - Number(!b.at) || a.b.loy - b.b.loy);
+  const low = me.studios.flatMap((c) => c.team.map((m) => ({ now: talentPay(m), fair: fairPay(c, m.id, m.star) }))).filter((x) => x.fair > x.now), more = low.reduce((n, x) => n + x.fair - x.now, 0);
   if (!rows.length) return <p className="hint">還沒有人才。抽履歷，談成了就會出現在這裡。</p>;
   return (
     <>
       <label className="toggle"><input type="checkbox" checked={me.guard} onChange={(e) => void act('talent/guard', { on: e.target.checked })} />有人來挖角或想離職時，自動加薪留人<small>最多加到他每小時幫你多賺的六成，超過就通知你決定</small></label>
+      {low.length > 0 && <div className="line under"><small>{low.length} 位的薪水低於行情，會越來越想走</small><Confirm className="chip" about={{ title: '全部加到行情？', yes: '加薪', lines: [{ text: `${low.length} 位加薪，每小時多付 ${wage(more)}`, tone: 'down' }, { text: '忠誠度馬上提高，也比較不會離職', tone: 'up' }] }} onRun={() => void act<{ n: number }>('talent/raise-all').then((r) => r && toast(`${r.result.n} 位加薪了`))}>全部加到行情</Confirm></div>}
       <ul className="mates">{rows.map(({ id, at, b }) => <li key={id}><button onClick={() => set({ card: { talent: id } })}><TalentFace id={id} /><span className="who2"><b>{nameOf(id)}<i className="st">{'★'.repeat(me.talents[id]!)}</i></b><small>{at ? `${at.name}・${wage(memberOf(me, id).pay ?? RARITY[talentById.get(id)!.rarity].pay)}／時` : '在家待命'}{at && (b.until > now ? `・合約剩 ${span(b.until - now)}` : '・沒有合約')}</small></span>{at ? <span className="loy"><small>忠誠 {Math.round(b.loy)}・{loyaltyWord(b.loy)}</small><Bar v={b.loy} tone={toneOf(b.loy, CAREER.openAt, 55)} /></span> : <em>›</em>}</button></li>)}</ul>
     </>
   );

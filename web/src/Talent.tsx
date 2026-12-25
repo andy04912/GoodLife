@@ -87,7 +87,7 @@ function Goals() {
 
 export function CardDetail() {
   const card = useStore((s) => s.card), s = useStore((x) => x.me?.studio ?? null), mine = useStore((x) => x.me?.talents), ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; if (card && !d.open) d.showModal(); if (!card && d.open) d.close(); }, [card]);
+  useEffect(() => { const d = ref.current!; if (card && !d.open) { d.showModal(); d.scrollTop = 0; } if (!card && d.open) d.close(); }, [card]);
   const close = () => set({ card: null });
   return (
     <dialog ref={ref} className="detail" onClose={close} onClick={(e) => { if (e.target === ref.current) close(); }}>

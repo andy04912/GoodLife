@@ -1,11 +1,14 @@
 // 鑽石商店與兌換碼。
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { GEMS, GEM_DAILY, SHOP } from '../../shared/arena.ts';
 import { GACHA, RARITY } from '../../shared/talents.ts';
 import { openModal } from './Modal.tsx';
 import { act, int, span, toast, useStore } from './store.ts';
 
-export const Gem = ({ n }: { n?: number }) => <span className="gemtag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l4 6-10 11L2 10z" fill="url(#gemfill)" /><path d="M2 10h20M6 4l6 6 6-6M12 10v11" stroke="#fff" strokeOpacity=".55" fill="none" /><defs><linearGradient id="gemfill" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#a8f0ff" /><stop offset="1" stopColor="#4a7dff" /></linearGradient></defs></svg>{n !== undefined && int(n)}</span>;
+export function Gem({ n }: { n?: number }) {
+  const id = useId(); // 同一頁有好幾顆鑽石，漸層要各用各的，不然第一顆被藏起來時全部都會變透明
+  return <span className="gemtag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l4 6-10 11L2 10z" fill={`url(#${id})`} /><path d="M2 10h20M6 4l6 6 6-6M12 10v11" stroke="#fff" strokeOpacity=".55" fill="none" /><defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#a8f0ff" /><stop offset="1" stopColor="#4a7dff" /></linearGradient></defs></svg>{n !== undefined && int(n)}</span>;
+}
 
 function Shop({ close }: { close: (ok: boolean) => void }) {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), s = me.studio, [code, setCode] = useState(''), [busy, setBusy] = useState(false), vip = me.passUntil > now;

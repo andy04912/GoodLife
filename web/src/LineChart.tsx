@@ -50,7 +50,7 @@ export function LineChart({ pts, range, stale, mark, height = 196, format, label
             {[0, 1, 2, 3].map((i) => { const p = pts[Math.round((i / 3) * (pts.length - 1))]!; return <text key={i} x={geo.x(p.t)} y={H - 6} textAnchor={i === 0 ? 'start' : i === 3 ? 'end' : 'middle'}>{stamp(p.t, range)}</text>; })}
             <path className="area" d={geo.area} /><path className="line" d={geo.line} />
             {mark && mark.v > geo.lo && mark.v < geo.hi && <g className="avg"><path d={`M0 ${geo.y(mark.v)}H${W - R}`} /><text x="4" y={geo.y(mark.v) - 5}>{mark.text}</text></g>}
-            {at ? <><path className="cross" d={`M${geo.x(at.t)} ${T}V${H - B}`} /><circle className="dot" cx={geo.x(at.t)} cy={geo.y(at.v)} r="4.5" /></> : <circle className="dot" cx={geo.x(last.t)} cy={geo.y(last.v)} r="4.5" />}
+            {at ? <><path className="cross" d={`M${geo.x(at.t)} ${T}V${H - B}`} /><circle className="nowdot" cx={geo.x(at.t)} cy={geo.y(at.v)} r="4.5" /></> : <circle className="nowdot" cx={geo.x(last.t)} cy={geo.y(last.v)} r="4.5" />}
           </>
         ) : <text x={W / 2} y={H / 2} textAnchor="middle">資料累積中，過一會兒再看</text>}
       </svg>

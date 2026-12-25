@@ -115,6 +115,13 @@ export function raise(g: Game, userId: number, talent: unknown, pay: unknown) {
   b.loy = Math.min(100, b.loy + up);
   return { loy: Math.round(b.loy) };
 }
+/** 把正在上班、薪水低於行情的人一次加到行情。 */
+export function raiseAll(g: Game, userId: number) {
+  const u = g.user(userId), list = g.studiosOf(userId).flatMap((c) => c.team.map((m) => ({ id: m.id, fair: fairPay(c, m.id, m.star) }))).filter((x) => x.fair > payOf(u, x.id));
+  need(list.length, '大家的薪水都不低於行情');
+  for (const x of list) raise(g, userId, x.id, x.fair);
+  return { n: list.length };
+}
 /** 簽長約：先付一筆簽約獎金，兩週內別人只能用買斷的。 */
 export function renew(g: Game, userId: number, talent: unknown) {
   const { u, id, b } = mine(g, userId, talent), c = g.ownStudio(userId), cost = Math.round(payOf(u, id) * CAREER.longFee);
@@ -193,7 +200,7 @@ function moodStep(g: Game, u: User, hours: number) {
   for (const c of g.studiosOf(u.id)) for (const m of [...c.team]) {
     const b = (u.bonds[m.id] ??= { loy: 60, until: now + CAREER.termMs }), fair = fairPay(c, m.id, m.star), goal = loyaltyGoal(payOf(u, m.id), fair, c.brand, c.tired);
     b.loy = round2(b.loy + (goal - b.loy) * (1 - (1 - CAREER.drift) ** hours));
-    if (b.until && b.until <= now) { if (b.loy >= CAREER.renewAt) b.until = now + CAREER.termMs; else { b.until = 0; g.notice(u.id, `${nameOf(m.id)}的合約到期了，他還不想續約`, 'down', { tab: 'talent' }); } }
+    if (b.until && b.until <= now) { if (b.loy >= CAREER.renewAt) b.until = now + CAREER.termMs; else if (u.guard && Math.max(fair, payOf(u, m.id)) <= guardLimit(g, u, m.id)) { settleQuit(g, u, m.id, fair); g.log(u.id, `${nameOf(m.id)}合約到期，自動加薪到每小時 ${payOf(u, m.id)} 續約`, c, null, 'down'); continue; } else { b.until = 0; g.notice(u.id, `${nameOf(m.id)}的合約到期了，他還不想續約`, 'down', { tab: 'talent' }); } }
     if (b.loy >= CAREER.quitAt || (b.until > now && b.loy >= CAREER.breakAt) || u.quits.some((q) => q.talent === m.id) || g.meta.poaches.some((p) => p.from === u.id && p.talent === m.id)) continue;
     if (g.rng.uniform() >= 1 - Math.exp(-hours / CAREER.quitHours)) continue;
     const ask = Math.max(round2(payOf(u, m.id) * 1.1), askPay(fair, 1.1, c.brand, false));
