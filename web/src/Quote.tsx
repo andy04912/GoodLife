@@ -7,7 +7,7 @@ import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Flags } from './Power.tsx';
 import { Strike } from './Strike.tsx';
-import { act, big, change, int, load, set, toast, useStore } from './store.ts';
+import { act, big, change, dividendOf, int, load, set, toast, useStore } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
@@ -30,6 +30,9 @@ export function Quote({ id }: { id: number }) {
           <p className="spot"><strong><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日公布日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
+          <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
+            <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天殖利率</dt><dd>{price > 0 ? ((dividendOf(c) / price) * 100).toFixed(2) : '0.00'}%</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
+            <small className="hint">照昨天公布的獲利估算，公司把獲利的三成分給股東。</small></section>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} done={refresh} />}
           {detail && <Strike c={detail} done={refresh} />}
@@ -79,7 +82,7 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
       <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setByLimit(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setByLimit(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>
       {byLimit && <label>{buy ? '低於或等於' : '高於或等於'}<input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} required /></label>}
       <label>股數（最多 {int(max)}）<span className="combo"><input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} required /><Quick last="最多" onPick={(r) => setQty(String(Math.floor(max * r)))} /></span></label>
-      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '一小時內買賣越多，成交價會越不利。'}</p>
+      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{buy && c.report > 0 && <>，每天分紅約 <b>{int(dividendOf(c) * q)}</b></>}{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '一小時內買賣越多，成交價會越不利。'}</p>
       <button className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
     </form>
   );

@@ -105,7 +105,7 @@ export interface StudioView extends Staffing {
   fullAt: number; // 離線累積滿的時間
   value: number;
   ownership: number;
-  book: number; // 你在這間公司的投入成本
+  tally: { put: number; income: number; spent: number; raised: number; mine: number }; // 你接手到現在：投入、收入、支出、募資、分給你的錢
   brand: number; // 公司形象
   tired: number;
   hours: Hours;

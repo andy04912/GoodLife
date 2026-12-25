@@ -1,13 +1,13 @@
 // 資產頁：總資產＝現金＋股票＋公司，直接說賺還是賠，每一項都能展開看細項。
 import { useEffect, useMemo, useState } from 'react';
-import type { LedgerView, WorthPoint } from '../../shared/api.ts';
+import type { LedgerView, StudioView, WorthPoint } from '../../shared/api.ts';
 import { groupTitle } from '../../shared/arena.ts';
 import { CFG } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LedgerList } from './Records.tsx';
 import { LogoMark } from './Logo.tsx';
-import { act, change, get, goTab, int, livePL, liveParts, liveStake, load, manage, set, useSparks, useStore } from './store.ts';
+import { act, change, dividendOf, get, goTab, int, livePaper, liveParts, liveStake, load, manage, set, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -25,7 +25,7 @@ export function MixBar({ tall }: { tall?: boolean }) {
 
 export function Assets() {
   const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), stocks = useStore((s) => liveParts(s).stocks), company = useStore((s) => liveParts(s).company), cash = useStore((s) => liveParts(s).cash);
-  const cost = me.holdings.reduce((n, h) => n + h.cost, 0), settled = useStore((s) => Math.round(livePL(s).settled)), paperS = useStore((s) => Math.round(livePL(s).stocks)), paperC = useStore((s) => Math.round(livePL(s).company));
+  const cost = me.holdings.reduce((n, h) => n + h.cost, 0), paper = useStore((s) => Math.round(livePaper(s))), sum = (f: (t: Tally) => number) => me.studios.reduce((n, x) => n + f(x.tally), 0);
   const [open, setOpen] = useState<'cash' | 'stocks' | 'company' | null>('stocks');
   const reserved = me.orders.reduce((n, o) => n + (o.side === 'buy' ? o.qty * o.limit * (1 + CFG.fee) : 0), 0);
   const head = (k: 'cash' | 'stocks' | 'company', name: string, color: string, value: number, note: React.ReactNode) => (
@@ -35,8 +35,6 @@ export function Assets() {
     <div className="stack">
       <section className="hero">
         <small>總資產</small><strong><Rolling value={total} /></strong>
-        <div className="pls"><div><small>已實現損益</small><Gain v={settled} base={me.capital} /></div><div><small>未實現損益</small><Diff v={paperS + paperC} base={me.capital} /></div></div>
-        <p className="hint">已實現是真的進口袋的錢。未實現是股票和公司的帳面漲跌，賣掉才算數。</p>
         <div className="pls"><div><small>今日總資產變動</small><Diff v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週總資產變動</small><Diff v={total - me.baseline} base={me.baseline} /></div></div>
       </section>
       <History />
@@ -45,34 +43,35 @@ export function Assets() {
         <MixBar tall />
         {head('cash', '現金', PARTS[0][2], cash, '隨時可以用')}
         {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
-        {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length ? <>未實現 <Diff v={paperS} base={cost} /></> : '還沒有持股')}
+        {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length ? <>未實現 <Diff v={paper} base={cost} /></> : '還沒有持股')}
         {open === 'stocks' && <Holdings />}
         {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${groupTitle(me.group.name)}，` : ''}${me.studios.length} 間` : '還沒開公司')}
         {open === 'company' && <Firms />}
       </section>
-      <section className="card">
-        <header><b>賺賠從哪裡來</b><small>從開始到現在</small></header>
-        <ul className="rows inner">
-          <li><span>已實現損益</span><Gain v={settled} /></li>
-          <li className="sub"><span>股票買賣</span><Gain v={me.realized} plain /></li>
-          <li className="sub"><span>股票分紅</span><Gain v={me.dividends} plain /></li>
-          <li className="sub"><span>公司分紅與其他<small>老闆的三成收成、賣公司、買新聞、獻金等</small></span><Gain v={settled - me.realized - me.dividends} plain /></li>
-          <li><span>未實現損益</span><Diff v={paperS + paperC} /></li>
-          <li className="sub"><span>股票漲跌</span><Diff v={paperS} /></li>
-          <li className="sub"><span>公司增值<small>市值減掉你投入的錢</small></span><Diff v={paperC} /></li>
-          <li className="sum"><span>總資產比本金多</span><Diff v={total - me.capital} /></li>
-        </ul>
+      <section className="card sources">
+        <header><b>收入來源</b><small>從開始到現在</small></header>
+        <h4>股票</h4>
+        <dl className="tiles"><div><dt>已實現</dt><dd><Gain v={me.realized} plain /></dd></div><div><dt>未實現</dt><dd><Diff v={paper} /></dd></div><div><dt>領到分紅</dt><dd><Diff v={me.dividends} /></dd></div></dl>
+        <h4>公司</h4>
+        {me.studios.length ? <><Statement t={{ put: sum((t) => t.put), income: sum((t) => t.income), spent: sum((t) => t.spent), raised: sum((t) => t.raised), mine: sum((t) => t.mine) }} />
+          <p className="hint">投入是你放進公司的個人現金。收入是公司做生意賺的錢。支出是薪水、請人、升級、加蓋等花費。每次收成的三成會分給老闆和股東。</p></> : <p className="hint">還沒有公司。</p>}
       </section>
       <Recent />
     </div>
   );
 }
 
+type Tally = StudioView['tally'];
+/** 一間公司從接手到現在的錢：放進去多少、賺了多少、花了多少、拿回多少。 */
+const Statement = ({ t }: { t: Tally }) => (
+  <dl className="tiles two"><div><dt>投入</dt><dd>{int(t.put)}</dd></div><div><dt>收入</dt><dd className="up">+{int(t.income)}</dd></div><div><dt>支出</dt><dd className="down">−{int(t.spent)}</dd></div><div><dt>分給你</dt><dd className="up">+{int(t.mine)}</dd></div>{t.raised >= 1 && <div className="wide"><dt>上市募到</dt><dd>{int(t.raised)}</dd></div>}</dl>
+);
+
 function Firms() {
   const me = useStore((s) => s.me)!, worth = useStore((s) => me.studios.map((x) => Math.round(liveStake(s, x))).join());
   if (!me.studios.length) return <p className="hint pad">還沒有公司。<button className="link" onClick={() => goTab('company')}>去開一間</button></p>;
   const list = worth.split(',').map(Number);
-  return <ul className="holds">{me.studios.map((x, i) => <li key={x.id}><button onClick={() => { manage(x.id); goTab('company'); }}><LogoMark logo={x.logo} /><span className="who2"><b>{x.name}</b><small>{x.status === 'listed' ? '已上市' : '未上市'}・你持有 {(x.ownership * 100).toFixed(0)}%</small></span><span /><span className="px">{int(list[i]!)}</span><span className="facts"><small>每小時淨賺 {int(x.rate)}</small><small>公司現金 {int(x.treasury)}</small>{x.loan.owed > 0 && <small>欠款 {int(x.loan.owed)}</small>}</span></button></li>)}</ul>;
+  return <ul className="holds">{me.studios.map((x, i) => <li key={x.id}><button onClick={() => { manage(x.id); goTab('company'); }}><LogoMark logo={x.logo} /><span className="who2"><b>{x.name}</b><small>{x.status === 'listed' ? '已上市' : '未上市'}・你持有 {(x.ownership * 100).toFixed(0)}%</small></span><span /><span className="px">{int(list[i]!)}</span><span className="facts"><small>投入 {int(x.tally.put)}</small><small>收入 {int(x.tally.income)}</small><small>支出 {int(x.tally.spent)}</small><small>公司現金 {int(x.treasury)}</small>{x.loan.owed > 0 && <small>欠款 {int(x.loan.owed)}</small>}</span></button></li>)}</ul>;
 }
 
 function Holdings() {
@@ -87,7 +86,7 @@ function Holdings() {
           <span className="who2"><b>{c.name}</b><small>{int(h.qty)} 股・均價 {(h.cost / h.qty).toFixed(2)}</small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
-          <span className="facts"><small>現價 {h.price.toFixed(2)}</small><small>今天 <Delta x={change(c, h.price)} /></small><small>成本 {int(h.cost)}</small></span>
+          <span className="facts"><small>現價 {h.price.toFixed(2)}</small><small>今天 <Delta x={change(c, h.price)} /></small><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></span>
         </button></li>); })}
       {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small>{o.limit.toFixed(2)} {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
     </ul>

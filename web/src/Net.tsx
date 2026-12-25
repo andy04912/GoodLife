@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { LeadView, StudioView } from '../../shared/api.ts';
 import { POACH, copiesOf, signingFee } from '../../shared/arena.ts';
 import { CAREER, brandGoal, brandParts, brandWord, dealChance, fairPay, loyaltyWord, walkRate } from '../../shared/career.ts';
-import { DEPTS, headcount, seats, talentPay, worthHiring } from '../../shared/economy.ts';
+import { DEPTS, floorTimeMs, headcount, hireCost, marketBoost, offlineCapMs, seats, talentPay, trainCost, worthHiring, type Staffing } from '../../shared/economy.ts';
 import { GACHA, RARITY, skillText, talentById, type Member } from '../../shared/talents.ts';
 import type { DrawnCard } from '../../shared/api.ts';
 import { TalentFace } from './Emblem.tsx';
@@ -22,6 +22,19 @@ export async function signGood(ids: string[]) {
   const r = await act<{ joined: string[] }>('talent/sign-many', { talents: ids });
   if (r) toast(`${r.result.joined.map(nameOf).slice(0, 3).join('、')}${r.result.joined.length > 3 ? `等 ${r.result.joined.length} 位` : ''}來上班了`);
   return r;
+}
+
+/** 他來了之後，除了營收以外還幫到什麼。 */
+function perks(s: StudioView, m: Member) {
+  const to = { ...s, team: [...s.team, m] }, out: string[] = [], pct = (x: number) => `${Math.max(1, Math.round(x * 100))}%`, { skill } = talentById.get(m.id)!, cheap = (f: (c: Staffing) => number) => 1 - f(to) / Math.max(1e-9, f(s));
+  const hours = (offlineCapMs(to) - offlineCapMs(s)) / 3_600_000, fame = marketBoost(to) - marketBoost(s), hire = cheap(hireCost), train = cheap((c) => trainCost(c, 'sales')), build = cheap(floorTimeMs);
+  if (hours > 0.05) out.push(`離線多累積 ${hours.toFixed(1)} 小時`);
+  if (fame > 0.004) out.push(`公司評價多 ${pct(fame)}`);
+  if (hire > 0.004) out.push(`請人便宜 ${pct(hire)}`);
+  if (train > 0.004) out.push(`部門升級便宜 ${pct(train)}`);
+  if (build > 0.004) out.push(`加蓋快 ${pct(build)}`);
+  if (skill.kind === 'luck' || skill.kind === 'auto') out.push(skillText(m));
+  return out;
 }
 
 // ───────── 公司形象 ─────────
@@ -127,7 +140,7 @@ async function stirUp(l: LeadView) {
 const drop = async (l: LeadView) => { const r = await act<{ refund: number }>('talent/drop', { talent: l.talent, from: l.from }); if (r) toast(r.result.refund ? `換成 ${r.result.refund} 張徵才券` : '這份履歷先放掉了'); };
 
 function Candidate({ l }: { l: LeadView }) {
-  const me = useStore((s) => s.me)!, now = useStore((s) => s.now), s = me.studio, t = talentById.get(l.talent)!, m = asMember(me, l), plan = s ? hiring(s, [m], now) : null, net = plan ? plan.gain - plan.pay : 0, full = s ? headcount(s) >= seats(s.floors) : true;
+  const me = useStore((s) => s.me)!, now = useStore((s) => s.now), s = me.studio, t = talentById.get(l.talent)!, m = asMember(me, l), plan = s ? hiring(s, [m], now) : null, net = plan ? plan.gain - plan.pay : 0, extra = s && net < 0 ? perks(s, m) : [], full = s ? headcount(s) >= seats(s.floors) : true;
   return (
     <li className={l.from ? 'taken' : ''}>
       <button className="pic" aria-label={`看${t.name}的資料`} onClick={() => set({ card: { talent: l.talent } })}><TalentCard id={l.talent} star={me.talents[l.talent] ?? 0} /></button>
@@ -135,7 +148,7 @@ function Candidate({ l }: { l: LeadView }) {
         <p className="nm"><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i>{l.walk && <i className="tag">主動應徵</i>}</p>
         <p className="sub">{DEPTS[t.dept].name}・{skillText(m)}</p>
         {l.from ? <p className="sub">在{l.company ? `「${l.company}」` : '家待業'}，老闆 {l.boss}，薪水 {wage(l.pay)}／時。{l.company && <>忠誠度 <b>{l.loy}</b>（{loyaltyWord(l.loy)}），{l.term > now ? `合約剩 ${span(l.term - now)}` : '沒有合約'}。</>}</p>
-          : <p className="sub">要 <b className="want">{wage(l.ask)}</b>／時{plan && <>，來了每小時<b className={net >= 0 ? 'good' : 'badc'}>{net >= 0 ? `多賺 ${int(net)}` : `少賺 ${int(-net)}`}</b></>}。{l.left < CAREER.tries && `還能談 ${l.left} 次。`}</p>}
+          : <p className="sub">要 <b className="want">{wage(l.ask)}</b>／時{plan && (net >= 0 ? <>，來了每小時<b className="good">多賺 {int(net)}</b></> : extra.length ? <>。他不直接帶進營收，<b className="good">{extra.join('、')}</b></> : <>。公司還小，他多賺的錢<b className="badc">不夠付他的薪水</b></>)}。{l.left < CAREER.tries && `還能談 ${l.left} 次。`}</p>}
         <div className="does">
           {!s ? <button className="cta" onClick={() => goTab('company')}>先開公司</button> : l.from ? (
             <>

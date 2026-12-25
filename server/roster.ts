@@ -184,7 +184,7 @@ function keep(g: Game, p: Poach, auto: boolean) {
   to.resumes += back;
   g.dirty.users.add(to.id);
   for (const s of g.studiosOf(from.id)) for (const m of s.team) if (m.id === id) { m.pay = p.pay; g.dirty.companies.add(s.id); }
-  if (c && c.status !== 'retired' && c.ownerId === to.id) g.fund(c, p.cost, `${nameOf(id)}沒挖到，簽約金退回`);
+  if (c && c.status !== 'retired' && c.ownerId === to.id) g.fund(c, p.cost, `${nameOf(id)}沒挖到，簽約金退回`, 'back');
   g.dirty.users.add(from.id);
   g.notice(from.id, `${to.name}想挖${nameOf(id)}，你${auto ? '自動' : ''}加薪到每小時 ${p.pay} 把人留下來了`, 'down', { tab: 'talent' });
   g.notice(to.id, `${from.name}把${nameOf(id)}加薪到每小時 ${p.pay}，沒挖到。簽約金退回，另外換成 ${back} 張徵才券`, 'down', { tab: 'talent' });
@@ -192,7 +192,7 @@ function keep(g: Game, p: Poach, auto: boolean) {
 export function take(g: Game, p: Poach, loy: number = CAREER.start.poach) {
   const from = g.user(p.from), to = g.user(p.to), id = p.talent, c = g.companies.get(p.companyId);
   if (!holds(from, id)) { // 等待期間人已經不在他那裡（例如公司倒閉）
-    if (c && c.status !== 'retired' && c.ownerId === to.id) g.fund(c, p.cost, `${nameOf(id)}已經離開原公司，簽約金退回`);
+    if (c && c.status !== 'retired' && c.ownerId === to.id) g.fund(c, p.cost, `${nameOf(id)}已經離開原公司，簽約金退回`, 'back');
     return g.notice(to.id, `${nameOf(id)}已經不在${from.name}那裡了，簽約金退回`, null, { tab: 'talent' });
   }
   lose(g, from, id);
