@@ -231,7 +231,7 @@ test('兌換碼只能用一次，鑽石與帳本一致；數字壞掉時拒絕�
   await assert.rejects(s.commit(g2)); assert.match(fatal, /停止寫入/);
 });
 
-test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 NaN，全城停火三天', async () => {
+test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 NaN，不會多給保護期', async () => {
   const { openEmbedded: open } = await import('../server/db.ts'), d2 = await open(), s2 = new Store(d2), g1 = await s2.load(Date.now(), makeRng(3)), u = g1.addUser('老玩家');
   u.talents = { jobs: 2 }; const c = g1.found(u.id, '老公司', 'food'); g1.assign(u.id, 'jobs');
   await s2.commit(g1, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
@@ -242,7 +242,7 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
   await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'gov' - 'ads' - 'pacts' - 'poaches' - 'battles' - 'claims' - 'audits' - 'serial')`);
   const g2 = await new Store(d2).load(Date.now(), makeRng(4)), u2 = g2.user(u.id);
-  assert.equal(u2.stats.poach, 0); assert.ok(g2.shielded(u2) && u2.safeUntil > Date.now() + 2 * DAY);
+  assert.equal(u2.stats.poach, 0); assert.equal(u2.safeUntil, 0);
   g2.advance(Date.now() + 6 * HOUR);
   const { broken } = await import('../server/game.ts');
   assert.equal(broken(g2), null); assert.ok(g2.rate(g2.studioOf(u.id)!) > 0);
