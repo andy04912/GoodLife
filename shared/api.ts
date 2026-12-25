@@ -3,6 +3,7 @@ import type { IndustryId, Staffing } from './economy.ts';
 import type { AdId, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
+import type { Hours } from './career.ts';
 
 export type Heat = Record<IndustryId, number>; // 產業景氣，約 -2（寒冬）到 2（熱絡）
 
@@ -69,11 +70,12 @@ export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number 
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
 export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
 /** 抽到別人的員工：在哪裡上班、現在薪水、至少要開多少。 */
-export interface LeadView { talent: string; from: number; boss: string; company: string | null; pay: number; min: number; until: number }
+/** 手上的一份履歷。from 是 0 代表還沒有工作：ask 是期望薪水、left 是還能談幾次。在別人公司上班的：min 是最低出價、bound 是合約綁住了、buyout 是買斷要多少、stir 是挑撥要多少。 */
+export interface LeadView { talent: string; from: number; boss: string; company: string | null; pay: number; min: number; until: number; ask: number; walk: boolean; left: number; term: number; loy: number; bound: boolean; buyout: number; stir: number }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
-/** busy：這位人才全城都有工作了；是物件就可以挖角，'none' 代表現在沒有人挖得到。 */
-export interface DrawnCard { id: string; star: number; fresh: boolean; refund: number; bonus: number; busy?: LeadView | 'none' }
+/** star＝自己的人升星；full＝已經滿星；lead＝拿到履歷，可以談或挖；none＝全城的都有工作，換回徵才券。 */
+export interface DrawnCard { id: string; star: number; kind: 'star' | 'full' | 'lead' | 'none'; refund: number; bonus: number; lead?: LeadView }
 /** 離線報告。 */
 export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
@@ -104,9 +106,14 @@ export interface StudioView extends Staffing {
   value: number;
   ownership: number;
   book: number; // 你在這間公司的投入成本
+  brand: number; // 公司形象
+  tired: number;
+  hours: Hours;
+  adAt: number; // 最早什麼時候可以再打形象廣告
+  adCost: number;
   raiseAt: number;
   totalProfit: number;
-  resumePrice: number | null; // 用這間公司的資金買履歷的價錢；null＝今天買完了
+  resumePrice: number | null; // 花公司現金抽一份履歷的價錢；null＝今天抽完了
   factors: Factor[]; // 營收加減的明細
   loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
   issue: number; // 增資與套現用的公司價值：現價與 24 小時均價取低
@@ -150,6 +157,8 @@ export interface MeView {
   locks: string[];
   guard: boolean;
   leads: LeadView[];
+  bonds: Record<string, { loy: number; until: number }>; // 忠誠度與合約到期時間
+  quits: { talent: string; ask: number; until: number }[];
   poaches: PoachView[];
   players: number; // 全城玩家數，決定史詩人才有幾位
   gems: number;

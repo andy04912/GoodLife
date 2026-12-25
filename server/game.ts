@@ -15,7 +15,9 @@ import type { Buff, Effect, Factor } from '../shared/api.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
-import { holds, lose, payOf, rosterStep, type Lead, type Poach } from './roster.ts';
+import { holds, lose, payOf, rosterStep, type Bond, type Lead, type Poach } from './roster.ts';
+import { careerStep, overtimeOf, worthSigning } from './career.ts';
+import { HOURS, type Hours } from '../shared/career.ts';
 import { defaultLogo, validLogo, type Logo } from '../shared/logos.ts';
 import { COMPANY_NEWS, INDUSTRY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from './content.ts';
 
@@ -66,6 +68,9 @@ export interface User {
   seen: { t: number; worth: number }; // 最後在線的時間與當時的淨資產
   skipped: string[]; // 新手教學略過的步驟
   taught: boolean; // 新手教學結束了
+  bonds: Record<string, Bond>; // 每位人才的忠誠度與合約
+  quits: { talent: string; ask: number; until: number }[]; // 提了離職的人才，ask 是他要的薪水
+  stirs: { talent: string; t: number }[]; // 最近被人挑撥過的人才
 }
 
 export interface Company extends Staffing {
@@ -116,15 +121,19 @@ export interface Company extends Staffing {
   shieldUntil: number; // 政府靠山
   fansUntil: number; // 全城聲援（免疫攻擊）
   autoUsed: boolean; // 這次離線已經自動收成過
+  brand: number; // 公司形象 0～100，影響人才的開價、忠誠度與主動應徵
+  tired: number; // 員工疲勞 0～100
+  hours: Hours; // 工時
+  brandAt: number; // 上次打形象廣告的時間
 }
 
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({
   safeUntil: 0, pay: {} as Record<string, number>, away: [] as string[], moved: {} as Record<string, number>, locks: [] as string[], guard: true, leads: [] as Lead[], poachedAt: 0,
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
-  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
+  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false, bonds: {} as Record<string, Bond>, quits: [] as User['quits'], stirs: [] as User['stirs'] });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ book: 0, logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ book: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -224,7 +233,7 @@ export const int = (v: unknown, message: string, max = 1e9): number => {
 
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
-  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'book'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'book', 'brand', 'tired'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
   for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems', 'resumes'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
   return Number.isFinite(g.meta.index.v) ? null : '大盤指數';
 }
@@ -377,6 +386,7 @@ export class Game {
     add('結盟', pactBonus(this, c), false);
     if (this.meta.gov.ruling === 'grind') add('衝衝衝黨執政', GOV.revenue, false);
     add('黑馬加成', this.dog(c.ownerId!), false);
+    add(HOURS[c.hours]!.name, overtimeOf(c), false);
     for (const b of c.buffs) if (b.until > this.meta.now) add(b.name, b.pct, false, b.until);
     return out;
   }
@@ -719,10 +729,11 @@ export class Game {
     return n >= GACHA.buyPerDay ? null : Math.round(Math.max(500, c.ema * 3) * 1.6 ** n);
   }
   /** 用公司現金買一份履歷，每天漲價、有上限。 */
-  buyResume(userId: number) {
+  buyResume(userId: number, own = false) {
     const u = this.user(userId), c = this.ownStudio(userId), cost = this.resumePrice(c, u), day = dayIndex(this.meta.now);
-    need(cost !== null, '今天的履歷賣完了，明天再來');
-    this.spend(c, cost, '買一份履歷');
+    need(cost !== null, '今天已經登太多徵才廣告了，明天再來');
+    if (own) this.cover(userId, cost);
+    this.spend(c, cost, '刊登徵才廣告');
     u.bought = { day, n: (u.bought.day === day ? u.bought.n : 0) + 1 };
     u.resumes++;
     this.dirty.users.add(userId);
@@ -737,7 +748,7 @@ export class Game {
     const list = this.studiosOf(u.id), s = u.stats, busy = this.working(u.id), idle = Object.keys(u.talents).filter((t) => holds(u, t)).map((id) => ({ id, star: u.talents[id]!, pay: payOf(u, id) }));
     const done: Record<GuideStep, boolean> = {
       found: list.length > 0, hire: s.hire > 0, draw: s.draw > 0, collect: s.collect > 0, trade: s.trade > 0,
-      team: busy.size > 0 || (s.draw > 0 && list.length > 0 && list.every((c) => !worthHiring(c, idle, seats(c.floors) - headcount(c), this.cycle(c.industry) * this.boost(c)).length)), // 沒有座位，或現在沒有划算的人可以請時，不用卡在這一步
+      team: busy.size > 0 || (s.draw > 0 && list.length > 0 && list.every((c) => !worthHiring(c, idle, seats(c.floors) - headcount(c), this.cycle(c.industry) * this.boost(c)).length && !worthSigning(this, u, c).length)), // 沒有座位，或現在沒有划算的人可以請時，不用卡在這一步
       build: s.build > 0 || list.some((c) => c.floors > 1),
     };
     return GUIDE.filter((k) => done[k] || u.skipped.includes(k));
@@ -1325,6 +1336,7 @@ export class Game {
     if (rng.uniform() < (CFG.surgesPerDay * dt) / DAY) this.spawnSurge();
     for (const c of broke) this.goBust(c, this.pick(BUST.studio));
     rosterStep(this);
+    careerStep(this, prev);
     battleStep(this);
     politicsStep(this);
     if (now >= meta.nextSwan) this.spawnSwan();
@@ -1365,7 +1377,7 @@ export class Game {
     this.meta.index.open = this.meta.index.v;
     this.markDogs();
     this.crownLord();
-    for (const u of this.users.values()) if (this.vip(u.id)) { u.resumes++; this.notice(u.id, '月卡送你一份履歷', 'up', { tab: 'talent' }); }
+    for (const u of this.users.values()) if (this.vip(u.id)) { u.resumes++; this.notice(u.id, '月卡送你一張徵才券', 'up', { tab: 'talent' }); }
     for (const u of this.users.values()) { u.dayWorth = this.networth(u.id); this.dirty.users.add(u.id); }
     for (const c of this.companies.values()) {
       if (c.status !== 'listed') continue;

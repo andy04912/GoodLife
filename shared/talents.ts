@@ -18,7 +18,7 @@ export const GACHA = {
   starPower: 0.1, // 每多一星，戰力加多少
   starSkill: 0.05, // 每多一星，技能加多少
   bonusHours: 1, // 稀有滿星再抽到，改發幾小時獲利的獎金給公司
-  buyPerDay: 5,
+  buyPerDay: 8,
 };
 
 const t = (rarity: Rarity, id: string, name: string, title: string, dept: DeptId, kind: SkillKind, value: number, quote: string): Talent => ({ id, name, title, rarity, dept, skill: { kind, value }, quote });

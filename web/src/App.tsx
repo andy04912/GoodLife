@@ -90,7 +90,7 @@ function Income() {
 }
 
 function Panel() {
-  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer))), poached = useStore((s) => Boolean(s.me?.poaches.some((p) => p.incoming))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
+  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer))), poached = useStore((s) => Boolean(s.me?.poaches.some((p) => p.incoming) || s.me?.quits.length)), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet, founded]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
   return (

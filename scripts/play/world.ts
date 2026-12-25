@@ -11,6 +11,7 @@ import { GameError, broken, makeRng } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
 import * as roster from '../../server/roster.ts';
+import * as career from '../../server/career.ts';
 import { Store } from '../../server/store.ts';
 
 const list = (s?: string) => (s && s !== '-' ? s.split(',') : []), port = Number(process.argv[2]), vets = list(process.argv[3]), fresh = list(process.argv[4]), days = Number(process.argv[5] ?? 8), names = [...vets, ...fresh], WARM = vets.length ? 5 : 0;
@@ -33,12 +34,12 @@ function autopilot(id: number) {
   g.touch(id);
   if (!g.studioOf(id)) attempt(() => g.found(id, `重生${Math.floor(g.rng.uniform() * 999)}`, 'food'));
   if (u.resumes >= 10) roster.draw(g, id, 10);
-  for (const l of [...u.leads]) attempt(() => roster.dropLead(g, id, l.talent, l.from));
   for (const c of g.studiosOf(id)) g.at(c.id, () => {
     attempt(() => g.collect(id));
     if (c.totalProfit < 3000) attempt(() => g.inject(id, 40_000));
     if (c.offer) attempt(() => g.decide(id, 0));
     for (const t of Object.keys(u.talents)) attempt(() => g.assign(id, t));
+    { const best = career.worthSigning(g, u, c).map((m) => m.id); if (best.length) attempt(() => career.signMany(g, id, best)); }
     for (let n = 0; n < 15; n++) if (headcount(c) >= seats(c.floors) ? !attempt(() => g.build(id)) && !attempt(() => g.train(id, g.rng.uniform() < 0.6 ? 'sales' : 'rd')) : !attempt(() => g.hire(id, (['sales', 'sales', 'rd', 'mkt', 'hr'] as DeptId[])[headcount(c) % 5]))) break;
     attempt(() => g.ipo(id, 0.3));
     if (botNo < 0) return;
@@ -64,7 +65,9 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   g.at(fc!.id, () => money.setForSale(g, c!.id, true));
   c!.talents.newton = 1; c!.away = c!.away.filter((x) => x !== 'newton'); for (const u of g.users.values()) if (u !== c && roster.holds(u, 'newton')) roster.lose(g, u, 'newton');
   fc!.people.splice(0, 1); g.recount(fc!); if (!g.working(c!.id).has('newton')) g.at(fc!.id, () => attempt(() => g.assign(c!.id, 'newton'))); c!.moved.newton = 0;
-  a!.leads = [{ talent: 'newton', from: c!.id, until: g.meta.now + DAY }]; a!.resumes = 12; g.addGems(a!, 2000, '測試');
+  c!.bonds.newton = { loy: 60, until: 0 }; for (const id of ['curie', 'million']) for (const u of g.users.values()) if (roster.holds(u, id)) roster.lose(g, u, id);
+  b!.talents.million = 2; b!.away = b!.away.filter((x) => x !== 'million'); fb!.people.splice(0, 1); g.recount(fb!); g.at(fb!.id, () => attempt(() => g.assign(b!.id, 'million'))); b!.bonds.million = { loy: 60, until: g.meta.now + 5 * DAY }; b!.moved.million = 0; fa!.floors++;
+  a!.leads = [{ talent: 'newton', from: c!.id, until: g.meta.now + DAY }, { talent: 'million', from: b!.id, until: g.meta.now + DAY }, { talent: 'curie', from: 0, until: g.meta.now + DAY, mood: 1, left: 3 }]; a!.resumes = 12; g.addGems(a!, 2000, '測試');
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }
 const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;

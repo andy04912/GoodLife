@@ -5,15 +5,16 @@ import { HOUR, INDUSTRY_IDS, floorCost, headcount, hireCost, seats, studioRate, 
 import { talentPower } from '../shared/talents.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
 import * as money from '../server/money.ts';
+import { setHours, signMany, worthSigning } from '../server/career.ts';
 import { draw, holds } from '../server/roster.ts';
 import * as shop from '../server/shop.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
-interface Bot { name: string; every: number; cards?: false; list?: false; pass?: true; whale?: true; loan?: true; firms?: true; fund?: true; stocks?: true }
+interface Bot { name: string; every: number; cards?: false; list?: false; pass?: true; whale?: true; loan?: true; firms?: true; fund?: true; stocks?: true; grind?: true }
 const bots: Bot[] = [
   { name: '免費，6 小時上線一次', every: 6 }, { name: '免費，一天上線一次', every: 24 }, { name: '免費，不上市', every: 6, list: false }, { name: '免費，不抽卡', every: 6, cards: false },
   { name: '月卡，6 小時一次', every: 6, pass: true }, { name: '月卡，一天一次', every: 24, pass: true }, { name: '重課，每天買滿', every: 6, pass: true, whale: true },
-  { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true },
+  { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true }, { name: '輪流爆肝和休息', every: 6, grind: true },
 ];
 const copy = (c: Company): Staffing => ({ floors: c.floors, wage: c.wage, dept: structuredClone(c.dept), people: c.people, team: c.team });
 /** 每次都買「回本最快」的項目，直到錢不夠。 */
@@ -38,7 +39,7 @@ function play(g: Game, u: User, b: Bot, h: number) {
   if (b.pass && !g.vip(u.id)) shop.buyPass(g, u.id);
   if (b.whale) { attempt(() => shop.buyResumes(g, u.id)); const c = g.studioOf(u.id); if (c) g.at(c.id, () => { attempt(() => shop.sprint(g, u.id)); attempt(() => shop.finish(g, u.id)); }); }
   attempt(() => g.collectAll(u.id));
-  if (b.cards !== false) { while (u.resumes > 0) draw(g, u.id, u.resumes >= 10 ? 10 : 1); u.leads = []; }
+  if (b.cards !== false) while (u.resumes > 0) draw(g, u.id, u.resumes >= 10 ? 10 : 1);
   const fee = money.slotFee(g, u);
   if (b.firms) { if (fee && u.cash > fee * 1.1) attempt(() => g.found(u.id, `分店${h}號${u.id}`, INDUSTRY_IDS[(g.studiosOf(u.id).length * 3 + 2) % 8])); attempt(() => money.setGroup(g, u.id, `集團${u.id}`, { i: 'cat', c: 0, s: 0 })); }
   const firms = g.studiosOf(u.id);
@@ -46,6 +47,8 @@ function play(g: Game, u: User, b: Bot, h: number) {
   const cards = Object.keys(u.talents).filter((id) => holds(u, id)).sort((x, y) => talentPower({ id: y, star: u.talents[y]! }) - talentPower({ id: x, star: u.talents[x]! }));
   for (const c of firms) g.at(c.id, () => {
     for (const id of cards) attempt(() => g.assign(u.id, id));
+    if (b.cards !== false) { const list = worthSigning(g, u, c).map((m) => m.id); if (list.length) attempt(() => signMany(g, u.id, list)); }
+    if (b.grind) attempt(() => setHours(g, u.id, c.tired < 45 ? 3 : c.tired > 70 ? 0 : c.hours));
     if (b.loan) attempt(() => money.borrow(g, u.id, money.creditLeft(g, c)));
     grow(g, u, c);
     if (b.list !== false) attempt(() => g.ipo(u.id, 0.2));
@@ -71,4 +74,4 @@ console.log(`打法（${RUNS} 輪平均）`.padEnd(18), marks.map((d) => `${d} �
 bots.forEach((b, i) => console.log(b.name.padEnd(18, '　'), sum[i]!.map((x) => wan(x).padStart(9)).join(''), `   ${busts[i]}`));
 // 課金要有感，但同樣上線頻率下不能差太多
 const at = marks.length - 1, ratio = (a: number, b: number) => sum[a]![at]! / sum[b]![at]!;
-console.log(`第 ${marks[at]} 天差距：月卡（6 小時）×${ratio(4, 0).toFixed(2)}、月卡（一天一次）×${ratio(5, 1).toFixed(2)}、重課 ×${ratio(6, 0).toFixed(2)}；目標月卡 ≤1.5、重課 ≤2。履歷包一次 ${SHOP.resumes} 份`);
+console.log(`第 ${marks[at]} 天差距：月卡（6 小時）×${ratio(4, 0).toFixed(2)}、月卡（一天一次）×${ratio(5, 1).toFixed(2)}、重課 ×${ratio(6, 0).toFixed(2)}；目標月卡 ≤1.5、重課 ≤2。徵才券一次 ${SHOP.resumes} 張`);

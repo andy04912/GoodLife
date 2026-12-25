@@ -6,7 +6,8 @@ import { GACHA, RARITY, TALENTS, personInfo, talentById } from '../shared/talent
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
-import { draw, holds } from '../server/roster.ts';
+import { draw } from '../server/roster.ts';
+import { signMany, worthSigning } from '../server/career.ts';
 import { cashOut } from '../server/money.ts';
 import { GUIDE, GUIDE_REWARD } from '../shared/guide.ts';
 
@@ -546,15 +547,16 @@ test('抽卡機率符合公布的數字，保底確實有效', () => {
   assert.ok(Math.abs(RARITY.R.rate + RARITY.SR.rate + RARITY.SSR.rate - 1) < 1e-9);
 });
 
-test('履歷不夠不能抽；重複會升星，滿星退履歷', () => {
+test('徵才券不夠不能抽；重複會升星，滿星退券', () => {
   const g = world(), u = g.addUser('甲');
   assert.equal(u.resumes, GACHA.start);
   for (const bad of [0, 2, -1, '10', null]) throws(() => draw(g, u.id, bad), /一次只能抽/);
   draw(g, u.id, 10);
   const spare = u.resumes;
-  if (spare < 10) throws(() => draw(g, u.id, 10), /履歷不夠/);
-  u.resumes = 5000;
-  for (let i = 0; i < 400; i++) draw(g, u.id, 10);
+  if (spare < 10) throws(() => draw(g, u.id, 10), /徵才券不夠/);
+  assert.equal(Object.keys(u.talents).length, 0); assert.ok(u.leads.length > 0, '抽到的只是履歷，要談成才會來');
+  const c = g.found(u.id, '小店', 'food'); c.floors = 9; u.resumes = 5000;
+  for (let i = 0; i < 400; i++) { draw(g, u.id, 10); if (u.leads.length) signMany(g, u.id, u.leads.map((l) => l.talent)); }
   assert.equal(Object.keys(u.talents).length, TALENTS.length);
   assert.ok(Object.values(u.talents).every((x) => x <= GACHA.maxStar));
   const before = u.resumes;
@@ -837,7 +839,7 @@ test('新手教學：照實際做過的事打勾，全部做完才有獎勵而�
   assert.deepEqual(g.guide(u), []);
   const c = g.found(u.id, '小店', 'food'); g.hire(u.id, 'sales', true);
   assert.deepEqual(g.guide(u), ['found', 'hire']);
-  draw(g, u.id, 10); g.assignMany(u.id, Object.keys(u.talents).filter((t) => holds(u, t)));
+  draw(g, u.id, 10); const best = worthSigning(g, u, c).map((m) => m.id); assert.ok(best.length > 0); assert.ok(!g.guide(u)!.includes('team')); signMany(g, u.id, best); assert.ok(g.guide(u)!.includes('team'));
   c.team = []; while (headcount(c) < seats(c.floors)) g.hire(u.id, 'sales', true);
   assert.ok(g.guide(u)!.includes('team'), '沒有座位時不會卡住');
   c.pending = 100; g.collect(u.id); g.build(u.id, true);

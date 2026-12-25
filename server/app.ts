@@ -9,6 +9,7 @@ import { ARENA, BANK, CASHOUT, DEAL, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
+import { answerQuit, buyout, imageAd, imageCost, raise, renew, setHours, sign, signMany, stir } from './career.ts';
 import { answer, bid, draw, dropLead, leadView, release, setGuard, toggleLock } from './roster.ts';
 import { buyPass, buyResumes, cleanCode, finish, insure, sprint } from './shop.ts';
 import type { ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
@@ -104,7 +105,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
-    book: s.book, raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit, resumePrice: game.resumePrice(s, game.user(s.ownerId!)),
+    book: s.book, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit, resumePrice: game.resumePrice(s, game.user(s.ownerId!)),
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), ratio: debtRatio(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt, fall: s.loan > 0 ? Math.max(0, 1 - s.loan / BANK.callAt / Math.max(1, collateral(game, s))) : 0 },
     issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashAt: s.status === 'listed' ? Math.max(s.cashAt + CASHOUT.restMs, s.dealAt + DEAL.lockMs) : 0,
@@ -119,7 +120,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
       safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, purse: u.purse, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
-      pay: u.pay, away: u.away, locks: u.locks, guard: u.guard, leads: u.leads.map((l) => leadView(game, l)),
+      pay: u.pay, away: u.away, locks: u.locks, guard: u.guard, leads: u.leads.map((l) => leadView(game, u, l)), bonds: u.bonds, quits: u.quits,
       poaches: game.meta.poaches.filter((p) => p.from === userId || p.to === userId).map((p) => ({ id: p.id, talent: p.talent, other: game.user(p.from === userId ? p.to : p.from).name, pay: p.pay, until: p.until, incoming: p.from === userId })),
       players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
@@ -332,7 +333,16 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/assign': (u, b) => void game.assign(u, b.talent),
     'studio/assign-many': (u, b) => game.assignMany(u, b.talents),
     'studio/recall': (u, b) => void game.recall(u, b.talent),
-    'talent/draw': (u, b) => draw(game, u, b.times),
+    'talent/draw': (u, b) => draw(game, u, b.times, b.own === true),
+    'talent/sign': (u, b) => sign(game, u, b.talent, b.pay),
+    'talent/sign-many': (u, b) => signMany(game, u, b.talents),
+    'talent/buyout': (u, b) => buyout(game, u, b.talent),
+    'talent/stir': (u, b) => stir(game, u, b.talent),
+    'talent/raise': (u, b) => raise(game, u, b.talent, b.pay),
+    'talent/renew': (u, b) => renew(game, u, b.talent),
+    'talent/quit': (u, b) => answerQuit(game, u, b.talent, b.stay),
+    'studio/hours': (u, b) => setHours(game, u, b.hours),
+    'studio/image': (u) => imageAd(game, u),
     'talent/bid': (u, b) => bid(game, u, b.talent, b.from, b.pay),
     'talent/answer': (u, b) => answer(game, u, b.id, b.stay),
     'talent/drop': (u, b) => dropLead(game, u, b.talent, b.from),
