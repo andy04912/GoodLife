@@ -1,5 +1,4 @@
-import '@fontsource-variable/noto-sans-tc/index.css';
-import '@fontsource-variable/outfit/index.css';
+import '@fontsource-variable/chiron-goround-tc/index.css';
 import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

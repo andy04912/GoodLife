@@ -1,5 +1,6 @@
 import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { NewsView } from '../../shared/api.ts';
+import { groupTitle } from '../../shared/arena.ts';
 import { INDUSTRIES } from '../../shared/economy.ts';
 import { CompanyTab, Founding } from './Company.tsx';
 import { AwayReport, CardDetail, DrawResult, TalentTab } from './Talent.tsx';
@@ -8,21 +9,25 @@ import { Expand } from './Expand.tsx';
 import { Market } from './Market.tsx';
 import { Assets, MixBar } from './Assets.tsx';
 import { BossFace, Gain } from './Emblem.tsx';
+import { Bank } from './Bank.tsx';
+import { Power } from './Power.tsx';
+import { Gem, openShop } from './Shop.tsx';
 import { Bust, Reveal } from './Offer.tsx';
 import { Log, Ranking } from './Records.tsx';
+import { Modals } from './Modal.tsx';
 import { Scene } from './Scene.tsx';
 import { Quote } from './Quote.tsx';
-import { big, change, liveParts, livePending, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
+import { big, change, goTab, inCompany, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
 import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 
-const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
+const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
 
 function Hud() {
   const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
   return (
     <header className="hud">
-      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? '股得人生'}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div></div>
+      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? '股得人生'}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button></div>
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
         <span className="top"><small>總資產</small><small>{span(me.weekEnds - now)}後結算</small></span>
         <strong><Rolling value={total} /></strong>
@@ -32,7 +37,7 @@ function Hud() {
         <span className="today"><small>今日</small><Gain v={total - me.dayWorth} plain /><small>本週</small><Gain v={total - me.baseline} plain /></span>
       </button>
       {swan && <p className="alarm">黑天鵝・{swan}</p>}
-      {me.studio && me.studio.debtUntil > 0 && <p className="alarm">公司負債，剩 {span(me.studio.debtUntil - now)}</p>}
+      {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}，剩 {span((s.debtUntil || s.loan.callUntil) - now)}</button>)}
     </header>
   );
 }
@@ -50,7 +55,7 @@ function Dock() {
       {offer && <button className="glass pick" onClick={() => set({ tab: 'company', sheet: null })}><small>突發抉擇</small><b>{offer}</b></button>}
       {own && <button className="glass" onClick={() => set({ sheet: own.id })}><small>自家股價</small><b>{price.toFixed(2)} <Delta x={change(own, price)} /></b></button>}
       {until > 0 && <button className="glass" onClick={() => set({ tab: 'expand', sheet: null })}><small>{floors + 1} 樓加蓋中</small><b>剩 {span(until - now)}</b></button>}
-      {news && <button className="glass news" onClick={() => (news.companyId ? set({ sheet: news.companyId }) : set({ tab: 'log', sheet: null }))}><small>城市快報</small><b>{news.text}</b></button>}
+      {news && <button key={news.id} className="glass news" onClick={() => (news.companyId ? set({ sheet: news.companyId }) : set({ tab: 'log', sheet: null }))}><small>城市快報</small><b>{news.text}</b></button>}
     </div>
   );
 }
@@ -80,17 +85,17 @@ function Income() {
 }
 
 function Panel() {
-  const offer = useStore((s) => Boolean(s.me?.studio?.offer));
+  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer))), poached = useStore((s) => Boolean(s.me?.poaches.some((p) => p.incoming))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet, founded]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
   return (
     <section className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>
-      <nav aria-label="主選單">
-        {TABS.map(([id, label]) => <button key={id} aria-current={(tab === id || (id === 'company' && tab === 'expand')) && !sheet ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}{id === 'company' && offer && <i className="dot" aria-label="有突發抉擇" />}</span></button>)}
+      <nav aria-label="主選單" style={{ '--at': TABS.findIndex(([id]) => id === tab || (id === 'company' && inCompany(tab))), '--of': TABS.length } as React.CSSProperties}>
+        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</span></button>)}
       </nav>
       <div className="body" ref={body}>
-        <Guard key={sheet ?? tab}>{sheet ? <Quote key={sheet} id={sheet} /> : tab === 'market' ? <Market /> : tab === 'assets' ? <Assets /> : tab === 'talent' ? <TalentTab /> : tab === 'rank' ? <Ranking /> : tab === 'log' ? <Log /> : !founded ? <Founding /> : tab === 'expand' ? <Expand /> : <CompanyTab />}</Guard>
+        <Guard key={sheet ?? tab}>{sheet ? <Quote key={sheet} id={sheet} /> : tab === 'market' ? <Market /> : tab === 'power' ? <Power /> : tab === 'assets' ? <Assets /> : tab === 'talent' ? <TalentTab /> : tab === 'rank' ? <Ranking /> : tab === 'log' ? <Log /> : !founded || tab === 'found' ? <Founding /> : tab === 'expand' ? <Expand /> : tab === 'bank' ? <Bank /> : <CompanyTab />}</Guard>
       </div>
     </section>
   );
@@ -145,7 +150,7 @@ function Alerts() {
 
 function Toasts() {
   const toasts = useStore((s) => s.toasts);
-  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => set(t.go === 'offer' ? { tab: 'company', sheet: null } : { sheet: t.go as number, tall: true })}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
+  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => { if (typeof t.go === 'number') set({ sheet: t.go, tall: true }); else if (t.go && 'offer' in t.go) { manage(t.go.offer); set({ tab: 'company', sheet: null }); } else if (t.go) set({ sheet: t.go.sheet ?? null, ...(t.go.tab && { tab: t.go.tab as Tab }), tall: true }); }}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
 }
 
 export function App() {
@@ -158,6 +163,7 @@ export function App() {
       {phase === 'guest' && <Auth />}
       {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><DrawResult /><Reveal /><Bust /><AwayReport /></>}
       <Alerts />
+      <Modals />
       <Toasts />
     </div>
   );

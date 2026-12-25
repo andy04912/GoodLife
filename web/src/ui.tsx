@@ -2,9 +2,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DeptId } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
+import { ask, type Ask } from './Modal.tsx';
 import { arrow, int, pct, tone, type Tab } from './store.ts';
 
-const PATHS: Record<DeptId | Tab, string> = {
+type IconName = DeptId | Tab | 'shield' | 'press' | 'gov' | 'pact' | 'fight' | 'lock';
+const PATHS: Record<IconName, string> = {
+  bank: 'M4 9l8-5 8 5M5 9h14M6.5 9v8M10 9v8M14 9v8M17.5 9v8M4 19.5h16',
+  found: 'M12 5v14M5 12h14',
+  power: 'M5.5 16.5L4 8l4.8 3.2L12 5l3.2 6.2L20 8l-1.5 8.5zM6 20h12',
+  shield: 'M12 3.5l7 2.5v5c0 5-3 8-7 9.5-4-1.5-7-4.5-7-9.500V6z',
+  press: 'M5 5h11v14H6.500A1.500 1.500 0 0 1 5 17.500zM16 9h3v8.500a1.500 1.500 0 0 1-3 0M8 8.500h5M8 12h5M8 15.500h3',
+  gov: 'M12 3.500v3M6 10c0-4.500 12-4.500 12 0M4.500 10h15M7 10v6.500M12 10v6.500M17 10v6.500M4 19.500h16',
+  pact: 'M9.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM14.500 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z',
+  fight: 'M4.500 4.500l10 10M19.500 4.500l-10 10M7 13.500l3.500 3.500M17 13.500L13.500 17M4.500 19.500l3-3M19.500 19.500l-3-3',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3M5.500 11h13v9h-13z',
   sales: 'M4 19h16M6 15l4-5 4 3 5-8M19 9V5h-4',
   rd: 'M9.500 3.500h5M10.500 3.500v6L5.500 18c-.600 1.200.200 2.500 1.500 2.500h10c1.300 0 2.100-1.300 1.500-2.500l-5-8.500v-6M8 15h8',
   mkt: 'M4 10v4h3l8 4.500v-13L7 10zM18 9.500a3.500 3.500 0 0 1 0 5M8 14.500l1.500 5',
@@ -18,7 +29,7 @@ const PATHS: Record<DeptId | Tab, string> = {
   rank: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3.500 4M17 6h3a3 3 0 0 1-3.500 4M12 14v3M8.500 20h7M10 17h4',
   log: 'M6 4h12v16H6zM9 8.500h6M9 12h6M9 15.500h4',
 };
-export const Icon = ({ name }: { name: DeptId | Tab }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
+export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 
 export const Delta = ({ x }: { x: number }) => <span className={`delta ${tone(x)}`}>{arrow(x)} {pct(Math.abs(x)).replace('+', '')}</span>;
 
@@ -42,19 +53,22 @@ export function Rolling({ value }: { value: number }) {
   return <>{int(shown)}</>;
 }
 
+/** 股價一次跳動夠大時閃一下底色；小波動不閃，畫面才不會一直閃。 */
+export function Tick({ v }: { v: number }) {
+  const last = useRef(v), n = useRef(0), up = v > last.current;
+  if (last.current && Math.abs(v / last.current - 1) > 0.0025) { n.current++; }
+  const color = useRef('');
+  if (v !== last.current) { color.current = up ? 'rgb(255 110 90 / .55)' : 'rgb(40 200 140 / .5)'; last.current = v; }
+  return <span key={n.current} className={n.current ? 'flash' : undefined} style={{ '--flash': color.current } as React.CSSProperties}>{v.toFixed(2)}</span>;
+}
+
 export const HEAT = ['寒冬', '走弱', '持平', '回溫', '熱絡'];
 export const heatLevel = (z: number) => (z < -1.2 ? 0 : z < -0.4 ? 1 : z < 0.4 ? 2 : z < 1.2 ? 3 : 4);
 export const HeatBar = ({ z }: { z: number }) => <span className="heat" aria-hidden="true">{HEAT.map((_, i) => <i key={i} className={i <= heatLevel(z) ? 'on' : ''} />)}</span>;
 
-/** 需要按兩次才會執行的按鈕。 */
-export function Confirm({ children, sure, onRun, disabled, className = 'cta' }: { children: ReactNode; sure: string; onRun: () => void; disabled?: boolean; className?: string }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  return <button type="button" className={className} disabled={disabled} onClick={() => { if (armed) onRun(); setArmed(!armed); }}>{armed ? sure : children}</button>;
+/** 不能反悔的按鈕：按下後跳出視窗，說明會發生什麼事，確定才執行。 */
+export function Confirm({ children, about, onRun, disabled, className = 'cta' }: { children: ReactNode; about: Ask; onRun: () => void; disabled?: boolean; className?: string }) {
+  return <button type="button" className={className} disabled={disabled} onClick={() => void ask(about).then((ok) => { if (ok) onRun(); })}>{children}</button>;
 }
 
 export const Quick = ({ onPick, last = '全部' }: { onPick: (r: number) => void; last?: string }) => <>{[0.25, 0.5, 1].map((r) => <button type="button" key={r} onClick={() => onPick(r)}>{r === 1 ? last : `${r * 100}%`}</button>)}</>;

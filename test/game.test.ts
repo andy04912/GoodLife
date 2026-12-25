@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, WAGES, newStaffing, offlineCapMs, payroll, personPay, power, round2, seats, studioRate, talentPay, weekIndex, weekStart } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart } from '../shared/economy.ts';
 import { GACHA, RARITY, TALENTS, personInfo, talentById } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
+import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
+import { draw } from '../server/roster.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4); // 週三中午（台北）
 
@@ -103,24 +105,30 @@ test('不能取消別人的掛單；過期掛單自動退款', () => {
 
 test('離線收入有累積上限，收成按 30/70 分配', () => {
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
-  g.advance(g.meta.now + offlineCapMs(c));
-  const full = c.pending;
+  g.advance(g.meta.now + g.offlineCap(c));
+  // 每次離線免費自動收成一次，之後滿了就停
+  g.advance(g.meta.now + 1000);
+  assert.ok(c.autoUsed && c.totalProfit > 0 && c.pending < 1);
+  g.advance(g.meta.now + g.offlineCap(c) + 5 * HOUR);
+  const full = c.pending, cash = u.cash, fund = c.treasury;
   g.advance(g.meta.now + 24 * HOUR);
   assert.ok(Math.abs(c.pending - full) < 1e-6);
   const r = g.collect(u.id);
   assert.ok(Math.abs(r.income - r.profit * 0.3) < 0.02);
-  assert.equal(c.treasury, r.treasury);
-  assert.equal(u.cash, round2(CFG.startCash + r.income));
+  assert.equal(c.treasury, round2(fund + r.treasury));
+  assert.equal(u.cash, round2(cash + r.income));
+  g.touch(u.id);
+  assert.equal(c.autoUsed, false, '上線後重新計算');
   throws(() => g.collect(u.id), /還沒有獲利/);
 });
 
-test('每人只能開一間；名稱、產業要合法且不重複', () => {
+test('第二間要先有一間上市；名稱、產業要合法且不重複', () => {
   const g = world(), a = g.addUser('甲'), b = g.addUser('乙');
   throws(() => g.found(a.id, '一', 'food'), /2 到 8/);
   throws(() => g.found(a.id, '重開機電腦', 'food'), /同名/);
   throws(() => g.found(a.id, '好公司', 'constructor'), /產業/);
   g.found(a.id, '好公司', 'food');
-  throws(() => g.found(a.id, '第二間', 'food'), /已經有公司/);
+  throws(() => g.found(a.id, '第二間', 'food'), /先讓一間公司上市/);
   throws(() => g.found(b.id, '好公司', 'tech'), /同名/);
 });
 
@@ -202,7 +210,7 @@ test('募資只進公司資金；老闆不能買賣自家股票', () => {
   throws(() => g.trade(u.id, c.id, 'buy', 1), /自家股票/);
   throws(() => g.placeOrder(u.id, c.id, 'sell', 1, 1), /自家股票/);
   throws(() => g.ipo(u.id, 0.2), /已經上市/);
-  throws(() => g.raise(u.id, 0.1), /7 天/);
+  throws(() => g.raise(u.id, 0.1), /3 天/);
 });
 
 test('上市後收成，股東依持股拿分紅，總額不超過三成', () => {
@@ -216,15 +224,15 @@ test('上市後收成，股東依持股拿分紅，總額不超過三成', () =>
   assert.ok(got + r.income <= r.profit * 0.3 + 0.02);
 });
 
-test('增資不能讓老闆持股低於 51%', () => {
+test('增資不能讓老闆持股低於 15%', () => {
   const g = world(), { u, c } = listStudio(g, '阿金工坊', 0.25);
   let n = 0;
-  for (; n < 10; n++) {
-    g.advance(g.meta.now + 7 * DAY + HOUR);
-    try { g.raise(u.id, 0.15); } catch (e) { assert.match((e as Error).message, /51%/); break; }
+  for (; n < 12; n++) {
+    g.advance(g.meta.now + 3 * DAY + HOUR);
+    try { g.raise(u.id, 0.25); } catch (e) { assert.match((e as Error).message, /15%/); break; }
   }
-  assert.ok(n > 0 && n < 10);
-  assert.ok(c.founderShares / c.shares >= 0.51);
+  assert.ok(n > 0 && n < 12);
+  assert.ok(c.founderShares / c.shares >= 0.15);
 });
 
 test('上市後注資換成新股，不影響其他股東的每股價值', () => {
@@ -243,12 +251,12 @@ test('週一 00:00（台北）結算：頒金冠、重設基準、資產保留',
   g.advance(end - 1000);
   assert.equal(g.dirty.weeks.length, 0);
   g.advance(end + 1000);
-  assert.deepEqual(g.dirty.weeks.map((r) => [r.week, r.rank, r.name]), [[w, 1, '甲'], [w, 2, '乙']]);
+  assert.deepEqual(g.dirty.weeks.map((r) => [r.week, r.rank, r.name]), [[w, 11, '甲'], [w, 12, '乙'], [w, 1, '甲']], '1～3 是各組冠軍，11 以後是總名次');
   assert.equal(a.crowns, 1);
   assert.equal(a.cash, 150_000);
   assert.equal(b.baseline, g.networth(b.id));
   g.advance(end + 2 * HOUR);
-  assert.equal(g.dirty.weeks.length, 2);
+  assert.equal(g.dirty.weeks.length, 3);
 });
 
 test('開業不會讓當週成長率灌水', () => {
@@ -276,9 +284,9 @@ test('長時間運作後數值仍然正常，現金不為負', () => {
       attempt(() => g.hire(u.id, 'sales'));
       attempt(() => g.train(u.id, d));
       attempt(() => g.move(u.id, g.studioOf(u.id)?.people[0]?.id, e));
-      attempt(() => g.draw(u.id, 1));
+      attempt(() => draw(g, u.id, 1));
       attempt(() => g.buyResume(u.id));
-      attempt(() => g.assign(u.id, Object.keys(u.talents)[Math.floor(rng.uniform() * 29)]));
+      attempt(() => g.assign(u.id, Object.keys(u.talents)[Math.floor(rng.uniform() * TALENTS.length)]));
       if (rng.uniform() < 0.1) attempt(() => g.recall(u.id, g.studioOf(u.id)?.team[0]?.id));
       if (rng.uniform() < 0.1) attempt(() => g.fire(u.id, g.studioOf(u.id)?.people[0]?.id));
       attempt(() => g.decide(u.id, Math.floor(rng.uniform() * 3)));
@@ -464,7 +472,8 @@ test('負債 24 小時沒補就倒閉：股票歸零、市場補回 20 家、老
   assert.equal(g.holding(inv.id, c.id).qty, 0);
   assert.ok(inv.cash - cash < 5, '股票歸零，只退回掛單凍結的錢');
   assert.equal(g.orders.size, 0);
-  assert.equal(u.cash, CFG.comeback);
+  assert.equal(g.networth(u.id), CFG.comeback);
+  assert.ok(g.shielded(u), '倒閉後有保護期');
   assert.equal(u.busts, 1);
   assert.equal(g.studioOf(u.id), null);
   assert.equal(g.found(u.id, '東山再起', 'tech').floors, 1);
@@ -524,7 +533,7 @@ test('抽卡機率符合公布的數字，保底確實有效', () => {
   u.resumes = 1e6;
   let sr = 0, ssr = 0;
   for (let i = 0; i < 20_000; i++) {
-    const { rarity } = talentById.get(g.draw(u.id, 1)[0]!.id)!;
+    const { rarity } = talentById.get(draw(g, u.id, 1)[0]!.id)!;
     got[rarity]++;
     sr = rarity === 'R' ? sr + 1 : 0;
     ssr = rarity === 'SSR' ? 0 : ssr + 1;
@@ -538,23 +547,23 @@ test('抽卡機率符合公布的數字，保底確實有效', () => {
 test('履歷不夠不能抽；重複會升星，滿星退履歷', () => {
   const g = world(), u = g.addUser('甲');
   assert.equal(u.resumes, GACHA.start);
-  for (const bad of [0, 2, -1, '10', null]) throws(() => g.draw(u.id, bad), /一次只能抽/);
-  g.draw(u.id, 10);
+  for (const bad of [0, 2, -1, '10', null]) throws(() => draw(g, u.id, bad), /一次只能抽/);
+  draw(g, u.id, 10);
   const spare = u.resumes;
-  if (spare < 10) throws(() => g.draw(u.id, 10), /履歷不夠/);
+  if (spare < 10) throws(() => draw(g, u.id, 10), /履歷不夠/);
   u.resumes = 5000;
-  for (let i = 0; i < 400; i++) g.draw(u.id, 10);
+  for (let i = 0; i < 400; i++) draw(g, u.id, 10);
   assert.equal(Object.keys(u.talents).length, TALENTS.length);
   assert.ok(Object.values(u.talents).every((x) => x <= GACHA.maxStar));
   const before = u.resumes;
-  for (let i = 0; i < 100; i++) g.draw(u.id, 10);
+  for (let i = 0; i < 100; i++) draw(g, u.id, 10);
   assert.ok(u.resumes < before - 400, `全部滿星後抽 1000 次，履歷只少了 ${before - u.resumes}`);
 });
 
-test('人才派駐占座位、提升獲利；倒閉後收藏還在', () => {
+test('人才派駐占座位、提升獲利；倒閉後史詩傳說回到市場，星等還記得', () => {
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
-  throws(() => g.assign(u.id, 'jobs'), /還沒有這位人才/);
-  throws(() => g.assign(u.id, 'constructor'), /還沒有這位人才/);
+  throws(() => g.assign(u.id, 'jobs'), /不在你手上/);
+  throws(() => g.assign(u.id, 'constructor'), /不在你手上/);
   u.talents = { jobs: 1, million: 2, cat: 1, engineer: 1, night: 1, monk: 1 };
   const before = g.rate(c);
   for (const id of ['jobs', 'million', 'cat', 'engineer', 'night']) g.assign(u.id, id);
@@ -572,7 +581,8 @@ test('人才派駐占座位、提升獲利；倒閉後收藏還在', () => {
   c.treasury = -1e9;
   g.advance(c.debtUntil + 1000);
   assert.equal(c.status, 'retired');
-  assert.equal(u.talents.jobs, 1);
+  assert.equal(u.talents.jobs, 1, '星等留在收藏');
+  assert.ok(u.away.includes('jobs') && u.away.includes('million') && !u.away.includes('night'), '沒在公司的人不受影響');
 });
 
 test('貓主任會在累積滿時自動收成', () => {
@@ -611,7 +621,7 @@ test('每日任務給履歷、隔天重置；成就只給一次', () => {
   g.decide(u.id, offerOf(g, c, 'safe'));
   for (let i = 0; i < 2; i++) { g.advance(g.meta.now + HOUR); g.collect(u.id); }
   u.resumes = Math.max(1, u.resumes);
-  g.draw(u.id, 1);
+  draw(g, u.id, 1);
   assert.ok(g.tasks(u).list.every((x) => x.now === x.goal) && g.tasks(u).bonus);
   assert.ok(u.resumes > start + 3);
   g.advance(g.meta.now + DAY);
@@ -692,7 +702,7 @@ test('一鍵請人才上班：強的優先、不超過座位、不會重複', ()
   const all = Object.keys(u.talents);
   throws(() => g.assignMany(u.id, all), /還沒有公司/);
   const c = g.found(u.id, '阿金工坊', 'food');
-  for (const bad of [null, 'jobs', ['constructor'], ['einstein'], [1]]) throws(() => g.assignMany(u.id, bad), /還沒有這些人才/);
+  for (const bad of [null, 'jobs', ['constructor'], ['einstein'], [1]]) throws(() => g.assignMany(u.id, bad), /不在你手上/);
   const r = g.assignMany(u.id, [...all, ...all.slice(0, 2)]);
   assert.equal(r.joined.length, 5);
   assert.equal(r.waiting, 2);
@@ -703,13 +713,90 @@ test('一鍵請人才上班：強的優先、不超過座位、不會重複', ()
   throws(() => g.assignMany(u.id, all), /座位滿了/);
 });
 
-test('每個人的薪水加起來就是公司的薪水支出', () => {
+test('每個人的薪水加起來就是公司的薪水支出；人才照合約，薪資水準只影響一般員工', () => {
   const c = newStaffing();
   assert.equal(personPay(c, 'sales'), 4);
-  assert.equal(talentPay(c, 'jobs'), 8);
+  assert.equal(talentPay({ id: 'jobs', star: 1 }), 14);
   c.dept.sales = { n: 3, lv: 4 }; c.dept.rd = { n: 2, lv: 2 }; c.wage = 1;
-  c.team = [{ id: 'jobs', star: 2 }, { id: 'beethoven', star: 1 }, { id: 'million', star: 1 }];
-  const sum = 3 * personPay(c, 'sales') + 2 * personPay(c, 'rd') + c.team.reduce((n, m) => n + talentPay(c, m.id), 0);
-  assert.ok(Math.abs(sum - payroll(c)) < 1e-9);
-  assert.ok(Math.abs(payroll(c) - (3 * 1.45 + 2 * 1.15 + 2 * 1.15 + 2 + 1.5 * 1.45) * 10 * 0.65) < 1e-9); // 技能減薪 35%
+  c.team = [{ id: 'jobs', star: 2, pay: 40 }, { id: 'beethoven', star: 1 }, { id: 'million', star: 1 }];
+  assert.ok(Math.abs(payroll(c) - (3 * 14.5 + 2 * 11.5 + 40 + 14 + 8) * 0.65) < 1e-9); // 貝多煩讓總薪水少 35%
+  const plain = { ...c, team: [], wage: 0 as const };
+  assert.ok(revenue({ ...plain, wage: 2 }) > revenue(plain));
+});
+
+/** 指定突發事件與輸贏。 */
+function decideAs(g: Game, uid: number, title: string, label: string, win: boolean) {
+  const c = g.studioOf(uid)!, gamble = GAMBLES.findIndex((x) => x.title === title), uniform = g.rng.uniform;
+  c.offer = { gamble, until: g.meta.now + HOUR, base: 1000 };
+  let first = true;
+  g.rng.uniform = () => (first ? ((first = false), win ? 0 : 0.999) : uniform());
+  const r = g.decide(uid, GAMBLES[gamble]!.choices.findIndex((x) => x.label === label))!;
+  g.rng.uniform = uniform;
+  return r;
+}
+
+test('橘貓踩中的股票真的會漲，而且寫出是哪幾檔', () => {
+  const g = world(3), u = g.addUser('甲');
+  g.found(u.id, '貓貓公司', 'food');
+  const r = decideAs(g, u.id, '貓來了', '讓牠決定投資標的', true), picks = r.effects.filter((e) => e.companyId);
+  assert.equal(picks.length, 3);
+  assert.equal(new Set(picks.map((e) => e.companyId)).size, 3);
+  for (const e of picks) assert.ok(r.text.includes(g.company(e.companyId!).name) && e.text.includes(g.company(e.companyId!).name));
+  assert.ok(!r.text.includes('{p}'));
+  const before = picks.map((e) => g.price(g.company(e.companyId!))), events = g.dirty.events.length;
+  assert.ok(!g.dirty.events.some((e) => e.text.includes('橘貓')), '五分鐘後才公開');
+  g.advance(g.meta.now + 17 * 60_000);
+  assert.ok(g.dirty.events.slice(events).some((e) => e.text.includes('橘貓')));
+  const gain = picks.map((e, i) => g.price(g.company(e.companyId!)) / before[i]! - 1);
+  assert.ok(gain.reduce((a, b) => a + b) / 3 > 0.05, gain.join());
+});
+
+test('突發抉擇的每個效果都列出來並寫進公司紀錄；加成真的影響營收、時間到就消失', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '貓貓公司', 'food'), before = g.rate(c);
+  const r = decideAs(g, u.id, '貓來了', '請牠當吉祥物', true);
+  assert.deepEqual(r.effects.map((e) => e.text), ['公司資金 +80', '營收 +10%，持續 12 小時']);
+  assert.ok(Math.abs(g.boost(c) - 1.1) < 1e-9 && g.rate(c) > before);
+  assert.ok(g.dirty.logs.some((l) => l.userId === u.id && l.amount === 80 && l.text.includes('吉祥物')));
+  assert.ok(g.dirty.logs.some((l) => l.text === '營收 +10%，持續 12 小時'));
+  decideAs(g, u.id, '再多一點電', '擠！', false);
+  assert.ok(Math.abs(g.boost(c) - 0.95) < 1e-9);
+  g.advance(g.meta.now + 13 * HOUR);
+  assert.equal(c.buffs.length, 0);
+  assert.equal(g.boost(c), 1);
+});
+
+test('台詞提到上漲的股票時一定真的有股票會漲', () => {
+  for (const x of GAMBLES) for (const o of x.choices) {
+    assert.equal(o.win.includes('{p}'), Boolean(o.picks), `${x.title}・${o.label}`);
+    assert.ok(!o.lose?.includes('{p}'));
+    if (o.boost) assert.ok(o.boost[0] > 0 && o.boost[0] <= 0.25 && o.boost[1] <= 24);
+    if (o.bane) assert.ok(o.bane[0] < 0 && o.bane[0] >= -0.15 && o.lose);
+  }
+});
+
+test('公司資金的每一筆進出都有紀錄，加總等於公司資金', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'tech');
+  g.inject(u.id, 60_000);
+  g.hire(u.id, 'rd'); g.train(u.id, 'sales'); g.build(u.id); g.move(u.id, 1, 'hr'); g.buyResume(u.id);
+  g.advance(g.meta.now + 3 * HOUR);
+  g.collect(u.id);
+  c.floors = 5;
+  g.ipo(u.id, 0.2);
+  decideAs(g, u.id, '貓來了', '讓牠決定投資標的', false);
+  const sum = g.dirty.logs.filter((l) => l.companyId === c.id).reduce((n, l) => n + (l.amount ?? 0), 0);
+  assert.ok(Math.abs(sum - c.treasury) < 0.05, `${sum} ${c.treasury}`);
+});
+
+test('公司標誌：電腦公司都有專屬標誌，玩家可以自選，亂填會被擋', () => {
+  const g = world(), u = g.addUser('甲');
+  const all = [...NPC.map((n) => [n[0], n[1]] as const), ...NEWCOMERS.map((n) => [n[0], n[1]] as const)].map(([name, i]) => defaultLogo(name, i, 1));
+  assert.ok(all.every(validLogo));
+  assert.equal(new Set(all.map((l) => l.i)).size, all.length, '電腦公司的圖案不重複');
+  for (const bad of [{ i: 'nope', c: 0, s: 0 }, { i: 'cat', c: 99, s: 0 }, { i: 'cat', c: 0, s: -1 }, { i: 'constructor', c: 0, s: 0 }, 'cat', null]) throws(() => g.found(u.id, '貓貓公司', 'food', '', bad), /沒有這個標誌/);
+  const c = g.found(u.id, '貓貓公司', 'food', '', { i: 'cat', c: 7, s: 3, extra: '<script>' });
+  assert.deepEqual(c.logo, { i: 'cat', c: 7, s: 3 });
+  throws(() => g.setLogo(u.id, { i: 'cat', c: 1.5, s: 0 }), /沒有這個標誌/);
+  g.setLogo(u.id, { i: 'dog', c: 1, s: 0 });
+  assert.equal(c.logo.i, 'dog');
+  assert.ok(Object.keys(LOGO_ICONS).length >= 48);
 });

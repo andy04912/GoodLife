@@ -6,9 +6,9 @@ export type SkillKind = 'revenue' | 'train' | 'hire' | 'offline' | 'market' | 'l
 export interface Talent { id: string; name: string; title: string; rarity: Rarity; dept: DeptId; skill: { kind: SkillKind; value: number }; quote: string }
 
 export const RARITY: Record<Rarity, { name: string; rate: number; power: number; pay: number; refund: number }> = {
-  R: { name: '稀有', rate: 0.72, power: 1.2, pay: 1.2, refund: 0 }, // power：抵幾個普通員工；pay：薪水是普通員工的幾倍；refund：滿星再抽到時退回的履歷
-  SR: { name: '史詩', rate: 0.24, power: 1.6, pay: 1.5, refund: 1 },
-  SSR: { name: '傳說', rate: 0.04, power: 2.4, pay: 2, refund: 5 },
+  R: { name: '稀有', rate: 0.72, power: 1.2, pay: 5, refund: 0 }, // power：抵幾個普通員工；pay：底薪（每小時）；refund：滿星再抽到或搶不到人時退回的履歷
+  SR: { name: '史詩', rate: 0.24, power: 1.6, pay: 8, refund: 1 },
+  SSR: { name: '傳說', rate: 0.04, power: 2.4, pay: 14, refund: 5 },
 };
 export const GACHA = {
   start: 10, // 新玩家的履歷
@@ -31,6 +31,14 @@ export const TALENTS: Talent[] = [
   t('SSR', 'zhuge', '諸葛暗', '忘記開燈的軍師', 'fin', 'luck', 0.1, '我夜觀天象，然後就睡著了。'),
   t('SSR', 'vangogh', '梵穀', '在田裡畫星空的人', 'mkt', 'market', 0.3, '我畫的是稻田，你們看到的是星空。'),
   t('SSR', 'beethoven', '貝多煩', '敲門特別大聲的音樂家', 'mkt', 'pay', 0.35, '登登登登——是我，快開門。'),
+  t('SSR', 'curie', '居裡夫人', '拿過兩次諾貝爾獎，獎牌拿來墊桌腳', 'rd', 'train', 0.3, '沒有什麼好怕的，只有還沒弄懂的。（桌上的東西在發光）'),
+  t('SSR', 'alexander', '壓力山大', '三十歲就打下半個世界的年輕老闆', 'sales', 'build', 0.35, '世界還有多大？先把這一季的業績打完再說。'),
+  t('SSR', 'columbus', '哥倫步', '出門找印度，結果找到新大陸', 'sales', 'revenue', 0.1, '我沒有迷路，我是在開發新市場。'),
+  t('SSR', 'fanli', '飯蠡', '三次散盡家財，又三次變回首富', 'fin', 'market', 0.2, '錢再賺就有，飯要趁熱吃。'),
+  t('SSR', 'wuzetian', '武則添', '把龍椅坐成辦公椅的女皇', 'fin', 'pay', 0.3, '愛卿平身。薪水的事？跪著再談一次。'),
+  t('SSR', 'liubei', '留備', '為了請一個人，跑了三趟', 'hr', 'hire', 0.35, '先生不在？沒關係，我明天再來，後天也來。'),
+  t('SSR', 'nightingale', '南丁格餓', '提著燈巡夜，順便找宵夜', 'hr', 'offline', 5, '大家都睡了嗎？那公司交給我顧。'),
+  t('SSR', 'shakespeare', '傻士比亞', '寫了三十七部戲，每一部都拖稿', 'mkt', 'luck', 0.1, '做，還是不做？這題我建議全押。'),
 
   t('SR', 'engineer', '頂尖工程師', '一行程式解決三個部門', 'rd', 'revenue', 0.05, '這個很簡單。（真的很簡單）'),
   t('SR', 'million', '百萬業務', '連電梯都能賣給一樓住戶', 'sales', 'revenue', 0.05, '不買沒關係，我們先交個朋友。'),
@@ -58,7 +66,10 @@ export const TALENTS: Talent[] = [
 ];
 export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 
-export interface Member { id: string; star: number }
+export interface Member { id: string; star: number; pay?: number } // pay：每小時薪水，沒寫就是底薪
+export const basePay = (id: string) => RARITY[talentById.get(id)!.rarity].pay;
+/** 史詩與傳說全城共用，別人可以挖角；稀有不限量。 */
+export const shared = (id: string) => talentById.get(id)!.rarity !== 'R';
 export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + GACHA.starPower * (m.star - 1));
 /** 座位不夠時誰先上班：戰力高的優先。 */
 export const strongest = (list: Member[], seats: number) => [...list].sort((a, b) => talentPower(b) - talentPower(a)).slice(0, Math.max(0, seats));
@@ -68,7 +79,7 @@ export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) 
 
 export const skillText = (m: Member) => {
   const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), p = `${Math.round(v * 100)}%`;
-  return { revenue: `全公司營收 +${p}`, train: `培訓費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '離線滿了會自動收成' }[kind];
+  return { revenue: `全公司營收 +${p}`, train: `培訓費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
 };
 
 // ───────── 一般員工 ─────────

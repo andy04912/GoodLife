@@ -1,11 +1,13 @@
 // 資產頁：總資產＝現金＋股票＋公司，直接說賺還是賠，每一項都能展開看細項。
 import { useEffect, useMemo, useState } from 'react';
 import type { LedgerView, WorthPoint } from '../../shared/api.ts';
+import { groupTitle } from '../../shared/arena.ts';
 import { CFG } from '../../shared/economy.ts';
 import { Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LedgerList } from './Records.tsx';
-import { act, change, get, int, liveParts, load, set, useSparks, useStore } from './store.ts';
+import { LogoMark } from './Logo.tsx';
+import { act, change, get, goTab, int, liveParts, liveStake, load, manage, set, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -25,7 +27,7 @@ export function Assets() {
   const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), stocks = useStore((s) => liveParts(s).stocks), company = useStore((s) => liveParts(s).company), cash = useStore((s) => liveParts(s).cash);
   const cost = me.holdings.reduce((n, h) => n + h.cost, 0), paper = stocks - cost, stockPL = paper + me.realized + me.dividends, all = total - me.capital;
   const [open, setOpen] = useState<'cash' | 'stocks' | 'company' | null>('stocks');
-  const reserved = me.orders.reduce((n, o) => n + (o.side === 'buy' ? o.qty * o.limit * (1 + CFG.fee) : 0), 0), st = me.studio;
+  const reserved = me.orders.reduce((n, o) => n + (o.side === 'buy' ? o.qty * o.limit * (1 + CFG.fee) : 0), 0);
   const head = (k: 'cash' | 'stocks' | 'company', name: string, color: string, value: number, note: React.ReactNode) => (
     <button className="parthead" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}><i style={{ background: color }} /><span><b>{name}</b><small>{note}</small></span><strong>{int(value)}</strong><em aria-hidden="true">{open === k ? '−' : '+'}</em></button>
   );
@@ -44,10 +46,8 @@ export function Assets() {
         {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
         {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length ? <Gain v={paper} base={cost} plain /> : '還沒有持股')}
         {open === 'stocks' && <Holdings />}
-        {head('company', '我的公司', PARTS[2][2], company, st ? `${st.name}，你持有 ${(st.ownership * 100).toFixed(0)}%` : '還沒開公司')}
-        {open === 'company' && st && (
-          <ul className="rows inner"><li><span>公司總市值<small>{st.status === 'listed' ? '依目前股價計算' : '依獲利能力估算，還沒上市'}</small></span><b>{int(st.value)}</b></li><li><span>你的持股比例</span><b>{(st.ownership * 100).toFixed(1)}%</b></li><li><span>公司帳上資金<small>已經算在市值裡</small></span><b>{int(st.treasury)}</b></li><li><span>每小時獲利</span><b>{int(st.rate)}</b></li></ul>
-        )}
+        {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${groupTitle(me.group.name)}，` : ''}${me.studios.length} 間` : '還沒開公司')}
+        {open === 'company' && <Firms />}
       </section>
       <section className="card">
         <header><b>賺賠從哪裡來</b><small>從開始到現在</small></header>
@@ -65,6 +65,13 @@ export function Assets() {
   );
 }
 
+function Firms() {
+  const me = useStore((s) => s.me)!, worth = useStore((s) => me.studios.map((x) => Math.round(liveStake(s, x))).join());
+  if (!me.studios.length) return <p className="hint pad">還沒有公司。<button className="link" onClick={() => goTab('company')}>去開一間</button></p>;
+  const list = worth.split(',').map(Number);
+  return <ul className="holds">{me.studios.map((x, i) => <li key={x.id}><button onClick={() => { manage(x.id); goTab('company'); }}><LogoMark logo={x.logo} /><span className="who2"><b>{x.name}</b><small>{x.status === 'listed' ? '已上市' : '未上市'}・你持有 {(x.ownership * 100).toFixed(0)}%</small></span><span /><span className="px">{int(list[i]!)}</span><span className="facts"><small>每小時淨賺 {int(x.rate)}</small><small>公司資金 {int(x.treasury)}</small>{x.loan.owed > 0 && <small>欠款 {int(x.loan.owed)}</small>}</span></button></li>)}</ul>;
+}
+
 function Holdings() {
   const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices), sparks = useSparks();
   if (!me.holdings.length) return <p className="hint pad">還沒買股票。<button className="link" onClick={() => set({ tab: 'market', sheet: null })}>去股市看看</button></p>;
@@ -73,7 +80,7 @@ function Holdings() {
     <ul className="holds">
       {rows.map((h) => { const v = h.qty * h.price, c = h.c!; return (
         <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}>
-          <Emblem id={c.id} name={c.name} industry={c.industry} />
+          <Emblem c={c} />
           <span className="who2"><b>{c.name}</b><small>{int(h.qty)} 股・均價 {(h.cost / h.qty).toFixed(2)}</small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Gain v={v - h.cost} base={h.cost} plain /></span>

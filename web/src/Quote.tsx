@@ -4,31 +4,35 @@ import type { Candle2, CompanyDetail } from '../../shared/api.ts';
 import { CFG, INDUSTRIES, execPrice, round2 } from '../../shared/economy.ts';
 import { Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
+import { groupTitle } from '../../shared/arena.ts';
+import { Flags } from './Power.tsx';
+import { Strike } from './Strike.tsx';
 import { act, big, change, int, load, set, toast, useStore } from './store.ts';
-import { Delta, HEAT, Quick, heatLevel } from './ui.tsx';
+import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
   const c = useStore((s) => s.companies.find((x) => x.id === id)), price = useStore((s) => s.prices[id] ?? 0), hot = useStore((s) => s.hot.includes(id)), crisis = useStore((s) => s.crises.includes(id));
   const heat = useStore((s) => (c && s.heat ? s.heat[c.industry] : 0)), me = useStore((s) => s.me)!;
   const [detail, setDetail] = useState<CompanyDetail | null>(null);
   const refresh = () => void load<CompanyDetail>(`company?id=${id}`).then(setDetail, () => {});
-  useEffect(refresh, [id]);
+  useEffect(refresh, [id, me]);
   const back = <button className="link back" onClick={() => set({ sheet: null })}>‹ 返回</button>;
   if (!c) return <div className="stack">{back}<p>這家公司已經下市了。</p></div>;
   const mine = me.holdings.find((h) => h.companyId === id);
   return (
     <div className="stack">
       {back}
-      <div className="title"><Emblem id={c.id} name={c.name} industry={c.industry} size={58} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</h2>
-        <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
+      <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></h2>
+        <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${groupTitle(c.group)}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
       {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
       {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
         <>
-          <p className="spot"><strong>{price.toFixed(2)}</strong><Delta x={change(c, price)} /></p>
+          <p className="spot"><strong><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日公布日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><Gain v={mine.qty * price - mine.cost} base={mine.cost} /></div></section>}
-          {me.studio?.id === id ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} done={refresh} />}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} done={refresh} />}
+          {detail && <Strike c={detail} done={refresh} />}
           {detail && detail.holders.length > 0 && <><h3>股東</h3><ul className="holders">{detail.holders.map((h, i) => <li key={i}><span>{h.name}{h.owner && '（老闆）'}</span><i style={{ width: `${Math.max(1, h.pct * 100)}%` }} /><b>{(h.pct * 100).toFixed(h.pct < 0.01 ? 2 : 1)}%</b></li>)}</ul></>}
         </>
       )}
@@ -37,10 +41,10 @@ export function Quote({ id }: { id: number }) {
 }
 
 /** 在現金、持股上限與市場剩餘股數內最多能買幾股。 */
-function maxBuy(cash: number, price: number, float: number, limit: number) {
+function maxBuy(cash: number, price: number, float: number, limit: number, prior: number) {
   let lo = 0, hi = Math.max(0, limit);
   while (lo < hi) {
-    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float) * q);
+    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior) * q);
     if (gross + round2(gross * CFG.fee) <= cash) lo = q;
     else hi = q - 1;
   }
@@ -53,8 +57,8 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
   const [qty, setQty] = useState(''), [limit, setLimit] = useState(''), [busy, setBusy] = useState(false);
   const q = Number(qty) || 0, buy = side === 'buy', lim = Number(limit) || 0;
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
-  const max = !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room);
-  const unit = byLimit ? lim : q ? execPrice(price, side, q, c.float) : price, gross = unit * q, fee = gross * CFG.fee;
+  const max = !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
+  const unit = byLimit ? lim : q ? execPrice(price, side, q, c.float, c.prior[side]) : price, gross = unit * q, fee = gross * CFG.fee;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -75,7 +79,7 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
       <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setByLimit(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setByLimit(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>
       {byLimit && <label>{buy ? '低於或等於' : '高於或等於'}<input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} required /></label>}
       <label>股數（最多 {int(max)}）<span className="combo"><input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} required /><Quick last="最多" onPick={(r) => setQty(String(Math.floor(max * r)))} /></span></label>
-      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '單筆越大，成交價會越不利。'}</p>
+      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '一小時內買賣越多，成交價會越不利。'}</p>
       <button className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
     </form>
   );

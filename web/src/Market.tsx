@@ -3,8 +3,9 @@ import type { Candle2, CompanyView } from '../../shared/api.ts';
 import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.ts';
 import { Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
+import { Flags } from './Power.tsx';
 import { change, int, liveParts, load, set, useSparks, useStore } from './store.ts';
-import { Delta, HEAT, HeatBar, heatLevel } from './ui.tsx';
+import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
   const [filter, setFilter] = useState<IndustryId | null>(null), [mode, setMode] = useState<'all' | 'gain' | 'loss'>('all');
@@ -20,12 +21,13 @@ export function Market() {
     <div className="stack">
       <Index />
       <Mine />
+      <Sales />
       <div className="sectors" role="group" aria-label="依產業篩選">
         {INDUSTRY_IDS.map((id) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? null : id)}><b>{INDUSTRIES[id].name}</b><HeatBar z={heat[id]} /><small>{HEAT[heatLevel(heat[id])]}</small></button>)}
       </div>
       <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
-      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}>{c.name}<small>{c.owner}・{c.floors} 層樓</small></button></li>)}</ul></>}
+      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.floors} 層樓</small></span></button></li>)}</ul></>}
     </div>
   );
 }
@@ -34,10 +36,10 @@ function Row({ c }: { c: CompanyView }) {
   const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), sparks = useSparks();
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
-      <Emblem id={c.id} name={c.name} industry={c.industry} />
-      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}</span>
+      <Emblem c={c} />
+      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
       <Spark data={sparks[c.id]} now={price} />
-      <span className="px">{price.toFixed(2)}<Delta x={change(c, price)} /></span>
+      <span className="px"><Tick v={price} /><Delta x={change(c, price)} /></span>
     </button></li>
   );
 }
@@ -53,6 +55,13 @@ function Index() {
     <section className="card index"><div className="line"><div><small>人生加權指數</small><strong>{v.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}</strong> <Delta x={x} /></div><p className="breadth"><span className="up">{up} 家漲</span><span className="down">{down} 家跌</span></p></div>
       <Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={130} format={(n) => n.toFixed(0)} label="大盤指數" /></section>
   );
+}
+
+/** 正在出售的公司。 */
+function Sales() {
+  const list = useStore((s) => s.companies.filter((c) => c.forSale).map((c) => c.id).join()), companies = useStore((s) => s.companies);
+  if (!list) return null;
+  return <section className="card"><header><b>公司出售中</b><small>買下就能當老闆</small></header><ul className="chips">{companies.filter((c) => c.forSale).map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}</small></span></button></li>)}</ul></section>;
 }
 
 /** 持股摘要，細節在資產頁。 */

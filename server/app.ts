@@ -1,14 +1,19 @@
 // HTTP API、登入與每秒推播。
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, headcount, offlineCapMs, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import type { AwayView, Candle2, WorthPoint, CompanyView, MarketView, MeView, Mood, TickMessage } from '../shared/api.ts';
+import { BANK, CASHOUT, DEAL, GOV, type AdId } from '../shared/arena.ts';
+import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
+import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
+import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
+import { answer, bid, draw, dropLead, leadView, release, setGuard, toggleLock } from './roster.ts';
+import { buyPass, buyResumes, cleanCode, finish, insure, sprint } from './shop.ts';
+import type { ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
-import { GameError, type Company, type Game } from './game.ts';
+import { GameError, broken, type Company, type Game } from './game.ts';
 import type { Store } from './store.ts';
 
 export interface AppOptions {
@@ -47,6 +52,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   game.onEvent = (e) => broadcast('news', e);
   game.onGoal = (id, name, reward) => { for (const [res, uid] of streams) if (uid === id) send(res, 'goal', { name, reward }); };
   game.onUserChange = (id) => void changed.add(id);
+  game.onNotice = (row) => { for (const [res, uid] of streams) if (uid === row.userId) send(res, 'notice', { text: row.text, tone: row.tone, go: row.go }); };
+
+  // 前端版本：打包檔名改變就代表有更新，開著的分頁會自動重新整理
+  let build = '';
+  if (opts.staticDir) void readFile(join(opts.staticDir, 'index.html'), 'utf8').then((h) => { build = h.match(/assets\/index-[\w-]+\.js/)?.[0] ?? ''; }, () => {});
 
   // ───────── 推播 ─────────
 
@@ -70,7 +80,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     for (const id of new Set(streams.values())) game.touch(id);
     const p: Record<number, number> = {};
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
-    broadcast('tick', { t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
+    broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
     notify();
   }
   function notify() {
@@ -82,33 +92,46 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   // ───────── 畫面資料（只給公開資訊，不含合理價值與新聞的真實影響） ─────────
 
   const companyView = (c: Company): CompanyView => ({
-    id: c.id, name: c.name, industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
-    owner: c.ownerId ? game.user(c.ownerId).name : null, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
+    id: c.id, name: c.name, logo: c.logo, industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
+    owner: c.ownerId ? game.user(c.ownerId).name : null, ownerId: c.ownerId, group: c.ownerId ? game.user(c.ownerId).group?.name ?? null : null, forSale: c.forSale, open: contestable(c), battle: game.meta.battles.some((b) => b.companyId === c.id), fans: c.fansUntil > game.meta.now, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
     price: c.status === 'listed' ? game.price(c) : 0, dayOpen: c.dayOpen, shares: c.shares, float: game.float(c), report: Math.round(c.report),
   });
   const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
+  const studioView = (s: Company): StudioView => ({
+    id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
+    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
+    treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
+    value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
+    ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
+    raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit, resumePrice: game.resumePrice(s, game.user(s.ownerId!)),
+    factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
+    loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), ratio: debtRatio(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt, fall: s.loan > 0 ? Math.max(0, 1 - s.loan / BANK.callAt / Math.max(1, collateral(game, s))) : 0 },
+    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashAt: s.status === 'listed' ? Math.max(s.cashAt + CASHOUT.restMs, s.dealAt + DEAL.lockMs) : 0,
+    sale: { on: s.forSale, price: s.status === 'listed' ? salePrice(game, s) : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
+    pacts: pactsOf(game, s).map(({ p, other }) => ({ id: other.id, name: other.name, logo: other.logo, boss: other.ownerId ? game.user(other.ownerId).name : '', ok: p.ok, mine: p.by === s.id, share: other.ownerId ? game.holding(other.ownerId, s.id).qty / Math.max(1, s.shares) : 0 })),
+  });
   function meView(userId: number): MeView {
-    const u = game.user(userId), s = game.studioOf(userId);
+    const u = game.user(userId);
     return {
       id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts, talents: u.talents, resumes: u.resumes, pity: u.pity,
-      resumePrice: s ? game.resumePrice(s, u) : null, tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
+      tasks: game.tasks(u), goals: u.goals, realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
-      studio: s && {
-        id: s.id, name: s.name, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
-        floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry),
-        treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + offlineCapMs(s),
-        value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
-        ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
-        raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
-      },
+      studios: game.studiosOf(userId).map(studioView),
+      safeUntil: game.shielded(u) ? Math.max(u.createdAt + 3 * DAY, u.safeUntil) : 0, purse: u.purse, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
+      pay: u.pay, away: u.away, locks: u.locks, guard: u.guard, leads: u.leads.map((l) => leadView(game, l)),
+      poaches: game.meta.poaches.filter((p) => p.from === userId || p.to === userId).map((p) => ({ id: p.id, talent: p.talent, other: game.user(p.from === userId ? p.to : p.from).name, pay: p.pay, until: p.until, incoming: p.from === userId })),
+      players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
       orders: [...game.orders.values()].filter((o) => o.userId === userId),
     };
   }
 
-  async function companyDetail(id: number) {
-    const c = game.company(id);
+  /** 試跑檢查，把不能做的原因告訴畫面。 */
+  const can = (fn: () => void): Can => { try { fn(); return { ok: true }; } catch (e) { if (e instanceof GameError) return { ok: false, why: e.message }; throw e; } };
+
+  async function companyDetail(id: number, viewer: number): Promise<CompanyDetail> {
+    const c = game.company(id), u = game.user(viewer), mine = c.ownerId === viewer, rival = c.kind === 'studio' && c.status === 'listed' && !mine;
     const holders: { name: string; pct: number; owner: boolean }[] = [];
     if (c.status === 'listed') {
       if (c.ownerId) holders.push({ name: game.user(c.ownerId).name, pct: c.founderShares / c.shares, owner: true });
@@ -118,20 +141,59 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       }
       holders.sort((a, b) => b.pct - a.pct);
     }
-    return { ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0 };
+    const pact = game.studiosOf(viewer).flatMap((s) => pactsOf(game, s).filter((x) => x.other === c)).at(0)?.p, home = game.studiosOf(viewer).find((s) => s.status === 'listed');
+    const dirty = game.meta.ads.some((a) => a.buyer === c.ownerId && a.known && game.meta.now - a.t < DAY); // 只算已經曝光的，不洩漏誰買過新聞
+    return {
+      ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
+      banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: c.team.length } : null,
+      media: c.status === 'listed' ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
+      audit: { ...can(() => { checkAudit(game, u, c); if (u.favor < favorCost(game, u, GOV.audit)) throw new GameError(`人情不夠，需要 ${favorCost(game, u, GOV.audit)} 點`); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
+      pact: { ...can(() => { if (!rival) throw new GameError('只能跟其他玩家的上市公司結盟'); if (!home) throw new GameError('你要先有一間上市公司'); checkPact(game, home, c); }), state: !pact ? 'none' : pact.ok ? 'allied' : game.company(pact.by).ownerId === viewer ? 'asked' : 'invited' },
+      fight: { ...can(() => needLaunch(game, u, c)), stake: c.status === 'listed' ? game.holding(viewer, id).qty / c.shares : 0, fee: billing(game, c) },
+    };
+  }
+
+  /** 權謀頁：政府、經營權大戰、待查的壞消息與掛牌出售的公司。 */
+  function arenaView(userId: number): ArenaView {
+    const u = game.user(userId), { gov, battles, claims } = game.meta, gift = gov.gifts[userId];
+    return {
+      gov: {
+        ruling: gov.ruling, term: gov.term, poll: poll(game), last: gov.last && { winner: gov.last.winner, share: gov.last.share }, gift: { chill: gift?.chill ?? 0, grind: gift?.grind ?? 0 }, room: donateRoom(game, u),
+        donors: Object.entries(gov.gifts).flatMap(([id, x]) => (['chill', 'grind'] as const).filter((p) => x[p] > 0).map((p) => ({ name: game.user(Number(id)).name, party: p, amount: x[p] }))).sort((a, b) => b.amount - a.amount).slice(0, 8),
+      },
+      battles: battles.map((b) => {
+        const c = game.company(b.companyId), me = game.holding(userId, c.id).qty, role = userId === b.attacker ? 'atk' as const : userId === c.ownerId ? 'def' as const : me ? 'holder' as const : 'none' as const, x = battleStakes(game, b);
+        return { id: b.id, companyId: c.id, company: c.name, logo: c.logo, attacker: game.user(b.attacker).name, defender: game.user(c.ownerId!).name, until: b.until, role, vote: b.votes[userId] ?? null, stake: { ...x.stake, mine: role === 'def' ? c.founderShares / c.shares : me / c.shares }, mySpend: (b.spend.atk[userId] ?? 0) + (b.spend.def[userId] ?? 0), room: x.room };
+      }),
+      claims: claims.filter((k) => k.buyer === userId).map((k) => { const c = game.company(k.companyId), qty = game.holding(k.from, c.id).qty; return { companyId: c.id, company: c.name, from: game.user(k.from).name, qty, cost: round2(qty * Math.max(game.price(c), game.average(c)) * (1 + DEAL.takePremium)), until: k.until }; }).filter((k) => k.qty > 0),
+      traces: game.studiosOf(userId).map((c) => ({ companyId: c.id, company: c.name, n: game.meta.ads.filter((a) => a.target === c.id && !a.up && !a.known && a.buyer !== userId && game.meta.now - a.t < DAY).length })).filter((x) => x.n > 0),
+      sales: game.active().filter((c) => c.forSale).map((c) => ({ companyId: c.id, price: salePrice(game, c) })),
+    };
+  }
+
+  /** 兌換鑽石：先在資料庫把碼標記成用過，成功才加鑽石。 */
+  async function redeem(userId: number, raw: unknown) {
+    guard(`code:${userId}`);
+    const code = cleanCode(raw), row = code && (await store.db.query('UPDATE codes SET used_by = $2, used_at = $3 WHERE code_hash = $1 AND used_by IS NULL RETURNING gems', [sha(code), userId, Date.now()]))[0];
+    if (!row) { fail(`code:${userId}`); throw new GameError('兌換碼不對，或已經用過了'); }
+    const u = game.user(userId);
+    game.addGems(u, row.gems, `兌換碼 ${code.slice(0, 4)}…`);
+    game.log(userId, `兌換 ${row.gems} 鑽`, null, null, 'up');
+    return act(userId, () => ({ gems: row.gems }));
   }
 
   /** 離開超過 10 分鐘才有報告。 */
   async function away(userId: number): Promise<AwayView | null> {
-    const u = game.user(userId), s = game.studioOf(userId), since = u.seen.t, ms = game.meta.now - since;
+    const u = game.user(userId), all = game.studiosOf(userId), since = u.seen.t, ms = game.meta.now - since;
     if (ms < 10 * MINUTE) return null;
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
-    const major = `('swan','bust','crown','ipo','talent','gamble','surge')`;
+    const major = `('swan','bust','crown','talent','battle','deal','gov','surge')`;
+    const mine = (await store.db.query(`SELECT data FROM logs WHERE user_id = $1 AND t > $2 AND data ? 'go' ORDER BY id DESC LIMIT 6`, [userId, since])).map((r) => r.data);
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {
-      ms, worthFrom: u.seen.worth, worthTo: game.networth(userId), pending: s ? Math.floor(s.pending) : 0, full: s ? game.meta.now >= s.lastCollect + offlineCapMs(s) : false,
-      dividend: sum('dividend'), collected: sum('collect'), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news,
+      ms, worthFrom: u.seen.worth, worthTo: game.networth(userId), pending: all.reduce((n, s) => n + Math.floor(s.pending), 0), full: all.some((s) => game.meta.now >= s.lastCollect + game.offlineCap(s)),
+      dividend: sum('dividend'), collected: sum('collect'), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news, mine,
     };
   }
 
@@ -258,8 +320,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   };
 
   const actions: Record<string, (uid: number, b: any) => unknown> = {
-    'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? ''),
+    'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? '', b.logo),
+    'studio/logo': (u, b) => void game.setLogo(u, b.logo),
     'studio/collect': (u) => game.collect(u),
+    'studio/collect-all': (u) => game.collectAll(u),
     'studio/inject': (u, b) => game.inject(u, b.amount),
     'studio/hire': (u, b) => game.hire(u, b.dept),
     'studio/train': (u, b) => game.train(u, b.dept),
@@ -268,7 +332,40 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/assign': (u, b) => void game.assign(u, b.talent),
     'studio/assign-many': (u, b) => game.assignMany(u, b.talents),
     'studio/recall': (u, b) => void game.recall(u, b.talent),
-    'talent/draw': (u, b) => game.draw(u, b.times),
+    'talent/draw': (u, b) => draw(game, u, b.times),
+    'talent/bid': (u, b) => bid(game, u, b.talent, b.from, b.pay),
+    'talent/answer': (u, b) => answer(game, u, b.id, b.stay),
+    'talent/drop': (u, b) => dropLead(game, u, b.talent, b.from),
+    'talent/guard': (u, b) => setGuard(game, u, b.on),
+    'talent/lock': (u, b) => toggleLock(game, u, b.talent),
+    'talent/release': (u, b) => release(game, u, b.talent),
+    'bank/borrow': (u, b) => borrow(game, u, b.amount),
+    'bank/repay': (u, b) => repay(game, u, b.amount),
+    'bank/auto': (u, b) => setAutoPay(game, u, b.on),
+    'group/set': (u, b) => setGroup(game, u, b.name, b.logo),
+    'deal/sell': (u, b) => setForSale(game, u, b.on),
+    'deal/buy': (u, b) => buyCompany(game, u, b.companyId),
+    'deal/fund': (u) => sellToFund(game, u),
+    'studio/cashout': (u, b) => cashOut(game, u, b.pct),
+    'battle/launch': (u, b) => void launch(game, u, b.companyId),
+    'battle/vote': (u, b) => vote(game, u, b.id, b.side),
+    'battle/campaign': (u, b) => campaign(game, u, b.id, b.side, b.amount),
+    'battle/claim': (u, b) => claimShares(game, u, b.companyId),
+    'media/buy': (u, b) => buyAd(game, u, b.companyId, b.up, b.plan as AdId, b.gem === true),
+    'media/trace': (u) => investigate(game, u),
+    'gov/donate': (u, b) => donate(game, u, b.party, b.amount, b.gem === true),
+    'gov/audit': (u, b) => audit(game, u, b.companyId),
+    'gov/shield': (u) => shield(game, u),
+    'gov/contract': (u) => contract(game, u),
+    'gov/bailout': (u) => bailout(game, u),
+    'pact/propose': (u, b) => propose(game, u, b.companyId),
+    'pact/reply': (u, b) => replyPact(game, u, b.companyId, b.yes),
+    'pact/break': (u, b) => betray(game, u, b.companyId),
+    'shop/pass': (u) => buyPass(game, u),
+    'shop/sprint': (u) => sprint(game, u),
+    'shop/finish': (u) => finish(game, u),
+    'shop/resumes': (u) => buyResumes(game, u),
+    'shop/insure': (u) => insure(game, u),
     'talent/buy': (u) => game.buyResume(u),
     'studio/wage': (u, b) => void game.setWage(u, b.wage),
     'studio/build': (u) => game.build(u),
@@ -281,7 +378,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   };
 
   async function api(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams): Promise<unknown> {
-    if (path === 'health') return { ok: true };
+    if (path === 'health') { const bad = broken(game); if (bad) throw new GameError('數值異常', 503); return { ok: true }; }
     if (req.method === 'POST') {
       const origin = req.headers.origin;
       if (!origin || (opts.origin ? origin !== opts.origin : origin.replace(/^https?:\/\//, '') !== req.headers.host)) throw new GameError('來源不符', 403);
@@ -294,7 +391,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         res.setHeader('Set-Cookie', cookie('', 0));
         return {};
       }
-      if (Object.hasOwn(actions, path)) return act(uid, () => actions[path]!(uid, b));
+      if (path === 'shop/redeem') return redeem(uid, b.code);
+      if (Object.hasOwn(actions, path)) return act(uid, () => game.at(b.at, () => actions[path]!(uid, b))); // at：對哪一間公司做
       throw new GameError('沒有這個功能', 404);
     }
     if (req.method !== 'GET') throw new GameError('不支援的方法', 405);
@@ -304,17 +402,20 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'me': return meView(uid);
       case 'away': return away(uid);
       case 'market': return marketView();
-      case 'company': return companyDetail(id);
+      case 'arena': return arenaView(uid);
+      case 'company': return companyDetail(id, uid);
       case 'history': return history(id, query.get('range') ?? '');
       case 'sparks': return sparks();
       case 'worth': return worthHistory(uid, query.get('range') ?? '');
       case 'ranking': return {
         now: game.ranking(),
-        past: await store.db.query('SELECT week, name, growth, networth FROM weeks WHERE rank = 1 ORDER BY week DESC LIMIT 12'),
+        past: await store.db.query('SELECT week, rank, name, growth, networth FROM weeks WHERE rank <= 3 ORDER BY week DESC, rank LIMIT 24'),
+        lord: game.meta.lord && { userId: game.meta.lord.id, name: game.users.get(game.meta.lord.id)?.name ?? '', since: game.meta.lord.since },
       };
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));
+      case 'logs': return (await store.db.query('SELECT data FROM logs WHERE user_id = $1 ORDER BY id DESC LIMIT 120', [uid])).map((r) => r.data);
       default: throw new GameError('沒有這個功能', 404);
     }
   }

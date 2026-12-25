@@ -1,5 +1,6 @@
 // 3D 積木：把大量小零件合併成少數幾個網格，並把室內燈光預先算進頂點，手機也跑得動。
 import * as THREE from 'three';
+import { LOGO_COLORS, LOGO_ICONS, LOGO_SHAPES, type Logo } from '../../../shared/logos.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -326,4 +327,21 @@ export function disposeGroup(g: THREE.Object3D) {
     if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose();
     if (o instanceof THREE.InstancedMesh) o.dispose();
   });
+}
+
+/** 在招牌畫布上畫公司標誌；x、y 是左上角。 */
+export function drawLogo(c: CanvasRenderingContext2D, logo: Logo, x: number, y: number, size: number) {
+  const [a, b] = LOGO_COLORS[logo.c]!, fill = c.createLinearGradient(0, 0, 100, 100);
+  fill.addColorStop(0, a);
+  fill.addColorStop(1, b);
+  c.save();
+  c.translate(x, y);
+  c.scale(size / 100, size / 100);
+  c.fillStyle = fill;
+  c.fill(new Path2D(LOGO_SHAPES[logo.s]![1]));
+  c.translate(21, logo.s === 2 ? 18 : 21);
+  c.scale(0.227, 0.227);
+  c.fillStyle = '#fff';
+  c.fill(new Path2D(LOGO_ICONS[logo.i]![1]));
+  c.restore();
 }

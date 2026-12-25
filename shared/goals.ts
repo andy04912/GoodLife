@@ -1,6 +1,8 @@
 // 每日任務與成就，獎勵都是履歷（抽卡用）。
-export interface Stats { collect: number; grow: number; trade: number; decide: number; draw: number; hire: number; win: number; lose: number; build: number; dividend: number }
-export const newStats = (): Stats => ({ collect: 0, grow: 0, trade: 0, decide: 0, draw: 0, hire: 0, win: 0, lose: 0, build: 0, dividend: 0 });
+import { TALENTS } from './talents.ts';
+
+export interface Stats { collect: number; grow: number; trade: number; decide: number; draw: number; hire: number; win: number; lose: number; build: number; dividend: number; borrow: number; poach: number; won: number; ad: number; donate: number; favor: number; pact: number; betray: number; deal: number; fight: number; conquer: number; defend: number }
+export const newStats = (): Stats => ({ collect: 0, grow: 0, trade: 0, decide: 0, draw: 0, hire: 0, win: 0, lose: 0, build: 0, dividend: 0, borrow: 0, poach: 0, won: 0, ad: 0, donate: 0, favor: 0, pact: 0, betray: 0, deal: 0, fight: 0, conquer: 0, defend: 0 });
 
 export const TASKS: { key: keyof Stats; goal: number; text: string }[] = [
   { key: 'collect', goal: 2, text: '收成 2 次' },
@@ -42,7 +44,7 @@ export const GOALS: Goal[] = [
   g('crown1', '金冠加身', '拿下一次週冠軍', 5, (p) => p.crowns >= 1),
   g('card5', '伯樂', '收集 5 位人才', 1, (p) => p.cards >= 5),
   g('card15', '人才濟濟', '收集 15 位人才', 3, (p) => p.cards >= 15),
-  g('cardall', '全員到齊', '收集全部人才', 10, (p) => p.cards >= 29),
+  g('cardall', '全員到齊', '收集全部人才', 10, (p) => p.cards >= TALENTS.length),
   g('ssr1', '傳說降臨', '抽到第一位傳說人才', 2, (p) => p.ssr >= 1),
   g('star5', '栽培有成', '把一位人才升到五星', 3, (p) => p.maxStar >= 5),
 ];
