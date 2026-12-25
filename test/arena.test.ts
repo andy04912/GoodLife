@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, POACH, SHOP, SLOTS, adCost, copiesOf, dogBonus, favorOf } from '../shared/arena.ts';
+import { ADS, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, POACH, SHOP, SLOTS, adCost, copiesOf, dogBonus, favorOf } from '../shared/arena.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS, basePay, shared } from '../shared/talents.ts';
@@ -33,6 +33,8 @@ function boss(g: Game, name: string, { pct = 0.2, cash = 500_000, industry = 'fo
   return { u, c };
 }
 const later = (g: Game, ms: number, online: User[] = [...g.users.values()]) => { const end = g.meta.now + ms; while (g.meta.now < end) { g.advance(Math.min(end, g.meta.now + 6 * HOUR)); for (const u of online) g.touch(u.id); } };
+/** 測試期間新帳號保護是關的；這裡打開來測，確保之後改回來時仍然有效。 */
+function withRookie(t: { after(fn: () => void): void }) { const old = ARENA.rookieMs; ARENA.rookieMs = 3 * DAY; t.after(() => { ARENA.rookieMs = old; }); }
 /** 固定接下來的亂數。 */
 function rig<T>(g: Game, values: number[], fn: () => T): T {
   const old = g.rng.uniform;
@@ -105,7 +107,8 @@ test('加薪留人：自動或手動，薪水永久變貴、簽約金退回並�
   assert.equal(g.meta.poaches.length, 0);
 });
 
-test('保護期、鎖定、剛被挖過的人都挖不到；在家待業的直接跳槽', () => {
+test('保護期、鎖定、剛被挖過的人都挖不到；在家待業的直接跳槽', (t) => {
+  withRookie(t);
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), rookie = g.addUser('新手');
   a.u.talents = { jobs: 1, newton: 1 }; rookie.talents = { zhuge: 1 }; b.c.treasury = 1e6;
   const lead = (id: string, from: number) => b.u.leads.push({ talent: id, from, until: g.meta.now + DAY });
@@ -390,7 +393,8 @@ test('以小博大：小公司打大公司更有效；好消息一天最多 15%'
   for (let i = 0; i < 3; i++) { try { rig(g, [0.9, 0.99], () => pol.buyAd(g, big.u.id, big.c.id, true, 'blitz')); } catch (e) { assert.ok(e instanceof GameError); } }
   assert.ok(g.meta.ads.filter((a) => a.up).reduce((n, a) => n + a.hit, 0) <= MEDIA.up + 1e-9);
 });
-test('徵信社查得出是誰；新手與沒上市的公司不會被打', () => {
+test('徵信社查得出是誰；新手與沒上市的公司不會被打', (t) => {
+  withRookie(t);
   const g = world(), a = boss(g, '甲', { cash: 5e6 }), b = boss(g, '乙'), n = g.addUser('新手'), nc = g.found(n.id, '新手公司', 'food');
   throws(() => pol.investigate(g, b.u.id), /沒有查不到/);
   rig(g, [0.5, 0.99], () => pol.buyAd(g, a.u.id, b.c.id, false, 'whisper'));
