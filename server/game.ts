@@ -106,6 +106,7 @@ export interface Company extends Staffing {
   bailoutAt: number;
   forSale: boolean;
   dealAt: number; // 上次換老闆的時間
+  cashAt: number; // 老闆上次套現的時間
   battleAt: number; // 上次經營權大戰結束的時間
   losers: Record<number, number>; // 輸掉的挑戰者多久以後才能再來
   shieldUntil: number; // 政府靠山
@@ -119,7 +120,7 @@ export const userDefaults = () => ({
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -448,7 +449,8 @@ export class Game {
   }
 
   addBuff(c: Company, name: string, pct: number, hours: number) {
-    c.buffs = [...c.buffs.filter((b) => b.until > this.meta.now), { name, pct, until: this.meta.now + hours * HOUR }];
+    c.buffs = [...c.buffs.filter((b) => b.until > this.meta.now && b.name !== name), { // 同名的重新計時，不疊加
+      name, pct, until: this.meta.now + hours * HOUR }];
     this.dirty.companies.add(c.id);
   }
   /** 寫進公司紀錄；amount 是公司資金的變化。 */
@@ -804,7 +806,7 @@ export class Game {
       title: g.title, text: g.text, until,
       choices: g.choices.map((x) => {
         const { tier, label } = x, t = TIERS[tier], loss = Math.round(base * t.loss);
-        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain * this.luck(c)), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > c.treasury, win: this.extras(c, x, true), lose: tier === 'safe' ? [] : this.extras(c, x, false) };
+        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain * this.luck(c)), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > 0 && loss > c.treasury, win: this.extras(c, x, true), lose: tier === 'safe' ? [] : this.extras(c, x, false) };
       }),
     };
   }
@@ -1331,7 +1333,7 @@ export class Game {
   /** 黑馬加成：跟三天內上線過的玩家平均比，每天算一次。 */
   private markDogs() {
     const now = this.meta.now, live = [...this.users.values()].filter((u) => now - u.seen.t < DOG_ACTIVE), average = live.reduce((n, u) => n + this.networth(u.id), 0) / Math.max(1, live.length);
-    for (const u of this.users.values()) u.dog = live.length >= 3 && now - u.seen.t < DAY ? dogBonus(this.networth(u.id), average) : 0;
+    for (const u of this.users.values()) u.dog = live.length >= 3 ? dogBonus(this.networth(u.id), average) : 0;
   }
 
   /** 每天 00:00 選城主。只有頭銜沒有獎勵，免得兩個人輪流刷。 */

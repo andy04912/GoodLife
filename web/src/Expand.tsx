@@ -1,7 +1,8 @@
 // 擴展分頁：加蓋、注資、上市募資、賣公司與集團。
 import { useState, type FormEvent } from 'react';
 import { CFG, floorCost, floorTimeMs, underwriteFee } from '../../shared/economy.ts';
-import { LISTED } from '../../shared/arena.ts';
+import type { StudioView } from '../../shared/api.ts';
+import { CASHOUT, LISTED } from '../../shared/arena.ts';
 import { act, int, span, toast, useStore } from './store.ts';
 import { CompanyNav } from './Company.tsx';
 import { GroupCard, SellCard } from './Firms.tsx';
@@ -13,7 +14,7 @@ export function Expand() {
   const [amount, setAmount] = useState(''), [pct, setPct] = useState(15), [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<unknown>) => { setBusy(true); await fn(); setBusy(false); };
   const cost = floorCost(s.floors), listed = s.status === 'listed', p = pct / 100, wait = s.raiseAt - now;
-  const money = ((s.value * p) / (1 - p)) * (1 - underwriteFee(s));
+  const money = ((s.issue * p) / (1 - p)) * (1 - underwriteFee(s)); // 增資照現價與 24 小時均價較低的那個
   const low = s.ownership * (1 - p) < 0.5;
   const inject = (e: FormEvent) => {
     e.preventDefault();
@@ -49,8 +50,26 @@ export function Expand() {
             </>
           )}
       </section>
+      {listed && <CashOut s={s} />}
       <SellCard s={s} />
       <GroupCard />
     </div>
+  );
+}
+
+/** 老闆套現：賣自己的股份換個人現金，才有本錢買別人的公司。 */
+function CashOut({ s }: { s: StudioView }) {
+  const now = useStore((x) => x.now), [pct, setPct] = useState(10), wait = s.cashAt - now, got = s.issue * (pct / 100) * (1 - CASHOUT.tax), left = s.ownership - pct / 100, low = left < 0.5;
+  const sell = async () => {
+    if (!await ask({ title: `賣掉 ${pct}% 股份套現？`, danger: low, yes: '套現', lines: [{ text: `個人現金約 +${int(got)}（已扣 5% 稅）`, tone: 'up' }, { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(left * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, { text: '之後的分紅會變少，全城都會知道', tone: 'down' }] })) return;
+    const r = await act<{ got: number }>('studio/cashout', { pct: pct / 100 });
+    if (r) toast(`套現 ${int(r.result.got)}`);
+  };
+  return (
+    <section className="card"><header><b>老闆套現</b><small>你持股 {(s.ownership * 100).toFixed(1)}%</small></header>
+      {wait > 0 ? <p className="hint">{span(wait)}後才能再套現。</p> : <><p className="hint">公司資金不能拿出來用。想有個人現金去買股票、買公司，可以賣一點自己的股份。</p>
+        <label>賣出 {pct}% 股份<input type="range" min={CASHOUT.min * 100} max={CASHOUT.max * 100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
+        <div className="line"><p>約拿到 <b>{int(got)}</b><br />持股剩 <b className={low ? 'up' : ''}>{(left * 100).toFixed(1)}%</b></p><button className="cta" disabled={left < CFG.founderFloor} onClick={() => void sell()}>套現</button></div></>}
+    </section>
   );
 }

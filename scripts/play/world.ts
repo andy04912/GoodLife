@@ -54,7 +54,20 @@ for (const n of vets) auto.delete([...g.users.values()].find((u) => u.name === n
 start = g.meta.now;
 await store.commit(g, [], true);
 
-const app = createApp(g, store, { inviteCode: 'play' }), push = g.onEvent;
+if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主角是第一位老手
+  const [a, b, c] = vets.map((n) => [...g.users.values()].find((u) => u.name === n)!), [fa, fb, fc] = [a, b, c].map((u) => g.studioOf(u!.id)!);
+  for (const u of [a!, b!, c!]) { u.cash += 900_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.locks = []; u.poachedAt = 0; }
+  for (const f of [fa!, fb!, fc!]) { f.listedAt -= 9 * DAY; f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; }
+  fb!.founderShares = Math.floor(fb!.shares * 0.44);
+  g.setHolding(c!.id, fb!.id, Math.round(fb!.shares * 0.16), 9000);
+  money.launch(g, c!.id, fb!.id);
+  g.at(fc!.id, () => money.setForSale(g, c!.id, true));
+  c!.talents.newton = 1; c!.away = c!.away.filter((x) => x !== 'newton'); for (const u of g.users.values()) if (u !== c && roster.holds(u, 'newton')) roster.lose(g, u, 'newton');
+  fc!.people.splice(0, 1); g.recount(fc!); if (!g.working(c!.id).has('newton')) g.at(fc!.id, () => attempt(() => g.assign(c!.id, 'newton'))); c!.moved.newton = 0;
+  a!.leads = [{ talent: 'newton', from: c!.id, until: g.meta.now + DAY }]; a!.resumes = 12; g.addGems(a!, 2000, '測試');
+  setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
+}
+const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;
 g.onEvent = (e) => { push(e); if (!['meme', 'industry', 'company', 'rumor', 'gossip', 'surge', 'floor'].includes(e.kind)) note(e.text); };
 let round = 0, waiting = new Map<string, (r: object) => void>(), timer: NodeJS.Timeout | null = null;
 const gone = new Set<string>(), day = () => (g.meta.now - start) / DAY, over = () => day() >= days, ready = () => names.every((n) => waiting.has(n) || gone.has(n));

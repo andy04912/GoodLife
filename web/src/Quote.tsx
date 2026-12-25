@@ -4,6 +4,7 @@ import type { Candle2, CompanyDetail } from '../../shared/api.ts';
 import { CFG, INDUSTRIES, execPrice, round2 } from '../../shared/economy.ts';
 import { Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
+import { groupTitle } from '../../shared/arena.ts';
 import { Flags } from './Power.tsx';
 import { Strike } from './Strike.tsx';
 import { act, big, change, int, load, set, toast, useStore } from './store.ts';
@@ -22,7 +23,7 @@ export function Quote({ id }: { id: number }) {
     <div className="stack">
       {back}
       <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></h2>
-        <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${c.group}集團`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
+        <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${groupTitle(c.group)}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
       {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
       {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
         <>

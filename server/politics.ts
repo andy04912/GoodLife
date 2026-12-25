@@ -297,5 +297,9 @@ export function politicsStep(g: Game) {
   for (const a of meta.ads) if (!a.caught && !a.faded && meta.now - a.t >= DAY) { a.faded = true; const c = g.companies.get(a.target); if (c) c.hype += weight(a); }
   if (meta.ads.length && meta.now - meta.ads[0]!.t > 2 * DAY) meta.ads = meta.ads.filter((a) => meta.now - a.t <= 2 * DAY);
   if (meta.audits.length && meta.now - meta.audits[0]!.t > GOV.auditMs) meta.audits = meta.audits.filter((a) => meta.now - a.t <= GOV.auditMs);
-  if (meta.pacts.some((p) => !p.ok && meta.now - p.at > PACT.offerMs)) meta.pacts = meta.pacts.filter((p) => p.ok || meta.now - p.at <= PACT.offerMs);
+  for (const p of meta.pacts) if (!p.ok && meta.now - p.at > PACT.offerMs) { // 邀請兩天沒回應就失效
+    meta.pacts = meta.pacts.filter((x) => x !== p);
+    const from = g.companies.get(p.by), to = g.companies.get(partner(p, p.by));
+    if (from?.ownerId) g.notice(from.ownerId, `「${to?.name}」一直沒回應，結盟邀請失效了`, null, { tab: 'power' });
+  }
 }

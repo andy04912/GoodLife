@@ -1,11 +1,11 @@
 // 權謀頁：經營權大戰、政府、結盟、待查的壞消息與可以出手的對象。
 import { useState } from 'react';
 import type { ArenaView, CompanyView } from '../../shared/api.ts';
-import { DEAL, DOG_MIN, GOV, MEDIA, PARTIES, type PartyId } from '../../shared/arena.ts';
+import { DEAL, DOG_MIN, GEMS, GOV, MEDIA, PARTIES, favorOf, groupTitle, type PartyId } from '../../shared/arena.ts';
 import { Emblem } from './Emblem.tsx';
 import { LogoMark } from './Logo.tsx';
 import { ask, askAmount, openModal } from './Modal.tsx';
-import { act, big, change, get, int, manage, set, span, toast, useArena, useStore } from './store.ts';
+import { act, big, change, favor, get, int, manage, set, span, toast, useArena, useStore } from './store.ts';
 import { Delta, Icon } from './ui.tsx';
 
 const useNow = () => useStore((s) => s.now);
@@ -14,7 +14,7 @@ export function Power() {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), a = useArena(), ready = me.studios.some((s) => s.status === 'listed'), [view, setView] = useState<'war' | 'gov'>('war');
   return (
     <div className="stack">
-      <section className="warchest"><div><small>出手預算</small><strong>{int(me.purse)}</strong><small>分紅、股票獲利與賣公司的錢</small></div><div><small>政府人情</small><strong>{me.favor.toFixed(1)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
+      <section className="warchest"><div><small>出手預算</small><strong>{int(me.purse)}</strong><small>分紅、股票獲利與賣公司的錢</small></div><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
       {me.safeUntil > now && <p className="tip shield"><Icon name="shield" /><span>保護期剩 {span(me.safeUntil - now)}。這段時間沒人能攻擊你，你也不能出手。</span></p>}
       {!ready && <p className="tip">讓一間公司上市滿一天，就能買新聞、結盟、搶經營權。沒上市的公司不會被攻擊。</p>}
       <div className="seg"><button aria-pressed={view === 'war'} onClick={() => setView('war')}>商戰</button><button aria-pressed={view === 'gov'} onClick={() => setView('gov')}>政府</button></div>
@@ -40,7 +40,7 @@ function War({ a }: { a: ArenaView }) {
 }
 function Target({ c }: { c: CompanyView }) {
   const price = useStore((s) => s.prices[c.id] ?? c.price);
-  return <li><button onClick={() => set({ sheet: c.id })}><Emblem c={c} /><span className="who2"><b>{c.name}</b><small>{c.owner}{c.group && `・${c.group}集團`}</small><Flags c={c} /></span><span className="px">{big(price * c.shares)}<Delta x={change(c, price)} /></span></button></li>;
+  return <li><button onClick={() => set({ sheet: c.id })}><Emblem c={c} /><span className="who2"><b>{c.name}</b><small>{c.owner}{c.group && `・${groupTitle(c.group)}`}</small><Flags c={c} /></span><span className="px">{big(price * c.shares)}<Delta x={change(c, price)} /></span></button></li>;
 }
 export const Flags = ({ c }: { c: { open: boolean; battle: boolean; fans: boolean; forSale: boolean } }) => <>{c.battle && <i className="flag">大戰中</i>}{c.forSale && <i className="flag gold">出售中</i>}{c.fans && <i className="flag blue">全城聲援</i>}{c.open && !c.battle && <i className="flag dark">可搶經營權</i>}</>;
 
@@ -70,15 +70,15 @@ function Pacts() {
 }
 
 function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; close: (ok: boolean) => void }) {
-  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0;
+  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, me.networth) - favorOf(g.gift[party], me.networth);
   const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); toast(r.result.gain > 0 ? `捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}` : `捐給${PARTIES[party].name}，選贏就有加倍人情`); };
   return (
     <div className="amount">
       <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中：馬上拿到人情' : '在野：選贏才拿，而且加倍'}</small></button>)}</div>
       <input autoFocus aria-label="捐獻金額" inputMode="numeric" value={raw} placeholder={`1,000～${int(max)}`} onChange={(e) => setRaw(e.target.value.replace(/\D/g, ''))} />
       <div className="quick">{[0.25, 0.5, 1].map((r) => <button key={r} className="chip" disabled={max * r < GOV.donateMin} onClick={() => setRaw(String(Math.floor(max * r)))}>{r === 1 ? '捐到上限' : `${r * 100}%`}</button>)}</div>
-      <p className="hint">這週你還能捐 {int(g.room)}。捐越多人情越多，但越來越慢；每次選舉後，沒用完的人情剩一半。</p>
-      <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < 30} onClick={() => void give(true)}>30 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></div>
+      <p className="hint">{n > 0 ? <>這筆{g.ruling === party ? '馬上' : '選贏後'}約換到 <b>{(g.ruling === party ? gain : gain * 2).toFixed(1)}</b> 點人情。</> : `這週你還能捐 ${int(g.room)}。`}捐越多，每一點越貴；每次選舉後，沒用完的人情剩一半。</p>
+      <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></div>
       <button className="link" onClick={() => close(false)}>先不要</button>
     </div>
   );
@@ -96,7 +96,7 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
         <p className="hint">民調可能差 10%，開票才算數。{(g.gift.chill > 0 || g.gift.grind > 0) && `你這週捐了 ${[g.gift.chill > 0 && `躺著賺黨 ${int(g.gift.chill)}`, g.gift.grind > 0 && `衝衝衝黨 ${int(g.gift.grind)}`].filter(Boolean).join('、')}。`}</p>
         <button className="cta" onClick={() => donate(g.ruling)}>捐政治獻金</button>
       </section>
-      <section className="card"><header><b>用人情辦事</b><small>你有 {me.favor.toFixed(1)} 點</small></header>
+      <section className="card"><header><b>用人情辦事</b><small>你有 {favor(me.favor)} 點</small></header>
         {!s ? <p className="hint">先開一間公司。</p> : <div className="moves">
           <Favor name="找靠山" note={s.shieldUntil > now ? `靠山還在，剩 ${span(s.shieldUntil - now)}` : '兩天內擋一次查稅'} n={cost(GOV.shield)} off={s.shieldUntil > now || s.status !== 'listed'} have={me.favor} onRun={() => void use('gov/shield', `幫「${s.name}」找靠山？`, GOV.shield, ['48 小時內，下一次查稅會被擋下', '你會知道是誰檢舉的'], '有靠山了')} />
           <Favor name="政府標案" note={`「${s.name}」營收 +${GOV.contractPct * 100}%，12 小時`} n={cost(GOV.contract)} off={s.factors.some((f) => f.name === '政府標案')} have={me.favor} onRun={() => void use('gov/contract', `讓「${s.name}」接標案？`, GOV.contract, [`營收 +${GOV.contractPct * 100}%，持續 12 小時`], '標案到手')} />

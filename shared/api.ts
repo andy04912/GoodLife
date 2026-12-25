@@ -107,6 +107,8 @@ export interface StudioView extends Staffing {
   resumePrice: number | null; // 用這間公司的資金買履歷的價錢；null＝今天買完了
   factors: Factor[]; // 營收加減的明細
   loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
+  issue: number; // 增資與套現用的公司價值：現價與 24 小時均價取低
+  cashAt: number; // 最早什麼時候可以套現
   sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
   pacts: PactView[];
   shieldUntil: number;

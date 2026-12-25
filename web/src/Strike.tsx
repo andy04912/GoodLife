@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
 import { ADS, AD_IDS, DEAL, GOV, PACT, type AdId } from '../../shared/arena.ts';
 import { ask, openModal, tell } from './Modal.tsx';
-import { act, int, manage, set, toast, useStore } from './store.ts';
+import { act, favor, int, manage, set, toast, useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 
 const see = (id: number) => set({ sheet: id, tab: 'market', tall: true });
@@ -64,7 +64,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   if (c.status !== 'listed' || !c.media) return null;
   const names = { none: '結盟', asked: '等對方答應', invited: '答應結盟', allied: '背刺盟友' };
   return (
-    <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>出手預算 {int(me.purse)}・人情 {me.favor.toFixed(1)}</small></header>
+    <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>出手預算 {int(me.purse)}・人情 {favor(me.favor)}</small></header>
       {c.sale !== null && !mine && <button className="cta big deal2" onClick={() => void run(buy())}>買下這間公司<small>{int(c.sale.price)}</small></button>}
       <div className="moves">
         <Move icon="mkt" name="買好消息" note={`股價最多 +${Math.round(c.media.up.room * 100)}%`} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />

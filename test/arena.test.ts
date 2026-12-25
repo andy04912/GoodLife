@@ -546,7 +546,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       for (const l of [...u.leads].slice(0, 2)) on(() => (rng.uniform() < 0.7 ? roster.bid(g, u.id, l.talent, l.from, round2(roster.leadView(g, l).min * (1 + rng.uniform()))) : roster.dropLead(g, u.id, l.talent, l.from)));
       for (const p of g.meta.poaches.filter((x) => x.from === u.id)) if (rng.uniform() < 0.4) attempt(() => roster.answer(g, u.id, p.id, rng.uniform() < 0.5));
       attempt(() => roster.toggleLock(g, u.id, any(TALENTS).id)); attempt(() => roster.setGuard(g, u.id, rng.uniform() < 0.6));
-      on(() => money.borrow(g, u.id, n())); if (rng.uniform() < 0.3) on(() => money.repay(g, u.id, n()));
+      on(() => money.borrow(g, u.id, n())); if (rng.uniform() < 0.05) on(() => money.cashOut(g, u.id, 0.1)); if (rng.uniform() < 0.3) on(() => money.repay(g, u.id, n()));
       attempt(() => money.setGroup(g, u.id, `集團${u.id}`, { i: 'cat', c: 0, s: 0 })); if (rng.uniform() < 0.1) on(() => money.setForSale(g, u.id, true)); if (rng.uniform() < 0.02) on(() => money.sellToFund(g, u.id));
       attempt(() => money.buyCompany(g, u.id, t.id)); attempt(() => g.trade(u.id, t.id, any(['buy', 'sell']), n() % 400 + 1)); attempt(() => g.placeOrder(u.id, t.id, any(['buy', 'sell']), 5, g.price(t) || 1));
       attempt(() => money.launch(g, u.id, t.id)); for (const b of g.meta.battles) { attempt(() => money.vote(g, u.id, b.id, any(['atk', 'def']))); attempt(() => money.campaign(g, u.id, b.id, any(['atk', 'def']), n() % 5000 + 1)); }
@@ -571,3 +571,27 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
   const s = us.map((u) => u.stats), sum = (k: keyof (typeof s)[number]) => s.reduce((a, x) => a + x[k], 0);
   for (const k of ['borrow', 'poach', 'won', 'ad', 'donate', 'favor', 'pact', 'deal', 'fight'] as const) assert.ok(sum(k) > 0, `沒有測到 ${k}`);
 });
+
+test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，3 天一次', () => {
+  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, purse = u.purse, own = c.founderShares;
+  throws(() => money.cashOut(g, u.id, 0.3), /5% 到 20%/);
+  const r = money.cashOut(g, u.id, 0.2);
+  assert.ok(Math.abs(u.cash - cash - r.got) < 0.02 && Math.abs(u.purse - purse - r.got) < 0.02);
+  assert.ok(Math.abs((own - c.founderShares) / c.shares - 0.2) < 0.001 && c.founderShares / c.shares < 0.5);
+  assert.ok(money.contestable(c));
+  assert.ok(g.networth(u.id) < worth && g.networth(u.id) > worth - r.got * 0.1, '只少了稅');
+  throws(() => money.cashOut(g, u.id, 0.1), /3 天內/);
+  c.cashAt = 0; money.cashOut(g, u.id, 0.2); c.cashAt = 0;
+  throws(() => money.cashOut(g, u.id, 0.2), /低於 15%/);
+});
+test('同名的加成重新計時，不會疊加；負債時不能借錢；保底選項不會標成會負債', () => {
+  const g = world(), { u, c } = boss(g, '甲');
+  g.addBuff(c, '搶到對手的客人', 0.1, 12); g.addBuff(c, '搶到對手的客人', 0.1, 12);
+  assert.equal(c.buffs.length, 1);
+  c.treasury = -100; c.debtUntil = g.meta.now + DAY;
+  assert.equal(money.creditLeft(g, c), 0);
+  c.offer = { gamble: 0, until: g.meta.now + HOUR, base: 1000 };
+  const v = g.offerView(c)!; assert.equal(v.choices[0]!.debt, false); assert.equal(v.choices[1]!.debt, true);
+  void u;
+});
+

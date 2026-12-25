@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { LedgerView, LogView, NewsView, RankingView } from '../../shared/api.ts';
 import { INDUSTRIES, weekStart, type IndustryId } from '../../shared/economy.ts';
-import { LEAGUES } from '../../shared/arena.ts';
+import { LEAGUES, groupTitle } from '../../shared/arena.ts';
 import { LogoMark } from './Logo.tsx';
 import { ago, big, int, load, logout, set, setLow, useStore, type Tab } from './store.ts';
 import { BossFace } from './Emblem.tsx';
@@ -38,7 +38,7 @@ export function Ranking() {
           {fresh.length > 0 && <p className="hint">下週開始排名：{fresh.map((r) => r.name).join('、')}</p>}
           {data.past.length > 0 && <><h3>歷屆金冠</h3><ul className="rows">{data.past.map((p) => <li key={`${p.week}-${p.rank}`}><span>{p.name}<small>{day(weekStart(p.week))} 起的一週・{LEAGUES[p.rank - 1]?.name}</small></span><Delta x={p.growth} /></li>)}</ul></>}</>}
         {view === 'rich' && <ol className="ranks">{rich.map((r, i) => row(r, i, <b className="px">{big(r.networth)}</b>))}</ol>}
-        {view === 'group' && (groups.length ? <ol className="ranks">{groups.map((r, i) => <li key={r.userId} className={r.userId === myId ? 'me' : ''}><i>{i + 1}</i><LogoMark logo={r.group!.logo} size={42} /><span><b>{r.group!.name}集團</b><small>{r.name}・{r.firms} 間公司</small></span><b className="px">{big(r.networth)}</b></li>)}</ol> : <p className="hint">還沒有人成立集團。有兩間公司就能成立，公司之間會互相加成。</p>)}
+        {view === 'group' && (groups.length ? <ol className="ranks">{groups.map((r, i) => <li key={r.userId} className={r.userId === myId ? 'me' : ''}><i>{i + 1}</i><LogoMark logo={r.group!.logo} size={42} /><span><b>{groupTitle(r.group!.name)}</b><small>{r.name}・{r.firms} 間公司</small></span><b className="px">{big(r.networth)}</b></li>)}</ol> : <p className="hint">還沒有人成立集團。有兩間公司就能成立，公司之間會互相加成。</p>)}
       </div>
     </div>
   );

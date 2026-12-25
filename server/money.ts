@@ -1,6 +1,6 @@
 // 銀行、買賣公司、經營權大戰與集團。
-import { BANK, DEAL, GOV, GROUP, SLOTS, synergyOf } from '../shared/arena.ts';
-import { CFG, DAY, revenue, round2 } from '../shared/economy.ts';
+import { BANK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
+import { CFG, DAY, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
@@ -20,7 +20,8 @@ const kind = (c: Company) => (c.status === 'listed' ? 'listed' as const : 'priva
 /** 抵押品價值：上市看 24 小時均價，沒上市看估值；都已經扣掉欠款。離線不打折，睡一覺不會被催收。 */
 export const collateral = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.average(c) : g.fairValue(c)) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
-export const creditLeft = (g: Game, c: Company) => Math.max(0, Math.floor(collateral(g, c) * BANK.limit[kind(c)] - c.loan));
+/** 負債、催收中或剛接手的公司借不到錢。 */
+export const creditLeft = (g: Game, c: Company) => c.debtUntil || c.callUntil || g.meta.now - c.dealAt < BANK.newOwnerMs ? 0 : Math.max(0, Math.floor(collateral(g, c) * BANK.limit[kind(c)] - c.loan));
 export const loanRate = (g: Game, c: Company) => BANK.daily[kind(c)] * (g.meta.gov.ruling === 'chill' ? GOV.loan : 1);
 
 export function borrow(g: Game, userId: number, rawAmount: unknown) {
@@ -93,14 +94,10 @@ export function needSlot(g: Game, u: User) {
   need(!list.length || list.some((c) => c.status === 'listed'), '先讓一間公司上市，才能經營第二間');
   return fee;
 }
-const size = (c: Company) => revenue(c, 1);
-/** 集團裡其他公司給這一間的加成；對方規模比較小就打折。 */
+/** 集團裡其他公司給這一間的加成。 */
 export function groupBonus(g: Game, c: Company) {
   const u = c.ownerId ? g.users.get(c.ownerId) : null;
-  if (!u?.group) return 0;
-  let same = 0;
-  const sum = g.studiosOf(u.id).reduce((n, x) => n + (x === c || (x.industry === c.industry && ++same > GROUP.sameMax) ? 0 : synergyOf(c.industry, x.industry) * Math.min(1, size(x) / size(c))), 0);
-  return Math.round(Math.min(GROUP.cap, sum) * 1000) / 1000;
+  return u?.group ? groupPct(c, g.studiosOf(u.id).filter((x) => x !== c)) : 0;
 }
 export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknown) {
   const u = g.user(userId), name = typeof rawName === 'string' ? rawName.trim() : '';
@@ -111,7 +108,7 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
     need(g.studiosOf(userId).length >= 2, '要有兩間以上的公司才能成立集團');
     need(u.cash >= GROUP.cost, '個人現金不夠');
     g.credit(userId, -GROUP.cost, 'fee', null);
-    g.event('group', 'up', `${u.name}成立「${name}」集團，旗下有 ${g.studiosOf(userId).map((c) => c.name).join('、')}`);
+    g.event('group', 'up', `${u.name}成立「${groupTitle(name)}」，旗下有 ${g.studiosOf(userId).map((c) => c.name).join('、')}`);
   }
   const l = logo as Logo;
   u.group = { name, logo: { i: l.i, c: l.c, s: l.s } };
@@ -197,6 +194,25 @@ export function sellToFund(g: Game, userId: number) {
   g.count(userId, 'deal');
   g.event('deal', null, `創投收購了「${c.name}」，之後由電腦經營`, c);
   return { got };
+}
+
+/** 老闆套現：賣掉自己一部分股份給市場，錢進個人口袋；持股變少，更容易被搶經營權。 */
+export function cashOut(g: Game, userId: number, pct: unknown) {
+  const c = g.ownStudio(userId);
+  need(c.status === 'listed', '上市後才能賣老闆的股份');
+  need(typeof pct === 'number' && pct >= CASHOUT.min && pct <= CASHOUT.max, `一次可以賣 ${CASHOUT.min * 100}% 到 ${CASHOUT.max * 100}% 的股份`);
+  need(!c.debtUntil && !c.callUntil, '負債或被催收中不能套現');
+  need(!c.forSale && !g.meta.battles.some((b) => b.companyId === c.id), '掛牌出售或經營權大戰期間不能套現');
+  need(g.meta.now - c.cashAt >= CASHOUT.restMs && g.meta.now - c.dealAt >= DEAL.lockMs, '3 天內只能套現一次');
+  const n = Math.floor(c.shares * pct), price = Math.min(g.price(c), g.average(c));
+  need((c.founderShares - n) / c.shares >= CFG.founderFloor, `賣完持股會低於 ${CFG.founderFloor * 100}%`);
+  const got = round2(n * price * (1 - CASHOUT.tax));
+  c.founderShares -= n;
+  c.cashAt = g.meta.now;
+  g.credit(userId, got, 'sold', c, n, price);
+  g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${Math.round(pct * 100)}% 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
+  g.touchCompany(c);
+  return { got, ownership: c.founderShares / c.shares };
 }
 
 // ───────── 經營權大戰 ─────────

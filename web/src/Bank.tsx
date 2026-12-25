@@ -3,7 +3,7 @@ import type { StudioView } from '../../shared/api.ts';
 import { BANK, GOV } from '../../shared/arena.ts';
 import { ask, askAmount } from './Modal.tsx';
 import { CompanyNav } from './Company.tsx';
-import { act, int, span, toast, useStore } from './store.ts';
+import { act, favor as favorText, int, span, toast, useStore } from './store.ts';
 
 export function Bank() {
   const s = useStore((x) => x.me!.studio)!, now = useStore((x) => x.now), favor = useStore((x) => x.me!.favor), { loan } = s;
@@ -24,7 +24,7 @@ export function Bank() {
         <div className="pair even"><button className="cta big" disabled={loan.left < BANK.min || loan.callUntil > now} onClick={() => void borrow()}>借錢<small>還能借 {int(loan.left)}</small></button><button className="cta big ghost" disabled={loan.owed <= 0 || s.treasury < 1} onClick={() => void repay()}>還款<small>公司資金 {int(s.treasury)}</small></button></div>
         {loan.owed > 0 && <label className="toggle"><input type="checkbox" checked={loan.autoPay} onChange={(e) => void act('bank/auto', { on: e.target.checked })} />收成時自動還款<small>公司那份的三成拿去還錢</small></label>}
       </section>
-      {loan.callUntil > now && <section className="card"><header><b>政府紓困</b><small>人情 {favor.toFixed(1)}</small></header><div className="line"><p className="hint">催收延後兩天，期間不計利息。</p><button className="cta" disabled={favor < 1 || now - loan.bailoutAt < GOV.bailoutRestMs} onClick={() => void bail()}>申請</button></div></section>}
+      {loan.callUntil > now && <section className="card"><header><b>政府紓困</b><small>人情 {favorText(favor)}</small></header><div className="line"><p className="hint">催收延後兩天，期間不計利息。</p><button className="cta" disabled={favor < 1 || now - loan.bailoutAt < GOV.bailoutRestMs} onClick={() => void bail()}>申請</button></div></section>}
       <section className="card"><header><b>借錢前先看這三件事</b></header>
         <ul className="facts3"><li>借的錢只能花在公司，總資產不會因為借錢變多。</li><li>別人可以買壞消息打你的股價，讓你被催收。{s.status === 'listed' ? '還不出來，銀行會賣掉你的股份。' : '沒上市的公司還不出來會直接倒閉。'}</li><li>離線不會讓你被催收，只有價值真的下跌才會。</li></ul></section>
     </div>

@@ -289,6 +289,8 @@ export const change = (c: CompanyView, price: number | undefined) => (price && c
 
 // ───────── 數字格式 ─────────
 
+/** 人情只顯示到小數一位，而且無條件捨去，才不會看起來夠用其實不夠。 */
+export const favor = (n: number) => (Math.floor(n * 10) / 10).toFixed(1);
 /** 薪水這類小數字：整數不顯示小數點。 */
 export const wage = (n: number) => (Math.round(n * 10) / 10).toLocaleString('zh-TW');
 export const int = (n: number) => Math.floor(n).toLocaleString('zh-TW');

@@ -1,5 +1,6 @@
 import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { NewsView } from '../../shared/api.ts';
+import { groupTitle } from '../../shared/arena.ts';
 import { INDUSTRIES } from '../../shared/economy.ts';
 import { CompanyTab, Founding } from './Company.tsx';
 import { AwayReport, CardDetail, DrawResult, TalentTab } from './Talent.tsx';
@@ -26,7 +27,7 @@ function Hud() {
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
   return (
     <header className="hud">
-      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? '股得人生'}{me.group && <small>{me.group.name}集團</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div></div>
+      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? '股得人生'}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div></div>
       <button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button>
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
         <span className="top"><small>總資產</small><small>{span(me.weekEnds - now)}後結算</small></span>

@@ -1,6 +1,7 @@
 // 資產頁：總資產＝現金＋股票＋公司，直接說賺還是賠，每一項都能展開看細項。
 import { useEffect, useMemo, useState } from 'react';
 import type { LedgerView, WorthPoint } from '../../shared/api.ts';
+import { groupTitle } from '../../shared/arena.ts';
 import { CFG } from '../../shared/economy.ts';
 import { Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
@@ -45,7 +46,7 @@ export function Assets() {
         {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
         {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length ? <Gain v={paper} base={cost} plain /> : '還沒有持股')}
         {open === 'stocks' && <Holdings />}
-        {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${me.group.name}集團，` : ''}${me.studios.length} 間` : '還沒開公司')}
+        {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${groupTitle(me.group.name)}，` : ''}${me.studios.length} 間` : '還沒開公司')}
         {open === 'company' && <Firms />}
       </section>
       <section className="card">

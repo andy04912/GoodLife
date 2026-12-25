@@ -1,5 +1,5 @@
 // 公司分頁：部門、薪資與收成；還沒開公司時是開業表單。
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { StudioView } from '../../shared/api.ts';
 import {
   CFG, DEPTS, DEPT_IDS, INDUSTRIES, INDUSTRY_IDS, WAGES, headcount, hireCost, hrDiscount, marketBoost, offlineCapMs, payroll, power, revenue,
@@ -117,6 +117,8 @@ const effect = (s: StudioView, d: DeptId) => {
 function Dept({ s, d, full }: { s: StudioView; d: DeptId; full: boolean }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const { n, lv } = s.dept[d], hire = hireCost(s), train = trainCost(s, d), stars = s.team.filter((m) => talentById.get(m.id)!.dept === d);
+  // 直接寫出做了之後每小時多賺多少，不用自己猜划不划算
+  const more = useMemo(() => { const now = studioRate(s, s.cycle), change = (x: Partial<{ n: number; lv: number }>) => studioRate({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], ...x } } }, s.cycle) - now; return { hire: change({ n: n + 1 }), train: change({ lv: lv + 1 }) }; }, [s, d, n, lv]);
   const run = async (path: string) => { setBusy(true); const r = await act<{ person?: { id: number } }>(path, { dept: d }); if (r?.result.person) toast(`${personInfo(s.id, r.result.person.id).name}來${DEPTS[d].name}報到了`); setBusy(false); };
   return (
     <li>
@@ -124,8 +126,8 @@ function Dept({ s, d, full }: { s: StudioView; d: DeptId; full: boolean }) {
         <span className={`badge ${d}`}><Icon name={d} /></span>
         <span><b>{DEPTS[d].name}</b><em>Lv.{lv}</em><small>{effect(s, d)}</small><span className="crew">{stars.slice(0, 3).map((m) => <TalentFace key={m.id} id={m.id} />)}{s.people.filter((p) => p.d === d).slice(0, Math.max(0, 5 - stars.length)).map((p) => <PersonFace key={p.id} companyId={s.id} id={p.id} />)}<small>{n + stars.length ? `${n + stars.length} 人` : '還沒有人'}</small></span></span>
       </button>
-      <button className="cta two" disabled={busy || full || s.treasury < hire} onClick={() => void run('studio/hire')}><small>{full ? '沒座位' : '招募'}</small>{int(hire)}</button>
-      <button className="cta two" disabled={busy || n + stars.length < 1 || s.treasury < train} onClick={() => void run('studio/train')}><small>培訓</small>{int(train)}</button>
+      <button className="cta two" disabled={busy || full || s.treasury < hire} onClick={() => void run('studio/hire')}><small>{full ? '沒座位' : '招募'}</small>{int(hire)}{more.hire >= 1 && <small className="plus">+{int(more.hire)}/時</small>}</button>
+      <button className="cta two" disabled={busy || n + stars.length < 1 || s.treasury < train} onClick={() => void run('studio/train')}><small>培訓</small>{int(train)}{more.train >= 1 && <small className="plus">+{int(more.train)}/時</small>}</button>
       {open && (
         <div className="more"><p>{DEPTS[d].about}。{n + stars.length > 0 ? '點員工可以調職。' : ''}</p>
           <div className="deck mini">{stars.map((m) => <TalentCard key={m.id} id={m.id} star={m.star} onClick={() => set({ card: { talent: m.id } })} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>

@@ -1,6 +1,6 @@
 // 對抗玩法的數值與純計算公式，前後端共用。規則說明在 docs/大亂鬥設計.md。
 import type { Factor } from './api.ts';
-import { DAY, HOUR, SYNERGY, talentValue, type IndustryId, type Staffing } from './economy.ts';
+import { DAY, HOUR, SYNERGY, revenue, talentValue, type IndustryId, type Staffing } from './economy.ts';
 
 export const ARENA = {
   rookieMs: 3 * DAY, // 新帳號多久內不會被攻擊、也不能攻擊
@@ -25,6 +25,12 @@ export const BANK = {
 /** 開第 N 間公司要準備的開辦資金（個人現金），全部放進新公司的公司資金。 */
 export const SLOTS = [0, 80_000, 250_000, 600_000, 1_500_000];
 export const GROUP = { cost: 50_000, same: 0.06, sameMax: 2, other: 0.03, cap: 0.3 };
+/** 集團裡其他公司給這一間的加成；對方規模比較小就打折，同產業最多算兩間。 */
+export function groupPct(c: Staffing & { industry: IndustryId }, others: (Staffing & { industry: IndustryId })[]) {
+  let same = 0;
+  const size = (x: Staffing) => revenue(x, 1), sum = others.reduce((n, x) => n + (x.industry === c.industry && ++same > GROUP.sameMax ? 0 : synergyOf(c.industry, x.industry) * Math.min(1, size(x) / size(c))), 0);
+  return Math.round(Math.min(GROUP.cap, sum) * 1000) / 1000;
+}
 /** 所有營收加成相加；常駐類與限時類各有上限，限時類最多也只扣這麼多。 */
 export const BOOST_CAP = { lasting: 0.6, brief: 0.4 };
 export function boostOf(list: Factor[]) {
@@ -34,6 +40,9 @@ export function boostOf(list: Factor[]) {
 }
 /** 集團裡兩間公司的加成；對方太小會打折，空殼公司沒有用。 */
 export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same : SYNERGY.find((x) => x.pair.includes(a) && x.pair.includes(b))?.bonus ?? GROUP.other);
+
+/** 老闆套現：把自己的股份賣給市場，換成個人現金。 */
+export const CASHOUT = { min: 0.05, max: 0.2, tax: 0.05, restMs: 3 * DAY };
 
 /** 買賣公司與經營權。 */
 export const DEAL = {
@@ -71,7 +80,7 @@ export const MEDIA = {
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
   detective: 1000, reveal: 0.6,
-  fans: 0.1, fansMs: 2 * DAY, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
+  fans: 0.05, fansMs: 2 * DAY, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
 };
 /** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
 export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));
@@ -100,7 +109,7 @@ export const GOV = {
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));
 
 /** 結盟：基本加成，加上盟友持有對方股份的比例（每 1% 股份再 +1%）。 */
-export const PACT = { bonus: 0.02, perShare: 1, cap: 0.1, max: 3, idleMs: 7 * DAY, betray: 0.08, betrayMs: DAY, offerMs: 2 * DAY };
+export const PACT = { bonus: 0.02, perShare: 1, cap: 0.1, max: 3, idleMs: 7 * DAY, betray: 0.12, betrayMs: DAY, offerMs: 2 * DAY };
 
 /** 黑馬：總資產低於活躍玩家平均就有加成，落後越多加越多，最多 +50%；每天 00:00 算一次，固定一整天。 */
 export const dogBonus = (mine: number, average: number) => Math.round(Math.min(0.5, Math.max(0, 0.5 * (1 - mine / Math.max(1, average)))) * 100) / 100;
@@ -143,3 +152,6 @@ export const gemAd = (id: AdId, cost: number) => Math.round({ whisper: 10, front
 /** 週排行分三組，用週一開始時的身家跟全城平均比。 */
 export const LEAGUES = [{ name: '大戶組', about: '身家高於平均' }, { name: '中堅組', about: '平均的四分之一以上' }, { name: '黑馬組', about: '低於平均的四分之一' }];
 export const leagueOf = (worth: number, average: number) => (worth >= average ? 0 : worth >= average / 4 ? 1 : 2);
+
+/** 玩家自己取的名字可能已經有「集團」兩個字。 */
+export const groupTitle = (name: string) => (name.endsWith('集團') ? name : `${name}集團`);

@@ -1,6 +1,6 @@
 // 多間公司：切換、開新公司、集團、賣公司，以及公司安全度與營收明細。
 import type { StudioView } from '../../shared/api.ts';
-import { BOOST_CAP, DEAL, GROUP, SLOTS, boostOf } from '../../shared/arena.ts';
+import { BOOST_CAP, DEAL, GROUP, SLOTS, boostOf, groupPct, groupTitle } from '../../shared/arena.ts';
 import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
@@ -21,12 +21,15 @@ export function Switcher() {
   );
 }
 
+/** 成立集團後，每間公司大約多多少。 */
+const Preview = () => { const list = useStore((s) => s.me!.studios); return <ul className="effects small">{list.map((c) => <li key={c.id} className="up"><i aria-hidden="true">▲</i><span>「{c.name}」營收 +{Math.round(groupPct(c, list.filter((x) => x !== c)) * 1000) / 10}%</span></li>)}</ul>; };
 function GroupForm({ close, start }: { close: (ok: boolean) => void; start: { name: string; logo: Logo } | null }) {
   const [name, setName] = useState(start?.name ?? ''), [logo, setLogo] = useState<Logo>(start?.logo ?? { i: 'crown', c: 1, s: 2 }), [busy, setBusy] = useState(false);
-  const save = async () => { setBusy(true); if (await act('group/set', { name, logo })) { toast(start ? '集團資料改好了' : `「${name.trim()}」集團成立！`); close(true); } setBusy(false); };
+  const save = async () => { setBusy(true); if (await act('group/set', { name, logo })) { toast(start ? '集團資料改好了' : `「${groupTitle(name.trim())}」成立！`); close(true); } setBusy(false); };
   return (
     <form className="amount" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {!start && <div className="says">旗下公司會互相加成：相關產業最多 +12%，同產業 +6%，其他 +3%。規模太小的公司加成會打折。</div>}
+      {!start && <Preview />}
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setLogo)}><LogoMark logo={logo} size={64} /><span><b>集團標誌</b><small>圖案、顏色、外框都能換</small></span><em>設計</em></button>
       <input autoFocus aria-label="集團名稱" value={name} maxLength={8} placeholder="集團名稱，2 到 8 個字" onChange={(e) => setName(e.target.value)} />
       <div className="acts"><button type="button" className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big" disabled={busy || [...name.trim()].length < 2}>{start ? '儲存' : `成立（${int(GROUP.cost)}）`}</button></div>
@@ -39,7 +42,7 @@ export function GroupCard() {
   if (me.studios.length < 2) return null;
   const edit = () => void openModal({ title: me.group ? '集團資料' : '成立集團', tone: 'gold', body: (close) => <GroupForm close={close} start={me.group} /> });
   if (!me.group) return <button className="card groupup" onClick={edit}><LogoMark logo={{ i: 'crown', c: 1, s: 2 }} size={48} /><span><b>成立集團</b><small>{me.studios.length} 間公司組成集團，營收互相加成</small></span><em>{int(GROUP.cost)}</em></button>;
-  return <button className="card groupup on" onClick={edit}><LogoMark logo={me.group.logo} size={48} /><span><b>{me.group.name}集團</b><small>旗下 {me.studios.length} 間公司，綜效 {me.studios.map((s) => `+${Math.round((s.factors.find((f) => f.name === '集團綜效')?.pct ?? 0) * 100)}%`).join('、')}</small></span><em>編輯</em></button>;
+  return <button className="card groupup on" onClick={edit}><LogoMark logo={me.group.logo} size={48} /><span><b>{groupTitle(me.group.name)}</b><small>旗下 {me.studios.length} 間公司，綜效 {me.studios.map((s) => `+${Math.round((s.factors.find((f) => f.name === '集團綜效')?.pct ?? 0) * 100)}%`).join('、')}</small></span><em>編輯</em></button>;
 }
 
 /** 一句話說明公司現在安不安全，最危險的先講。 */
