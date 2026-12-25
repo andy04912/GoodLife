@@ -35,7 +35,7 @@ export interface CompanyDetail extends CompanyView {
   available: number;
   prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
   banned: boolean; // 你剛買過它的新聞，暫時不能交易
-  sale: { price: number; now: number; after: number } | null; // 掛牌出售：老闆全部股份的成交價、現在與人才離開後的每小時淨賺
+  sale: { price: number; rate: number; talents: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
   audit: Can & { cost: number; chance: number };

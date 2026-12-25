@@ -84,7 +84,7 @@ export function explain(s: StudioView, morale: number, heat: number, now: number
 export function SellCard({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length), wait = s.sale.from - now;
   if (s.status !== 'listed') return <section className="card"><header><b>賣公司</b></header><p className="hint">上市滿 7 天就能把公司賣給其他玩家或創投。</p></section>;
-  const talents = s.team.length ? `${s.team.length} 位人才會跟你走，估價已經扣掉他們的貢獻。` : '';
+  const talents = s.team.length ? `裡面的 ${s.team.length} 位人才會一起賣掉，想留的人先請他回家（估價會跟著變低）。` : '';
   const list = async () => {
     if (s.sale.on) { if (await act('deal/sell', { on: false })) toast('不賣了'); return; }
     if (await ask({ title: `掛牌出售「${s.name}」？`, yes: '掛牌', text: `價格跟著市價走，不能自己喊價。${talents}`, lines: [{ text: `成交時你約拿到 ${int(s.sale.price * (1 - DEAL.tax))}（已扣 5% 稅）`, tone: 'up' }, { text: '有人買下後，公司就是他的了', tone: 'down' }] }) && await act('deal/sell', { on: true })) toast('掛牌了，全城都看得到');

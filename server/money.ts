@@ -1,9 +1,10 @@
 // 銀行、買賣公司、經營權大戰與集團。
 import { BANK, DEAL, GOV, GROUP, SLOTS, synergyOf } from '../shared/arena.ts';
-import { CFG, DAY, revenue, round2, studioRate } from '../shared/economy.ts';
+import { CFG, DAY, revenue, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
+import { lose, receive } from './roster.ts';
 
 export interface Battle {
   id: number; companyId: number; attacker: number; until: number;
@@ -120,13 +121,10 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
 
 // ───────── 買賣公司 ─────────
 
-/** 人才會跟原老闆走：獲利扣掉他們的貢獻之後，公司值多少。公司資金照算。 */
-function bareValue(g: Game, c: Company) {
-  const all = studioRate(c), none = studioRate({ ...c, team: [] });
-  return Math.max(0, g.fairValue({ ...c, team: [], ema: c.ema * (all > 0 ? Math.min(1, none / all) : 1) }));
-}
-/** 老闆全部股份的成交價：現價、24 小時均價與人才離開後的價值取最低。不能自己喊價，免得用高價或低價送錢。 */
-export const salePrice = (g: Game, c: Company) => round2(c.founderShares * Math.min(g.price(c), g.average(c), bareValue(g, c) / c.shares));
+/** 用現在這批人馬估的價值；賣掉前先把人才叫回家，估價會立刻跟著掉。 */
+const present = (g: Game, c: Company) => Math.max(0, g.fairValue({ ...c, ema: Math.min(c.ema, g.steady(c)) }));
+/** 老闆全部股份的成交價：現價、24 小時均價與目前人馬的價值取最低。不能自己喊價，免得用高價或低價送錢。 */
+export const salePrice = (g: Game, c: Company) => round2(c.founderShares * Math.min(g.price(c), g.average(c), present(g, c) / c.shares));
 function needSellable(g: Game, c: Company) {
   need(c.status === 'listed', '上市的公司才能賣');
   need(g.meta.now - c.listedAt >= DEAL.listedMs, '上市滿 7 天才能賣');
@@ -141,9 +139,10 @@ export function setForSale(g: Game, userId: number, on: unknown) {
   if (c.forSale) g.event('deal', null, `${g.user(userId).name}要賣掉「${c.name}」，老闆的股份 ${Math.round((c.founderShares / c.shares) * 100)}% 等人接手`, c);
   g.touchCompany(c);
 }
-/** 公司換老闆：人才回家待命，盟約解除，其他全部留在公司。 */
+/** 公司換老闆：人才、員工、大樓、資金與貸款全部跟著公司走，盟約解除。沒有新老闆（賣給創投）時，人才回到市場。 */
 function handOver(g: Game, c: Company, buyer: User | null) {
-  const old = c.ownerId ? g.user(c.ownerId) : null;
+  const old = c.ownerId ? g.user(c.ownerId) : null, team = c.team;
+  if (old) for (const m of team) lose(g, old, m.id);
   c.team = [];
   c.offer = null;
   c.forSale = false;
@@ -155,6 +154,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
     for (const o of [...g.orders.values()]) if (o.companyId === c.id && o.userId === buyer.id) g.dropOrder(o);
   }
   c.ownerId = buyer?.id ?? null;
+  if (buyer) { c.team = team.filter((m) => receive(g, buyer, m)); for (const m of c.team) m.star = buyer.talents[m.id]!; }
   if (old) { g.dirty.users.add(old.id); g.onUserChange(old.id); if (old.group && g.studiosOf(old.id).length < 2) old.group = null; }
   if (buyer) g.onUserChange(buyer.id);
   g.touchCompany(c);
@@ -183,11 +183,10 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
 export function sellToFund(g: Game, userId: number) {
   const u = g.user(userId), c = g.ownStudio(userId);
   needSellable(g, c);
-  const got = round2(salePrice(g, c) * DEAL.fund);
+  const got = round2(salePrice(g, c) * DEAL.fund), worth = present(g, c);
   handOver(g, c, null);
   c.kind = 'npc';
-  c.ema = Math.min(c.ema, g.steady(c)); // 人才走了之後的獲利
-  c.fund = c.report = Math.max(100, g.fairValue({ ...c, kind: 'studio' }) / CFG.peDays / g.cycle(c.industry));
+  c.fund = c.report = Math.max(100, worth / CFG.peDays / g.cycle(c.industry));
   c.founderShares = 0;
   c.loan = 0;
   c.treasury = c.pending = c.works = 0;
@@ -289,8 +288,8 @@ function settle(g: Game, b: Battle) {
   g.meta.claims.push({ companyId: c.id, buyer: u.id, from: old.id, until: g.meta.now + DEAL.takeMs });
   if (!g.studiosOf(old.id).length) old.safeUntil = Math.max(old.safeUntil, g.meta.now + DAY);
   g.count(u.id, 'conquer');
-  g.notice(u.id, `你贏了！得票 ${pct}%，「${c.name}」現在是你的。48 小時內可以加價一成買下原老闆的股份`, 'up', { tab: 'power' });
-  g.notice(old.id, `「${c.name}」的經營權被${u.name}搶走了。你的 ${kept.toLocaleString('zh-TW')} 股還在，變成一般持股`, 'down', { tab: 'assets' });
+  g.notice(u.id, `你贏了！得票 ${pct}%，「${c.name}」連同人才都是你的了。48 小時內可以加價一成買下原老闆的股份`, 'up', { tab: 'power' });
+  g.notice(old.id, `「${c.name}」和裡面的人才被${u.name}搶走了。你的 ${kept.toLocaleString('zh-TW')} 股還在，變成一般持股`, 'down', { tab: 'assets' });
   g.event('battle', 'down', `變天了！${u.name}以 ${pct}% 得票搶下「${c.name}」`, c);
 }
 /** 贏家加價一成，買下原老闆剩下的股份。 */

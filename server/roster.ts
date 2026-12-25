@@ -38,6 +38,21 @@ export function lose(g: Game, u: User, id: string) {
   g.dirty.users.add(u.id);
 }
 
+/** 買下或搶到公司時接收裡面的人才；自己已經有的就合併成升一星。回傳這個人是不是留在公司。 */
+export function receive(g: Game, u: User, m: { id: string; star: number; pay?: number }) {
+  g.dirty.users.add(u.id);
+  if (holds(u, m.id)) {
+    u.talents[m.id] = Math.min(GACHA.maxStar, u.talents[m.id]! + 1);
+    for (const c of g.studiosOf(u.id)) for (const x of c.team) if (x.id === m.id) { x.star = u.talents[m.id]!; g.dirty.companies.add(c.id); }
+    return false;
+  }
+  u.talents[m.id] = Math.max(u.talents[m.id] ?? 0, m.star);
+  u.away = u.away.filter((x) => x !== m.id);
+  u.moved[m.id] = g.meta.now;
+  if (m.pay) u.pay[m.id] = m.pay; else delete u.pay[m.id];
+  return true;
+}
+
 export function draw(g: Game, userId: number, times: unknown): DrawnCard[] {
   const u = g.user(userId);
   need(times === 1 || times === 10, '一次只能抽 1 張或 10 張');

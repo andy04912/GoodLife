@@ -55,10 +55,10 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
     if (c.pact.state === 'invited') { if (await act('pact/reply', { companyId: c.id, yes: true })) toast('結盟成功！'); return; }
     if (await ask({ title: `跟「${c.name}」結盟？`, yes: '送出邀請', lines: [{ text: `雙方營收 +${PACT.bonus * 100}%`, tone: 'up' }, { text: '對方買你的股票，每 1% 股份你的營收再 +1%，反過來也一樣（最多 +10%）', tone: 'up' }, { text: '結盟期間不能互相買壞消息、查稅或搶經營權', tone: 'down' }] }) && await act('pact/propose', { at: home?.id, companyId: c.id })) toast('邀請送出了');
   };
-  const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: '24 小時後開票，票多的人當老闆。', lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { toast('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
+  const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: '24 小時後開票，票多的人當老闆。', lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，人才一起過來，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { toast('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
   const buy = async () => {
-    const { price, now, after } = c.sale!;
-    if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: '一般員工、大樓和公司資金都留下來', tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }, { text: `人才會跟原老闆離開：每小時淨賺 ${int(now)} → ${int(after)}，估價已經扣掉`, tone: 'down' }] })) return;
+    const { price, rate, talents } = c.sale!;
+    if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: `員工、大樓、公司資金${talents ? `和 ${talents} 位人才` : ''}都一起過來，現在每小時賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
     if (await act('deal/buy', { companyId: c.id })) { toast(`「${c.name}」是你的了`); manage(c.id); set({ tab: 'company', sheet: null }); }
   };
   if (c.status !== 'listed' || !c.media) return null;

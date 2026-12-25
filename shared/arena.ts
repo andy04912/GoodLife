@@ -109,7 +109,7 @@ export const DOG_MIN = 0.25; // 加成到這個數才算黑馬，享有抉擇與
 export const DOG_WIN = 1.5; // 黑馬賭贏時多拿幾倍
 
 /** 上市的好處：招牌加成；老闆持股低於一半（可能被搶）再加。 */
-export const LISTED = { sign: 0.15, open: 0.1 };
+export const LISTED = { sign: 0.2, open: 0.1 };
 
 /** 挖角。 */
 export const POACH = {
@@ -133,10 +133,10 @@ export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity
 // ───────── 鑽石 ─────────
 
 /** 鑽石價。 */
-export const GEMS = { pass: 300, sprint: 30, finish: 20, resumes: 100, insure: 80, donate: 30 };
+export const GEMS = { pass: 300, sprint: 30, finish: 20, resumes: 50, insure: 80, donate: 30 };
 /** 每天最多用幾次。 */
-export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, resumes: 3, insure: 1, pass: 1 } as const;
-export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, resumes: 10 };
+export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, resumes: 1, insure: 1, pass: 1 } as const;
+export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, resumes: 5 };
 /** 用鑽石買新聞：跟現金價一樣看公司規模，規模每大一倍貴五成。 */
 export const gemAd = (id: AdId, cost: number) => Math.round({ whisper: 10, front: 25, blitz: 40 }[id] * Math.max(1, (cost / ADS[id].min) ** 0.585));
 

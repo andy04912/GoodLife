@@ -1,7 +1,7 @@
 // 對抗玩法：人才挖角、銀行、買賣公司、經營權、媒體、政府、結盟、鑽石。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ADS, BANK, DEAL, GEMS, GOV, GROUP, MEDIA, POACH, SLOTS, adCost, copiesOf, dogBonus, favorOf } from '../shared/arena.ts';
+import { ADS, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, POACH, SHOP, SLOTS, adCost, copiesOf, dogBonus, favorOf } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS, basePay, shared } from '../shared/talents.ts';
@@ -235,20 +235,21 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   a.c.listedAt = g.meta.now - DAY;
   throws(() => money.setForSale(g, a.u.id, true), /7 天/);
   a.c.listedAt = g.meta.now - 8 * DAY;
-  a.u.talents = { jobs: 5 }; g.assign(a.u.id, 'jobs');
+  a.u.talents = { jobs: 5, million: 2 }; g.assign(a.u.id, 'jobs'); g.assign(a.u.id, 'million'); b.u.talents = { million: 1 };
+  a.c.ema = g.steady(a.c); a.c.lp = a.c.mean = 9; const withTeam = money.salePrice(g, a.c), lp = Math.log(g.fairValue(a.c) / a.c.shares); g.recall(a.u.id, 'jobs'); assert.ok(money.salePrice(g, a.c) < withTeam * 0.95, '先把人才叫回家，估價立刻變低'); a.c.lp = a.c.mean = lp; g.assign(a.u.id, 'jobs');
   throws(() => money.buyCompany(g, b.u.id, a.c.id), /沒有要賣/);
   money.setForSale(g, a.u.id, true);
-  const price = money.salePrice(g, a.c), full = a.c.founderShares * g.price(a.c);
-  assert.ok(price < full, '人才會走，估價比市價低');
+  assert.ok(money.salePrice(g, a.c) <= a.c.founderShares * g.price(a.c) + 1);
   const poor = g.addUser('人頭'); poor.createdAt -= 30 * DAY; poor.cash = 100_000;
   throws(() => money.buyCompany(g, poor.id, a.c.id), /現金不夠/);
   g.trade(b.u.id, a.c.id, 'buy', 10);
-  const cash = a.u.cash;
+  const cash = a.u.cash, price = money.salePrice(g, a.c);
   money.buyCompany(g, b.u.id, a.c.id);
   assert.equal(a.c.ownerId, b.u.id);
   assert.ok(Math.abs(a.u.cash - cash - price * (1 - DEAL.tax)) < 0.02);
   assert.equal(g.holding(b.u.id, a.c.id).qty, 0, '原本的持股併進老闆股份');
-  assert.ok(roster.holds(a.u, 'jobs') && a.c.team.length === 0, '人才跟原老闆走');
+  assert.ok(!roster.holds(a.u, 'jobs') && roster.holds(b.u, 'jobs') && b.u.talents.jobs === 5, '人才跟著公司走，星等不變');
+  assert.deepEqual(a.c.team.map((m) => m.id), ['jobs']); assert.equal(b.u.talents.million, 2, '已經有的人才合併成升一星');
   throws(() => g.at(a.c.id, () => money.setForSale(g, b.u.id, true)), /3 天後/);
   assert.equal(money.slotFee(g, a.u), 0, '賣光了可以重新開始');
 });
@@ -440,7 +441,7 @@ test('靠山擋一次查稅並抓到是誰；同一人三天內不能連查；�
   assert.equal(pol.audit(g, a.u.id, b.c.id).result, 'blocked'); assert.match(notes(g, b.u), /甲檢舉/);
   throws(() => pol.audit(g, a.u.id, b.c.id), /三天內只能/);
   assert.equal(a.u.favor, 20 - GOV.audit);
-  pol.contract(g, a.u.id); assert.ok(Math.abs(g.boost(a.c) - 1.15 - GOV.contractPct - (g.meta.gov.ruling === 'grind' ? 0.06 : 0)) < 1e-9);
+  pol.contract(g, a.u.id); assert.ok(Math.abs(g.boost(a.c) - 1 - LISTED.sign - GOV.contractPct - (g.meta.gov.ruling === 'grind' ? 0.06 : 0)) < 1e-9);
   throws(() => pol.contract(g, a.u.id), /進行中/);
   throws(() => pol.bailout(g, a.u.id), /催收/);
   a.c.autoPay = false; a.c.loan = money.collateral(g, a.c) * 0.9; g.advance(g.meta.now + 1000);
@@ -495,7 +496,7 @@ test('鑽石：不夠不能買、每日次數有限、進出都有帳本；月�
   g.addGems(u, 5000, '測試');
   shop.buyPass(g, u.id); assert.ok(g.vip(u.id)); assert.equal(u.gems, 5000 - GEMS.pass);
   shop.sprint(g, u.id); throws(() => shop.sprint(g, u.id), /作用中/);
-  const r = u.resumes; for (let i = 0; i < 3; i++) shop.buyResumes(g, u.id); assert.equal(u.resumes, r + 30); throws(() => shop.buyResumes(g, u.id), /每天最多/);
+  const r = u.resumes; shop.buyResumes(g, u.id); assert.equal(u.resumes, r + SHOP.resumes); throws(() => shop.buyResumes(g, u.id), /每天最多/);
   shop.insure(g, u.id); throws(() => shop.insure(g, u.id), /已經有/);
   const npc = g.active().find((x) => x.kind === 'npc')!, cash = u.cash;
   rig(g, [0.5, 0.99], () => pol.buyAd(g, u.id, npc.id, true, 'whisper', true)); assert.equal(u.cash, cash, '用鑽石就不花現金');
