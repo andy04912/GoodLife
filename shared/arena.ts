@@ -3,7 +3,7 @@ import type { Factor } from './api.ts';
 import { DAY, HOUR, SYNERGY, revenue, talentValue, type IndustryId, type Staffing } from './economy.ts';
 
 export const ARENA = {
-  rookieMs: 3 * DAY, // 新帳號多久內不會被攻擊、也不能攻擊
+  rookieMs: 0, // 新帳號多久內不會被攻擊、也不能攻擊；測試期間先關掉，開放給同事之前改回 3 * DAY
   rebirthMs: 3 * DAY, // 倒閉後的保護期
   listedMs: DAY, // 上市後的保護期
 };
