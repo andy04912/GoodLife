@@ -8,7 +8,7 @@ import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
 import { draw } from '../server/roster.ts';
 import { signMany, worthSigning } from '../server/career.ts';
-import { cashOut } from '../server/money.ts';
+import { borrow } from '../server/money.ts';
 import { GUIDE, GUIDE_REWARD } from '../shared/guide.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4); // 週三中午（台北）
@@ -873,17 +873,14 @@ test('推薦人才只挑會讓公司多賺的：小公司不會被推薦賠本�
   const many = worthHiring({ ...c, floors: 10 }, all, 20); assert.equal(new Set(many.map((m) => m.id)).size, many.length); assert.equal(all.length, TALENTS.length);
 });
 
-test('已實現損益只算真的進口袋的錢；投入公司、開業與股價漲跌都不算', () => {
-  const g = world(), u = g.addUser('甲');
-  const settled = () => u.cash + [...(g.holdings.get(u.id)?.values() ?? [])].reduce((n, h) => n + h.cost, 0) + g.studiosOf(u.id).reduce((n, c) => n + c.book, 0) - u.capital, near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1, `${what}：${a} ≠ ${b}`);
-  const c = g.found(u.id, '小店', 'food'); near(settled(), 0, '開業');
-  g.inject(u.id, 20_000); g.hire(u.id, 'sales'); g.train(u.id, 'sales'); near(settled(), 0, '投入現金與升級');
-  c.pending = 1000; const got = g.collect(u.id).income; near(settled(), got, '收成只算分給老闆的');
-  const x = npc(g); g.trade(u.id, x.id, 'buy', 50); near(settled(), got, '買股票還沒賣');
-  x.lp += 0.5; near(settled(), got, '股價漲了也不算');
-  const profit = g.trade(u.id, x.id, 'sell', 50).profit; assert.ok(profit > 0); near(settled(), got + profit, '賣掉才算');
-  // 套現：賣掉的那一部分才算實現
-  c.floors = 5; g.ipo(u.id, 0.2); near(settled(), got + profit, '上市不算');
-  const before = c.book, n = c.founderShares; c.cashAt = c.dealAt = -1e15; const cash = cashOut(g, u.id, 0.1).got;
-  near(settled(), got + profit + cash - (before - c.book), '套現'); near(c.book / before, c.founderShares / n, '成本等比例減少');
+test('公司收支累計對得起來：投入＋收入＋募資－支出－分給老闆的錢＝公司現金＋待收成', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '小店', 'food'), near = (what: string, others = 0) => { const t = c.tally, left = t.put + t.income + t.raised - t.spent - t.mine - others; assert.ok(Math.abs(left - c.treasury - c.pending + c.loan) < 2, `${what}：${left} ≠ ${c.treasury + c.pending}`); };
+  near('開業'); assert.equal(c.tally.put, 0, '免費開業不算投入');
+  g.hire(u.id, 'sales', true); assert.equal(c.tally.put, 1200); assert.equal(c.tally.spent, 1200); near('用個人現金請人');
+  g.inject(u.id, 30_000); g.train(u.id, 'sales'); g.build(u.id); near('投入、升級、加蓋');
+  g.advance(g.meta.now + 5 * HOUR); assert.ok(c.tally.income > c.pending, '營收比淨賺多，差別就是薪水'); near('經營五小時');
+  const got = g.collect(u.id).income; assert.equal(c.tally.mine, got); near('收成');
+  borrow(g, u.id, 1000); const { income } = c.tally; near('借款不算收入'); assert.equal(c.tally.income, income);
+  g.fund(c, -500, '簽約金'); const { spent } = c.tally; g.fund(c, 500, '退回', 'back'); assert.equal(c.tally.spent, spent - 500); near('退回的簽約金');
+  c.floors = 5; g.ipo(u.id, 0.2); assert.ok(c.tally.raised > 0); near('上市募資不算收入');
 });

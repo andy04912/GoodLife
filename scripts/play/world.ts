@@ -37,7 +37,7 @@ function autopilot(id: number) {
   for (const c of g.studiosOf(id)) g.at(c.id, () => {
     attempt(() => g.collect(id));
     if (c.totalProfit < 3000) attempt(() => g.inject(id, 40_000));
-    if (c.offer) attempt(() => g.decide(id, 0));
+    if (c.offer && !process.env.E2E) attempt(() => g.decide(id, 0)); // 瀏覽器測試不賭，免得主角公司剛好倒閉
     for (const t of Object.keys(u.talents)) attempt(() => g.assign(id, t));
     { const best = career.worthSigning(g, u, c).map((m) => m.id); if (best.length) attempt(() => career.signMany(g, id, best)); }
     for (let n = 0; n < 15; n++) if (headcount(c) >= seats(c.floors) ? !attempt(() => g.build(id)) && !attempt(() => g.train(id, g.rng.uniform() < 0.6 ? 'sales' : 'rd')) : !attempt(() => g.hire(id, (['sales', 'sales', 'rd', 'mkt', 'hr'] as DeptId[])[headcount(c) % 5]))) break;
@@ -57,6 +57,7 @@ await store.commit(g, [], true);
 
 if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主角是第一位老手
   const [a, b, c] = vets.map((n) => [...g.users.values()].find((u) => u.name === n)!), [fa, fb, fc] = [a, b, c].map((u) => g.studioOf(u!.id)!);
+  for (const f of [fa!, fb!, fc!]) if (f.status !== 'listed') { f.floors = Math.max(5, f.floors); g.ipo(f.ownerId!, 0.3); }
   for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.locks = []; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.listedAt -= 9 * DAY; f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; }
   fb!.founderShares = Math.floor(fb!.shares * 0.44);

@@ -105,7 +105,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
-    book: s.book, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit, resumePrice: game.resumePrice(s, game.user(s.ownerId!)),
+    tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit, resumePrice: game.resumePrice(s, game.user(s.ownerId!)),
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), ratio: debtRatio(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt, fall: s.loan > 0 ? Math.max(0, 1 - s.loan / BANK.callAt / Math.max(1, collateral(game, s))) : 0 },
     issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashAt: s.status === 'listed' ? Math.max(s.cashAt + CASHOUT.restMs, s.dealAt + DEAL.lockMs) : 0,

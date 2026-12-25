@@ -2,7 +2,7 @@
 import { BANK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
 import { CFG, DAY, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
-import { int, need, type Company, type Game, type User } from './game.ts';
+import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
 import { lose, receive } from './roster.ts';
 
@@ -31,7 +31,7 @@ export function borrow(g: Game, userId: number, rawAmount: unknown) {
   need(amount >= BANK.min, `最少借 ${BANK.min.toLocaleString('zh-TW')}`);
   need(amount <= creditLeft(g, c), `最多還能借 ${creditLeft(g, c).toLocaleString('zh-TW')}`);
   c.loan = round2(c.loan + amount);
-  g.fund(c, amount, '向銀行借款');
+  g.fund(c, amount, '向銀行借款', 'none');
   g.count(userId, 'borrow');
   return { loan: c.loan };
 }
@@ -49,7 +49,7 @@ export function setAutoPay(g: Game, userId: number, on: unknown) {
 /** 用公司現金還款。 */
 export function pay(g: Game, c: Company, amount: number, why: string) {
   const paid = Math.min(amount, c.loan);
-  g.fund(c, -paid, why);
+  g.fund(c, -paid, why, 'none');
   c.loan = round2(c.loan - paid);
   if (c.loan < 0.01) c.loan = 0;
   if (c.callUntil && debtRatio(g, c) <= BANK.safeAt) { c.callUntil = 0; g.notice(c.ownerId!, `${c.name}還款後恢復正常，銀行停止催收`, 'up', { tab: 'bank' }); }
@@ -57,7 +57,7 @@ export function pay(g: Game, c: Company, amount: number, why: string) {
 /** 計息、催收與斷頭。 */
 export function bankStep(g: Game, c: Company, dt: number) {
   if (!c.loan) { c.callUntil = 0; return; }
-  if (g.meta.now - c.bailoutAt > GOV.bailoutMs) c.loan *= 1 + (loanRate(g, c) * dt) / DAY; // 紓困期間不計息
+  if (g.meta.now - c.bailoutAt > GOV.bailoutMs) { const interest = (c.loan * loanRate(g, c) * dt) / DAY; c.loan += interest; c.tally.spent += interest; } // 紓困期間不計息
   const ratio = debtRatio(g, c);
   if (!c.callUntil) {
     if (ratio > BANK.callAt) { c.callUntil = g.meta.now + BANK.callMs; g.notice(c.ownerId!, `銀行催收「${c.name}」：欠款已經是公司價值的 ${Math.round(ratio * 100)}%，一天內要還到 ${BANK.safeAt * 100}% 以下`, 'down', { tab: 'bank' }); g.onUserChange(c.ownerId!); }
@@ -73,7 +73,6 @@ export function bankStep(g: Game, c: Company, dt: number) {
     const price = g.price(c) * BANK.seize, most = Math.max(0, c.founderShares - Math.ceil(c.shares * BANK.seizeKeep));
     const want = Math.ceil((c.loan - collateral(g, c) * BANK.safeAt) / price), n = Math.min(most, Math.max(0, want));
     if (n > 0) {
-      c.book = round2(c.book * (1 - n / c.founderShares));
       c.founderShares -= n;
       c.loan = Math.max(0, round2(c.loan - n * price));
       g.listVersion++;
@@ -149,7 +148,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
   if (buyer) { // 新老闆原本買的股票併進老闆股份
     const h = g.holding(buyer.id, c.id);
     if (h.qty) { c.founderShares += h.qty; g.setHolding(buyer.id, c.id, 0, 0); }
-    c.book = h.cost; // 原本買的股票變成老闆股份，成本跟著過來
+    c.tally = newTally(h.cost); // 收支從新老闆接手開始算；原本買股票的錢算投入
     for (const o of [...g.orders.values()]) if (o.companyId === c.id && o.userId === buyer.id) g.dropOrder(o);
   }
   c.ownerId = buyer?.id ?? null;
@@ -172,7 +171,7 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
   seller.sold++;
   for (const [a, b] of [[u, seller], [seller, u]] as const) a.deals = [...a.deals, { with: b.id, t: g.meta.now }].slice(-10);
   handOver(g, c, u);
-  c.book = round2(c.book + price);
+  c.tally.put += price;
   g.count(userId, 'deal');
   g.count(seller.id, 'deal');
   g.notice(seller.id, `${u.name}買下「${c.name}」，你拿到 ${Math.round(price * (1 - DEAL.tax)).toLocaleString('zh-TW')}`, 'up', { tab: 'assets' });
@@ -210,9 +209,9 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
   const n = Math.floor(c.shares * pct), price = Math.min(g.price(c), g.average(c));
   need((c.founderShares - n) / c.shares >= CFG.founderFloor, `賣完持股會低於 ${CFG.founderFloor * 100}%`);
   const got = round2(n * price * (1 - CASHOUT.tax));
-  c.book = round2(c.book * (1 - n / c.founderShares));
   c.founderShares -= n;
   c.cashAt = g.meta.now;
+  c.tally.mine += got;
   g.credit(userId, got, 'sold', c, n, price);
   g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${Math.round(pct * 100)}% 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
   g.touchCompany(c);
@@ -327,7 +326,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   g.credit(x.from, cost, 'buyout', c, h.qty, price);
   g.credit(userId, -cost, 'acquire', c, h.qty, price);
   c.founderShares += h.qty;
-  c.book = round2(c.book + cost);
+  c.tally.put += cost;
   g.meta.claims = g.meta.claims.filter((k) => k !== x);
   g.notice(x.from, `${u.name}加價一成買走你在「${c.name}」的 ${h.qty.toLocaleString('zh-TW')} 股`, 'up', { tab: 'assets' });
   g.touchCompany(c);

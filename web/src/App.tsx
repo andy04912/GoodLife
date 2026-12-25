@@ -20,13 +20,13 @@ import { Modals } from './Modal.tsx';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side } from './Side.tsx';
 import { Quote } from './Quote.tsx';
-import { big, change, goTab, inCompany, livePL, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
+import { big, change, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
 import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
 
 function Hud() {
-  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => Math.round(livePL(s).paper)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan);
+  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
   const box = useRef<HTMLElement>(null);
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
@@ -35,9 +35,9 @@ function Hud() {
     <header className="hud" ref={box}>
       <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? '股得人生'}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button></div>
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
-        <span className="top"><small>總資產</small><small>{span(me.weekEnds - now)}後結算</small></span>
+        <span className="top"><small>總資產</small><em className="more2">看明細</em></span>
         <strong><Rolling value={total} /></strong>
-        <span className="pl"><span><small>未實現</small><Diff v={paper} /></span></span>
+        {paper !== null && <span className="pl"><span><small>股票未實現</small><Diff v={paper} /></span></span>}
         <MixBar />
         <span className="legend"><Part k="cash" name="個人現金" color="#3987e5" /><Part k="stocks" name="股票" color="#d98a1f" /><Part k="company" name="公司" color="#9a6cf0" /></span>
         <span className="today"><small>今日變動</small><Diff v={total - me.dayWorth} /><small>本週</small><Diff v={total - me.baseline} /></span>

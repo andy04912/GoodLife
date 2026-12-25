@@ -254,13 +254,10 @@ export function liveParts(s: State) {
   for (const st of me.studios) company += liveStake(s, st);
   return { cash, stocks, company, total: cash + stocks + company };
 }
-/** 賺賠分成兩種：已實現＝真的進口袋的錢；未實現＝股票和公司的帳面漲跌，還沒賣所以會變動。 */
-export function livePL(s: State) {
-  const p = liveParts(s), me = s.me;
-  if (!me) return { settled: 0, stocks: 0, company: 0, paper: 0, all: 0 };
-  const stocks = p.stocks - me.holdings.reduce((n, h) => n + h.cost, 0), company = p.company - me.studios.reduce((n, x) => n + x.book, 0), all = p.total - me.capital;
-  return { settled: all - stocks - company, stocks, company, paper: stocks + company, all };
-}
+/** 股票的未實現損益：現在的市值減掉買進成本。只有股票才分已實現與未實現。 */
+export const livePaper = (s: State) => liveParts(s).stocks - (s.me?.holdings.reduce((n, h) => n + h.cost, 0) ?? 0);
+/** 一股一天大約領多少分紅：照昨天公布的獲利，三成分給股東。 */
+export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares'>) => (c.shares ? (c.report * CFG.payout) / c.shares : 0);
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
 
 /** 權謀頁資料；自己的狀態變了或每 15 秒重抓一次。 */
