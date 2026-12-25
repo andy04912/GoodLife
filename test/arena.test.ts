@@ -1,8 +1,9 @@
 // 對抗玩法：人才挖角、銀行、買賣公司、經營權、媒體、政府、結盟、鑽石。
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ADS, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, POACH, SHOP, SLOTS, adCost, copiesOf, dogBonus, favorOf } from '../shared/arena.ts';
-import { CFG, DAY, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS, basePay, shared } from '../shared/talents.ts';
 import { Game, GameError, broken, makeRng, type Company, type User } from '../server/game.ts';
@@ -593,5 +594,12 @@ test('同名的加成重新計時，不會疊加；負債時不能借錢；保�
   c.offer = { gamble: 0, until: g.meta.now + HOUR, base: 1000 };
   const v = g.offerView(c)!; assert.equal(v.choices[0]!.debt, false); assert.equal(v.choices[1]!.debt, true);
   void u;
+});
+
+test('每個職位至少兩位傳說；每位人才都有卡面造型，代號與名字不重複', () => {
+  for (const d of DEPT_IDS) assert.ok(TALENTS.filter((x) => x.rarity === 'SSR' && x.dept === d).length >= 2, d);
+  const looks = readFileSync(new URL('../web/src/portrait.ts', import.meta.url), 'utf8');
+  for (const x of TALENTS) assert.match(looks, new RegExp(`^  ${x.id}: \\{`, 'm'), `${x.name} 沒有卡面`);
+  assert.equal(new Set(TALENTS.map((x) => x.id)).size, TALENTS.length); assert.equal(new Set(TALENTS.map((x) => x.name)).size, TALENTS.length);
 });
 
