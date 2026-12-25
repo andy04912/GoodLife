@@ -35,6 +35,7 @@ interface State {
   swan: string | null;
   preview: { name: string; industry: IndustryId; logo: Logo } | null; // 開業前的大樓預覽
   low: boolean; // 省電模式
+  replay: number | null; // 重看教學看到第幾步
 }
 
 /** 只記在這台裝置的偏好；無痕模式讀不到時當作沒有。 */
@@ -47,7 +48,7 @@ export function setLow(low: boolean) {
 
 let state: State = {
   phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, drawn: null, card: null, swan: null, preview: null, low: recall('low') === '1',
+  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, drawn: null, card: null, swan: null, preview: null, replay: null, low: recall('low') === '1',
 };
 const listeners = new Set<() => void>();
 export const get = () => state;
@@ -252,6 +253,13 @@ export function liveParts(s: State) {
   for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
   for (const st of me.studios) company += liveStake(s, st);
   return { cash, stocks, company, total: cash + stocks + company };
+}
+/** 賺賠分成兩種：已實現＝真的進口袋的錢；未實現＝股票和公司的帳面漲跌，還沒賣所以會變動。 */
+export function livePL(s: State) {
+  const p = liveParts(s), me = s.me;
+  if (!me) return { settled: 0, stocks: 0, company: 0, paper: 0, all: 0 };
+  const stocks = p.stocks - me.holdings.reduce((n, h) => n + h.cost, 0), company = p.company - me.studios.reduce((n, x) => n + x.book, 0), all = p.total - me.capital;
+  return { settled: all - stocks - company, stocks, company, paper: stocks + company, all };
 }
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
 

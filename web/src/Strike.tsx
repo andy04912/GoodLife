@@ -46,7 +46,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const me = useStore((s) => s.me)!, mine = c.ownerId === me.id, rival = c.kind === 'studio' && !mine, home = me.studios.find((s) => s.status === 'listed');
   const run = async (p: Promise<unknown>) => { await p; done(); };
   const audit = async () => {
-    if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: `成功率 ${Math.round(c.audit.chance * 100)}%。`, lines: [{ text: `罰 ${GOV.auditHours} 小時的淨賺，最多扣到公司資金歸零`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}% 12 小時、股價約 −${GOV.auditHit * 100}%`, tone: 'up' }, { text: '如果它有靠山，檢舉會被擋下，對方也會知道是你', tone: 'down' }] })) return;
+    if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: `成功率 ${Math.round(c.audit.chance * 100)}%。`, lines: [{ text: `罰 ${GOV.auditHours} 小時的淨賺，最多扣到公司現金歸零`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}% 12 小時、股價約 −${GOV.auditHit * 100}%`, tone: 'up' }, { text: '如果它有靠山，檢舉會被擋下，對方也會知道是你', tone: 'down' }] })) return;
     const r = await act<{ result: 'blocked' | 'clean' | 'fined'; effects: Effect[] }>('gov/audit', { companyId: c.id });
     if (r) await tell({ blocked: '踢到鐵板', clean: '什麼都沒查到', fined: '查到了！' }[r.result.result], r.result.effects, { tone: r.result.result === 'fined' ? 'gold' : 'danger', onPick: see });
   };
@@ -58,7 +58,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: '24 小時後開票，票多的人當老闆。', lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，人才一起過來，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { toast('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
   const buy = async () => {
     const { price, rate, talents } = c.sale!;
-    if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: `員工、大樓、公司資金${talents ? `和 ${talents} 位人才` : ''}都一起過來，現在每小時賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
+    if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: `員工、大樓、公司現金${talents ? `和 ${talents} 位人才` : ''}都一起過來，現在每小時賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
     if (await act('deal/buy', { companyId: c.id })) { toast(`「${c.name}」是你的了`); manage(c.id); set({ tab: 'company', sheet: null }); }
   };
   if (c.status !== 'listed' || !c.media) return null;

@@ -22,7 +22,7 @@ const complain = console.error;
 console.error = (...a) => { note(`伺服器錯誤：${a.map((x) => (x instanceof Error ? x.stack : String(x))).join(' ')}`); complain(...a); };
 const hash = scryptSync('password-1', 'aa', 32).toString('hex'), bots = ['機器小美', '機器大雄', '機器阿土'], auto = new Set<number>();
 for (const [i, n] of [...vets, ...bots].entries()) {
-  const u = g.addUser(n);
+  const u = g.addUser(n); u.taught = true;
   await store.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, n.toLowerCase(), 'aa', hash, JSON.stringify(u)] }]);
   g.found(u.id, `${n}商行`.slice(0, 8), (['food', 'tech', 'farm', 'show', 'energy', 'ship', 'bio'] as IndustryId[])[i % 7]);
   auto.add(u.id);

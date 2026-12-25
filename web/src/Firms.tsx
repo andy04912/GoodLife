@@ -48,7 +48,7 @@ export function GroupCard() {
 /** 一句話說明公司現在安不安全，最危險的先講。 */
 export function Safety({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), owed = s.loan.owed, rows: [string, string, [string, () => void] | null][] = [];
-  if (s.debtUntil > now) rows.push(['danger', `公司資金是負的（${int(s.treasury)}），${span(s.debtUntil - now)}內沒補上就會倒閉`, ['投入現金', () => goTab('expand')]]);
+  if (s.debtUntil > now) rows.push(['danger', `公司現金是負的（${int(s.treasury)}），${span(s.debtUntil - now)}內沒補上就會倒閉`, ['投入現金', () => goTab('expand')]]);
   if (s.loan.callUntil > now) rows.push(['danger', `銀行催收中！${span(s.loan.callUntil - now)}內要把欠款還到公司價值的六成以下`, ['去還款', () => goTab('bank')]]);
   if (s.battle) rows.push(['warn', '經營權大戰進行中，快去拉票', ['去看戰況', () => goTab('power')]]);
   if (s.fansUntil > now) rows.push(['good', `全城聲援中，${span(s.fansUntil - now)}內沒人能打你`, null]);
@@ -100,4 +100,4 @@ export function SellCard({ s }: { s: StudioView }) {
     </section>
   );
 }
-export const slotText = (n: number) => `第 ${n + 1} 間公司要準備 ${int(SLOTS[n]!)} 開辦資金，會全部放進新公司的公司資金。`;
+export const slotText = (n: number) => `第 ${n + 1} 間公司要準備 ${int(SLOTS[n]!)} 開辦資金，會全部放進新公司的公司現金。`;

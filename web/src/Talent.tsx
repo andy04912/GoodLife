@@ -2,13 +2,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AwayView, DrawnCard, LeadView, MeView, StudioView } from '../../shared/api.ts';
 import { POACH, copiesOf, signingFee } from '../../shared/arena.ts';
-import { CFG, DEPTS, DEPT_IDS, headcount, moveCost, payroll, personPay, revenue, seats, talentPay, type DeptId } from '../../shared/economy.ts';
+import { CFG, DEPTS, DEPT_IDS, headcount, moveCost, payroll, personPay, revenue, seats, talentPay, worthHiring, type DeptId } from '../../shared/economy.ts';
 import { GOALS, TASK_BONUS, TASK_REWARD } from '../../shared/goals.ts';
-import { GACHA, RARITY, TALENTS, personInfo, shared, skillText, strongest, talentById, talentPower, type Member, type Rarity } from '../../shared/talents.ts';
+import { GACHA, RARITY, TALENTS, personInfo, shared, skillText, talentById, talentPower, type Member, type Rarity } from '../../shared/talents.ts';
 import { calm, fireworks } from './effects.ts';
 import { ask, askAmount, tell } from './Modal.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { act, get, int, load, set, span, toast, useStore, wage } from './store.ts';
+import { openHire } from './Hire.tsx';
+import { Effects, NewsText } from './News.tsx';
 import { Confirm, Icon } from './ui.tsx';
 
 const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n} 星`}>{'★'.repeat(n)}<i>{'★'.repeat(GACHA.maxStar - n)}</i></span>;
@@ -44,7 +46,7 @@ async function offer(l: LeadView, s: StudioView | null, star: number) {
   const pay = await askAmount({
     title: `挖角${t.name}`, min: l.min, max: most, start: l.min, decimal: true, yes: '出價', quick: [['最低', l.min], ['兩倍', Math.ceil(l.pay * 2)], ['五倍', Math.ceil(l.pay * 5)]],
     text: <>他在{l.company ? `「${l.company}」` : '家待業'}{l.company && '上班'}，老闆是{l.boss}，薪水每小時 {wage(l.pay)}。{l.company ? '你要開更高的薪水，對方一天內可以加薪留人。' : '沒有人留他，出價就會來。'}</>,
-    preview: (n) => n >= l.min && <>簽約金 <b>{int(signingFee(firms, l.talent, next, n))}</b>，公司資金有 {int(s.treasury)}。沒挖到會全額退還，再送你 {POACH.swap[t.rarity as 'SR' | 'SSR']} 份履歷。</>,
+    preview: (n) => n >= l.min && <>簽約金 <b>{int(signingFee(firms, l.talent, next, n))}</b>，公司現金有 {int(s.treasury)}。沒挖到會全額退還，再送你 {POACH.swap[t.rarity as 'SR' | 'SSR']} 份履歷。</>,
   });
   if (pay === null) return;
   const r = await act<{ state: 'won' | 'kept' | 'waiting'; pay: number }>('talent/bid', { at: s.id, talent: l.talent, from: l.from, pay });
@@ -93,11 +95,12 @@ function Recruit() {
   };
   return (
     <section className="recruit">
-      <header><h2>挖角人才</h2><span className="resume">履歷 <b>{n}</b></span></header>
+      <header><h2>抽人才</h2><span className="resume">履歷 <b>{n}</b></span></header>
       <div className="draws"><button className="cta" disabled={busy || n < 1} onClick={() => void draw(1)}>抽一次<small>1 份履歷</small></button><button className="cta big" disabled={busy || n < 10} onClick={() => void draw(10)}>十連抽<small>10 份履歷</small></button></div>
       <p className="hint">再 {GACHA.srPity - pity.sr} 抽必得史詩以上，再 {GACHA.ssrPity - pity.ssr} 抽必得傳說。<button className="link" aria-expanded={odds} onClick={() => setOdds(!odds)}>機率</button></p>
+      <p className="hint">人才有特殊能力，一位抵好幾個員工，用履歷抽。{hasStudio && <>一般員工直接付錢就請得到：<button className="link" onClick={() => openHire()}>招募員工</button></>}</p>
       {odds && <p className="hint">{(['SSR', 'SR', 'R'] as const).map((r) => `${RARITY[r].name} ${Math.round(RARITY[r].rate * 100)}%`).join('、')}。史詩和傳說全城共用：傳說只有一位，史詩現在各 {copiesOf('SR', players)} 位。抽到史詩或傳說時，{POACH.busy * 100}% 的機率是別人的員工，可以出價挖角或換回履歷；其他時候直接加入。重複抽到會升星；滿星後，傳說退 {RARITY.SSR.refund} 份履歷、史詩退 {RARITY.SR.refund} 份，稀有改發獎金給公司。</p>}
-      {hasStudio && <div className="line"><small>{price === null ? '今天的履歷買完了，明天再來。' : `用公司資金買一份（每天 ${GACHA.buyPerDay} 份，越買越貴）`}</small>{price !== null && <button className="chip" disabled={busy || funds < price} onClick={() => void act('talent/buy')}>{int(price)}</button>}</div>}
+      {hasStudio && <div className="line"><small>{price === null ? '今天的履歷買完了，明天再來。' : `用公司現金買一份（每天 ${GACHA.buyPerDay} 份，越買越貴）`}</small>{price !== null && <button className="chip" disabled={busy || funds < price} onClick={() => void act('talent/buy')}>{int(price)}</button>}</div>}
     </section>
   );
 }
@@ -215,14 +218,14 @@ export function DrawResult() {
   const all = open >= n, free = studio ? seats(studio.floors) - headcount(studio) : 0;
   // 這次抽到、而且還沒在公司上班的人
   const idle = me ? [...new Set(cards.filter((c) => !c.busy).map((c) => c.id))].filter((id) => mineNow(me, id) && !workplace(me, id)) : [], leads = me?.leads.filter((l) => cards.some((c) => typeof c.busy === 'object' && c.busy.talent === l.talent && c.busy.from === l.from)) ?? [];
-  const joining = strongest(me ? idle.map((id) => memberOf(me, id)) : [], free), plan = studio && joining.length ? hiring(studio, joining, now) : null;
+  const joining = studio && me ? worthHiring(studio, idle.map((id) => memberOf(me, id)), free, studio.cycle) : [], plan = studio && joining.length ? hiring(studio, joining, now) : null;
   const join = async () => {
     setBusy(true);
-    const r = await act<{ joined: string[]; waiting: number }>('studio/assign-many', { talents: idle });
+    const r = await act<{ joined: string[] }>('studio/assign-many', { talents: joining.map((m) => m.id) });
     setBusy(false);
     if (!r) return;
     set({ drawn: null });
-    toast(`${r.result.joined.length} 位人才來上班了${r.result.waiting ? `，還有 ${r.result.waiting} 位在等座位` : ''}`);
+    toast(`${r.result.joined.length} 位人才來上班了`);
   };
   return (
     <div className="reveal drawn" role="dialog" aria-label="抽卡結果">
@@ -232,14 +235,14 @@ export function DrawResult() {
           const r = talentById.get(c.id)!.rarity;
           return <div key={i} className="slot"><div className={`flip ${i < open ? 'open' : ''} ${r}`}><div className="back"><Icon name="talent" /></div><div className="front">{i < open && <TalentCard id={c.id} star={c.star} badge={typeof c.busy === 'object' ? '別人的' : c.busy ? `換 ${c.refund} 履歷` : c.fresh ? '新' : c.refund ? `退 ${c.refund} 履歷` : c.bonus ? `獎金 ${int(c.bonus)}` : '升星'} />}</div></div><p className={i < open ? 'salary' : 'salary wait'}>薪水 <b>{wage(typeof c.busy === 'object' ? c.busy.pay : me ? talentPay(memberOf(me, c.id)) : 0)}</b>/時</p></div>;
         })}</div>
-        {all && leads.length > 0 && <div className="leads">{leads.map((l) => <div key={`${l.talent}${l.from}`}><span><b>{talentById.get(l.talent)!.name}</b><small>{l.boss}的員工，薪水每小時 {wage(l.pay)}</small></span><button className="cta" onClick={() => void offer(l, studio, me!.talents[l.talent] ?? 0)}>挖角</button><button className="chip" onClick={() => void drop(l)}>換履歷</button></div>)}</div>}
         {!all ? <button className="cta big" onClick={() => setOpen(n)}>全部翻開</button> : !studio ? (
           <><p>開一間公司，他們就能來上班。開公司免費，薪水會自動從營收扣。</p><div className="pair"><button className="cta big" onClick={() => set({ drawn: null, tab: 'company', sheet: null, tall: true })}>去開公司</button><button className="cta big ghost" onClick={() => set({ drawn: null })}>先收下</button></div></>
-        ) : idle.length === 0 || free < 1 ? (
-          <><p>{idle.length === 0 ? (leads.length ? '挖角機會保留一天，之後會自動換成履歷。' : '沒有新的人要上班。') : '公司座位滿了，先收進人才庫。加蓋樓層就有新座位。'}</p><button className="cta big" onClick={() => set({ drawn: null })}>收下</button></>
+        ) : idle.length === 0 || free < 1 || !joining.length ? (
+          <><p>{idle.length === 0 ? (leads.length ? '挖角機會保留一天，之後會自動換成履歷。' : '沒有新的人要上班。') : free < 1 ? '公司座位滿了，先收進人才庫。加蓋樓層就有新座位。' : '他們現在的薪水比幫你多賺的還高，先收下，等公司大一點再請。'}</p><button className="cta big" onClick={() => set({ drawn: null })}>收下</button></>
         ) : (
-          <><p>{idle.length > free ? `公司剩 ${free} 個座位，會讓最強的 ${free} 位先上班。` : `公司還有 ${free} 個座位。`}</p>{plan && <HiringNote pay={plan.pay} gain={plan.gain} />}<div className="pair"><button className="cta big" disabled={busy} onClick={() => void join()}>請他們來上班</button><button className="cta big ghost" onClick={() => set({ drawn: null })}>先收下</button></div></>
+          <><p>{joining.length === idle.length ? `公司還有 ${free} 個座位。` : `先請最划算的 ${joining.length} 位，其他 ${idle.length - joining.length} 位收進人才庫，${free > joining.length ? '等公司大一點再請' : '有座位再請'}。`}</p>{plan && <HiringNote pay={plan.pay} gain={plan.gain} />}<div className="pair"><button className="cta big" disabled={busy} onClick={() => void join()}>請 {joining.length} 位來上班</button><button className="cta big ghost" onClick={() => set({ drawn: null })}>先收下</button></div></>
         )}
+        {all && leads.length > 0 && <div className="leads">{leads.map((l) => <div key={`${l.talent}${l.from}`}><span><b>{talentById.get(l.talent)!.name}</b><small>{l.boss}的員工，薪水每小時 {wage(l.pay)}</small></span><button className="cta" onClick={() => void offer(l, studio, me!.talents[l.talent] ?? 0)}>挖角</button><button className="chip" onClick={() => void drop(l)}>換履歷</button></div>)}</div>}
       </div>
     </div>
   );
@@ -265,7 +268,7 @@ export function AwayReport() {
           {r.dividend > 0 && <li><span>股票分紅</span><b>{int(r.dividend)}</b></li>}
           {r.lost.map((x) => <li key={x}><span>{x}倒閉，持股歸零</span></li>)}
         </ul>
-        {r.news.length > 0 && <ul className="feed">{r.news.map((n) => <li key={n.id}><div><span>{n.text}</span></div></li>)}</ul>}
+        {r.news.length > 0 && <ul className="feed">{r.news.map((n) => <li key={n.id}><div><span><NewsText n={n} /> <Effects of={n} /></span></div></li>)}</ul>}
         <button className="cta big" onClick={() => setR(null)}>開工</button>
       </div>
     </div>

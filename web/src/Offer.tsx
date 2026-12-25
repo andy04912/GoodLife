@@ -14,7 +14,7 @@ export function Offer({ o }: { o: OfferView }) {
     const c = o.choices[i]!, p = Math.round(c.chance * 100);
     if (c.loss > 0 && !await ask({
       title: `${c.label}`, danger: true, yes: c.tier === 'insane' ? '全押' : '賭了', no: '先不要',
-      text: <div className="bet"><div className="up"><b>{p}% 成功</b><Effects list={[{ text: `公司資金 +${int(c.gain)}`, tone: 'up' }, ...c.win]} /></div><div className="down"><b>{100 - p}% 失敗</b><Effects list={[{ text: `公司資金 −${int(c.loss)}`, tone: 'down' }, ...c.lose, ...(c.quit ? [{ text: `走掉 ${c.quit} 名員工`, tone: 'down' as const }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉', tone: 'down' as const }] : [])]} /></div></div>,
+      text: <div className="bet"><div className="up"><b>{p}% 成功</b><Effects list={[{ text: `公司現金 +${int(c.gain)}`, tone: 'up' }, ...c.win]} /></div><div className="down"><b>{100 - p}% 失敗</b><Effects list={[{ text: `公司現金 −${int(c.loss)}`, tone: 'down' }, ...c.lose, ...(c.quit ? [{ text: `走掉 ${c.quit} 名員工`, tone: 'down' as const }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉', tone: 'down' as const }] : [])]} /></div></div>,
     })) return;
     setBusy(true);
     set({ reveal: { label: o.choices[i]!.label, result: null } });

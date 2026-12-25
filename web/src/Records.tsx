@@ -1,9 +1,11 @@
 // 排行榜、快報、帳本與設定。
 import { useEffect, useState } from 'react';
 import type { LedgerView, LogView, NewsView, RankingView } from '../../shared/api.ts';
-import { INDUSTRIES, weekStart, type IndustryId } from '../../shared/economy.ts';
+import { weekStart } from '../../shared/economy.ts';
 import { LEAGUES, groupTitle } from '../../shared/arena.ts';
 import { LogoMark } from './Logo.tsx';
+import { openHelp } from './Guide.tsx';
+import { Effects, NewsText, Today } from './News.tsx';
 import { ago, big, int, load, logout, set, setLow, useStore, type Tab } from './store.ts';
 import { BossFace } from './Emblem.tsx';
 import { Delta } from './ui.tsx';
@@ -50,25 +52,24 @@ export function Log() {
     <div className="stack">
       <div className="seg"><button aria-pressed={view === 'news'} onClick={() => setView('news')}>城市快報</button><button aria-pressed={view === 'logs'} onClick={() => setView('logs')}>公司紀錄</button><button aria-pressed={view === 'ledger'} onClick={() => setView('ledger')}>個人帳本</button></div>
       <div key={view} className="stack">{view === 'news' ? <News /> : view === 'logs' ? <Logs /> : <Ledger />}</div>
-      <div className="card"><header><b>{name}</b><button className="link" onClick={() => void logout()}>登出</button></header>
+      <div className="card"><header><b>{name}</b><span className="links"><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
         <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label></div>
     </div>
   );
 }
 
 const LABEL: Record<NewsView['kind'], string> = { industry: '產業', company: '公司', rumor: '傳聞', ipo: '上市', raise: '增資', retire: '下市', crown: '金冠', founded: '開張', floor: '擴建', surge: '飆漲', swan: '黑天鵝', meme: '趣聞', gossip: '八卦', gamble: '豪賭', crisis: '危機', bust: '倒閉', talent: '人才', ad: '新聞', expose: '抓包', gov: '政府', pact: '結盟', deal: '收購', battle: '大戰', group: '集團' };
-const Effects = ({ of }: { of: NewsView }) => <>{Object.entries(of.effects ?? {}).map(([i, t]) => <b key={i} className={`fxtag ${t}`}>{INDUSTRIES[i as IndustryId].name} {t === 'up' ? '▲' : '▼'}</b>)}</>;
 function News() {
   const news = useStore((s) => s.news), now = useMinute();
   return (
     <ul className="feed">
       {news.length === 0 && <li className="hint">今天風平浪靜。</li>}
-      {news.map((n) => { const inner = <><em className={n.kind}>{LABEL[n.kind]}</em><span>{n.text}<small>{ago(n.t, now)}<Effects of={n} /></small></span></>; return <li key={n.id}>{n.companyId ? <button onClick={() => set({ sheet: n.companyId })}>{inner}</button> : <div>{inner}</div>}</li>; })}
+      {news.map((n) => { const inner = <><em className={n.kind}>{LABEL[n.kind]}</em><span><NewsText n={n} /><small>{ago(n.t, now)}<Today of={n} /><Effects of={n} /></small></span></>; return <li key={n.id}>{n.companyId ? <button onClick={() => set({ sheet: n.companyId })}>{inner}</button> : <div>{inner}</div>}</li>; })}
     </ul>
   );
 }
 
-/** 公司資金的每一筆進出，加上突發事件的結果。 */
+/** 公司現金的每一筆進出，加上突發事件的結果。 */
 function Logs() {
   const rows = usePoll<LogView[]>('logs'), now = useMinute();
   if (!rows) return <p className="hint">載入中…</p>;

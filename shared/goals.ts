@@ -6,7 +6,7 @@ export const newStats = (): Stats => ({ collect: 0, grow: 0, trade: 0, decide: 0
 
 export const TASKS: { key: keyof Stats; goal: number; text: string }[] = [
   { key: 'collect', goal: 2, text: '收成 2 次' },
-  { key: 'grow', goal: 3, text: '招募或培訓 3 次' },
+  { key: 'grow', goal: 3, text: '招募或升級部門 3 次' },
   { key: 'trade', goal: 2, text: '買賣股票 2 次' },
   { key: 'decide', goal: 1, text: '做一次突發抉擇' },
   { key: 'draw', goal: 1, text: '抽一次卡' },

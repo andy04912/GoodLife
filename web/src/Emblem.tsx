@@ -11,10 +11,16 @@ export const BossFace = ({ userId }: { userId: number }) => <Face url={useBossFa
 export const PersonFace = ({ companyId, id }: { companyId: number; id: number }) => <Face url={usePersonFace(companyId, id)} label="員" />;
 export const TalentFace = ({ id }: { id: string }) => <Face url={useTalentFace(id)} label="才" />;
 
-/** 直接寫出賺或賠多少，不讓人猜。 */
+/** 已經實現的賺或賠，直接寫出多少，不讓人猜。還沒賣的用 Diff。 */
 export function Gain({ v, base, plain }: { v: number; base?: number; plain?: boolean }) {
   const n = Math.round(v), t = n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
   return <span className={`gain ${t}${plain ? ' plain' : ''}`}>{n > 0 ? '賺' : n < 0 ? '賠' : '持平'}{n !== 0 && <b>{int(Math.abs(n))}</b>}{base ? <small className={t}>{pct(v / base, 1)}</small> : null}</span>;
+}
+
+/** 帳面或總資產的變動：只寫加減多少，不說賺賠。 */
+export function Diff({ v, base }: { v: number; base?: number }) {
+  const n = Math.round(v), t = n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
+  return <span className={`gain plain ${t}`}><b>{n > 0 ? '+' : n < 0 ? '−' : ''}{int(Math.abs(n))}</b>{base ? <small className={t}>{pct(v / base, 1)}</small> : null}</span>;
 }
 
 /** 小走勢圖。 */

@@ -67,7 +67,7 @@ export const DEPTS: Record<DeptId, { name: string; train: number; about: string 
   rd: { name: '研發部', train: 3000, about: '放大業務帶來的營收，人多時最有感' },
   mkt: { name: '行銷部', train: 3000, about: '提高市場評價，股價更高、募資更多' },
   fin: { name: '財務部', train: 2500, about: '離線能累積更久，募資手續費更低' },
-  hr: { name: '人資部', train: 2000, about: '招募和培訓比較便宜' },
+  hr: { name: '人資部', train: 2000, about: '請人和部門升級比較便宜' },
 };
 export const DEPT_IDS = Object.keys(DEPTS) as DeptId[];
 
@@ -158,6 +158,17 @@ export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, re
 export function talentValue(c: Staffing, id: string, star: number) {
   const rest = c.team.filter((m) => m.id !== id);
   return Math.max(0, studioRate({ ...c, team: [...rest, { id, star, pay: 0 }] }) - studioRate({ ...c, team: rest }));
+}
+
+/** 現在請誰來上班最划算：一位一位挑多賺最多的，薪水比多賺的還高就不請。 */
+export function worthHiring(c: Staffing, idle: Member[], free: number, cycle = 1): Member[] {
+  const joined: Member[] = [], left = [...idle];
+  while (joined.length < free && left.length) {
+    const team = [...c.team, ...joined], base = studioRate({ ...c, team }, cycle), gains = left.map((m) => studioRate({ ...c, team: [...team, m] }, cycle) - base), top = Math.max(...gains);
+    if (top <= 0) break;
+    joined.push(...left.splice(gains.indexOf(top), 1));
+  }
+  return joined;
 }
 
 export const newStaffing = (): Staffing => ({
