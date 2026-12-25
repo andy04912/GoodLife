@@ -48,7 +48,6 @@ export class Store {
       await this.commit(game, [], true);
       return game;
     }
-    const old = !meta.state.gov; // 第一次讀到對抗玩法之前的存檔
     const last = async (table: string) => ((await this.db.query(`SELECT max(id) AS id FROM ${table}`))[0]?.id ?? 0) + 1;
     // 舊存檔沒有的欄位用預設值補上
     game.meta = { ...game.meta, ...meta.state };
@@ -72,8 +71,6 @@ export class Store {
       const u = game.users.get(r.id)!;
       u.purse = Math.round(game.studiosOf(u.id).reduce((n, c) => n + c.totalProfit * CFG.payout, 0) + u.dividends + Math.max(0, u.realized));
     }
-    // 規則改變時全城停火三天，讓已經上市的人有時間準備
-    if (old) for (const u of game.users.values()) { u.safeUntil = now + 3 * DAY; game.dirty.users.add(u.id); }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
     return game;
   }
