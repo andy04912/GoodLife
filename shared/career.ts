@@ -54,8 +54,8 @@ export const brandParts = (c: Staffing & { listed: boolean; tired: number }): { 
 export const brandGoal = (c: Staffing & { listed: boolean; tired: number }) => clamp(brandParts(c).reduce((n, x) => n + x.v, 0), 0, 100);
 /** 平均一天有幾個人主動來應徵。 */
 export const walkRate = (brand: number) => 0.2 + 2.4 * (brand / 100) ** 2;
-export const brandWord = (b: number) => (b >= 80 ? '夢幻企業' : b >= 65 ? '口碑很好' : b >= 45 ? '普通' : b >= 28 ? '名聲不好' : '血汗工廠');
-export const loyaltyWord = (n: number) => (n >= 75 ? '死忠' : n >= 55 ? '穩定' : n >= CAREER.openAt ? '普通' : n >= CAREER.quitAt ? '不滿' : '想走');
+export const brandWord = (x: number, b = Math.round(x)) => (b >= 80 ? '夢幻企業' : b >= 65 ? '口碑很好' : b >= 45 ? '普通' : b >= 28 ? '名聲不好' : '血汗工廠');
+export const loyaltyWord = (x: number, n = Math.round(x)) => (n >= 75 ? '死忠' : n >= 55 ? '穩定' : n >= CAREER.openAt ? '普通' : n >= CAREER.quitAt ? '不滿' : '想走');
 /** 買斷合約：一般簽約金加倍，再付清剩下的合約。 */
 export const buyoutFee = (signing: number, pay: number, leftMs: number) => Math.round(signing * CAREER.buyout + pay * (Math.max(0, leftMs) / HOUR));
 export const stirFee = (pay: number, value: number) => Math.max(CAREER.stir.min, Math.round((pay + value) * CAREER.stir.hours));

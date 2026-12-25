@@ -58,7 +58,7 @@ export const Effects = ({ list, onPick }: { list: Effect[]; onPick?: (id: number
 
 function Box({ m }: { m: Entry }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current!.showModal(); }, []);
+  useEffect(() => { ref.current!.showModal(); ref.current!.scrollTop = 0; }, []); // 焦點會落在下方的按鈕上，內容要從頭看
   return (
     <dialog ref={ref} className={`modal ${m.tone ?? ''}${m.wide ? ' wide' : ''}`} aria-label={m.title} onCancel={(e) => { e.preventDefault(); finish(m, false); }} onClick={(e) => { if (e.target === ref.current) finish(m, false); }}>
       <div className="inside"><h2>{m.title}</h2>{m.body((ok) => finish(m, ok))}</div>

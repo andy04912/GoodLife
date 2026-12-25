@@ -11,7 +11,7 @@ const die = (why: string, e?: unknown): never => {
 };
 
 const inviteCode = env.INVITE_CODE ?? '';
-if (inviteCode.length < 6) die('請設定 INVITE_CODE（至少 6 個字），同事註冊時要用');
+if (inviteCode.length < 6) die('請設定 INVITE_CODE（至少 6 個字），玩家註冊時要用');
 if (production && !env.DATABASE_URL) die('正式環境必須設定 DATABASE_URL');
 if (production && !env.APP_ORIGIN) die('正式環境必須設定 APP_ORIGIN，例如 https://example.com');
 

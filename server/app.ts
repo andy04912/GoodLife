@@ -9,7 +9,7 @@ import { ARENA, BANK, CASHOUT, DEAL, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
-import { answerQuit, buyout, imageAd, imageCost, raise, renew, setHours, sign, signMany, stir } from './career.ts';
+import { answerQuit, buyout, imageAd, imageCost, raise, raiseAll, renew, setHours, sign, signMany, stir } from './career.ts';
 import { answer, bid, draw, dropLead, leadView, release, setGuard, toggleLock } from './roster.ts';
 import { buyPass, buyResumes, cleanCode, finish, insure, sprint } from './shop.ts';
 import type { ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
@@ -339,6 +339,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'talent/buyout': (u, b) => buyout(game, u, b.talent),
     'talent/stir': (u, b) => stir(game, u, b.talent),
     'talent/raise': (u, b) => raise(game, u, b.talent, b.pay),
+    'talent/raise-all': (u) => raiseAll(game, u),
     'talent/renew': (u, b) => renew(game, u, b.talent),
     'talent/quit': (u, b) => answerQuit(game, u, b.talent, b.stay),
     'studio/hours': (u, b) => setHours(game, u, b.hours),

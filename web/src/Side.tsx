@@ -2,6 +2,8 @@
 import { CFG, INDUSTRIES, headcount, payroll, revenue, seats } from '../../shared/economy.ts';
 import type { StudioView } from '../../shared/api.ts';
 import { Diff, Emblem } from './Emblem.tsx';
+import { openHelp } from './Guide.tsx';
+import { Gem, openShop } from './Shop.tsx';
 import { LogoMark } from './Logo.tsx';
 import { big, change, goTab, int, liveParts, liveStake, manage, set, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
@@ -44,10 +46,14 @@ function Stocks() {
 
 export const Side = () => <div className="leftbar"><Firms /><Stocks /></div>;
 
-/** 手機版：總資產下面一條，看得到公司現金與淨賺。 */
+/** 手機版：總資產下面一條，隨時看得到公司現金與淨賺；鑽石與說明也放這裡，才好按。 */
 export function FirmStrip() {
-  const me = useStore((s) => s.me)!, now = useStore((s) => Math.floor(s.now / 60_000) * 60_000);
-  if (!me.studios.length) return null;
-  const cash = me.studios.reduce((n, s) => n + s.treasury, 0), net = me.studios.reduce((n, s) => n + flowOf(s, now).net, 0);
-  return <button className="strip" onClick={() => goTab('company')}><span><small>公司現金</small><b className={cash < 0 ? 'badc' : ''}>{int(cash)}</b></span><span><small>淨賺／時</small><b>{int(net)}</b></span><span><small>持股</small><b>{me.holdings.length} 檔</b></span></button>;
+  const me = useStore((s) => s.me)!, now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), cash = me.studios.reduce((n, s) => n + s.treasury, 0), net = me.studios.reduce((n, s) => n + flowOf(s, now).net, 0);
+  return (
+    <div className="strip">
+      {me.studios.length > 0 ? <button className="flowbtn" onClick={() => goTab('company')}><span><small>公司現金</small><b className={cash < 0 ? 'badc' : ''}>{cash >= 1e6 ? big(cash) : int(cash)}</b></span><span><small>淨賺／時</small><b>{net >= 1e5 ? big(net) : int(net)}</b></span></button> : <span className="flowbtn"><small>開一間公司，開始賺錢</small></span>}
+      <button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button>
+      <button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button>
+    </div>
+  );
 }
