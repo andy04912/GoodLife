@@ -11,6 +11,8 @@ import { Offer } from './Offer.tsx';
 import { Safety, Switcher, explain, slotText } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { ask } from './Modal.tsx';
+import { Bar } from './Net.tsx';
+import { HOURS, overtime, type Hours } from '../../shared/career.ts';
 import { HiringNote, PersonCard, TalentCard, hiring } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
@@ -61,6 +63,7 @@ export function CompanyTab() {
       <Tips s={s} full={used >= room} />
       <h3 className="part">部門<small>點部門看員工；升級讓整個部門更強</small></h3>
       <ul className="depts">{DEPT_IDS.map((d) => <Dept key={d} s={s} d={d} />)}</ul>
+      <WorkHours s={s} />
       <Wages s={s} />
       {calmDown && <Safety s={s} />}
       <Harvest s={s} />
@@ -151,12 +154,25 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
   );
 }
 
+/** 工時：短期衝刺和長期養人之間的取捨。 */
+function WorkHours({ s }: { s: StudioView }) {
+  const set2 = async (h: Hours) => { if (await act('studio/hours', { hours: h })) toast(`工時改成「${HOURS[h]!.name}」`); };
+  return (
+    <div className="card">
+      <header><b>工時</b><small>疲勞 {Math.round(s.tired)}／100{s.tired > 70 ? '，大家快撐不住了' : s.tired > 45 ? '，有點累' : ''}</small></header>
+      <div className="wages four">{HOURS.map((h, i) => { const k = i as Hours, e = overtime(k, s.tired), inner = <><b>{h.name}</b><small>{e ? `營收 ${e > 0 ? '+' : '−'}${Math.round(Math.abs(e) * 100)}%` : h.boost > 0 ? '太累，沒效果' : '沒有加減'}</small></>; return k === s.hours ? <span key={i} aria-current="true">{inner}</span> : <button key={i} onClick={() => void set2(k)}>{inner}</button>; })}</div>
+      <Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} mark={HOURS[s.hours]!.tired} />
+      <small className="hint">{HOURS[s.hours]!.about}。疲勞超過 50，加班越來越沒效果，人才會想離職，公司形象也會變差。</small>
+    </div>
+  );
+}
+
 function Wages({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1;
   const change = async (wage: Wage) => { if (await act('studio/wage', { wage })) toast(wage > s.wage ? '全公司加薪，士氣大振' : '減薪了，士氣會低落 6 小時'); };
   return (
     <div className="card">
-      <header><b>薪資水準</b><small>目前每小時發 {int(payroll(s))} 薪水</small></header>
+      <header><b>薪資水準</b><small>一般員工的薪水；越好，公司形象越好</small></header>
       <div className="wages">
         {WAGES.map((w, i) => {
           const pick = i as Wage, gain = <><b>{w.name}</b><small>淨賺 {int(studioRate({ ...s, wage: pick }, s.cycle, morale))}／時</small></>;

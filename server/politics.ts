@@ -1,6 +1,8 @@
 // 買新聞、政府與結盟。
 import type { AdQuote } from '../shared/api.ts';
 import { ADS, AD_IDS, DOG_MIN, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
+import { FAME } from '../shared/career.ts';
+import { fame } from './career.ts';
 import { DAY, HOUR, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { AD_LINES } from './content.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
@@ -61,11 +63,13 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
     if (fine > 0) g.credit(userId, -fine, 'fine', c);
     push(g, c, (up ? -1 : 1) * hit * (MEDIA.rebound - 1));
     push(g, home, Math.log(1 - MEDIA.shame));
+    fame(g, home, FAME.caught);
     g.event('expose', 'down', `${u.name}花錢買「${c.name}」的${up ? '好' : '壞'}消息被抓包，全城都在笑`, home);
     if (c.ownerId && !own) g.notice(c.ownerId, `${u.name}想買「${c.name}」的${up ? '好' : '壞'}消息，被抓包了`, up ? null : 'up', { sheet: c.id });
     return { caught: true, cost: gem ? 0 : cost, effects: [{ text: `被抓包！罰款 ${fine.toLocaleString('zh-TW')}`, tone: 'down' as const }, { text: `「${home.name}」股價約 −${Math.round(MEDIA.shame * 100)}%`, tone: 'down' as const, companyId: home.id }, { text: `「${c.name}」反而${up ? '小跌' : '小漲'}`, tone: up ? 'down' as const : 'up' as const, companyId: c.id }] };
   }
   push(g, c, up ? Math.log(1 + hit) : Math.log(1 - hit), 0);
+  fame(g, c, up ? FAME.adUp : FAME.adDown);
   g.event('ad', up ? 'up' : 'down', g.fresh(AD_LINES[up ? 'up' : 'down']).replace('{c}', c.name), c);
   const effects: { text: string; tone: 'up' | 'down'; companyId?: number }[] = [{ text: `「${c.name}」股價約 ${up ? '+' : '−'}${pct}，20 分鐘內發酵`, tone: up ? 'up' : 'down', companyId: c.id }];
   if (ad.buff && c.kind === 'studio') { g.addBuff(c, up ? '上了頭版的好消息' : '上了頭版的壞消息', up ? ad.buff : -ad.buff, MEDIA.buffMs / HOUR); effects.push({ text: `「${c.name}」營收 ${up ? '+' : '−'}${ad.buff * 100}%，12 小時`, tone: up ? 'up' : 'down' }); }
@@ -204,6 +208,7 @@ export function audit(g: Game, userId: number, companyId: unknown) {
   if (rest) { c.pending -= rest; g.log(owner, `國稅局從待收成扣走 ${rest.toLocaleString('zh-TW')}`, c, null, 'down'); }
   g.addBuff(c, '被國稅局查帳', -GOV.auditBuff, GOV.buffMs / HOUR);
   push(g, c, Math.log(1 - GOV.auditHit));
+  fame(g, c, FAME.audit);
   g.event('gov', 'down', `國稅局突襲「${c.name}」，搬走三大箱帳冊和一盆仙人掌`, c);
   g.notice(owner, `「${c.name}」被人檢舉查稅：罰款 ${fine.toLocaleString('zh-TW')}，營收 −${GOV.auditBuff * 100}% 12 小時`, 'down', { tab: 'power' });
   struck(g, c);
@@ -280,6 +285,7 @@ export function betray(g: Game, userId: number, companyId: unknown) {
   need(x, '你們沒有結盟');
   g.meta.pacts = g.meta.pacts.filter((p) => p !== x.p);
   if (!x.p.ok) return;
+  fame(g, c, FAME.betray);
   g.addBuff(c, '背刺盟友，信用破產', -PACT.betray, PACT.betrayMs / HOUR);
   g.count(userId, 'betray');
   g.notice(x.other.ownerId!, `「${c.name}」背刺了你，盟約解除！`, 'down', { tab: 'power' });

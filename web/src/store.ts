@@ -214,7 +214,7 @@ function connect() {
   });
   source.addEventListener('goal', (e) => {
     const g = JSON.parse((e as MessageEvent).data) as { name: string; reward: number };
-    toast(`成就達成：${g.name}，履歷 +${g.reward}`);
+    toast(`成就達成：${g.name}，徵才券 +${g.reward}`);
   });
   source.addEventListener('me', () => {
     clearTimeout(meTimer);

@@ -24,12 +24,12 @@ const STEPS: Record<GuideStep, Step> = {
     at: () => on('company', () => q('[data-guide=hire]')), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   draw: {
-    title: '抽人才', text: (m) => `人才比一般員工強很多，還有特殊能力。你有 ${m.resumes} 份履歷，${m.resumes >= 10 ? '剛好可以十連抽' : '先抽一次看看'}。`,
+    title: '抽履歷', text: (m) => `人才比一般員工強很多，還有特殊能力。先抽到履歷，才有機會跟他談。你有 ${m.resumes} 張徵才券，${m.resumes >= 10 ? '剛好可以抽十份' : '先抽一份看看'}。`,
     at: () => on('talent', () => (get().me!.resumes >= 10 ? q('.draws .cta.big') : q('.draws .cta'))), go: () => set({ tab: 'talent', sheet: null, tall: true }),
   },
   team: {
-    title: '請人才來上班', text: () => '抽到的人才要來上班才有用。他們會占座位、領薪水，這裡會幫你挑出賺得比薪水多的人。',
-    at: () => (get().drawn ? q('.drawn .pair .cta') ?? q('.drawn .box > .cta') : on('company', () => q('.waiting .cta') ?? q('[data-guide=hire]'))), go: () => set({ tab: 'company', sheet: null, tall: true }),
+    title: '簽下人才', text: () => '照他開的薪水簽約，他就會來。這裡會幫你挑出賺得比薪水多的人；想省錢可以殺價，但他可能走人。',
+    at: () => (get().drawn ? q('.drawn .pair .cta') ?? q('.drawn .box > .cta') : on('talent', () => q('[data-guide=sign]') ?? q('.cands .cta') ?? q('.draws .cta'))), go: () => set({ tab: 'talent', sheet: null, tall: true }),
   },
   collect: {
     title: '收成', text: (m) => (livePending({ ...get(), me: m }) < 1 ? `公司賺的錢會累積在這裡，再 ${Math.max(1, Math.ceil(((1 - livePending({ ...get(), me: m })) / Math.max(1, m.studio?.rate ?? 1)) * 3600))} 秒就有第一筆。` : '公司賺的錢累積在這裡。按「收成」，七成進公司現金，三成分給你。離線也會繼續累積，記得回來收。'),
@@ -97,7 +97,7 @@ export function Coach() {
   if (paused) return <button className="coachpill" onClick={() => setPaused(false)}>繼續教學 {at + 1}／{GUIDE.length}</button>;
   const quit = async () => {
     if (replay !== null) return set({ replay: null });
-    if (await ask({ title: '結束新手教學？', text: '之後隨時可以按左上角的「？」重看。', yes: '結束教學', no: '繼續學', lines: [{ text: `沒做完就拿不到 ${GUIDE_REWARD} 份履歷`, tone: 'down' }] })) await act('guide/end');
+    if (await ask({ title: '結束新手教學？', text: '之後隨時可以按左上角的「？」重看。', yes: '結束教學', no: '繼續學', lines: [{ text: `沒做完就拿不到 ${GUIDE_REWARD} 張徵才券`, tone: 'down' }] })) await act('guide/end');
   };
   return (
     <>
@@ -112,7 +112,7 @@ export function Coach() {
 }
 
 const graduate = (reward: number) => tell('教學完成！', [
-  ...(reward ? [{ text: `履歷 +${reward}`, tone: 'up' as const }] : []),
+  ...(reward ? [{ text: `徵才券 +${reward}`, tone: 'up' as const }] : []),
   { text: `蓋到 ${CFG.ipoFloors} 層樓就能上市，營收 +${LISTED.sign * 100}%`, tone: 'up' as const },
   { text: '上市滿一天，就能買新聞、檢舉查稅、搶別人的公司', tone: 'up' as const },
   { text: '每幾個小時會有突發抉擇，賭贏賺很多', tone: 'up' as const },
@@ -123,7 +123,9 @@ const graduate = (reward: number) => tell('教學完成！', [
 const TOPICS: [string, ReactNode][] = [
   ['錢有兩種', <><b>個人現金</b>是你自己的，用來買股票、開公司、買公司。<b>公司現金</b>用來請人、升級部門、加蓋。公司現金不夠時，可以用個人現金補；投進公司的錢不能直接拿回來。</>],
   ['怎麼賺得更快', <>先請<b>業務</b>，業務直接帶進營收。人多了再請<b>研發</b>，放大全部業務的成績。座位滿了就<b>加蓋</b>。每顆按鈕上都有寫每小時能多賺多少。</>],
-  ['員工和人才', <><b>員工</b>付錢就請得到，每個人能力一樣。<b>人才</b>用履歷抽，一位抵好幾人，還有特殊能力。史詩和傳說全城共用，會被別人挖走，也可以去挖別人的。</>],
+  ['員工和人才', <><b>員工</b>付錢就請得到，每個人能力一樣。<b>人才</b>要先抽到履歷再談薪水，一位抵好幾人，還有特殊能力。史詩和傳說全城共用，晚一步就會被別人簽走。</>],
+  ['搶人才的方法', <>還沒工作的人直接<b>談薪水</b>。在別人公司的，沒有合約就<b>高薪挖角</b>；有合約可以<b>強制收買</b>，貴、而且人可能不忠心；也可以先<b>挑撥</b>，讓他對老闆失望。<b>公司形象</b>好，人才會自己上門。</>],
+  ['留住人才', <>薪水比行情低、工時太長，忠誠度就會掉，低到一個程度會<b>提離職</b>。加薪、簽長約、準時下班都能留人。沒上線時，系統會自動加薪留人。</>],
   ['收成和離線', <>公司賺的錢會先累積，按<b>收成</b>才入帳：七成進公司，三成分給老闆和股東。離線也會累積，但有時數上限，滿了就停。</>],
   ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
   ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
