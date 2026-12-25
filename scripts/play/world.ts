@@ -56,7 +56,7 @@ await store.commit(g, [], true);
 
 if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主角是第一位老手
   const [a, b, c] = vets.map((n) => [...g.users.values()].find((u) => u.name === n)!), [fa, fb, fc] = [a, b, c].map((u) => g.studioOf(u!.id)!);
-  for (const u of [a!, b!, c!]) { u.cash += 900_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.locks = []; u.poachedAt = 0; }
+  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.locks = []; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.listedAt -= 9 * DAY; f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; }
   fb!.founderShares = Math.floor(fb!.shares * 0.44);
   g.setHolding(c!.id, fb!.id, Math.round(fb!.shares * 0.16), 9000);
