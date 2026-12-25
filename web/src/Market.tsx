@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Candle2, CompanyView } from '../../shared/api.ts';
 import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.ts';
-import { Emblem, Gain, Spark } from './Emblem.tsx';
+import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
 import { change, int, liveParts, load, set, useSparks, useStore } from './store.ts';
@@ -67,5 +67,5 @@ function Sales() {
 /** 持股摘要，細節在資產頁。 */
 function Mine() {
   const me = useStore((s) => s.me)!, stocks = useStore((s) => Math.round(liveParts(s).stocks)), cost = me.holdings.reduce((n, h) => n + h.cost, 0);
-  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {me.holdings.length} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <Gain v={stocks - cost} base={cost} />}<em>看明細 ›</em></button>;
+  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {me.holdings.length} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <span className="todaypx">未實現 <Diff v={stocks - cost} base={cost} /></span>}<em>看明細 ›</em></button>;
 }

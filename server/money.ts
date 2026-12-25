@@ -39,14 +39,14 @@ export function repay(g: Game, userId: number, rawAmount: unknown) {
   const c = g.ownStudio(userId);
   need(c.loan > 0, '沒有欠款');
   const amount = Math.min(int(rawAmount, '請輸入還款金額'), Math.ceil(c.loan));
-  need(c.treasury >= amount, '公司資金不夠');
+  need(c.treasury >= amount, '公司現金不夠');
   pay(g, c, amount, '償還銀行貸款');
   return { loan: c.loan };
 }
 export function setAutoPay(g: Game, userId: number, on: unknown) {
   g.ownStudio(userId).autoPay = on === true;
 }
-/** 用公司資金還款。 */
+/** 用公司現金還款。 */
 export function pay(g: Game, c: Company, amount: number, why: string) {
   const paid = Math.min(amount, c.loan);
   g.fund(c, -paid, why);
@@ -73,6 +73,7 @@ export function bankStep(g: Game, c: Company, dt: number) {
     const price = g.price(c) * BANK.seize, most = Math.max(0, c.founderShares - Math.ceil(c.shares * BANK.seizeKeep));
     const want = Math.ceil((c.loan - collateral(g, c) * BANK.safeAt) / price), n = Math.min(most, Math.max(0, want));
     if (n > 0) {
+      c.book = round2(c.book * (1 - n / c.founderShares));
       c.founderShares -= n;
       c.loan = Math.max(0, round2(c.loan - n * price));
       g.listVersion++;
@@ -148,6 +149,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
   if (buyer) { // 新老闆原本買的股票併進老闆股份
     const h = g.holding(buyer.id, c.id);
     if (h.qty) { c.founderShares += h.qty; g.setHolding(buyer.id, c.id, 0, 0); }
+    c.book = h.cost; // 原本買的股票變成老闆股份，成本跟著過來
     for (const o of [...g.orders.values()]) if (o.companyId === c.id && o.userId === buyer.id) g.dropOrder(o);
   }
   c.ownerId = buyer?.id ?? null;
@@ -170,6 +172,7 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
   seller.sold++;
   for (const [a, b] of [[u, seller], [seller, u]] as const) a.deals = [...a.deals, { with: b.id, t: g.meta.now }].slice(-10);
   handOver(g, c, u);
+  c.book = round2(c.book + price);
   g.count(userId, 'deal');
   g.count(seller.id, 'deal');
   g.notice(seller.id, `${u.name}買下「${c.name}」，你拿到 ${Math.round(price * (1 - DEAL.tax)).toLocaleString('zh-TW')}`, 'up', { tab: 'assets' });
@@ -207,6 +210,7 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
   const n = Math.floor(c.shares * pct), price = Math.min(g.price(c), g.average(c));
   need((c.founderShares - n) / c.shares >= CFG.founderFloor, `賣完持股會低於 ${CFG.founderFloor * 100}%`);
   const got = round2(n * price * (1 - CASHOUT.tax));
+  c.book = round2(c.book * (1 - n / c.founderShares));
   c.founderShares -= n;
   c.cashAt = g.meta.now;
   g.credit(userId, got, 'sold', c, n, price);
@@ -323,6 +327,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   g.credit(x.from, cost, 'buyout', c, h.qty, price);
   g.credit(userId, -cost, 'acquire', c, h.qty, price);
   c.founderShares += h.qty;
+  c.book = round2(c.book + cost);
   g.meta.claims = g.meta.claims.filter((k) => k !== x);
   g.notice(x.from, `${u.name}加價一成買走你在「${c.name}」的 ${h.qty.toLocaleString('zh-TW')} 股`, 'up', { tab: 'assets' });
   g.touchCompany(c);

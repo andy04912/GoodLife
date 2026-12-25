@@ -197,7 +197,7 @@ export function audit(g: Game, userId: number, companyId: unknown) {
     g.notice(owner, `有人檢舉「${c.name}」逃稅，國稅局什麼都沒查到`, null, { tab: 'power' });
     return { result: 'clean' as const, effects: [{ text: '國稅局什麼都沒查到', tone: 'down' as const }] };
   }
-  // 先扣公司資金，再扣待收成；最多扣到零，不會讓沒借錢的公司倒閉
+  // 先扣公司現金，再扣待收成；最多扣到零，不會讓沒借錢的公司倒閉
   const want = Math.round(Math.min(cap(g, c) * GOV.auditCap, g.steady(c) * GOV.auditHours)), cash = Math.min(want, Math.max(0, Math.floor(c.treasury))), rest = Math.min(want - cash, Math.floor(c.pending)), fine = cash + rest;
   record.hit = true;
   if (cash) g.fund(c, -cash, '國稅局罰款');

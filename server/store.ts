@@ -71,6 +71,13 @@ export class Store {
       const u = game.users.get(r.id)!;
       u.purse = Math.round(game.studiosOf(u.id).reduce((n, c) => n + c.totalProfit * CFG.payout, 0) + u.dividends + Math.max(0, u.realized));
     }
+    // 舊公司沒有記錄投入成本：從帳本把投入的現金與買公司的錢加回來，再加上開業時的估值
+    for (const r of await this.db.query(`SELECT id FROM companies WHERE NOT data ? 'book' AND data->>'ownerId' IS NOT NULL AND data->>'status' <> 'retired'`)) {
+      const c = game.companies.get(r.id)!, u = game.users.get(c.ownerId!)!, paid = (await this.db.query(`SELECT -sum((data->>'amount')::float8) AS n FROM ledger WHERE user_id = $1 AND data->>'companyId' = $2 AND data->>'kind' IN ('inject', 'acquire')`, [u.id, String(c.id)]))[0]?.n ?? 0;
+      const only = u.busts === 0 && game.studiosOf(u.id).length === 1, opening = only ? Math.max(0, u.capital - CFG.startCash) : studioRate(newStaffing()) * 24 * CFG.peDays; // 只開過一間的人，本金多出來的部分就是開業估值
+      c.book = Math.round(opening + Number(paid));
+      game.dirty.companies.add(c.id);
+    }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
     return game;
   }

@@ -79,7 +79,7 @@ export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) 
 
 export const skillText = (m: Member) => {
   const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), p = `${Math.round(v * 100)}%`;
-  return { revenue: `全公司營收 +${p}`, train: `培訓費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
+  return { revenue: `全公司營收 +${p}`, train: `部門升級費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
 };
 
 // ───────── 一般員工 ─────────

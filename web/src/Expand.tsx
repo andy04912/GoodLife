@@ -5,6 +5,7 @@ import type { StudioView } from '../../shared/api.ts';
 import { CASHOUT, LISTED } from '../../shared/arena.ts';
 import { act, int, span, toast, useStore } from './store.ts';
 import { CompanyNav } from './Company.tsx';
+import { fund } from './Hire.tsx';
 import { GroupCard, SellCard } from './Firms.tsx';
 import { ask } from './Modal.tsx';
 import { Confirm, Quick } from './ui.tsx';
@@ -19,7 +20,7 @@ export function Expand() {
   const inject = (e: FormEvent) => {
     e.preventDefault();
     const n = Number(amount);
-    void run(async () => { if (!await ask({ title: `把 ${int(n)} 投進公司？`, yes: '投進去', lines: [{ text: `個人現金 −${int(n)}`, tone: 'down' }, { text: `公司資金 +${int(n)}`, tone: 'up' }], text: '投進去就不能直接拿回來，會變成公司價值。' })) return; if (await act('studio/inject', { amount: Number(amount) })) { toast(`投進公司 ${int(Number(amount))}`); setAmount(''); } });
+    void run(async () => { if (!await ask({ title: `把 ${int(n)} 投進公司？`, yes: '投進去', lines: [{ text: `個人現金 −${int(n)}`, tone: 'down' }, { text: `公司現金 +${int(n)}`, tone: 'up' }], text: '投進去就不能直接拿回來，會變成公司價值。' })) return; if (await act('studio/inject', { amount: Number(amount) })) { toast(`投進公司 ${int(Number(amount))}`); setAmount(''); } });
   };
   return (
     <div className="stack">
@@ -29,9 +30,9 @@ export function Expand() {
         {s.buildUntil > now ? (
           <><p>{s.floors + 1} 樓施工中，剩 {span(s.buildUntil - now)}。</p><div className="meter"><i style={{ width: `${Math.min(100, 100 - ((s.buildUntil - now) / floorTimeMs(s)) * 100)}%` }} /></div></>
         ) : (
-          <div className="line"><p>多 {CFG.seatsPerFloor} 個座位，工期 {span(floorTimeMs(s))}</p><button className="cta" disabled={busy || s.treasury < cost} onClick={() => void run(async () => { if (await act('studio/build')) toast('開工了'); })}>{int(cost)}</button></div>
+          <div className="line"><p>多 {CFG.seatsPerFloor} 個座位，工期 {span(floorTimeMs(s))}</p><button className="cta" data-guide="build" disabled={busy || s.treasury + cash < cost} onClick={() => void run(async () => { const pay = await fund(s, cost, `加蓋 ${s.floors + 1} 樓`); if (pay && await act('studio/build', pay)) toast('開工了'); })}>加蓋 {int(cost)}</button></div>
         )}
-        <small className="hint">用公司資金支付，公司現有 {int(s.treasury)}。</small>
+        <small className="hint">先用公司現金付（現有 {int(s.treasury)}），不夠的可以用個人現金補。</small>
       </section>
       <form className="card" onSubmit={inject}>
         <header><b>把個人現金投進公司</b><small>現金 {int(cash)}</small></header>
@@ -46,7 +47,7 @@ export function Expand() {
               <p className="hint">發行新股換資金，錢只進公司。持股還有一半以上，沒人能搶你的經營權；低於一半，營收多 {LISTED.open * 100}%，但別人可以來搶。</p>
               <label>釋出 {pct}% 股份<input type="range" min={(listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100} max={(listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
               <div className="line"><p>約募得 <b>{int(money)}</b><br />持股剩 <b className={low ? 'up' : ''}>{(s.ownership * (1 - p) * 100).toFixed(1)}%</b></p>
-                <Confirm disabled={busy} about={{ title: listed ? `增資 ${pct}%？` : `讓「${s.name}」上市？`, text: listed ? undefined : '上市後就不能再變回私人公司。', yes: listed ? '發行新股' : '敲鐘', lines: [{ text: `公司資金約 +${int(money)}`, tone: 'up' }, ...(listed ? [] : [{ text: `上市招牌：營收 +${LISTED.sign * 100}%`, tone: 'up' as const }]), ...(low ? [{ text: `開放經營權：營收再 +${LISTED.open * 100}%`, tone: 'up' as const }] : []), { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(s.ownership * (1 - p) * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, ...(listed ? [] : [{ text: '進入商戰：一天後別人可以買你的壞消息、查你的稅', tone: 'down' as const }]), { text: '之後的分紅照持股比例分給股東', tone: 'down' }] }} onRun={() => void run(async () => { if (await act(listed ? 'studio/raise' : 'studio/ipo', { pct: p })) toast(listed ? '增資完成' : '敲鐘上市！'); })}>{listed ? '增資發行' : '敲鐘上市'}</Confirm></div>
+                <Confirm disabled={busy} about={{ title: listed ? `增資 ${pct}%？` : `讓「${s.name}」上市？`, text: listed ? undefined : '上市後就不能再變回私人公司。', yes: listed ? '發行新股' : '敲鐘', lines: [{ text: `公司現金約 +${int(money)}`, tone: 'up' }, ...(listed ? [] : [{ text: `上市招牌：營收 +${LISTED.sign * 100}%`, tone: 'up' as const }]), ...(low ? [{ text: `開放經營權：營收再 +${LISTED.open * 100}%`, tone: 'up' as const }] : []), { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(s.ownership * (1 - p) * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, ...(listed ? [] : [{ text: '進入商戰：一天後別人可以買你的壞消息、查你的稅', tone: 'down' as const }]), { text: '之後的分紅照持股比例分給股東', tone: 'down' }] }} onRun={() => void run(async () => { if (await act(listed ? 'studio/raise' : 'studio/ipo', { pct: p })) toast(listed ? '增資完成' : '敲鐘上市！'); })}>{listed ? '增資發行' : '敲鐘上市'}</Confirm></div>
             </>
           )}
       </section>
@@ -67,7 +68,7 @@ function CashOut({ s }: { s: StudioView }) {
   };
   return (
     <section className="card"><header><b>老闆套現</b><small>你持股 {(s.ownership * 100).toFixed(1)}%</small></header>
-      {wait > 0 ? <p className="hint">{span(wait)}後才能再套現。</p> : <><p className="hint">公司資金不能拿出來用。想有個人現金去買股票、買公司，可以賣一點自己的股份。</p>
+      {wait > 0 ? <p className="hint">{span(wait)}後才能再套現。</p> : <><p className="hint">公司現金不能拿出來用。想有個人現金去買股票、買公司，可以賣一點自己的股份。</p>
         <label>賣出 {pct}% 股份<input type="range" min={CASHOUT.min * 100} max={CASHOUT.max * 100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
         <div className="line"><p>約拿到 <b>{int(got)}</b><br />持股剩 <b className={low ? 'up' : ''}>{(left * 100).toFixed(1)}%</b></p><button className="cta" disabled={left < CFG.founderFloor} onClick={() => void sell()}>套現</button></div></>}
     </section>

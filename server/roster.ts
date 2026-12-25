@@ -120,7 +120,7 @@ export function bid(g: Game, userId: number, talent: unknown, from: unknown, raw
   const now = payOf(target, id), pay = round2(rawPay), cost = signingFee(g.studiosOf(userId), id, Math.min(GACHA.maxStar, (u.talents[id] ?? 0) + 1), pay);
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能付簽約金');
   need(pay >= Math.ceil(now * POACH.raise * 10) / 10, `至少要開到每小時 ${Math.ceil(now * POACH.raise * 10) / 10}`);
-  need(c.treasury >= cost, `公司資金不夠付簽約金 ${cost.toLocaleString('zh-TW')}`);
+  need(c.treasury >= cost, `公司現金不夠付簽約金 ${cost.toLocaleString('zh-TW')}`);
   u.leads = u.leads.filter((l) => l !== lead);
   g.dirty.users.add(userId);
   g.count(userId, 'poach');

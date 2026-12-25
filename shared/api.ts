@@ -2,6 +2,7 @@
 import type { IndustryId, Staffing } from './economy.ts';
 import type { AdId, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
+import type { GuideStep } from './guide.ts';
 
 export type Heat = Record<IndustryId, number>; // 產業景氣，約 -2（寒冬）到 2（熱絡）
 
@@ -102,6 +103,7 @@ export interface StudioView extends Staffing {
   fullAt: number; // 離線累積滿的時間
   value: number;
   ownership: number;
+  book: number; // 你在這間公司的投入成本
   raiseAt: number;
   totalProfit: number;
   resumePrice: number | null; // 用這間公司的資金買履歷的價錢；null＝今天買完了
@@ -127,6 +129,7 @@ export interface MeView {
   pity: { sr: number; ssr: number };
   tasks: { bonus: boolean; list: { text: string; goal: number; now: number }[] };
   goals: string[];
+  guide: GuideStep[] | null; // 新手教學完成的步驟；null＝教學結束了
   realized: number;
   dividends: number;
   capital: number; // 本金：起始資金、開業時的公司估值、東山再起金
@@ -165,6 +168,7 @@ export interface NewsView {
   companyId: number | null;
   industry: IndustryId | null;
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
+  name?: string; // 新聞主角的公司名稱；倒閉或下市後名單上就查不到了
 }
 export interface RankingView {
   now: { userId: number; name: string; group: { name: string; logo: Logo } | null; firms: number; dog: number; league: number; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
@@ -179,5 +183,5 @@ export interface LedgerView {
   qty: number;
   price: number;
 }
-/** 公司紀錄：每一筆公司資金變動與發生在你身上的事。 */
+/** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number } }
