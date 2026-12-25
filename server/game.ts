@@ -1333,7 +1333,7 @@ export class Game {
   /** 黑馬加成：跟三天內上線過的玩家平均比，每天算一次。 */
   private markDogs() {
     const now = this.meta.now, live = [...this.users.values()].filter((u) => now - u.seen.t < DOG_ACTIVE), average = live.reduce((n, u) => n + this.networth(u.id), 0) / Math.max(1, live.length);
-    for (const u of this.users.values()) u.dog = live.length >= 3 ? dogBonus(this.networth(u.id), average) : 0;
+    for (const u of this.users.values()) u.dog = live.length >= 3 && live.includes(u) ? dogBonus(this.networth(u.id), average) : 0;
   }
 
   /** 每天 00:00 選城主。只有頭銜沒有獎勵，免得兩個人輪流刷。 */

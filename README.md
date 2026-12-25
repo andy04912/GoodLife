@@ -16,6 +16,11 @@ npm run typecheck
 npm run balance    # 模擬各種打法四週後的淨資產，改數值後一定要跑
 ```
 
+改規則後，另外用這兩個工具實際玩過：
+
+- `scripts/play/world.ts` 開一個時間加速的多人試玩場，`scripts/play/play.ts` 用文字介面進場操作。
+- `scripts/play/e2e.mjs` 用真的瀏覽器把主要功能點一遍（桌面與手機），用法寫在檔案開頭。
+
 | 位置 | 內容 |
 | --- | --- |
 | `shared/economy.ts` | 全部數值與公式，前後端共用 |
