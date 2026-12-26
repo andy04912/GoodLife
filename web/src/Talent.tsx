@@ -1,17 +1,18 @@
 // 人才分頁：人才池、我的人才、員工名冊、任務與成就。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AwayView, ProView, StudioView } from '../../shared/api.ts';
-import { CAREER, CARES, fairPay, loyaltyGoal, loyaltyWord } from '../../shared/career.ts';
+import type { AwayView, StudioView } from '../../shared/api.ts';
+import { CAREER, loyaltyWord } from '../../shared/career.ts';
 import { CFG, DEPTS, DEPT_IDS, headcount, moveCost, payroll, personPay, revenue, seats, type DeptId } from '../../shared/economy.ts';
 import { GOALS, TASK_BONUS, TASK_REWARD } from '../../shared/goals.ts';
-import { RARITY, STAR, personInfo, might, skillText, talentById, type Member, type Rarity } from '../../shared/talents.ts';
+import { STAR, personInfo, talentById, type Member, type Rarity } from '../../shared/talents.ts';
 import { TalentFace } from './Emblem.tsx';
 import { pullToClose } from './gestures.ts';
 import { openHire } from './Hire.tsx';
-import { ask, askAmount, report } from './Modal.tsx';
+import { report } from './Modal.tsx';
 import { Effects, NewsText } from './News.tsx';
-import { Bar, Brand, Moves, Pool, Status, Urgent, letGo } from './Pool.tsx';
+import { Bar, Brand, Pool, Urgent } from './Pool.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
+import { ProDetail } from './Pro.tsx';
 import { act, get, int, load, set, span, useStore, wage } from './store.ts';
 import { Confirm } from './ui.tsx';
 
@@ -102,49 +103,6 @@ export function CardDetail() {
 export function hiring(s: StudioView, joining: Member[], now: number) {
   const after = { ...s, team: [...s.team, ...joining] }, morale = s.moraleUntil > now ? CFG.payCutOutput : 1;
   return { after, pay: payroll(after) - payroll(s), gain: (revenue(after, s.cycle) - revenue(s, s.cycle)) * morale };
-}
-
-/** 保護：別的公司動不了他；名額有限，要選最重要的人。 */
-async function protect(p: ProView, name: string, used: number) {
-  if (!p.lock && !await ask({ title: `保護${name}？`, yes: '保護他', text: `最多保護 ${CAREER.locks} 位，你已經用了 ${used} 位。隨時可以取消。`, lines: [{ text: '別的公司不能高薪挖角、強制收買或挑撥他', tone: 'up' }, { text: '他自己想離職時，保護沒有用', tone: 'down' }] })) return;
-  if (await act('talent/lock', { id: p.id })) void report(p.lock ? `不再保護${name}了` : `${name}受到保護了`);
-}
-function ProDetail({ id, close }: { id: number; close: () => void }) {
-  const me = useStore((x) => x.me)!, pool = useStore((x) => x.pool), s = me.studio, now = useStore((x) => x.now), p = me.mates.find((x) => x.id === id) ?? pool.find((x) => x.id === id), [busy, setBusy] = useState(false);
-  if (!p) return <div className="inner"><p>他已經離開這座城市了。</p><button className="link" onClick={close}>關閉</button></div>;
-  const t = talentById.get(p.talent)!, m: Member = { id: p.talent, star: p.star, pay: p.mine ? p.pay : Math.max(p.fair, p.min) }, at = me.studios.find((x) => x.id === p.companyId) ?? null, full = s ? headcount(s) >= seats(s.floors) : true;
-  const run = async (path: string, done: string, body = {}) => { setBusy(true); if (await act(path, { id: p.id, ...body })) { report(done); close(); } setBusy(false); };
-  return (
-    <div className="inner">
-      <TalentCard id={p.talent} star={p.star} big />
-      <div className="about">
-        <h2>{t.name}</h2><p className="hint">{RARITY[t.rarity].name}・{DEPTS[t.dept].name}・{t.title}</p><p className="nm"><Status p={p} /><small>最在意{CARES[p.care].name}</small></p>
-        <p className="quote">「{t.quote}」</p>
-        <dl className="tiles two"><div><dt>{p.mine ? '薪水' : '行情'}</dt><dd>每小時 {wage(p.mine ? p.pay : p.fair)}</dd></div><div><dt>戰力</dt><dd>{might(m)}<small>一般員工 100</small></dd></div><div className="wide"><dt>專屬技能</dt><dd>{skillText(m)}</dd></div></dl>
-        {p.mine && at && <Mood p={p} at={at} />}
-        {p.mine && !at && <p className="tip">在家待命，再 {span(p.idle - now)}沒班可上就會離開。</p>}
-        {p.mine && s ? <div className="chips">{at !== s && <button className="chip" disabled={busy || full} onClick={() => void run('studio/assign', `${t.name}到「${s.name}」上班了`)}>{at ? `調到「${s.name}」` : '請來上班'}</button>}{at && <button className="chip" disabled={busy} onClick={() => void run('studio/bench', `${t.name}先回家待命`)}>請他先回家</button>}<button className="chip" disabled={busy || (!p.lock && me.mates.filter((x) => x.lock).length >= CAREER.locks)} onClick={() => void protect(p, t.name, me.mates.filter((x) => x.lock).length)}>{p.lock ? '取消保護' : '保護他'}</button><button className="chip danger" disabled={busy} onClick={() => void letGo(p).then((ok) => { if (ok) close(); })}>讓他離開</button></div> : <div className="does"><Moves p={p} /></div>}
-        <button className="link" onClick={close}>關閉</button>
-      </div>
-    </div>
-  );
-}
-
-/** 他的心情、合約與升星進度，以及能做什麼。 */
-function Mood({ p, at }: { p: ProView; at: StudioView }) {
-  const now = useStore((x) => x.now), own = p.own!, fair = fairPay(at, p.talent, p.star), goal = loyaltyGoal(p.pay, fair, at.brand, at.tired), long = Math.round(p.pay * CAREER.longFee), name = talentById.get(p.talent)!.name, next = CAREER.xp[p.star], from = CAREER.xp[p.star - 1] ?? 0;
-  const raise = async () => {
-    const pay = p.pay, n = await askAmount({ title: `幫${name}加薪`, min: Math.ceil(pay * 10 + 1) / 10, max: Math.max(20, Math.round(pay * 5)), start: Math.max(Math.ceil(pay * 11) / 10, fair), decimal: true, yes: '加薪', quick: [['行情', fair], ['+20%', Math.ceil(pay * 12) / 10], ['兩倍', Math.ceil(pay * 2)]], text: <>現在每小時 {wage(pay)}，行情大約 {wage(fair)}。</>, preview: (x) => x > pay && <>忠誠度馬上 +{Math.round(Math.min(25, 50 * (x / pay - 1)))}，之後會慢慢到 {loyaltyGoal(x, fair, at.brand, at.tired)}</> });
-    if (n && await act('talent/raise', { id: p.id, pay: n })) report(`${name}加薪到每小時 ${wage(n)}`);
-  };
-  return (
-    <div className="mood"><p><b>忠誠 {own.loy}</b>（{loyaltyWord(own.loy)}）<small>照現在的待遇會慢慢變成 {goal}。{p.pay < fair * 0.8 ? '薪水比行情低。' : ''}{at.tired > 45 ? '他覺得很累。' : ''}</small></p>
-      <Bar v={own.loy} tone={own.loy >= 55 ? 'good' : own.loy >= CAREER.openAt ? 'mid' : 'bad'} mark={goal} />
-      <p><small>{p.term > now ? `合約剩 ${span(p.term - now)}，別人只能強制收買` : '沒有合約，別人可以直接來挖'}</small></p>
-      {next ? <><p><b>升到 {p.star + 1} 星</b><small>再上班 {span((next - own.xp) * 3_600_000)}。星等跟著他走，換公司也不會不見。</small></p><Bar v={((own.xp - from) / (next - from)) * 100} tone="good" /></> : <p><b>已經滿星了</b></p>}
-      <div className="chips"><button className="chip" onClick={() => void raise()}>加薪</button>{next && <Confirm className="chip" disabled={own.studyAt > now || at.treasury < own.study} about={{ title: `送${name}去進修？`, yes: `付 ${int(own.study)}`, text: '一天一次。', lines: [{ text: `公司現金 −${int(own.study)}`, tone: 'down' }, { text: `經驗 +${CAREER.study.hours} 小時，忠誠度 +4`, tone: 'up' }] }} onRun={() => void act<{ up: boolean; star: number }>('talent/study', { id: p.id, at: at.id }).then((r) => r && report(r.result.up ? `${name}升到 ${r.result.star} 星了！` : '進修完成，離下一顆星更近了'))}>{own.studyAt > now ? `${span(own.studyAt - now)}後可進修` : `進修 ${int(own.study)}`}</Confirm>}
-        <Confirm className="chip" disabled={p.term - now > CAREER.longMs - 86_400_000 || own.loy < CAREER.quitAt || at.treasury < long || Boolean(p.contest)} about={{ title: `跟${name}簽長約？`, yes: '簽兩週', lines: [{ text: `公司現金 −${int(long)}（簽約獎金）`, tone: 'down' }, { text: '兩週內別人不能直接挖，忠誠度 +6', tone: 'up' }] }} onRun={() => void act('talent/renew', { id: p.id, at: at.id }).then((r) => r && report('簽好長約了'))}>簽長約 {int(long)}</Confirm></div></div>
-  );
 }
 
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
