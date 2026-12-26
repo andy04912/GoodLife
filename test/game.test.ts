@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart } from '../shared/economy.ts';
-import { GACHA, RARITY, TALENTS, personInfo, talentById } from '../shared/talents.ts';
+import { TALENTS, personInfo, talentById } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
-import { draw } from '../server/roster.ts';
-import { signMany, worthSigning } from '../server/career.ts';
+import * as pros from '../server/pros.ts';
+import { stage } from './help.ts';
 import { borrow } from '../server/money.ts';
 import { GUIDE, GUIDE_REWARD } from '../shared/guide.ts';
 
@@ -287,10 +287,9 @@ test('長時間運作後數值仍然正常，現金不為負', () => {
       attempt(() => g.hire(u.id, 'sales'));
       attempt(() => g.train(u.id, d));
       attempt(() => g.move(u.id, g.studioOf(u.id)?.people[0]?.id, e));
-      attempt(() => draw(g, u.id, 1));
-      attempt(() => g.buyResume(u.id));
-      attempt(() => g.assign(u.id, Object.keys(u.talents)[Math.floor(rng.uniform() * TALENTS.length)]));
-      if (rng.uniform() < 0.1) attempt(() => g.recall(u.id, g.studioOf(u.id)?.team[0]?.id));
+      { const c = g.studioOf(u.id); if (c) attempt(() => pros.signMany(g, u.id, pros.bestPicks(g, u, c).map((p) => p.id))); }
+      attempt(() => pros.offer(g, u.id, g.pick(g.meta.pros).id, 5 + 40 * rng.uniform()));
+      if (rng.uniform() < 0.1) attempt(() => pros.bench(g, u.id, pros.prosOf(g, u.id)[0]?.id));
       if (rng.uniform() < 0.1) attempt(() => g.fire(u.id, g.studioOf(u.id)?.people[0]?.id));
       attempt(() => g.decide(u.id, Math.floor(rng.uniform() * 3)));
       attempt(() => g.found(u.id, `重開${Math.floor(rng.uniform() * 9999)}`, 'food'));
@@ -300,7 +299,7 @@ test('長時間運作後數值仍然正常，現金不為負', () => {
     }
   }
   assert.equal(listedCount(g), 20);
-  for (const u of users) { const s = g.studioOf(u.id); if (s) { assert.ok(headcount(s) <= seats(s.floors)); for (const d of DEPT_IDS) assert.equal(s.dept[d].n, s.people.filter((p) => p.d === d).length); } assert.ok(u.resumes >= 0); }
+  for (const u of users) { const s = g.studioOf(u.id); if (s) { assert.ok(headcount(s) <= seats(s.floors)); for (const d of DEPT_IDS) assert.equal(s.dept[d].n, s.people.filter((p) => p.d === d).length); } assert.ok(u.gems >= 0); }
   for (const u of users) assert.ok(u.cash >= 0 && Number.isFinite(g.networth(u.id)), `${u.name} ${u.cash}`);
   for (const c of g.active()) {
     assert.ok(Number.isFinite(c.lp) && Number.isFinite(c.treasury) && (c.treasury >= 0 || c.debtUntil > 0), c.name);
@@ -531,68 +530,25 @@ test('剛開張只有老闆和一名員工；老闆不占座位、不領薪水',
   assert.equal(hireCost(c), 1200);
 });
 
-test('抽卡機率符合公布的數字，保底確實有效', () => {
-  const g = world(31), u = g.addUser('甲'), got = { R: 0, SR: 0, SSR: 0 };
-  u.resumes = 1e6;
-  let sr = 0, ssr = 0;
-  for (let i = 0; i < 20_000; i++) {
-    const { rarity } = talentById.get(draw(g, u.id, 1)[0]!.id)!;
-    got[rarity]++;
-    sr = rarity === 'R' ? sr + 1 : 0;
-    ssr = rarity === 'SSR' ? 0 : ssr + 1;
-    assert.ok(sr < GACHA.srPity && ssr < GACHA.ssrPity);
-  }
-  assert.ok(got.SSR / 20_000 > RARITY.SSR.rate && got.SSR / 20_000 < RARITY.SSR.rate + 0.015, `傳說 ${got.SSR / 20_000}`);
-  assert.ok(got.SR / 20_000 > RARITY.SR.rate - 0.01 && got.SR / 20_000 < RARITY.SR.rate + 0.03, `史詩 ${got.SR / 20_000}`);
-  assert.ok(Math.abs(RARITY.R.rate + RARITY.SR.rate + RARITY.SSR.rate - 1) < 1e-9);
-});
-
-test('徵才券不夠不能抽；重複會升星，滿星退券', () => {
-  const g = world(), u = g.addUser('甲');
-  assert.equal(u.resumes, GACHA.start);
-  for (const bad of [0, 2, -1, '10', null]) throws(() => draw(g, u.id, bad), /一次只能抽/);
-  draw(g, u.id, 10);
-  const spare = u.resumes;
-  if (spare < 10) throws(() => draw(g, u.id, 10), /徵才券不夠/);
-  assert.equal(Object.keys(u.talents).length, 0); assert.ok(u.leads.length > 0, '抽到的只是履歷，要談成才會來');
-  const c = g.found(u.id, '小店', 'food'); c.floors = 9; u.resumes = 5000;
-  for (let i = 0; i < 400; i++) { draw(g, u.id, 10); if (u.leads.length) signMany(g, u.id, u.leads.map((l) => l.talent)); }
-  assert.equal(Object.keys(u.talents).length, TALENTS.length);
-  assert.ok(Object.values(u.talents).every((x) => x <= GACHA.maxStar));
-  const before = u.resumes;
-  for (let i = 0; i < 100; i++) draw(g, u.id, 10);
-  assert.ok(u.resumes < before - 400, `全部滿星後抽 1000 次，履歷只少了 ${before - u.resumes}`);
-});
-
-test('人才派駐占座位、提升獲利；倒閉後史詩傳說回到市場，星等還記得', () => {
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
-  throws(() => g.assign(u.id, 'jobs'), /不在你手上/);
-  throws(() => g.assign(u.id, 'constructor'), /不在你手上/);
-  u.talents = { jobs: 1, million: 2, cat: 1, engineer: 1, night: 1, monk: 1 };
-  const before = g.rate(c);
-  for (const id of ['jobs', 'million', 'cat', 'engineer', 'night']) g.assign(u.id, id);
-  throws(() => g.assign(u.id, 'jobs'), /已經在公司/);
-  throws(() => g.assign(u.id, 'monk'), /座位滿了/);
-  assert.equal(headcount(c), 6);
-  assert.ok(g.rate(c) > before * 2, `${before} → ${g.rate(c)}`);
-  g.recall(u.id, 'night');
-  throws(() => g.recall(u.id, 'night'), /不在公司/);
-  ruin(g, u.id, c);
-  assert.equal(c.team.length, 4, '賭輸時離職的是一般員工');
-  u.cash = 0;
-  c.pending = 0;
-  c.lastCollect = g.meta.now;
-  c.treasury = -1e9;
+test('人才占座位、提升獲利；倒閉後各自離開，先休息一天再找工作，星等跟著人走', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'), before = g.rate(c);
+  const team = (['jobs', 'million', 'cat', 'engineer'] as const).map((id) => stage(g, id, c, { star: id === 'million' ? 2 : 1 })), monk = stage(g, 'monk', null, { owner: u.id, idle: g.meta.now });
+  assert.equal(headcount(c), 5); assert.ok(g.rate(c) > before * 2, `${before} → ${g.rate(c)}`);
+  throws(() => pros.assign(g, u.id, team[0]!.id), /已經在這間公司/); throws(() => pros.assign(g, u.id, 99999), /離開這座城市/);
+  pros.assign(g, u.id, monk.id); assert.equal(headcount(c), 6); throws(() => g.hire(u.id, 'sales', true), /座位滿了/);
+  pros.bench(g, u.id, monk.id); throws(() => pros.bench(g, u.id, monk.id), /在家待命/);
+  ruin(g, u.id, c); assert.equal(c.team.length, 4, '賭輸時離職的是一般員工');
+  u.cash = 0; c.pending = 0; c.lastCollect = g.meta.now; c.treasury = -1e9;
   g.advance(c.debtUntil + 1000);
   assert.equal(c.status, 'retired');
-  assert.equal(u.talents.jobs, 1, '星等留在收藏');
-  assert.ok(u.away.includes('jobs') && u.away.includes('million') && !u.away.includes('night'), '沒在公司的人不受影響');
+  for (const p of team) { assert.equal(p.owner, null); assert.equal(pros.statusOf(g, p), 'rest'); }
+  assert.equal(pros.starsOf(team[1]!), 2, '星等跟著人走');
+  g.advance(g.meta.now + DAY + HOUR); assert.ok(team.every((p) => pros.statusOf(g, p) !== 'rest'));
 });
 
 test('貓主任會在累積滿時自動收成', () => {
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
-  u.talents = { cat: 1 };
-  g.assign(u.id, 'cat');
+  stage(g, 'cat', c, { pay: 1 });
   g.advance(g.meta.now + 40 * HOUR);
   assert.ok(c.treasury > 0 && c.totalProfit > 0);
   assert.equal(u.stats.collect, 0, '自動收成不算任務');
@@ -611,10 +567,10 @@ test('員工離職空出座位；每個人的名字固定', () => {
   assert.equal(c.people.at(-1)!.id, 3, '編號不重複使用');
 });
 
-test('每日任務給履歷、隔天重置；成就只給一次', () => {
+test('每日任務給鑽石、隔天重置；成就只給一次', () => {
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'), npcId = npc(g).id;
   g.inject(u.id, 50_000);
-  const start = u.resumes;
+  const start = u.gems;
   g.hire(u.id, 'rd');
   assert.ok(u.goals.includes('hire1'));
   g.hire(u.id, 'rd');
@@ -624,22 +580,11 @@ test('每日任務給履歷、隔天重置；成就只給一次', () => {
   g.train(u.id, 'rd');
   g.decide(u.id, offerOf(g, c, 'safe'));
   for (let i = 0; i < 2; i++) { g.advance(g.meta.now + HOUR); g.collect(u.id); }
-  u.resumes = Math.max(1, u.resumes);
-  draw(g, u.id, 1);
+  const p = stage(g, 'talker'); pros.sign(g, u.id, p.id, pros.askFor(g, u, p));
   assert.ok(g.tasks(u).list.every((x) => x.now === x.goal) && g.tasks(u).bonus);
-  assert.ok(u.resumes > start + 3);
+  assert.ok(u.gems > start + 6); assert.equal(g.dirty.gems.reduce((n, x) => n + x.amount, 0), u.gems, '每一筆都有帳本');
   g.advance(g.meta.now + DAY);
   assert.ok(g.tasks(u).list.every((x) => x.now === 0));
-});
-
-test('用公司現金買履歷：越買越貴、每天有上限', () => {
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
-  c.treasury = 1e6;
-  let last = 0;
-  for (let i = 0; i < GACHA.buyPerDay; i++) { const { cost } = g.buyResume(u.id); assert.ok(cost > last); last = cost; }
-  throws(() => g.buyResume(u.id), /明天再來/);
-  g.advance(g.meta.now + DAY);
-  g.buyResume(u.id);
 });
 
 test('已實現損益：買賣、收購、倒閉都算進去；分紅另計', () => {
@@ -698,23 +643,6 @@ test('總損益：開業估值與東山再起金不算賺的', () => {
   assert.equal(u.busts, 1);
   assert.equal(u.cash, CFG.comeback);
   assert.ok(pl() < -80_000, `賠了 ${pl()}`);
-});
-
-test('一鍵請人才上班：強的優先、不超過座位、不會重複', () => {
-  const g = world(), u = g.addUser('甲');
-  u.talents = { ontime: 1, jobs: 1, million: 1, monk: 1, cat: 1, night: 1, phone: 1 };
-  const all = Object.keys(u.talents);
-  throws(() => g.assignMany(u.id, all), /還沒有公司/);
-  const c = g.found(u.id, '阿金工坊', 'food');
-  for (const bad of [null, 'jobs', ['constructor'], ['einstein'], [1]]) throws(() => g.assignMany(u.id, bad), /不在你手上/);
-  const r = g.assignMany(u.id, [...all, ...all.slice(0, 2)]);
-  assert.equal(r.joined.length, 5);
-  assert.equal(r.waiting, 2);
-  assert.equal(r.joined[0], 'jobs');
-  assert.ok(['million', 'cat', 'night'].every((x) => r.joined.includes(x)));
-  assert.equal(headcount(c), seats(c.floors));
-  throws(() => g.assignMany(u.id, ['jobs']), /已經在公司/);
-  throws(() => g.assignMany(u.id, all), /座位滿了/);
 });
 
 test('每個人的薪水加起來就是公司的薪水支出；人才照合約，薪資水準只影響一般員工', () => {
@@ -781,7 +709,7 @@ test('台詞提到上漲的股票時一定真的有股票會漲', () => {
 test('公司現金的每一筆進出都有紀錄，加總等於公司現金', () => {
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'tech');
   g.inject(u.id, 60_000);
-  g.hire(u.id, 'rd'); g.train(u.id, 'sales'); g.build(u.id); g.move(u.id, 1, 'hr'); g.buyResume(u.id);
+  g.hire(u.id, 'rd'); g.train(u.id, 'sales'); g.build(u.id); g.move(u.id, 1, 'hr');
   g.advance(g.meta.now + 3 * HOUR);
   g.collect(u.id);
   c.floors = 5;
@@ -839,16 +767,17 @@ test('新手教學：照實際做過的事打勾，全部做完才有獎勵而�
   assert.deepEqual(g.guide(u), []);
   const c = g.found(u.id, '小店', 'food'); g.hire(u.id, 'sales', true);
   assert.deepEqual(g.guide(u), ['found', 'hire']);
-  draw(g, u.id, 10); const best = worthSigning(g, u, c).map((m) => m.id); assert.ok(best.length > 0); assert.ok(!g.guide(u)!.includes('team')); signMany(g, u.id, best); assert.ok(g.guide(u)!.includes('team'));
-  c.team = []; while (headcount(c) < seats(c.floors)) g.hire(u.id, 'sales', true);
+  const best = pros.bestPicks(g, u, c).map((p) => p.id); assert.ok(best.length > 0); pros.signMany(g, u.id, best); assert.ok(g.guide(u)!.includes('team'));
+  for (const p of pros.prosOf(g, u.id)) pros.letGo(g, u.id, p.id);
+  while (headcount(c) < seats(c.floors)) g.hire(u.id, 'sales', true);
   assert.ok(g.guide(u)!.includes('team'), '沒有座位時不會卡住');
   c.pending = 100; g.collect(u.id); g.build(u.id, true);
   assert.ok(!g.guide(u)!.includes('trade'));
   g.trade(u.id, g.active().find((x) => x.status === 'listed')!.id, 'buy', 1);
   assert.deepEqual(g.guide(u), [...GUIDE]);
-  const n = u.resumes;
+  const n = u.gems;
   assert.equal(g.endGuide(u.id).reward, GUIDE_REWARD); assert.equal(g.endGuide(u.id).reward, 0);
-  assert.equal(u.resumes, n + GUIDE_REWARD); assert.equal(g.guide(u), null);
+  assert.equal(u.gems, n + GUIDE_REWARD); assert.equal(g.guide(u), null);
 });
 
 test('新手教學：可以略過，但略過就沒有獎勵', () => {

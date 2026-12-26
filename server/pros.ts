@@ -1,0 +1,521 @@
+// 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
+import { BANK, copiesOf } from '../shared/arena.ts';
+import type { ProView } from '../shared/api.ts';
+import { CAREER, FAME, askPay, buyoutFee, careOf, dealChance, fairPay, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate } from '../shared/career.ts';
+import { DAY, HOUR, headcount, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
+import { TALENTS, basePay, talentById, type Member, type Rarity } from '../shared/talents.ts';
+import { fame } from './career.ts';
+import { need, type Company, type Game, type User } from './game.ts';
+
+/** 一份條件。user 是 null 代表電腦公司；fee 是先付的簽約金，沒被選上會退回；score 只有電腦公司用，玩家的分數每次重算。 */
+export interface Offer { user: number | null; company: number; pay: number; fee: number; score: number }
+/** 正在搶這個人。hunt：他在找工作；poach：挖別人的員工；quit：他提了離職。 */
+export interface Contest { why: 'hunt' | 'poach' | 'quit'; until: number; offers: Offer[] }
+export interface Pro {
+  id: number;
+  talent: string;
+  xp: number; // 累積上班幾小時，決定星等；跟著他自己走
+  owner: number | null; // 老闆是哪位玩家；在電腦公司上班或沒有工作時是 null
+  at: number | null; // 在哪間公司上班；有老闆但沒有上班＝在家待命
+  pay: number;
+  loy: number;
+  term: number; // 合約到期時間；0＝沒有合約
+  since: number; // 到職時間
+  rest: number; // 休息到什麼時候；0＝沒有在休息
+  idle: number; // 從什麼時候開始待命；0＝沒有
+  free: number; // 從什麼時候開始找工作
+  mood: number; // 直接談時，開價是行情的幾倍
+  lock: boolean;
+  quit: number; // 提了離職，要加到多少才留；0＝沒有
+  contest: Contest | null;
+  eye: { user: number; until: number } | null; // 主動應徵哪一位玩家
+  no: Record<number, number>; // 每位玩家殺價失敗幾次
+  stirs: number[]; // 最近被挑撥的時間
+  study: number; // 上次進修的時間
+}
+export type ProStatus = 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest';
+
+const money = (n: number) => Math.round(n).toLocaleString('zh-TW'), tenth = (x: number) => Math.ceil(x * 10 - 1e-6) / 10;
+export const nameOf = (p: Pro) => talentById.get(p.talent)!.name;
+const rarityOf = (p: Pro) => talentById.get(p.talent)!.rarity;
+export const starsOf = (p: Pro) => starOf(p.xp);
+export const prosOf = (g: Game, userId: number) => g.meta.pros.filter((p) => p.owner === userId);
+export const holds = (g: Game, userId: number, talent: string) => g.meta.pros.some((p) => p.owner === userId && p.talent === talent);
+const bossOf = (g: Game, p: Pro) => (p.owner === null ? null : g.user(p.owner));
+const firmOf = (g: Game, p: Pro) => (p.at === null ? null : g.companies.get(p.at) ?? null);
+/** 合約還綁得住他嗎？忠誠度太低時，合約形同虛設。 */
+export const isBound = (g: Game, p: Pro) => p.at !== null && p.term > g.meta.now && p.loy >= CAREER.openAt;
+export function statusOf(g: Game, p: Pro): ProStatus {
+  if (p.quit) return 'quit';
+  if (p.contest) return 'bid';
+  if (p.at === null && p.owner === null) return p.rest > g.meta.now ? 'rest' : 'hunt';
+  return isBound(g, p) ? 'bound' : 'open';
+}
+
+// ───────── 行情與分數 ─────────
+
+/** 電腦公司的形象固定在 45～80 之間。 */
+const npcBrand = (c: Company) => 45 + ((c.id * 37) % 36);
+/** 這位玩家名下，他去了最能賺的那間公司；不能開小公司來便宜請人。 */
+export function bestFirm(g: Game, u: User, p: Pro) {
+  const star = starsOf(p);
+  return g.studiosOf(u.id).reduce<{ c: Company | null; v: number }>((a, c) => { const v = talentValue(c, p.talent, star); return !a.c || v > a.v ? { c, v } : a; }, { c: null, v: 0 });
+}
+/** 對這位玩家來說的行情：公司越大，本來就該給越多。 */
+export const fairFor = (g: Game, u: User, p: Pro) => fairPay(bestFirm(g, u, p).c, p.talent, starsOf(p));
+/** 直接談的開價。 */
+export const askFor = (g: Game, u: User, p: Pro) => askPay(fairFor(g, u, p), p.mood, bestFirm(g, u, p).c?.brand ?? 50, p.eye?.user === u.id);
+const scoreOf = (g: Game, p: Pro, o: Offer) => {
+  const c = g.companies.get(o.company);
+  if (o.user === null || !c) return o.score;
+  return offerScore(p.talent, o.pay / fairFor(g, g.user(o.user), p), c.brand, c.tired) + Math.round(g.dog(o.user) * 20); // 小公司有夢最美，加一點分
+};
+/** 他對現在這間公司打的分數。 */
+function stayOf(g: Game, p: Pro, pay = p.pay) {
+  const c = firmOf(g, p), u = bossOf(g, p);
+  if (!c) return u ? 40 : 0; // 在家待命的人很容易被帶走
+  return c.kind === 'npc' ? stayScore(p.talent, pay / fairPay(null, p.talent, starsOf(p)), npcBrand(c), 30, p.loy) : stayScore(p.talent, pay / fairPay(c, p.talent, starsOf(p)), c.brand, c.tired, p.loy);
+}
+/** 自動留人最多加到多少。 */
+export function guardLimit(g: Game, p: Pro) {
+  const c = firmOf(g, p);
+  return round2(Math.max(basePay(p.talent) * CAREER.guardBase, c && c.kind === 'studio' ? talentValue(c, p.talent, starsOf(p)) * CAREER.guard : 0));
+}
+/** 要加到多少，他才會覺得留下來比較好。加太多也留不住時回傳 null。 */
+function payToStay(g: Game, p: Pro, best: number) {
+  const top = fairPay(firmOf(g, p)?.kind === 'studio' ? firmOf(g, p) : null, p.talent, starsOf(p)) * 1.85;
+  for (let pay = p.pay; pay <= top * 1.05; pay = pay * 1.04 + 0.05) if (stayOf(g, p, pay) > best) return round2(tenth(pay));
+  return null;
+}
+
+// ───────── 進出公司 ─────────
+
+/** 公司的人才名單以人才池為準。 */
+function sync(g: Game, id: number | null) {
+  const c = id === null ? null : g.companies.get(id);
+  if (!c || c.kind !== 'studio' || c.status === 'retired') return;
+  c.team = g.meta.pros.filter((p) => p.at === id && p.owner === c.ownerId).map((p) => ({ id: p.talent, star: starsOf(p), pay: p.pay }));
+  g.recount(c);
+}
+export const syncAll = (g: Game) => { for (const c of g.companies.values()) if (c.kind === 'studio') sync(g, c.id); };
+const refund = (g: Game, p: Pro, o: Offer) => { const c = g.companies.get(o.company); if (o.user !== null && o.fee && c && c.status !== 'retired' && c.ownerId === o.user) g.fund(c, o.fee, `${nameOf(p)}的簽約金退回`, 'back'); };
+function cancel(g: Game, p: Pro, except: Offer | null = null) {
+  for (const o of p.contest?.offers ?? []) if (o !== except) refund(g, p, o);
+  p.contest = null;
+  p.quit = 0;
+}
+/** 離開現在的公司。rest：要不要先休息一天。 */
+export function leave(g: Game, p: Pro, rest: boolean) {
+  const old = p.at, boss = p.owner;
+  cancel(g, p);
+  Object.assign(p, { owner: null, at: null, term: 0, lock: false, idle: 0, eye: null, no: {}, loy: 60, rest: rest ? g.meta.now + CAREER.restMs : 0, free: g.meta.now, mood: newMood(g) });
+  sync(g, old);
+  if (boss !== null) g.onUserChange(boss);
+}
+const newMood = (g: Game) => round2(CAREER.mood[0]! + (CAREER.mood[1]! - CAREER.mood[0]!) * g.rng.uniform());
+/** 到新公司報到；沒有座位就先在家待命。 */
+function join(g: Game, p: Pro, c: Company, pay: number, loy: number) {
+  const old = p.at, boss = p.owner, room = c.kind === 'npc' || headcount(c) < seats(c.floors);
+  Object.assign(p, { owner: c.kind === 'npc' ? null : c.ownerId, at: room ? c.id : null, idle: room ? 0 : g.meta.now, pay: round2(pay), loy, term: g.meta.now + CAREER.termMs, since: g.meta.now, rest: 0, lock: false, quit: 0, contest: null, eye: null, no: {} });
+  if (old !== null) sync(g, old);
+  if (room) sync(g, c.id);
+  if (boss !== null) g.onUserChange(boss);
+  if (p.owner !== null) {
+    const u = g.user(p.owner);
+    if (!u.met.includes(p.talent)) u.met.push(p.talent);
+    g.dirty.users.add(u.id);
+    g.onUserChange(u.id);
+    if (rarityOf(p) === 'SSR') g.event('talent', 'up', `傳說人才「${nameOf(p)}」加入「${c.name}」`, c);
+  }
+  return room;
+}
+
+const find = (g: Game, id: unknown) => { const p = g.meta.pros.find((x) => x.id === id); need(p, '他已經離開這座城市了'); return p; };
+const mine = (g: Game, userId: number, id: unknown) => { const p = find(g, id); need(p.owner === userId, '這位人才不在你手上'); return p; };
+/** 為什麼現在動不了別人的員工；可以的話回傳 null。 */
+function stuck(g: Game, p: Pro): string | null {
+  const u = bossOf(g, p);
+  if (p.lock) return '老闆把他鎖定了，現在挖不動';
+  if (g.meta.now - p.since < CAREER.settleMs) return `他剛到職，${Math.ceil((CAREER.settleMs - (g.meta.now - p.since)) / HOUR)} 小時後才挖得動`;
+  if (u && g.shielded(u)) return '他的老闆還在保護期';
+  if (u && g.meta.now - u.poachedAt < CAREER.victimMs) return '他的老闆今天已經被挖走一位，明天再來';
+  return null;
+}
+/** 出手找人之前共同的檢查。 */
+function ready(g: Game, userId: number, p: Pro) {
+  const u = g.user(userId), c = g.ownStudio(userId);
+  need(p.owner !== userId, '他已經是你的人了');
+  need(!holds(g, userId, p.talent), `你已經有一位${nameOf(p)}了`);
+  need(!g.shielded(u), '保護期間不能找別人的員工');
+  need(p.rest <= g.meta.now, '他想先休息，還不找工作');
+  need(!p.eye || p.eye.user === userId, '他正在跟別家公司談');
+  return { u, c };
+}
+
+// ───────── 直接談 ─────────
+
+/** 可以直接談的人：找工作中的稀有人才，或主動來應徵你的人。 */
+const direct = (g: Game, userId: number, p: Pro) => statusOf(g, p) === 'hunt' && (p.eye ? p.eye.user === userId : rarityOf(p) === 'R');
+export function sign(g: Game, userId: number, id: unknown, rawPay: unknown) {
+  const p = find(g, id), { u, c } = ready(g, userId, p), ask = askFor(g, u, p), brand = bestFirm(g, u, p).c?.brand ?? 50;
+  need(direct(g, userId, p), statusOf(g, p) === 'hunt' ? '這麼搶手的人要公開搶，先開出你的條件' : '他現在沒有在找工作');
+  need((p.no[userId] ?? 0) < CAREER.tries, '他不想再跟你談了');
+  need(typeof rawPay === 'number' && Number.isFinite(rawPay) && rawPay > 0 && rawPay <= 1e5, '請輸入薪水');
+  const pay = round2(Math.min(rawPay, ask * 3)), chance = dealChance(pay, ask, brand);
+  need(chance > 0, `太低了，至少要開到每小時 ${tenth(ask * CAREER.low)}`);
+  g.count(userId, 'scout');
+  if (chance < 1 && g.rng.uniform() >= chance) {
+    p.no[userId] = (p.no[userId] ?? 0) + 1;
+    const left = CAREER.tries - p.no[userId]!;
+    if (!left) p.eye = null;
+    return { state: left ? 'refused' as const : 'gone' as const, left };
+  }
+  const start = p.eye ? CAREER.start.walk : CAREER.start.ask, working = join(g, p, c, pay, Math.round(Math.max(35, Math.min(90, start * Math.min(1.2, pay / ask)))));
+  g.count(userId, 'sign');
+  return { state: 'signed' as const, left: 0, working };
+}
+/** 能直接談、而且照開價簽下來會讓公司多賺的人。 */
+export function bestPicks(g: Game, u: User, c: Company): Pro[] {
+  const list = g.meta.pros.filter((p) => direct(g, u.id, p) && !holds(g, u.id, p.talent) && (p.no[u.id] ?? 0) < CAREER.tries).sort((a, b) => a.mood - b.mood), unique = list.filter((p, i) => list.findIndex((x) => x.talent === p.talent) === i);
+  const picks = worthHiring(c, unique.map((p): Member => ({ id: p.talent, star: starsOf(p), pay: askFor(g, u, p) })), seats(c.floors) - headcount(c), g.cycle(c.industry) * g.boost(c));
+  return picks.map((m) => unique.find((p) => p.talent === m.id)!);
+}
+/** 一次簽下多位，全部照他們開的條件。 */
+export function signMany(g: Game, userId: number, ids: unknown) {
+  need(Array.isArray(ids) && ids.length > 0 && ids.length <= 40, '請選擇人才');
+  const u = g.user(userId), c = g.ownStudio(userId), joined: string[] = [];
+  for (const id of new Set(ids)) {
+    const p = g.meta.pros.find((x) => x.id === id);
+    if (!p || !direct(g, userId, p) || holds(g, userId, p.talent) || headcount(c) >= seats(c.floors)) continue;
+    sign(g, userId, p.id, askFor(g, u, p));
+    joined.push(p.talent);
+  }
+  need(joined.length, headcount(c) >= seats(c.floors) ? '座位滿了，先加蓋樓層' : '他們都被別家公司簽走了');
+  return { joined };
+}
+
+// ───────── 搶人 ─────────
+
+/** 最低要開多少。 */
+const minPay = (g: Game, u: User, p: Pro) => (p.at === null && p.owner === null ? tenth(fairFor(g, u, p) * CAREER.low) : tenth(p.pay * (p.quit ? 1 : CAREER.raise)));
+/** 開出條件：找工作中的史詩與傳說、想跳槽的人、提了離職的人都用這個。 */
+export function offer(g: Game, userId: number, id: unknown, rawPay: unknown) {
+  const p = find(g, id), { u, c } = ready(g, userId, p), status = statusOf(g, p), poach = p.at !== null || p.owner !== null, best = bestFirm(g, u, p);
+  need(!direct(g, userId, p), '他可以直接談，不用搶');
+  need(status !== 'bound', '他還有合約。可以強制收買，或先讓他對老闆失望');
+  if (poach && !p.contest) { const why = stuck(g, p); need(!why, why ?? ''); }
+  need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能搶人');
+  need(typeof rawPay === 'number' && Number.isFinite(rawPay) && rawPay <= 1e5, '請輸入薪水');
+  const pay = round2(rawPay), low = minPay(g, u, p), old = p.contest?.offers.find((o) => o.user === userId) ?? null, fee = signingOf(pay, poach ? best.v : 0);
+  need(pay >= low, `至少要開到每小時 ${low}`);
+  need(!old || pay > old.pay, '新的條件要比上次好');
+  need(c.treasury + (old && old.company === c.id ? old.fee : 0) >= fee, `公司現金不夠付簽約金 ${money(fee)}`);
+  const k = (p.contest ??= { why: poach ? 'poach' : 'hunt', until: g.meta.now + (poach ? CAREER.poachMs : CAREER.huntMs), offers: [] }), before = [...k.offers].sort((a, b) => scoreOf(g, p, b) - scoreOf(g, p, a))[0];
+  if (old) { refund(g, p, old); k.offers = k.offers.filter((o) => o !== old); }
+  g.fund(c, -fee, `搶${nameOf(p)}的簽約金`);
+  const mineNow: Offer = { user: userId, company: c.id, pay, fee, score: 0 };
+  k.offers.push(mineNow);
+  if (k.why !== 'quit' && k.until - g.meta.now < CAREER.lateMs) k.until = g.meta.now + CAREER.lateMs;
+  g.count(userId, 'scout', ...(poach && !old ? ['poach' as const] : []));
+  const score = scoreOf(g, p, mineNow), rivals = k.offers.filter((o) => o !== mineNow).map((o) => scoreOf(g, p, o)), lead = rivals.every((x) => x < score);
+  if (lead && before && before.user !== null && before.user !== userId) g.notice(before.user, `「${c.name}」搶${nameOf(p)}的條件超過你了`, 'down', { tab: 'talent' });
+  if (poach && !old && p.owner !== null) g.notice(p.owner, `「${c.name}」在挖你的${nameOf(p)}，${Math.round((k.until - g.meta.now) / HOUR)} 小時內可以加薪留人`, 'down', { tab: 'talent' });
+  g.onUserChange(userId);
+  return { score, lead, stay: k.why === 'poach' ? stayOf(g, p) : null, until: k.until };
+}
+/** 時間到了，他做決定。 */
+function settle(g: Game, p: Pro) {
+  const k = p.contest!, good = (o: Offer) => { const c = g.companies.get(o.company); return c && c.status !== 'retired' && (o.user === null ? c.kind === 'npc' : c.ownerId === o.user && !holds(g, o.user, p.talent)); };
+  const rank = k.offers.filter(good).map((o) => ({ o, s: scoreOf(g, p, o) })).sort((a, b) => b.s - a.s), top = rank[0], name = nameOf(p), boss = bossOf(g, p), tell = (o: Offer, text: string, tone: 'up' | 'down') => { if (o.user !== null) g.notice(o.user, text, tone, { tab: 'talent' }); };
+  if (!top) {
+    if (k.why === 'quit') { if (boss) g.notice(boss.id, `${name}離職了，先去休息一天`, 'down', { tab: 'talent' }); const at = firmOf(g, p); leave(g, p, true); fame(g, at, FAME.quit); } else cancel(g, p);
+    return;
+  }
+  if (k.why === 'poach') {
+    const stay = stayOf(g, p), need2 = top.s > stay ? payToStay(g, p, top.s) : p.pay, npc = p.owner === null, limit = npc ? fairPay(null, p.talent, starsOf(p)) * (1.15 + ((p.id * 7) % 30) / 100) : boss!.guard ? guardLimit(g, p) : 0;
+    if (top.s <= stay || (need2 !== null && need2 <= limit)) { // 他決定留下來
+      for (const o of k.offers) tell(o, `${name}決定留在原公司，簽約金退回`, 'down');
+      if (need2 !== null && need2 > p.pay) { if (boss) g.notice(boss.id, `有人想挖${name}，自動加薪到每小時 ${need2} 把人留下來了`, 'down', { tab: 'talent' }); p.pay = need2; }
+      cancel(g, p);
+      Object.assign(p, { loy: Math.min(100, p.loy + 8), term: Math.max(p.term, g.meta.now + CAREER.termMs), since: g.meta.now });
+      return sync(g, p.at);
+    }
+  }
+  const c = g.companies.get(top.o.company)!;
+  for (const o of k.offers) if (o !== top.o) tell(o, `${name}選了「${c.name}」，簽約金退回`, 'down');
+  cancel(g, p, top.o);
+  if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `${name}跳槽到「${c.name}」了`, 'down', { tab: 'talent' }); }
+  const pay = top.o.user === null ? fairPay(null, p.talent, starsOf(p)) * Math.max(0.9, top.o.pay) : top.o.pay, working = join(g, p, c, pay, k.why === 'poach' ? CAREER.start.poach : CAREER.start.won);
+  if (top.o.user !== null) { g.count(top.o.user, 'won'); g.notice(top.o.user, `搶到${name}了${working ? '，已經到公司報到' : '。公司座位滿了，他只等你一天'}`, 'up', { tab: 'talent' }); }
+  if (k.why !== 'hunt' || rarityOf(p) === 'SSR') g.event('talent', null, `${name}被「${c.name}」搶走了`, c);
+}
+
+/** 強制收買：替他付清違約金，馬上過來，對方不能留人；但是人不一定甘願。 */
+const buyoutPay = (p: Pro) => tenth(p.pay * 1.5);
+export const buyoutCost = (g: Game, u: User, p: Pro) => buyoutFee(signingOf(buyoutPay(p), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now);
+export function buyout(g: Game, userId: number, id: unknown) {
+  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = stuck(g, p), name = nameOf(p);
+  need(p.at !== null || p.owner !== null, '他沒有工作，不用收買');
+  need(!why, why ?? '');
+  need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能強制收買');
+  const cost = buyoutCost(g, u, p), pay = buyoutPay(p), [lo, hi] = CAREER.start.buyout as [number, number], loy = Math.round(lo + (hi - lo) * g.rng.uniform());
+  need(c.treasury >= cost, `公司現金不夠付違約金 ${money(cost)}`);
+  g.fund(c, -cost, `強制收買${name}`);
+  cancel(g, p);
+  if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `「${c.name}」付清違約金，把${name}強制收買走了`, 'down', { tab: 'talent' }); }
+  join(g, p, c, pay, loy);
+  fame(g, c, FAME.buyout);
+  g.count(userId, 'scout', 'poach', 'won');
+  g.event('talent', null, `「${c.name}」砸錢強制收買${name}`, c);
+  return { cost, pay, loy };
+}
+/** 挑撥：放話讓他對現任老闆失望。忠誠度夠低時，合約就綁不住他。 */
+export function stir(g: Game, userId: number, id: unknown) {
+  const p = find(g, id), { u } = ready(g, userId, p), at = firmOf(g, p), why = stuck(g, p), home = g.studiosOf(userId).find((c) => c.status === 'listed') ?? null, name = nameOf(p);
+  need(at, '他現在沒有在上班');
+  need(!why, why ?? '');
+  g.needFighter(u);
+  p.stirs = p.stirs.filter((t) => g.meta.now - t < DAY);
+  need(p.stirs.length < CAREER.stir.perDay, '他今天已經聽太多閒話了，明天再來');
+  g.spendEarned(u, stirCost(g, u, p), 'ad', at);
+  const { rng } = g, [lo, hi] = CAREER.stir.hit as [number, number], hit = Math.round(lo + (hi - lo) * rng.uniform()), caught = rng.uniform() < CAREER.stir.caught;
+  p.loy = Math.max(0, p.loy - hit);
+  p.stirs.push(g.meta.now);
+  if (caught) { fame(g, home, FAME.stir); g.event('expose', 'down', `${u.name}私下對「${at.name}」的員工放話，被人錄音了`, home); }
+  if (p.owner !== null) g.notice(p.owner, caught ? `${u.name}在挑撥你的${name}，忠誠度掉到 ${Math.round(p.loy)}` : `有人在跟你的${name}說閒話，忠誠度掉到 ${Math.round(p.loy)}`, 'down', { tab: 'talent' });
+  g.onUserChange(userId);
+  return { hit, caught, loy: Math.round(p.loy), open: !isBound(g, p) };
+}
+const stirCost = (g: Game, u: User, p: Pro) => { const c = firmOf(g, p); return stirFee(p.pay, c && c.kind === 'studio' ? talentValue(c, p.talent, starsOf(p)) : bestFirm(g, u, p).v * 0.5); };
+
+// ───────── 照顧自己的人 ─────────
+
+export function assign(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id), c = g.ownStudio(userId), old = p.at;
+  need(old !== c.id, '他已經在這間公司上班了');
+  need(headcount(c) < seats(c.floors), '座位滿了，先加蓋樓層或請一名員工離職');
+  p.at = c.id; p.idle = 0;
+  sync(g, old); sync(g, c.id);
+}
+/** 請他先回家待命；超過一天沒上班，他就會去找別的工作。 */
+export function bench(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id), old = p.at;
+  need(old !== null, '他本來就在家待命');
+  p.at = null; p.idle = g.meta.now;
+  sync(g, old);
+}
+export function raise(g: Game, userId: number, id: unknown, pay: unknown) {
+  const p = mine(g, userId, id);
+  need(typeof pay === 'number' && Number.isFinite(pay) && pay <= 1e5 && round2(pay) > p.pay, `要比現在的 ${p.pay} 高`);
+  p.loy = Math.min(100, p.loy + Math.min(25, 50 * (pay / p.pay - 1)));
+  p.pay = round2(pay);
+  if (p.quit && p.pay >= p.quit) keep(g, p);
+  sync(g, p.at);
+  return { loy: Math.round(p.loy) };
+}
+/** 把正在上班、薪水低於行情的人一次加到行情。 */
+export function raiseAll(g: Game, userId: number) {
+  const list = prosOf(g, userId).map((p) => ({ p, c: firmOf(g, p) })).filter((x) => x.c).map(({ p, c }) => ({ p, fair: fairPay(c, p.talent, starsOf(p)) })).filter((x) => x.fair > x.p.pay);
+  need(list.length, '大家的薪水都不低於行情');
+  for (const x of list) raise(g, userId, x.p.id, x.fair);
+  return { n: list.length };
+}
+/** 簽長約：先付一筆簽約獎金，兩週內別人只能用買斷的。 */
+export function renew(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id), c = g.ownStudio(userId), cost = Math.round(p.pay * CAREER.longFee);
+  need(!p.contest, '先處理完別人的挖角');
+  need(p.loy >= CAREER.quitAt, '他現在不想簽，先加薪或讓他休息');
+  need(p.term - g.meta.now < CAREER.longMs - DAY, '他的合約還很長');
+  need(c.treasury >= cost, `公司現金不夠付簽約獎金 ${money(cost)}`);
+  g.fund(c, -cost, `${nameOf(p)}的長約獎金`);
+  p.term = g.meta.now + CAREER.longMs; p.loy = Math.min(100, p.loy + 6);
+  return { cost };
+}
+export const studyCost = (g: Game, p: Pro) => { const c = firmOf(g, p); return Math.max(CAREER.study.min, Math.round((p.pay + (c ? talentValue(c, p.talent, starsOf(p)) : 0)) * CAREER.study.cost)); };
+/** 送他去進修：等於多上好幾小時的班，比較快升星。一天一次。 */
+export function study(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id), c = firmOf(g, p), cost = studyCost(g, p), star = starsOf(p);
+  need(c, '要先來上班才能進修');
+  need(star < CAREER.xp.length, '他已經滿星了');
+  need(g.meta.now - p.study >= DAY, '一天只能進修一次');
+  need(c.treasury >= cost, `公司現金不夠，需要 ${money(cost)}`);
+  g.fund(c, -cost, `${nameOf(p)}的進修費`);
+  p.study = g.meta.now; p.loy = Math.min(100, p.loy + 4);
+  grow(g, p, CAREER.study.hours);
+  return { cost, star: starsOf(p), up: starsOf(p) > star };
+}
+function grow(g: Game, p: Pro, hours: number) {
+  const star = starsOf(p);
+  p.xp = round2(p.xp + hours);
+  if (starsOf(p) === star) return;
+  sync(g, p.at);
+  if (p.owner !== null) g.notice(p.owner, `${nameOf(p)}升到 ${starsOf(p)} 星了`, 'up', { tab: 'talent' });
+}
+function keep(g: Game, p: Pro) {
+  for (const o of p.contest?.offers ?? []) if (o.user !== null) g.notice(o.user, `${nameOf(p)}被原公司慰留了，簽約金退回`, 'down', { tab: 'talent' });
+  cancel(g, p);
+  Object.assign(p, { loy: Math.max(55, p.loy + 25), term: g.meta.now + CAREER.termMs });
+}
+/** 慰留提離職的人：照他要的加薪。 */
+export function stay(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id);
+  need(p.quit, '他沒有要離職');
+  p.pay = Math.max(p.pay, p.quit);
+  keep(g, p);
+  sync(g, p.at);
+}
+/** 放人：有人在挖就讓他過去，沒有就回到市場找工作。 */
+export function letGo(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id);
+  if (p.contest?.offers.length) { p.contest.why = 'quit'; return settle(g, p); }
+  leave(g, p, false);
+}
+export function toggleLock(g: Game, userId: number, id: unknown) {
+  const p = mine(g, userId, id);
+  if (!p.lock) { need(prosOf(g, userId).filter((x) => x.lock).length < CAREER.locks, `最多鎖定 ${CAREER.locks} 位`); need(!p.contest, '已經有人在挖他了'); }
+  p.lock = !p.lock;
+}
+export function setGuard(g: Game, userId: number, on: unknown) {
+  g.user(userId).guard = on === true;
+  g.dirty.users.add(userId);
+}
+
+// ───────── 公司換手與倒閉 ─────────
+
+/** 公司換老闆：人才跟著公司走；新老闆已經有同一位的，就回到市場。沒有新老闆＝之後在電腦公司上班。 */
+export function handPros(g: Game, c: Company, buyer: User | null) {
+  for (const p of g.meta.pros.filter((x) => x.at === c.id)) {
+    if (buyer && holds(g, buyer.id, p.talent)) { leave(g, p, false); continue; }
+    cancel(g, p);
+    Object.assign(p, { owner: buyer?.id ?? null, loy: CAREER.start.moved, term: g.meta.now + CAREER.termMs, since: g.meta.now, lock: false });
+    if (buyer && !buyer.met.includes(p.talent)) buyer.met.push(p.talent);
+  }
+}
+export function scatter(g: Game, c: Company) { for (const p of g.meta.pros.filter((x) => x.at === c.id)) leave(g, p, true); }
+
+// ───────── 人才池 ─────────
+
+function spawn(g: Game, talent: string, o: Partial<Pro> = {}): Pro {
+  const p: Pro = { id: ++g.meta.serial, talent, xp: 0, owner: null, at: null, pay: basePay(talent), loy: 60, term: 0, since: 0, rest: 0, idle: 0, free: g.meta.now, mood: newMood(g), lock: false, quit: 0, contest: null, eye: null, no: {}, stirs: [], study: 0, ...o };
+  g.meta.pros.push(p);
+  return p;
+}
+/** 在電腦公司上班的樣子。 */
+function atNpc(g: Game, p: Pro, c: Company) {
+  Object.assign(p, { at: c.id, owner: null, loy: 40 + Math.round(40 * g.rng.uniform()), term: g.rng.uniform() < 0.75 ? g.meta.now + CAREER.termMs * g.rng.uniform() : 0, since: g.meta.now - 9 * DAY, idle: 0, rest: 0, contest: null, eye: null });
+  p.pay = round2(fairPay(null, p.talent, starsOf(p)) * (0.95 + 0.35 * g.rng.uniform()));
+}
+const npcs = (g: Game) => g.active().filter((c) => c.kind === 'npc' && c.status === 'listed');
+/** 人才池改版前的存檔：公司裡原本的人才照星等留下來。 */
+export function adopt(g: Game) {
+  for (const c of g.companies.values()) if (c.kind === 'studio' && c.status !== 'retired' && c.ownerId !== null) for (const m of c.team)
+    if (!holds(g, c.ownerId, m.id)) { spawn(g, m.id, { xp: CAREER.xp[m.star - 1] ?? 0, owner: c.ownerId, at: c.id, pay: m.pay ?? basePay(m.id), term: g.meta.now + CAREER.termMs, since: g.meta.now }); const u = g.user(c.ownerId); if (!u.met.includes(m.id)) u.met.push(m.id); }
+  fillPool(g, true);
+  syncAll(g);
+}
+/** 人數不夠時補上：傳說各一位、史詩看玩家人數、稀有隨時有幾位在找工作。 */
+export function fillPool(g: Game, first = false) {
+  const { pros } = g.meta, { rng } = g, count = new Map<string, number>();
+  for (const p of pros) count.set(p.talent, (count.get(p.talent) ?? 0) + 1);
+  const xp = () => { const r = rng.uniform(); return r < 0.5 ? 0 : r < 0.8 ? 30 : r < 0.95 ? 110 : 280; };
+  for (const t of TALENTS) if (t.rarity !== 'R') for (let n = count.get(t.id) ?? 0; n < copiesOf(t.rarity, g.users.size); n++) {
+    const p = spawn(g, t.id, { xp: xp() }), firms = npcs(g);
+    if (first && firms.length && rng.uniform() < (t.rarity === 'SSR' ? 0.75 : 0.6)) atNpc(g, p, g.pick(firms));
+  }
+  const hunting = pros.filter((p) => rarityOf(p) === 'R' && statusOf(g, p) === 'hunt'), dept = (p: Pro) => talentById.get(p.talent)!.dept, add = (d?: string) => { const same = TALENTS.filter((t) => t.rarity === 'R' && (!d || t.dept === d) && !hunting.some((p) => p.talent === t.id)); if (same.length) hunting.push(spawn(g, g.pick(same).id, { xp: xp() * (rng.uniform() < 0.5 ? 1 : 0) })); };
+  while (hunting.filter((p) => dept(p) === 'sales').length < 2) add('sales');
+  while (hunting.filter((p) => dept(p) === 'rd').length < 1) add('rd');
+  while (hunting.length < 7) add();
+}
+/** 離開城市：找工作太久、又不缺人的稀有人才。 */
+function thin(g: Game) {
+  const old = g.meta.pros.filter((p) => rarityOf(p) === 'R' && statusOf(g, p) === 'hunt' && !p.eye && g.meta.now - p.free > 2 * DAY);
+  const settled = g.meta.pros.filter((p) => rarityOf(p) === 'R' && p.owner === null && p.at !== null && !p.contest); // 電腦公司裡的稀有人才最多留 12 位，其他的搬走了
+  const gone = new Set([...old, ...settled.slice(0, Math.max(0, settled.length - 12))].map((p) => p.id));
+  if (gone.size) g.meta.pros = g.meta.pros.filter((p) => !gone.has(p.id));
+}
+
+/** 電腦公司也會搶人。 */
+function npcMoves(g: Game, p: Pro, h: number) {
+  const { rng } = g, rare: Rarity = rarityOf(p), chance = (perHour: number) => rng.uniform() < 1 - Math.exp(-perHour * h), k = p.contest, status = statusOf(g, p);
+  const bid = (ratio: number, c: Company) => { const s = offerScore(p.talent, ratio, npcBrand(c), 30); return { user: null, company: c.id, pay: ratio, fee: 0, score: s }; };
+  if (status === 'hunt' && !p.eye) {
+    const firms = npcs(g);
+    if (!firms.length) return;
+    if (rare === 'R') { if (g.meta.now - p.free > 6 * HOUR && chance(0.03)) atNpc(g, p, g.pick(firms)); } else if (chance(0.03)) { const c = g.pick(firms); p.contest = { why: 'hunt', until: g.meta.now + CAREER.huntMs, offers: [bid(0.8 + 0.4 * rng.uniform(), c)] }; if (rare === 'SSR') g.event('talent', null, `「${c.name}」開始搶傳說人才「${nameOf(p)}」`, c); }
+  } else if (k && k.why !== 'poach' && chance(rare === 'SSR' ? 0.4 : 0.25)) {
+    const own = k.offers.filter((o) => o.user === null), top = Math.max(0, ...k.offers.map((o) => scoreOf(g, p, o)));
+    if (own.length < 2) { const firms = npcs(g).filter((c) => c.id !== p.at && !own.some((o) => o.company === c.id)); if (firms.length) k.offers.push(bid(0.8 + 0.5 * rng.uniform(), g.pick(firms))); } else {
+      const o = g.pick(own), c = g.companies.get(o.company);
+      if (c && o.score < top && o.pay < 1.45) Object.assign(o, bid(Math.min(1.5, o.pay + 0.06 + 0.12 * rng.uniform()), c));
+    }
+    const lead = [...k.offers].sort((a, b) => scoreOf(g, p, b) - scoreOf(g, p, a))[0]!;
+    if (lead.user === null && lead.score > top) for (const o of k.offers) if (o.user !== null) g.notice(o.user, `「${g.companies.get(lead.company)!.name}」搶${nameOf(p)}的條件超過你了`, 'down', { tab: 'talent' });
+  }
+}
+/** 每小時：心情、經驗、合約與離職。 */
+function mood(g: Game, p: Pro, h: number) {
+  const { now } = g.meta, { rng } = g, c = firmOf(g, p), u = bossOf(g, p);
+  if (!c) return;
+  const npc = c.kind === 'npc';
+  grow(g, p, npc ? h * 0.5 : h);
+  const fair = fairPay(npc ? null : c, p.talent, starsOf(p)), goal = npc ? 48 + ((p.id * 13) % 28) : loyaltyGoal(p.pay, fair, c.brand, c.tired);
+  p.loy = round2(p.loy + (goal - p.loy) * (1 - (1 - CAREER.drift) ** h));
+  if (npc && rng.uniform() < 0.016 * h) p.loy = Math.max(5, p.loy - 20 - 25 * rng.uniform()); // 電腦公司的員工偶爾也會對公司失望
+  if (p.contest) return;
+  if (p.term && p.term <= now) {
+    if (p.loy >= CAREER.renewAt) p.term = now + CAREER.termMs;
+    else if (u?.guard && Math.max(fair, p.pay) <= guardLimit(g, p)) { p.pay = Math.max(p.pay, fair); keep(g, p); sync(g, p.at); g.log(u.id, `${nameOf(p)}合約到期，自動加薪到每小時 ${p.pay} 續約`, c, null, 'down'); } else { p.term = 0; if (u) g.notice(u.id, `${nameOf(p)}的合約到期了，他還不想續約`, 'down', { tab: 'talent' }); }
+  }
+  if (p.loy >= CAREER.quitAt || (p.term > now && p.loy >= CAREER.breakAt) || rng.uniform() >= 1 - Math.exp(-h / CAREER.quitHours)) return;
+  const ask = Math.max(round2(p.pay * 1.1), askPay(fair, 1.1, npc ? 60 : c.brand, false));
+  if (npc ? rng.uniform() < 0.4 : u!.guard && ask <= guardLimit(g, p)) { // 自動留人：沒上線也不會無緣無故少人
+    p.pay = ask; keep(g, p); sync(g, p.at);
+    if (u) g.log(u.id, `${nameOf(p)}想離職，自動加薪到每小時 ${ask} 留住他`, c, null, 'down');
+    return;
+  }
+  p.quit = ask;
+  p.contest = { why: 'quit', until: now + CAREER.quitMs, offers: [] };
+  if (u) g.notice(u.id, `${nameOf(p)}想離職：${c.tired > 55 ? '他說太累了' : '他覺得薪水太低'}。12 小時內可以慰留`, 'down', { tab: 'talent' });
+  else if (rarityOf(p) === 'SSR') g.event('talent', null, `傳說人才「${nameOf(p)}」要離開「${c.name}」了`, c);
+}
+/** 有人看到公司形象好，主動來應徵。 */
+function walkIn(g: Game, u: User) {
+  const best = g.studiosOf(u.id).sort((a, b) => b.brand - a.brand)[0], { rng } = g;
+  if (!best) return;
+  const weight = (p: Pro) => ({ R: 1, SR: 0.8, SSR: 0.25 * (best.brand / 60) })[rarityOf(p)], pool = g.meta.pros.filter((p) => statusOf(g, p) === 'hunt' && !p.eye && !holds(g, u.id, p.talent) && (p.no[u.id] ?? 0) < CAREER.tries);
+  if (!pool.length || g.meta.pros.some((p) => p.eye?.user === u.id)) return;
+  let r = rng.uniform() * pool.reduce((n, p) => n + weight(p), 0);
+  const p = pool.find((x) => (r -= weight(x)) <= 0) ?? pool.at(-1)!;
+  p.eye = { user: u.id, until: g.meta.now + CAREER.eyeMs };
+  g.notice(u.id, `${nameOf(p)}聽說「${best.name}」是好公司，主動來應徵，等你 6 小時`, 'up', { tab: 'talent' });
+}
+export function prosStep(g: Game, prev: number) {
+  const { now } = g.meta, hourly = Math.floor(now / HOUR) - Math.floor(prev / HOUR);
+  if (!g.meta.pros.length) return; // 開城前暖機，還沒有人
+  for (const p of [...g.meta.pros]) {
+    const c = firmOf(g, p);
+    if (p.at !== null && (!c || c.status === 'retired')) { leave(g, p, false); continue; }
+    if (p.rest && p.rest <= now) { p.rest = 0; p.free = now; if (rarityOf(p) === 'SSR') g.event('talent', null, `傳說人才「${nameOf(p)}」開始找工作了`); }
+    if (p.eye && p.eye.until <= now) { g.notice(p.eye.user, `${nameOf(p)}等不到你的回覆，去找別家公司了`, 'down', { tab: 'talent' }); p.eye = null; }
+    if (p.owner !== null && p.at === null && now - p.idle >= CAREER.idleMs) { g.notice(p.owner, `${nameOf(p)}一天沒班可上，去找別的工作了`, 'down', { tab: 'talent' }); leave(g, p, false); continue; }
+    if (p.contest && p.contest.until <= now) { settle(g, p); continue; }
+    if (hourly) { npcMoves(g, p, Math.min(6, hourly)); mood(g, p, hourly); }
+  }
+  if (hourly) { thin(g); for (const u of g.users.values()) if (g.rng.uniform() < 1 - Math.exp((-walkRate(Math.max(0, ...g.studiosOf(u.id).map((c) => c.brand))) * hourly) / 24)) walkIn(g, u); }
+  fillPool(g);
+}
+
+// ───────── 給畫面看的資料 ─────────
+
+export function proView(g: Game, me: User, p: Pro): ProView {
+  const c = firmOf(g, p), boss = bossOf(g, p), own = p.owner === me.id, hired = p.at !== null || p.owner !== null, k = p.contest, best = bestFirm(g, me, p), stay = own || k?.why === 'poach' || (hired && statusOf(g, p) === 'open') ? stayOf(g, p) : null;
+  const why = own ? null : holds(g, me.id, p.talent) ? '你已經有一位了' : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? stuck(g, p) : null;
+  return {
+    id: p.id, talent: p.talent, star: starsOf(p), status: statusOf(g, p), care: careOf(p.talent), mine: own, company: c?.name ?? null, companyId: p.at, boss: boss?.name ?? null, pay: p.pay, happy: p.loy >= 50, term: p.term > g.meta.now ? p.term : 0, rest: p.rest, idle: p.owner !== null && p.at === null ? p.idle + CAREER.idleMs : 0, lock: p.lock,
+    fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
+    contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null })).sort((a, b) => b.score - a.score) },
+    buyout: own || !hired ? 0 : buyoutCost(g, me, p), stir: own || !c ? 0 : stirCost(g, me, p), worth: own ? 0 : hired ? round2(best.v) : 0,
+    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
+  };
+}

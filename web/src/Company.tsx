@@ -3,17 +3,17 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { StudioView } from '../../shared/api.ts';
 import {
   CFG, DEPTS, DEPT_IDS, INDUSTRIES, INDUSTRY_IDS, WAGES, headcount, hrDiscount, marketBoost, offlineCapMs, payroll, personPay, power, revenue,
-  seats, studioRate, trainCost, worthHiring, type DeptId, type IndustryId, type Wage,
+  seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
 } from '../../shared/economy.ts';
 import { coins } from './effects.ts';
-import { talentById, type Member } from '../../shared/talents.ts';
+import { talentById } from '../../shared/talents.ts';
 import { Offer } from './Offer.tsx';
 import { Safety, Switcher, explain, slotText } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { ask } from './Modal.tsx';
-import { Bar } from './Net.tsx';
+import { Bar } from './Pool.tsx';
 import { HOURS, overtime, type Hours } from '../../shared/career.ts';
-import { HiringNote, PersonCard, TalentCard, hiring } from './Talent.tsx';
+import { PersonCard, TalentCard } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
@@ -93,22 +93,13 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
 
 /** 一次只給一個當下最有用的提示。 */
 function Tips({ s, full }: { s: StudioView; full: boolean }) {
-  const now = useStore((x) => x.now), me = useStore((x) => x.me!), mine = me.talents;
+  const now = useStore((x) => x.now), me = useStore((x) => x.me!);
   if (s.moraleUntil > now) return <p className="tip bad">剛減薪，士氣低落，產能打八折。還有 {span(s.moraleUntil - now)}。</p>;
-  const idle = Object.entries(mine).filter(([id]) => !me.away.includes(id) && !me.studios.some((x) => x.team.some((m) => m.id === id))).map(([id, star]) => ({ id, star, pay: me.pay[id] }));
-  const joining = idle.length && !full ? worthHiring(s, idle, seats(s.floors) - headcount(s), s.cycle) : [];
-  if (joining.length) return <WaitingTalents s={s} joining={joining} total={idle.length} now={now} />;
+  const idle = me.mates.filter((p) => p.idle);
+  if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set(full ? { tab: 'expand' } : { tab: 'talent', sheet: null, tall: true })}>{full ? '去加蓋' : '去安排'}</button></p>;
+  if (full && !s.buildUntil) return null;
   const next = s.status === 'listed' ? null : s.floors < CFG.ipoFloors ? `蓋到 ${CFG.ipoFloors} 層樓就能上市，還差 ${CFG.ipoFloors - s.floors} 層` : '可以上市了！上市滿一天，就能跟其他公司過招';
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;
-}
-
-/** 抽到但還沒來上班的人才，一鍵請來。 */
-function WaitingTalents({ s, joining, total, now }: { s: StudioView; joining: Member[]; total: number; now: number }) {
-  const [busy, setBusy] = useState(false), plan = hiring(s, joining, now);
-  const join = async () => { setBusy(true); if (await act('studio/assign-many', { talents: joining.map((m) => m.id) })) toast(`${joining.length} 位人才來上班了`); setBusy(false); };
-  return (
-    <div className="tip waiting"><div><b>{joining.length === total ? `${total} 位人才還沒上班` : `${total} 位人才還沒上班，先請最划算的 ${joining.length} 位`}</b><HiringNote pay={plan.pay} gain={plan.gain} /></div><button className="cta" disabled={busy} onClick={() => void join()}>請 {joining.length} 位來上班</button></div>
-  );
 }
 
 /** 這個部門現在幫了什麼忙。 */
@@ -148,7 +139,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
       {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
       {open && (
         <div className="more"><p>{DEPTS[d].about}。{size > 0 ? '點員工可以調職。' : ''}</p>
-          <div className="deck mini">{stars.map((m) => <TalentCard key={m.id} id={m.id} star={m.star} onClick={() => set({ card: { talent: m.id } })} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
+          <div className="deck mini">{stars.map((m) => <TalentCard key={m.id} id={m.id} star={m.star} onClick={() => { const p = get().me!.mates.find((x) => x.talent === m.id); if (p) set({ card: { pro: p.id } }); }} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
       )}
     </li>
   );

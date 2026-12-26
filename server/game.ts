@@ -3,20 +3,20 @@
 import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
   dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, offlineCapMs, payroll, revenue, round2, seats,
-  studioRate, trainCost, underwriteFee, weekIndex, weekStart, worthHiring,
+  studioRate, trainCost, underwriteFee, weekIndex, weekStart,
   type DeptId, type IndustryId, type Staffing, type Wage,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
-import { GACHA, TALENTS, personInfo, shared, skillSum, strongest, talentById } from '../shared/talents.ts';
+import { personInfo, skillSum, talentById } from '../shared/talents.ts';
 import { ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
 import type { Buff, Effect, Factor } from '../shared/api.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
-import { holds, lose, payOf, rosterStep, type Bond, type Lead, type Poach } from './roster.ts';
-import { careerStep, overtimeOf, worthSigning } from './career.ts';
+import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
+import { careerStep, overtimeOf } from './career.ts';
 import { HOURS, type Hours } from '../shared/career.ts';
 import { defaultLogo, validLogo, type Logo } from '../shared/logos.ts';
 import { COMPANY_NEWS, INDUSTRY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from './content.ts';
@@ -35,10 +35,6 @@ export interface User {
   baselineAt: number;
   crowns: number;
   busts: number; // 倒閉次數
-  talents: Record<string, number>; // 收藏的人才與星等；倒閉也不會消失
-  resumes: number; // 履歷，抽卡用
-  pity: { sr: number; ssr: number }; // 連續沒抽到的次數
-  bought: { day: number; n: number }; // 今天用公司現金買了幾份履歷
   daily: { day: number; count: Stats; paid: number[]; bonus: boolean };
   stats: Stats;
   goals: string[]; // 已完成的成就
@@ -48,12 +44,8 @@ export interface User {
   dayWorth: number; // 今天 00:00 的淨資產
   purse: number; // 出手預算：公司分紅、股票獲利與賣公司拿到的錢，扣掉已經花在新聞、獻金與大戰的
   safeUntil: number; // 倒閉後的保護期
-  pay: Record<string, number>; // 人才的薪水；沒寫就是底薪
-  away: string[]; // 現在不在自己手上的人才（被挖走或回到市場）；星等還記在 talents
-  moved: Record<string, number>; // 人才加入的時間
-  locks: string[]; // 鎖定、不能被挖的人才
+  met: string[]; // 合作過的人才
   guard: boolean; // 自動加薪留人
-  leads: Lead[]; // 抽到別人的員工，等待決定要不要挖
   poachedAt: number; // 上次被挖走人的時間
   sold: number; // 賣過幾間公司
   deals: { with: number; t: number }[]; // 最近跟誰買賣過公司
@@ -68,9 +60,6 @@ export interface User {
   seen: { t: number; worth: number }; // 最後在線的時間與當時的淨資產
   skipped: string[]; // 新手教學略過的步驟
   taught: boolean; // 新手教學結束了
-  bonds: Record<string, Bond>; // 每位人才的忠誠度與合約
-  quits: { talent: string; ask: number; until: number }[]; // 提了離職的人才，ask 是他要的薪水
-  stirs: { talent: string; t: number }[]; // 最近被人挑撥過的人才
 }
 
 /** 公司收支累計。put：老闆從個人現金投入；income：營收與其他進帳；spent：薪水與所有花費；raised：上市與增資拿到的錢；mine：分給老闆的錢。 */
@@ -133,9 +122,9 @@ export interface Company extends Staffing {
 
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({
-  safeUntil: 0, pay: {} as Record<string, number>, away: [] as string[], moved: {} as Record<string, number>, locks: [] as string[], guard: true, leads: [] as Lead[], poachedAt: 0,
+  safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
-  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false, bonds: {} as Record<string, Bond>, quits: [] as User['quits'], stirs: [] as User['stirs'] });
+  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
 export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
@@ -191,7 +180,7 @@ export interface Meta {
   lines: string[]; // 最近用過的新聞句子
   told: number[]; // 最近講過的趣聞，避免太快重複
   serial: number; // 挖角、新聞與大戰的流水號
-  poaches: Poach[];
+  pros: Pro[]; // 城市裡所有的人才
   battles: Battle[];
   claims: Claim[];
   pacts: Pact[];
@@ -239,7 +228,8 @@ export const int = (v: unknown, message: string, max = 1e9): number => {
 export function broken(g: Game): string | null {
   for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'brand', 'tired'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
   for (const c of g.companies.values()) for (const [k, v] of Object.entries(c.tally)) if (!Number.isFinite(v)) return `${c.name}.tally.${k}`;
-  for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems', 'resumes'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
+  for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
+  for (const p of g.meta.pros) for (const k of ['xp', 'pay', 'loy', 'mood'] as const) if (!Number.isFinite(p[k])) return `人才 ${p.talent}.${k}`;
   return Number.isFinite(g.meta.index.v) ? null : '大盤指數';
 }
 
@@ -268,7 +258,7 @@ export class Game {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, lines: [], told: [],
-    serial: 0, poaches: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
+    serial: 0, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
@@ -306,6 +296,7 @@ export class Game {
     this.live.h.delete(0);
     this.meta.gov = newGov(now);
     Object.assign(this.meta, { drifts: [], queue: [], hot: [], swan: null, nextSwan: now + (3 + 5 * this.rng.uniform()) * DAY, crises: [], nextCrisis: now + (2 + 3 * this.rng.uniform()) * DAY });
+    fillPool(this, true);
   }
 
   private blankCompany(kind: Company['kind'], name: string, industry: IndustryId, motto: string): Company {
@@ -328,7 +319,6 @@ export class Game {
     const u: User = {
       id: this.nextId.user++, name, cash: CFG.startCash, createdAt: now,
       baseline: CFG.startCash, baselineAt: now, crowns: 0, busts: 0,
-      talents: {}, resumes: GACHA.start, pity: { sr: 0, ssr: 0 }, bought: { day: 0, n: 0 },
       daily: { day: dayIndex(now), count: newStats(), paid: [], bonus: false }, stats: newStats(), goals: [], ...userDefaults(), seen: { t: now, worth: CFG.startCash },
     };
     this.users.set(u.id, u);
@@ -700,63 +690,15 @@ export class Game {
     return { cost };
   }
 
-  // ───────── 人才與抽卡 ─────────
-
-  /** 正在上班的人才，不管在哪一間。 */
-  working = (userId: number) => new Set(this.studiosOf(userId).flatMap((c) => c.team.map((m) => m.id)));
-  /** 把收藏的人才派進公司，占一個座位。 */
-  assign(userId: number, talent: unknown) {
-    const u = this.user(userId), c = this.ownStudio(userId);
-    need(typeof talent === 'string' && holds(u, talent), '這位人才不在你手上');
-    need(!this.working(userId).has(talent), '已經在公司上班了');
-    need(headcount(c) < seats(c.floors), '座位滿了，先加蓋樓層或請一名員工離職');
-    c.team.push({ id: talent, star: u.talents[talent]!, pay: payOf(u, talent) });
-    this.recount(c);
-  }
-  /** 一次請多位人才上班；座位不夠時，稀有度與星等高的優先。 */
-  assignMany(userId: number, talents: unknown) {
-    const u = this.user(userId), c = this.ownStudio(userId);
-    need(Array.isArray(talents) && talents.length <= TALENTS.length && talents.every((t) => typeof t === 'string' && holds(u, t)), '這些人才不在你手上');
-    const free = seats(c.floors) - headcount(c), list = [...new Set(talents as string[])].filter((t) => !this.working(userId).has(t)).map((id) => ({ id, star: u.talents[id]!, pay: payOf(u, id) }));
-    need(list.length, '他們都已經在公司上班了');
-    need(free > 0, '座位滿了，先加蓋樓層或請一名員工離職');
-    const joined = strongest(list, free);
-    c.team.push(...joined);
-    this.recount(c);
-    return { joined: joined.map((m) => m.id), waiting: list.length - joined.length };
-  }
-  recall(userId: number, talent: unknown) {
-    const c = this.ownStudio(userId);
-    need(c.team.some((m) => m.id === talent), '他不在公司裡');
-    c.team = c.team.filter((m) => m.id !== talent);
-    this.recount(c);
-  }
-
-  resumePrice(c: Company, u: User) {
-    const n = u.bought.day === dayIndex(this.meta.now) ? u.bought.n : 0;
-    return n >= GACHA.buyPerDay ? null : Math.round(Math.max(500, c.ema * 3) * 1.6 ** n);
-  }
-  /** 用公司現金買一份履歷，每天漲價、有上限。 */
-  buyResume(userId: number, own = false) {
-    const u = this.user(userId), c = this.ownStudio(userId), cost = this.resumePrice(c, u), day = dayIndex(this.meta.now);
-    need(cost !== null, '今天已經登太多徵才廣告了，明天再來');
-    if (own) this.cover(userId, cost);
-    this.spend(c, cost, '刊登徵才廣告');
-    u.bought = { day, n: (u.bought.day === day ? u.bought.n : 0) + 1 };
-    u.resumes++;
-    this.dirty.users.add(userId);
-    return { cost };
-  }
-
   // ───────── 新手教學 ─────────
 
   /** 已經完成（或略過）的步驟；教學結束後回傳 null。 */
   guide(u: User): GuideStep[] | null {
     if (u.taught) return null;
-    const list = this.studiosOf(u.id), s = u.stats, busy = this.working(u.id), idle = Object.keys(u.talents).filter((t) => holds(u, t)).map((id) => ({ id, star: u.talents[id]!, pay: payOf(u, id) }));
+    const list = this.studiosOf(u.id), s = u.stats;
     const done: Record<GuideStep, boolean> = {
-      found: list.length > 0, hire: s.hire > 0, draw: s.draw > 0, collect: s.collect > 0, trade: s.trade > 0,
-      team: busy.size > 0 || (s.draw > 0 && list.length > 0 && list.every((c) => !worthHiring(c, idle, seats(c.floors) - headcount(c), this.cycle(c.industry) * this.boost(c)).length && !worthSigning(this, u, c).length)), // 沒有座位，或現在沒有划算的人可以請時，不用卡在這一步
+      found: list.length > 0, hire: s.hire > 0, collect: s.collect > 0, trade: s.trade > 0,
+      team: prosOf(this, u.id).length > 0 || (list.length > 0 && list.every((c) => !bestPicks(this, u, c).length)), // 沒有座位，或現在沒有划算的人可以簽時，不用卡在這一步
       build: s.build > 0 || list.some((c) => c.floors > 1),
     };
     return GUIDE.filter((k) => done[k] || u.skipped.includes(k));
@@ -770,7 +712,8 @@ export class Game {
   /** 結束教學；全部親手做完才有獎勵，只發一次。 */
   endGuide(userId: number) {
     const u = this.user(userId), reward = !u.taught && !u.skipped.length && this.guide(u)!.length === GUIDE.length ? GUIDE_REWARD : 0;
-    u.taught = true; u.resumes += reward;
+    u.taught = true;
+    if (reward) this.addGems(u, reward, '新手教學');
     this.dirty.users.add(userId);
     return { reward };
   }
@@ -787,8 +730,8 @@ export class Game {
     const u = this.user(userId), d = this.today(u);
     for (const k of keys) { u.stats[k]++; d.count[k]++; }
     const list = tasksOf(u.id, d.day);
-    for (const i of list) if (!d.paid.includes(i) && d.count[TASKS[i]!.key] >= TASKS[i]!.goal) { d.paid.push(i); u.resumes += TASK_REWARD; }
-    if (!d.bonus && d.paid.length === list.length) { d.bonus = true; u.resumes += TASK_BONUS; }
+    for (const i of list) if (!d.paid.includes(i) && d.count[TASKS[i]!.key] >= TASKS[i]!.goal) { d.paid.push(i); this.addGems(u, TASK_REWARD, '每日任務'); }
+    if (!d.bonus && d.paid.length === list.length) { d.bonus = true; this.addGems(u, TASK_BONUS, '每日任務全部完成'); }
     this.checkGoals(u);
     this.dirty.users.add(userId);
   }
@@ -797,10 +740,10 @@ export class Game {
     return { bonus: d.bonus, list: tasksOf(u.id, d.day).map((i) => ({ text: TASKS[i]!.text, goal: TASKS[i]!.goal, now: Math.min(TASKS[i]!.goal, d.count[TASKS[i]!.key]) })) };
   }
   progress(u: User): Progress {
-    const all = this.studiosOf(u.id), owned = Object.keys(u.talents), top = (f: (c: Company) => number) => Math.max(0, ...all.map(f));
+    const all = this.studiosOf(u.id), team = prosOf(this, u.id), top = (f: (c: Company) => number) => Math.max(0, ...all.map(f));
     return {
       stats: u.stats, floors: top((c) => c.floors), staff: top(headcount), listed: all.some((c) => c.status === 'listed'), worth: this.networth(u.id), crowns: u.crowns, busts: u.busts,
-      cards: owned.length, ssr: owned.filter((id) => talentById.get(id)!.rarity === 'SSR').length, maxStar: Math.max(0, ...Object.values(u.talents)), holdings: this.holdings.get(u.id)?.size ?? 0,
+      cards: u.met.length, ssr: u.met.filter((id) => talentById.get(id)!.rarity === 'SSR').length, maxStar: Math.max(0, ...team.map(starsOf)), holdings: this.holdings.get(u.id)?.size ?? 0,
     };
   }
   private checkGoals(u: User) {
@@ -808,7 +751,7 @@ export class Game {
     const p = this.progress(u);
     for (const g of GOALS) if (!u.goals.includes(g.id) && g.done(p)) {
       u.goals.push(g.id);
-      u.resumes += g.reward;
+      this.addGems(u, g.reward, `成就：${g.name}`);
       this.dirty.users.add(u.id);
       this.onGoal(u.id, g.name, g.reward);
       this.onUserChange(u.id);
@@ -952,7 +895,7 @@ export class Game {
     }
     const listed = c.status === 'listed';
     breakPacts(this, c);
-    if (c.ownerId) for (const m of [...c.team]) if (shared(m.id)) lose(this, this.user(c.ownerId), m.id); // 史詩與傳說回到全城市場
+    scatter(this, c); // 人才各自離開，先休息一天再找工作
     this.meta.battles = this.meta.battles.filter((b) => b.companyId !== c.id);
     this.meta.claims = this.meta.claims.filter((k) => k.companyId !== c.id);
     c.team = [];
@@ -1349,8 +1292,8 @@ export class Game {
     if (rng.uniform() < (CFG.newsPerHour * dt) / HOUR) this.spawnNews();
     if (rng.uniform() < (CFG.surgesPerDay * dt) / DAY) this.spawnSurge();
     for (const c of broke) this.goBust(c, this.pick(BUST.studio));
-    rosterStep(this);
     careerStep(this, prev);
+    prosStep(this, prev);
     battleStep(this);
     politicsStep(this);
     if (now >= meta.nextSwan) this.spawnSwan();
@@ -1391,7 +1334,7 @@ export class Game {
     this.meta.index.open = this.meta.index.v;
     this.markDogs();
     this.crownLord();
-    for (const u of this.users.values()) if (this.vip(u.id)) { u.resumes++; this.notice(u.id, '月卡送你一張徵才券', 'up', { tab: 'talent' }); }
+    for (const u of this.users.values()) if (this.vip(u.id)) { this.addGems(u, SHOP.gems, '月卡每日回饋'); this.notice(u.id, `月卡今天回饋 ${SHOP.gems} 鑽`, 'up'); }
     for (const u of this.users.values()) { u.dayWorth = this.networth(u.id); this.dirty.users.add(u.id); }
     for (const c of this.companies.values()) {
       if (c.status !== 'listed') continue;

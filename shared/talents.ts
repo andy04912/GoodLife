@@ -1,25 +1,16 @@
-// 員工卡：一般員工由編號產生名字與怪癖；人才是抽卡抽到的，跟著玩家走，倒閉也不會消失。
+// 員工卡：一般員工由編號產生名字與怪癖；人才是城市裡的人，星等跟著他自己走。
 import type { DeptId } from './economy.ts';
 
 export type Rarity = 'R' | 'SR' | 'SSR';
 export type SkillKind = 'revenue' | 'train' | 'hire' | 'offline' | 'market' | 'luck' | 'build' | 'pay' | 'auto';
 export interface Talent { id: string; name: string; title: string; rarity: Rarity; dept: DeptId; skill: { kind: SkillKind; value: number }; quote: string }
 
-export const RARITY: Record<Rarity, { name: string; rate: number; power: number; pay: number; refund: number }> = {
-  R: { name: '稀有', rate: 0.72, power: 1.2, pay: 5, refund: 0 }, // power：抵幾個普通員工；pay：底薪（每小時）；refund：滿星再抽到或搶不到人時退回的履歷
-  SR: { name: '史詩', rate: 0.24, power: 1.6, pay: 8, refund: 1 },
-  SSR: { name: '傳說', rate: 0.04, power: 2.4, pay: 14, refund: 5 },
+export const RARITY: Record<Rarity, { name: string; power: number; pay: number }> = {
+  R: { name: '稀有', power: 1.2, pay: 5 }, // power：抵幾個普通員工；pay：底薪（每小時）
+  SR: { name: '史詩', power: 1.6, pay: 8 },
+  SSR: { name: '傳說', power: 2.4, pay: 14 },
 };
-export const GACHA = {
-  start: 10, // 新玩家的履歷
-  srPity: 10, // 連抽這麼多次必得史詩以上
-  ssrPity: 50,
-  maxStar: 5,
-  starPower: 0.1, // 每多一星，戰力加多少
-  starSkill: 0.05, // 每多一星，技能加多少
-  bonusHours: 1, // 稀有滿星再抽到，改發幾小時獲利的獎金給公司
-  buyPerDay: 8,
-};
+export const STAR = { max: 5, power: 0.1, skill: 0.05 }; // 每多一星，戰力與技能加多少
 
 const t = (rarity: Rarity, id: string, name: string, title: string, dept: DeptId, kind: SkillKind, value: number, quote: string): Talent => ({ id, name, title, rarity, dept, skill: { kind, value }, quote });
 
@@ -68,12 +59,8 @@ export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 
 export interface Member { id: string; star: number; pay?: number } // pay：每小時薪水，沒寫就是底薪
 export const basePay = (id: string) => RARITY[talentById.get(id)!.rarity].pay;
-/** 史詩與傳說全城共用，別人可以挖角；稀有不限量。 */
-export const shared = (id: string) => talentById.get(id)!.rarity !== 'R';
-export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + GACHA.starPower * (m.star - 1));
-/** 座位不夠時誰先上班：戰力高的優先。 */
-export const strongest = (list: Member[], seats: number) => [...list].sort((a, b) => talentPower(b) - talentPower(a)).slice(0, Math.max(0, seats));
-export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + GACHA.starSkill * (m.star - 1));
+export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + STAR.power * (m.star - 1));
+export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + STAR.skill * (m.star - 1));
 /** 團隊裡某種技能的總和。 */
 export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);
 

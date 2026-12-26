@@ -3,7 +3,7 @@ import type { NewsView } from '../../shared/api.ts';
 import { groupTitle } from '../../shared/arena.ts';
 import { INDUSTRIES } from '../../shared/economy.ts';
 import { CompanyTab, Founding } from './Company.tsx';
-import { AwayReport, CardDetail, DrawResult, TalentTab } from './Talent.tsx';
+import { AwayReport, CardDetail, TalentTab } from './Talent.tsx';
 import { calm, fireworks } from './effects.ts';
 import { Expand } from './Expand.tsx';
 import { Market } from './Market.tsx';
@@ -93,7 +93,7 @@ function Income() {
 }
 
 function Panel() {
-  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer))), poached = useStore((s) => Boolean(s.me?.poaches.some((p) => p.incoming) || s.me?.quits.length)), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
+  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet, founded]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
   return (
@@ -169,7 +169,7 @@ export function App() {
       <div className="shade" />
       {phase === 'loading' && <p className="splash">連線中…</p>}
       {phase === 'guest' && <Auth />}
-      {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><DrawResult /><Reveal /><Bust /><AwayReport /><Coach /></>}
+      {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /></>}
       <Alerts />
       <Modals />
       <Toasts />

@@ -4,7 +4,7 @@ import { CFG, DAY, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
-import { lose, receive } from './roster.ts';
+import { handPros, syncAll } from './pros.ts';
 
 export interface Battle {
   id: number; companyId: number; attacker: number; until: number;
@@ -138,8 +138,8 @@ export function setForSale(g: Game, userId: number, on: unknown) {
 }
 /** 公司換老闆：人才、員工、大樓、資金與貸款全部跟著公司走，盟約解除。沒有新老闆（賣給創投）時，人才回到市場。 */
 function handOver(g: Game, c: Company, buyer: User | null) {
-  const old = c.ownerId ? g.user(c.ownerId) : null, team = c.team;
-  if (old) for (const m of team) lose(g, old, m.id);
+  const old = c.ownerId ? g.user(c.ownerId) : null;
+  handPros(g, c, buyer);
   c.team = [];
   c.offer = null;
   c.forSale = false;
@@ -152,7 +152,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
     for (const o of [...g.orders.values()]) if (o.companyId === c.id && o.userId === buyer.id) g.dropOrder(o);
   }
   c.ownerId = buyer?.id ?? null;
-  if (buyer) { c.team = team.filter((m) => receive(g, buyer, m)); for (const m of c.team) m.star = buyer.talents[m.id]!; }
+  syncAll(g);
   if (old) { g.dirty.users.add(old.id); g.onUserChange(old.id); if (old.group && g.studiosOf(old.id).length < 2) old.group = null; }
   if (buyer) g.onUserChange(buyer.id);
   g.touchCompany(c);

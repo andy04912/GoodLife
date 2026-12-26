@@ -1,7 +1,6 @@
 // 鑽石商店與兌換碼。
 import { useId, useState } from 'react';
 import { GEMS, GEM_DAILY, SHOP } from '../../shared/arena.ts';
-import { GACHA, RARITY } from '../../shared/talents.ts';
 import { openModal } from './Modal.tsx';
 import { act, int, span, toast, useStore } from './store.ts';
 
@@ -15,10 +14,9 @@ function Shop({ close }: { close: (ok: boolean) => void }) {
   const run = async (path: string, done: string, body = {}) => { setBusy(true); const r = await act(path, body); if (r) toast(done); setBusy(false); return r; };
   const left = (k: keyof typeof GEM_DAILY) => GEM_DAILY[k] - (me.gemsUsed[k] ?? 0);
   const items: { name: string; note: string; price: number; path: string; done: string; off?: string | false }[] = [
-    { name: '老闆月卡', note: `30 天：離線多累積 ${SHOP.passHours} 小時、自動收成不限次數、分紅 +${SHOP.passBonus * 100}%、每天 1 張徵才券`, price: GEMS.pass, path: 'shop/pass', done: '月卡生效！', off: vip && me.passUntil - now > SHOP.passMs && '還有一個月以上' },
+    { name: '老闆月卡', note: `30 天：離線多累積 ${SHOP.passHours} 小時、自動收成不限次數、分紅 +${SHOP.passBonus * 100}%、每天回饋 ${SHOP.gems} 鑽`, price: GEMS.pass, path: 'shop/pass', done: '月卡生效！', off: vip && me.passUntil - now > SHOP.passMs && '還有一個月以上' },
     { name: '衝刺券', note: s ? `「${s.name}」營收 +${SHOP.sprintPct * 100}%，${SHOP.sprintHours} 小時（今天剩 ${left('sprint')} 次）` : '先開一間公司', price: GEMS.sprint, path: 'shop/sprint', done: '衝刺開始！', off: !s ? '沒有公司' : s.factors.some((f) => f.name === '衝刺券') ? '作用中' : left('sprint') < 1 && '今天用完了' },
     { name: '立刻完工', note: s?.buildUntil ? `「${s.name}」${s.floors + 1} 樓馬上蓋好` : '加蓋中的樓層馬上完成', price: GEMS.finish, path: 'shop/finish', done: '蓋好了！', off: !s?.buildUntil ? '沒有在加蓋' : left('finish') < 1 && '今天用完了' },
-    { name: `徵才券 ${SHOP.resumes} 張`, note: `傳說 ${RARITY.SSR.rate * 100}%、史詩 ${RARITY.SR.rate * 100}%、稀有 ${RARITY.R.rate * 100}%，${GACHA.srPity} 抽必得史詩以上。跟免費的一樣（今天剩 ${left('resumes')} 次）`, price: GEMS.resumes, path: 'shop/resumes', done: `徵才券 +${SHOP.resumes}`, off: left('resumes') < 1 && '今天買完了' },
     { name: '破產保險', note: '下次倒閉時，新公司保留一半的樓層與員工', price: GEMS.insure, path: 'shop/insure', done: '投保成功', off: me.insured && '已投保' },
   ];
   return (

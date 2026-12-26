@@ -1,3 +1,4 @@
+import { starsOf } from '../server/pros.ts';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -233,20 +234,21 @@ test('兌換碼只能用一次，鑽石與帳本一致；數字壞掉時拒絕�
 
 test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 NaN，不會多給保護期', async () => {
   const { openEmbedded: open } = await import('../server/db.ts'), d2 = await open(), s2 = new Store(d2), g1 = await s2.load(Date.now(), makeRng(3)), u = g1.addUser('老玩家');
-  u.talents = { jobs: 2 }; const c = g1.found(u.id, '老公司', 'food'); g1.assign(u.id, 'jobs');
+  const c = g1.found(u.id, '老公司', 'food');
   await s2.commit(g1, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
   // 還原成第一版的格式
-  for (const k of ['pay', 'away', 'moved', 'locks', 'guard', 'leads', 'favor', 'gems', 'dog', 'used', 'safeUntil', 'deals', 'sold', 'bonds', 'quits', 'stirs', 'skipped', 'taught']) await d2.query(`UPDATE users SET data = data - '${k}'`);
+  for (const k of ['guard', 'met', 'favor', 'gems', 'dog', 'used', 'safeUntil', 'deals', 'sold', 'skipped', 'taught']) await d2.query(`UPDATE users SET data = data - '${k}'`);
   await d2.query(`UPDATE users SET data = jsonb_set(data, '{stats}', (data->'stats') - 'poach' - 'ad')`);
   for (const k of ['loan', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs', 'tally', 'brand', 'tired', 'hours', 'brandAt']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
   await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
-  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'gov' - 'ads' - 'pacts' - 'poaches' - 'battles' - 'claims' - 'audits' - 'serial')`);
+  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'pros' - 'gov' - 'ads' - 'pacts' - 'battles' - 'claims' - 'audits' - 'serial')`);
   const g2 = await new Store(d2).load(Date.now(), makeRng(4)), u2 = g2.user(u.id);
   assert.equal(u2.stats.poach, 0); assert.equal(u2.safeUntil, 0);
   g2.advance(Date.now() + 6 * HOUR);
   const { broken } = await import('../server/game.ts');
   assert.equal(broken(g2), null); assert.ok(g2.rate(g2.studioOf(u.id)!) > 0);
-  assert.ok(u2.bonds.jobs!.loy > 0 && Number.isFinite(g2.studioOf(u.id)!.tally.income) && g2.studioOf(u.id)!.brand > 0);
+  const old = g2.meta.pros.find((p) => p.talent === 'jobs')!; assert.ok(old.owner === u2.id && starsOf(old) === 2 && g2.meta.pros.length > 30, '原本的人才留在公司裡');
+  assert.ok(Number.isFinite(g2.studioOf(u.id)!.tally.income) && g2.studioOf(u.id)!.brand > 0);
   await d2.close();
 });
 

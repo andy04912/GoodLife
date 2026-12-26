@@ -1,6 +1,6 @@
 // 對抗玩法的數值與純計算公式，前後端共用。規則說明在 docs/大亂鬥設計.md。
 import type { Factor } from './api.ts';
-import { DAY, HOUR, SYNERGY, revenue, talentValue, type IndustryId, type Staffing } from './economy.ts';
+import { DAY, HOUR, SYNERGY, revenue, type IndustryId, type Staffing } from './economy.ts';
 
 export const ARENA = {
   rookieMs: 0, // 新帳號多久內不會被攻擊、也不能攻擊；測試期間先關掉，開放給同事之前改回 3 * DAY
@@ -120,32 +120,16 @@ export const DOG_WIN = 1.5; // 黑馬賭贏時多拿幾倍
 /** 上市的好處：招牌加成；老闆持股低於一半（可能被搶）再加。 */
 export const LISTED = { sign: 0.2, open: 0.1 };
 
-/** 挖角。 */
-export const POACH = {
-  raise: 1.25, // 出價至少是現在薪水的幾倍
-  answerMs: DAY, // 對方多久內要決定留不留人
-  signing: 24, // 簽約金＝（新薪水＋他每小時幫你多賺的錢）× 幾小時，付給人才
-  sorry: { SR: 1, SSR: 3 }, // 被挖走的人得到幾份履歷
-  settleMs: 2 * DAY, // 剛換公司或剛加薪多久不會再被挖
-  restMs: DAY, // 同一位玩家多久內最多被挖走一位
-  locks: 2, // 可以鎖定幾位不能被挖
-  guard: 0.6, guardBase: 2, // 自動留人：加薪到他每小時幫公司多賺的六成，至少底薪兩倍
-  leadMs: DAY, // 抽到別人的員工後，多久內要決定要不要挖
-  busy: 0.35, // 抽到史詩或傳說時，有多少機率抽到的是別人的員工
-  swap: { SR: 2, SSR: 8 }, // 不挖了或沒挖到，換回幾份履歷
-};
-/** 簽約金：新薪水加上他能幫你多賺的錢，各算一天份。看名下最賺的那間公司，不能開小公司來便宜挖角。 */
-export const signingFee = (firms: Staffing[], id: string, star: number, pay: number) => Math.round((pay + Math.max(0, ...firms.map((c) => talentValue(c, id, star)))) * POACH.signing);
-/** 全城有幾位分身：傳說永遠只有一位，史詩每兩位玩家一位。 */
+/** 全城有幾位：傳說只有一位，史詩每兩位玩家一位，稀有不限量。 */
 export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity === 'R' ? Infinity : rarity === 'SSR' ? 1 : Math.max(1, Math.ceil(players / 2)));
 
 // ───────── 鑽石 ─────────
 
 /** 鑽石價。 */
-export const GEMS = { pass: 300, sprint: 30, finish: 20, resumes: 50, insure: 80, donate: 30 };
+export const GEMS = { pass: 300, sprint: 30, finish: 20, insure: 80, donate: 30 };
 /** 每天最多用幾次。 */
-export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, resumes: 1, insure: 1, pass: 1 } as const;
-export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, resumes: 5 };
+export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, insure: 1, pass: 1 } as const;
+export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, gems: 5 };
 /** 用鑽石買新聞：跟現金價一樣看公司規模，規模每大一倍貴五成。 */
 export const gemAd = (id: AdId, cost: number) => Math.round({ whisper: 10, front: 25, blitz: 40 }[id] * Math.max(1, (cost / ADS[id].min) ** 0.585));
 

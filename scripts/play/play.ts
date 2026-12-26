@@ -1,7 +1,7 @@
 // 試玩場的文字介面，資料全部來自跟網頁相同的 API。用法：node scripts/play/play.ts <埠> <名字> <指令…>；同一行可以用「/」隔開多個指令。
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ArenaView, CompanyDetail, LogView, MarketView, MeView, NewsView, RankingView } from '../../shared/api.ts';
+import type { ArenaView, CompanyDetail, LogView, MarketView, MeView, NewsView, RankingView, ProView } from '../../shared/api.ts';
 import { DEPT_IDS, INDUSTRIES, floorCost, headcount, hireCost, payroll, revenue, seats, trainCost } from '../../shared/economy.ts';
 import { basePay, skillText, talentById } from '../../shared/talents.ts';
 
@@ -17,7 +17,7 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
 const n = (x: number) => Math.round(x).toLocaleString('en-US'), pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`, T = (id: string) => talentById.get(id)!, can = (x: { ok: boolean; why?: string }) => (x.ok ? '可以' : `不行（${x.why}）`);
 async function look() {
   const [me, mk, logs] = await Promise.all([call<MeView>('GET', 'me'), call<MarketView>('GET', 'market'), call<LogView[]>('GET', 'logs')]), h = (t: number) => `${Math.max(0, (t - mk.t) / 3600e3).toFixed(0)}小時`;
-  console.log(`【${me.name}】總資產 ${n(me.networth)} 現金 ${n(me.cash)} 出手預算 ${n(me.purse)} 人情 ${me.favor.toFixed(1)} 履歷 ${me.resumes} 鑽 ${me.gems}${me.dog ? ` 黑馬+${pct(me.dog)}` : ''}${me.safeUntil ? ` 保護期剩${h(me.safeUntil)}` : ''} 下一間開辦資金 ${me.slotFee ?? '已滿'}`);
+  console.log(`【${me.name}】總資產 ${n(me.networth)} 現金 ${n(me.cash)} 出手預算 ${n(me.purse)} 人情 ${me.favor.toFixed(1)} 鑽 ${me.gems}${me.dog ? ` 黑馬+${pct(me.dog)}` : ''}${me.safeUntil ? ` 保護期剩${h(me.safeUntil)}` : ''} 下一間開辦資金 ${me.slotFee ?? '已滿'}`);
   for (const s of me.studios) {
     console.log(`#${s.id}「${s.name}」${INDUSTRIES[s.industry].name} ${s.status === 'listed' ? `上市 持股${pct(s.ownership)}` : '未上市'} ${s.floors}層 座位${headcount(s)}/${seats(s.floors)} 市值${n(s.value)} 資金${n(s.treasury)} 待收成${n(s.pending)} 每小時營收${n(revenue(s, s.cycle))}−薪水${n(payroll(s))}＝${n(s.rate)}`);
     console.log(`  招募${n(hireCost(s))} 加蓋${n(floorCost(s.floors))}${s.buildUntil ? `(施工剩${h(s.buildUntil)})` : ''} 培訓 ${DEPT_IDS.map((d) => `${d}Lv${s.dept[d].lv}(${s.dept[d].n}人):${n(trainCost(s, d))}`).join(' ')}`);
@@ -26,10 +26,10 @@ async function look() {
     for (const p of s.pacts) console.log(`  盟約 #${p.id}${p.name}(${p.boss}) ${p.ok ? '已結盟' : p.mine ? '等對方' : '★等你答應'}`);
     if (s.offer) console.log(`  ★抉擇「${s.offer.title}」${s.offer.text} ${s.offer.choices.map((c, i) => `${i})${c.label} 成功${pct(c.chance)} +${n(c.gain)}/−${n(c.loss)}${c.debt ? '(輸了負債)' : ''}`).join('；')}`);
   }
-  const home = Object.keys(me.talents).filter((id) => !me.away.includes(id) && !me.studios.some((s) => s.team.some((m) => m.id === id)));
-  if (home.length) console.log(`在家的人才 ${home.map((id) => `${T(id).name}[${id}]${T(id).rarity} ${skillText({ id, star: me.talents[id]! })}`).join('、')}`);
-  for (const l of me.leads) console.log(`★可挖角 ${T(l.talent).name}[${l.talent}] 在${l.boss}(玩家${l.from}) 現薪${l.pay} 至少開${l.min} 剩${h(l.until)}`);
-  for (const p of me.poaches) console.log(p.incoming ? `★${p.other}開${p.pay}挖你的${T(p.talent).name}（編號${p.id}）剩${h(p.until)}` : `你出${p.pay}挖${p.other}的${T(p.talent).name}，等回應`);
+  const word = { hunt: '找工作中', open: '想跳槽', quit: '提離職中', bound: '穩定在職', bid: '搶人中', rest: '休息中' };
+  for (const p of me.mates) console.log(`我的人才 #${p.id}${T(p.talent).name} ${T(p.talent).rarity}★${p.star} ${p.company ?? '在家待命'} 薪${p.pay} 行情${p.fair} 忠誠${p.own!.loy} ${word[p.status]}${p.own!.keep ? ` ★有人在挖，加到${p.own!.keep}可留` : ''}${p.own!.quit ? ` ★想離職，要${p.own!.quit}` : ''}`);
+  for (const p of me.bids) console.log(`★${p.walk ? '主動應徵' : '搶人中'} #${p.id}${T(p.talent).name} 開價${p.ask} ${p.contest?.offers.map((o) => `${o.mine ? '我' : o.name}${o.score}分`).join('、') ?? ''}`);
+  const pool = await call<ProView[]>('GET', 'pool'); for (const p of pool.filter((x) => !x.mine && ['hunt', 'open', 'quit', 'bid'].includes(x.status)).slice(0, 25)) console.log(`人才池 #${p.id}${T(p.talent).name} ${T(p.talent).rarity}★${p.star} ${word[p.status]} ${p.direct ? `直接談${p.ask}` : `最低${p.min} 行情${p.fair}`} ${skillText({ id: p.talent, star: p.star })}${p.why ? `（${p.why}）` : ''}`);
   if (me.holdings.length) console.log(`持股 ${me.holdings.map((x) => { const c = mk.companies.find((k) => k.id === x.companyId); return `#${x.companyId}${c?.name}${x.qty}股 成本${n(x.cost)}現值${n(x.qty * (c?.price ?? 0))}`; }).join('；')}`);
   const fresh = logs.filter((l) => l.t > saved.log).reverse();
   if (logs[0]) { saved.log = logs[0].t; writeFileSync(file, JSON.stringify(saved)); }
@@ -38,10 +38,10 @@ async function look() {
 const HELP = `look 自己的狀態｜market 全部股票｜rivals 玩家公司｜company <id> 能對它做什麼｜power 政府與大戰｜news｜rank｜next 結束這回合（往前 8 小時）｜quit｜gems 領 1000 鑽（一次）
 do <動作> <JSON>：有兩間以上公司時 JSON 要加 "at":公司id
 studio/found{name,industry:tech|bio|food|show|ship|energy|farm|sport} studio/collect-all studio/inject{amount} studio/hire{dept:sales|rd|mkt|fin|hr} studio/train{dept} studio/build studio/wage{wage:0-2} studio/decide{choice} studio/ipo{pct:0.1-0.4} studio/raise{pct:0.05-0.25}
-talent/draw{times:1|10} talent/buy studio/assign-many{talents:[]} studio/recall{talent} talent/bid{talent,from,pay} talent/drop{talent,from} talent/answer{id,stay} talent/lock{talent} talent/guard{on} talent/release{talent}
+talent/sign{id,pay} talent/offer{id,pay} talent/buyout{id} talent/stir{id} talent/raise{id,pay} talent/raise-all talent/renew{id} talent/study{id} talent/stay{id} talent/let-go{id} talent/lock{id} talent/guard{on} studio/assign{id} studio/bench{id} studio/hours{hours:0-3} studio/image
 trade{companyId,side:buy|sell,qty} order{companyId,side,qty,limit} bank/borrow{amount} bank/repay{amount} group/set{name,logo:{i:"crown",c:1,s:2}} deal/sell{on} deal/buy{companyId} deal/fund
 battle/launch{companyId} battle/vote{id,side:atk|def} battle/campaign{id,side,amount} battle/claim{companyId} media/buy{companyId,up,plan:whisper|front|blitz,gem} media/trace gov/donate{party:chill|grind,amount,gem} gov/audit{companyId} gov/shield gov/contract gov/bailout
-pact/propose{companyId} pact/reply{companyId,yes} pact/break{companyId} shop/pass shop/sprint shop/finish shop/resumes shop/insure`;
+pact/propose{companyId} pact/reply{companyId,yes} pact/break{companyId} shop/pass shop/sprint shop/finish shop/insure`;
 async function run(cmd: string, args: string[]) {
   if (cmd === 'join') { await call('POST', existsSync(file) ? 'login' : 'register', { name, password: 'password-1', invite: 'play' }).catch(() => call('POST', 'login', { name, password: 'password-1' })); console.log('進場'); }
   else if (cmd === 'look') await look();
