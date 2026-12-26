@@ -136,13 +136,25 @@ test('離職：太累或薪水低會提；慰留、預約、沒人要就休息�
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.guard = false; const p = stage(g, 'million', a.c, { pay: 0.5, loy: 12, term: 0 });
   for (let i = 0; i < 90 && !p.quit; i++) g.advance(g.meta.now + HOUR); assert.ok(p.quit > 0.5); assert.equal(pros.statusOf(g, p), 'quit'); assert.match(notes(g, a.u), /想離職/);
   pros.offer(g, b.u.id, p.id, pros.fairFor(g, b.u, p) * 1.2); const ask = p.quit; pros.stay(g, a.u.id, p.id); assert.equal(p.pay, ask); assert.ok(p.loy >= 55 && !p.contest); assert.match(notes(g, b.u), /慰留/); assert.ok(b.c.treasury >= 1e6 - 1);
-  const again = () => { Object.assign(p, { quit: 30, contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } }); };
+  const again = () => { b.u.guard = false; Object.assign(p, { quit: 30, level: 0, contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } }); };
   again(); pros.offer(g, b.u.id, p.id, pros.fairFor(g, b.u, p) * 1.2); quiet(g, CAREER.quitMs + 60_000); assert.equal(p.owner, b.u.id, '預約的人優先');
   again(); quiet(g, CAREER.quitMs + 60_000); assert.equal(pros.statusOf(g, p), 'rest'); throws(() => pros.offer(g, a.u.id, p.id, 500), /先休息/); quiet(g, CAREER.restMs + 60_000); assert.equal(pros.statusOf(g, p), 'hunt');
 });
 
-test('只掛機的人不會少人：自動加薪留人，薪水不超過他幫公司多賺的六成', () => {
-  const g = world(), { u, c } = boss(g, '甲'); for (const id of ['jobs', 'million', 'retired']) stage(g, id, c, { pay: basePay(id) });
+test('離職分程度：不嚴重的加薪留得住，心意已決的加多少都沒用；老闆可以先自己決定，沒空才自動加薪', () => {
+  const g = world(4), { u, c } = boss(g, '甲'), p = stage(g, 'million', c, { pay: 90, loy: 75 }); g.touch(u.id); const quit = (level: 0 | 1 | 2) => Object.assign(p, { pay: 90, quit: 99, level, why: '想換工作', contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } });
+  quit(2); throws(() => pros.stay(g, u.id, p.id), /心意已決/); pros.raise(g, u.id, p.id, 500); assert.ok(p.quit, '加薪也沒用'); assert.equal(pros.proView(g, u, p).own!.level, 2); quiet(g, CAREER.quitMs + 60_000); assert.equal(p.owner, null, '開著自動留人也留不住'); assert.equal(pros.statusOf(g, p), 'rest');
+  const q = stage(g, 'engineer', c, { pay: 30, loy: 75 }); Object.assign(q, { quit: 33, level: 0, contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } }); quiet(g, HOUR); assert.equal(pros.statusOf(g, q), 'quit', '先讓老闆自己決定'); quiet(g, CAREER.quitMs); assert.equal(q.owner, u.id); assert.equal(q.pay, 33); assert.match(notes(g, u), /你沒空處理，自動幫頂尖工程師加薪/);
+  u.guard = false; Object.assign(q, { quit: 36, level: 1, contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } }); quiet(g, CAREER.quitMs + 60_000); assert.equal(q.owner, null, '沒開自動留人又沒處理，就走了');
+});
+
+test('工時正常也會有人想走，但不常；老闆三天沒上線就不再發生', () => {
+  const count = (tired: number, online: boolean) => { let n = 0; for (let seed = 1; seed <= 6; seed++) { const g = world(seed), { u, c } = boss(g, '甲'), hold = ['million', 'engineer', 'retired', 'talker', 'phone', 'sheet'].map((id) => stage(g, id, c, { pay: 400, loy: 80 })); for (let h = 0; h < 10 * 24; h++) { if (online || !h) g.touch(u.id); c.tired = tired; for (const p of hold) if (p.owner === u.id) { p.loy = Math.max(p.loy, 70); if (p.quit) { n++; Object.assign(p, { quit: 0, contest: null }); } } g.advance(g.meta.now + HOUR, 30 * 60_000); } } return n; };
+  const usual = count(20, true); assert.ok(usual >= 3 && usual <= 14, `60 天 ${usual} 次`); assert.ok(count(20, false) < usual, '沒上線就停了');
+});
+
+test('只掛機的人不會無緣無故少人：自動加薪留人，薪水不超過他幫公司多賺的六成', () => {
+  const g = world(2), { u, c } = boss(g, '甲'); for (const id of ['jobs', 'million', 'retired']) stage(g, id, c, { pay: basePay(id) });
   g.advance(g.meta.now + 20 * DAY, 30 * 60_000); const mine = pros.prosOf(g, u.id); assert.equal(mine.length, 3); assert.equal(c.team.length, 3); for (const p of mine) assert.ok(p.pay <= pros.guardLimit(g, p) * 1.01, `${p.talent} ${p.pay}`);
 });
 

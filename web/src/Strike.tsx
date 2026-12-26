@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
 import { ADS, AD_IDS, DEAL, GOV, PACT, type AdId } from '../../shared/arena.ts';
-import { ask, openModal, tell } from './Modal.tsx';
-import { act, favor, int, manage, set, toast, useStore } from './store.ts';
+import { ask, openModal, tell, report } from './Modal.tsx';
+import { act, favor, int, manage, set, useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 
 const see = (id: number) => set({ sheet: id, tab: 'market', tall: true });
@@ -23,9 +23,9 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
     <div className="adform">
       <div className="plans" role="radiogroup" aria-label="新聞方案">{AD_IDS.map((id) => <button key={id} role="radio" aria-checked={plan === id} onClick={() => setPlan(id)}><b>{ADS[id].name}</b><strong className={up ? 'up' : 'down'}>{up ? '+' : '−'}{range(q.plans[id].hit)}</strong><small>被抓 {Math.round(ADS[id].caught * 100)}%</small></button>)}</div>
       <ul className="effects small">
-        <li className={up ? 'up' : 'down'}><i aria-hidden="true">{up ? '▲' : '▼'}</i><span>「{c.name}」股價約 {up ? '+' : '−'}{range(p.hit)}，撐一天{ADS[plan].buff > 0 && c.kind === 'studio' && `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天`}</span></li>
-        {!up && c.kind === 'studio' && <li className="up"><i aria-hidden="true">▲</i><span>自己最大的公司搶到客人，營收 +10%，12 小時</span></li>}
-        {q.team > 1 && <li className="up"><i aria-hidden="true">▲</i><span>有人也在買同方向的新聞，效果 ×{q.team.toFixed(2)}</span></li>}
+        <li className={up ? 'stk up' : 'stk down'}><i aria-hidden="true">{up ? '▲' : '▼'}</i><span>「{c.name}」股價約 {up ? '+' : '−'}{range(p.hit)}，撐一天{ADS[plan].buff > 0 && c.kind === 'studio' && `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天`}</span></li>
+        {!up && c.kind === 'studio' && <li className="up"><i aria-hidden="true">＋</i><span>自己最大的公司搶到客人，營收 +10%，12 小時</span></li>}
+        {q.team > 1 && <li className="up"><i aria-hidden="true">＋</i><span>有人也在買同方向的新聞，效果 ×{q.team.toFixed(2)}</span></li>}
         <li className="down"><i aria-hidden="true">!</i><span>被抓包：再罰一倍，自己最大的公司股價約 −8%，全城公告</span></li>
         <li className="down"><i aria-hidden="true">!</i><span>買完 24 小時內，你不能買賣這檔股票</span></li>
       </ul>
@@ -51,15 +51,15 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
     if (r) await tell({ blocked: '踢到鐵板', clean: '什麼都沒查到', fined: '查到了！' }[r.result.result], r.result.effects, { tone: r.result.result === 'fined' ? 'gold' : 'danger', onPick: see });
   };
   const pact = async () => {
-    if (c.pact.state === 'allied') { if (await ask({ title: `背刺「${c.name}」？`, danger: true, yes: '背刺', text: '盟約立刻解除，之後你就能對它出手。', lines: [{ text: `你的公司信用破產，營收 −${PACT.betray * 100}% 24 小時`, tone: 'down' }, { text: '全城都會知道你背刺盟友', tone: 'down' }] }) && await act('pact/break', { at: home?.id, companyId: c.id })) toast('盟約撕掉了'); return; }
-    if (c.pact.state === 'invited') { if (await act('pact/reply', { companyId: c.id, yes: true })) toast('結盟成功！'); return; }
-    if (await ask({ title: `跟「${c.name}」結盟？`, yes: '送出邀請', lines: [{ text: `雙方營收 +${PACT.bonus * 100}%`, tone: 'up' }, { text: '對方買你的股票，每 1% 股份你的營收再 +1%，反過來也一樣（最多 +10%）', tone: 'up' }, { text: '結盟期間不能互相買壞消息、查稅或搶經營權', tone: 'down' }] }) && await act('pact/propose', { at: home?.id, companyId: c.id })) toast('邀請送出了');
+    if (c.pact.state === 'allied') { if (await ask({ title: `背刺「${c.name}」？`, danger: true, yes: '背刺', text: '盟約立刻解除，之後你就能對它出手。', lines: [{ text: `你的公司信用破產，營收 −${PACT.betray * 100}% 24 小時`, tone: 'down' }, { text: '全城都會知道你背刺盟友', tone: 'down' }] }) && await act('pact/break', { at: home?.id, companyId: c.id })) report('盟約撕掉了'); return; }
+    if (c.pact.state === 'invited') { if (await act('pact/reply', { companyId: c.id, yes: true })) report('結盟成功！'); return; }
+    if (await ask({ title: `跟「${c.name}」結盟？`, yes: '送出邀請', lines: [{ text: `雙方營收 +${PACT.bonus * 100}%`, tone: 'up' }, { text: '對方買你的股票，每 1% 股份你的營收再 +1%，反過來也一樣（最多 +10%）', tone: 'up' }, { text: '結盟期間不能互相買壞消息、查稅或搶經營權', tone: 'down' }] }) && await act('pact/propose', { at: home?.id, companyId: c.id })) report('邀請送出了');
   };
-  const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: '24 小時後開票，票多的人當老闆。', lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，人才一起過來，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { toast('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
+  const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: '24 小時後開票，票多的人當老闆。', lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，人才一起過來，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { report('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
   const buy = async () => {
     const { price, rate, talents } = c.sale!;
     if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: `員工、大樓、公司現金${talents ? `和 ${talents} 位人才` : ''}都一起過來，現在每小時賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
-    if (await act('deal/buy', { companyId: c.id })) { toast(`「${c.name}」是你的了`); manage(c.id); set({ tab: 'company', sheet: null }); }
+    if (await act('deal/buy', { companyId: c.id })) { report(`「${c.name}」是你的了`); manage(c.id); set({ tab: 'company', sheet: null }); }
   };
   if (c.status !== 'listed' || !c.media) return null;
   const names = { none: '結盟', asked: '等對方答應', invited: '答應結盟', allied: '背刺盟友' };

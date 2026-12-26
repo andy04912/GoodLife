@@ -150,7 +150,7 @@ export const talentPay = (m: Member) => m.pay ?? basePay(m.id);
 /** 有「薪水支出減少」技能的人才讓總薪水打幾折。 */
 export const payCut = (c: Staffing) => cut(skillSum(c.team, 'pay'));
 /** 全公司每小時薪水支出。 */
-export const payroll = (c: Staffing) => (DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.team.reduce((n, m) => n + talentPay(m), 0)) * payCut(c);
+export const payroll = (c: Staffing) => (DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.people.reduce((n, p) => n + (p.up ?? 0), 0) + c.team.reduce((n, m) => n + talentPay(m), 0)) * payCut(c);
 /** 每小時獲利，最低為 0；morale 是士氣倍率。 */
 export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, revenue(c, cycle) * morale - payroll(c));
 

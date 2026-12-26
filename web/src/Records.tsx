@@ -75,7 +75,7 @@ function Logs() {
   const rows = usePoll<LogView[]>('logs'), now = useMinute();
   if (!rows) return <p className="hint">載入中…</p>;
   if (!rows.length) return <p className="hint">還沒有紀錄。收成、請人、突發抉擇的結果都會記在這裡。</p>;
-  return <ul className="rows logs">{rows.map((r, i) => { const x = <><span>{r.text}<small>{ago(r.t, now)}</small></span>{r.amount !== null ? <b className={`px ${r.tone}`}>{r.amount >= 0 ? '+' : '−'}{int(Math.abs(r.amount))}</b> : r.tone && <b className={`px ${r.tone}`}>{r.tone === 'up' ? '▲' : '▼'}</b>}</>; return <li key={i}>{r.go ? <button onClick={() => { if (r.go!.firm) manage(r.go!.firm); set({ sheet: r.go!.sheet ?? null, ...(r.go!.tab && { tab: r.go!.tab as Tab }), tall: true }); }}>{x}</button> : x}</li>; })}</ul>;
+  return <ul className="rows logs">{rows.map((r, i) => { const x = <><span>{r.text}<small>{ago(r.t, now)}</small></span>{r.amount !== null ? <b className={`px ${r.tone}`}>{r.amount >= 0 ? '+' : '−'}{int(Math.abs(r.amount))}</b> : r.tone && <b className={`px ${r.tone}`}>●</b>}</>; return <li key={i}>{r.go ? <button onClick={() => { if (r.go!.firm) manage(r.go!.firm); set({ sheet: r.go!.sheet ?? null, ...(r.go!.tab && { tab: r.go!.tab as Tab }), tall: true }); }}>{x}</button> : x}</li>; })}</ul>;
 }
 
 const KIND: Record<LedgerView['kind'], string> = { buy: '買進', sell: '賣出', dividend: '分紅', collect: '公司收入', inject: '投進公司', buyout: '下市收購', expire: '掛單到期', bust: '倒閉歸零', comeback: '東山再起金', fee: '手續費', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', bonus: '月卡分紅' };

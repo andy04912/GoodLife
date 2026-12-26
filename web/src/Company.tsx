@@ -11,14 +11,15 @@ import { Offer } from './Offer.tsx';
 import { Trouble } from './Trouble.tsx';
 import { Safety, Switcher, explain, slotText } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
-import { ask } from './Modal.tsx';
-import { Bar } from './Pool.tsx';
-import { HOURS, overtime, type Hours } from '../../shared/career.ts';
+import { ask, report } from './Modal.tsx';
+import { Bar, Brand } from './Pool.tsx';
+import { Leaving } from './Leaving.tsx';
+import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
 import { PersonCard, TalentCard } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
-import { act, big, get, int, livePending, manage, set, span, toast, useStore, wage } from './store.ts';
+import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
 export function Founding() {
@@ -30,7 +31,7 @@ export function Founding() {
     setBusy(true);
     const motto = new FormData(e.currentTarget).get('motto');
     const r = await act('studio/found', { name, industry, motto, logo });
-    if (r) { toast(`「${name.trim()}」開張了`); manage(get().me!.studios.at(-1)!.id); set({ tab: 'company' }); }
+    if (r) { report(`「${name.trim()}」開張了`); manage(get().me!.studios.at(-1)!.id); set({ tab: 'company' }); }
     setBusy(false);
   };
   return (
@@ -58,6 +59,7 @@ export function CompanyTab() {
     <div className="stack">
       <CompanyNav />
       {s.trouble && <Trouble key={s.trouble.until} s={s} t={s.trouble} />}
+      <Leaving s={s} />
       {s.offer && <Offer key={s.offer.until} o={s.offer} />}
       <Overview s={s} used={used} room={room} />
       {!calmDown && <Safety s={s} />}
@@ -65,6 +67,7 @@ export function CompanyTab() {
       <Tips s={s} full={used >= room} />
       <h3 className="part">部門<small>點部門看員工；升級讓整個部門更強</small></h3>
       <ul className="depts">{DEPT_IDS.map((d) => <Dept key={d} s={s} d={d} />)}</ul>
+      <Brand s={s} />
       <WorkHours s={s} />
       <Wages s={s} />
       {calmDown && <Safety s={s} />}
@@ -79,14 +82,17 @@ export function CompanyNav() {
   return <><Switcher /><div className="seg"><button aria-pressed={tab === 'company'} onClick={() => set({ tab: 'company' })}>部門與員工</button><button aria-pressed={tab === 'expand'} onClick={() => set({ tab: 'expand' })}>加蓋與募資</button><button aria-pressed={tab === 'bank'} onClick={() => set({ tab: 'bank' })}>銀行{owed && <i className="dot" />}</button></div></>;
 }
 
+/** 捲到同一頁的某張卡片。 */
+const jump = (to: string) => { set({ tall: true }); setTimeout(() => document.querySelector(to)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
 function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
   const now = useStore((x) => x.now), heat = useStore((x) => x.heat?.[s.industry] ?? 0), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
   return (
     <section className="overview">
-      <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) toast('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><b>{s.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
+      <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) report('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><b>{s.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
+      <div className="vitals"><button onClick={() => jump('.brandcard')}><small>公司形象</small><b>{Math.round(s.brand)}<em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => jump('.hourscard')}><small>員工疲勞</small><b>{Math.round(s.tired)}<em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button></div>
       <div className="factors">{s.factors.length ? s.factors.map((f) => <i key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}>{f.name} {f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</i>) : <i>目前沒有加成</i>}<button className="link" onClick={() => explain(s, morale, heat, now)}>營收怎麼來的</button></div>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司現金<small>每次收成存進七成，用來請人、升級、加蓋</small></span><b className="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
       {s.due >= 1 && <p className="tip bad">欠繳罰款 {int(s.due)}。公司一有現金就會先扣掉。</p>}
@@ -105,15 +111,16 @@ function Tips({ s, full }: { s: StudioView; full: boolean }) {
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;
 }
 
+const BRIEF: Record<DeptId, string> = { sales: '帶進營收', rd: '放大營收', mkt: '提高公司評價', fin: '離線累積更久', hr: '請人升級更便宜' };
 /** 這個部門現在幫了什麼忙。 */
 const effect = (s: StudioView, d: DeptId) => {
   const p = power(s, d);
   switch (d) {
-    case 'sales': return `每小時帶進營收 ${int(revenue(s, s.cycle))}`;
-    case 'rd': return `讓營收多 ${Math.round(CFG.rdBoost * p * 100)}%`;
-    case 'mkt': return `讓公司評價多 ${Math.round(marketBoost(s) * 100)}%`;
-    case 'fin': return `離線能累積 ${(offlineCapMs(s) / 3_600_000).toFixed(1)} 小時`;
-    case 'hr': return `請人和升級便宜 ${Math.round(hrDiscount(s) * 100)}%`;
+    case 'sales': return `營收 ${int(revenue(s, s.cycle))}／時`;
+    case 'rd': return `營收 +${Math.round(CFG.rdBoost * p * 100)}%`;
+    case 'mkt': return `公司評價 +${Math.round(marketBoost(s) * 100)}%`;
+    case 'fin': return `離線累積 ${(offlineCapMs(s) / 3_600_000).toFixed(1)} 小時`;
+    case 'hr': return `請人升級便宜 ${Math.round(hrDiscount(s) * 100)}%`;
   }
 };
 
@@ -123,20 +130,20 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
   const next = useMemo(() => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], lv: lv + 1 } } }), [s, d, lv]), more = useMemo(() => studioRate(next, s.cycle) - studioRate(s, s.cycle), [next, s]);
   const upgrade = async () => {
     const gap = gapOf(s, cost);
-    if (!await ask({ title: `${DEPTS[d].name}升到 ${lv + 1} 級？`, text: '整個部門的人能力都會變強，新來的人也一樣。', yes: `升級（${int(cost)}）`, lines: [
-      { text: `部門能力 +${CFG.trainBoost * 100}%：${compare(s, next, d)}`, tone: 'up' },
+    if (!await ask({ title: `${DEPTS[d].name}升到 ${lv + 1} 級？`, text: '整個部門一起變強，新來的人也一樣。', yes: `升級（${int(cost)}）`, lines: [
+      { text: compare(s, next, d), tone: 'up' },
       ...(n ? [{ text: `一般員工薪水 ${wage(personPay(s, d))} → ${wage(personPay(next, d))}／時`, tone: 'down' as const }] : []),
       { text: gap ? (s.treasury >= 1 ? `公司現金 −${int(s.treasury)}，不夠的 ${int(gap)} 從個人現金付` : `公司沒有現金，從個人現金付 ${int(gap)}`) : `公司現金 −${int(cost)}`, tone: 'down' },
     ] })) return;
     setBusy(true);
-    if (await act('studio/train', { dept: d, own: gap > 0 })) toast(`${DEPTS[d].name}升到 ${lv + 1} 級`);
+    if (await act('studio/train', { dept: d, own: gap > 0 })) report(`${DEPTS[d].name}升到 ${lv + 1} 級`, false, { list: [{ text: compare(s, get().me!.studio!, d), tone: 'up' }] });
     setBusy(false);
   };
   return (
     <li>
       <button className="info" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`badge ${d}`}><Icon name={d} /></span>
-        <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em><small>{size || d === 'sales' ? effect(s, d) : DEPTS[d].about}</small></span>
+        <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em><small>{size || d === 'sales' ? effect(s, d) : BRIEF[d]}</small></span>
         <span className="crew">{stars.slice(0, 3).map((m) => <TalentFace key={m.id} id={m.id} />)}{s.people.filter((p) => p.d === d).slice(0, Math.max(0, 3 - stars.length)).map((p) => <PersonFace key={p.id} companyId={s.id} id={p.id} />)}</span>
       </button>
       {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
@@ -150,9 +157,9 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
 
 /** 工時：短期衝刺和長期養人之間的取捨。 */
 function WorkHours({ s }: { s: StudioView }) {
-  const set2 = async (h: Hours) => { if (await act('studio/hours', { hours: h })) toast(`工時改成「${HOURS[h]!.name}」`); };
+  const set2 = async (h: Hours) => { if (await act('studio/hours', { hours: h })) report(`工時改成「${HOURS[h]!.name}」`); };
   return (
-    <div className="card">
+    <div className="card hourscard">
       <header><b>工時</b><small>疲勞 {Math.round(s.tired)}／100{s.tired > 70 ? '，大家快撐不住了' : s.tired > 45 ? '，有點累' : ''}</small></header>
       <div className="wages four">{HOURS.map((h, i) => { const k = i as Hours, e = overtime(k, s.tired), inner = <><b>{h.name}</b><small>{e ? `營收 ${e > 0 ? '+' : '−'}${Math.round(Math.abs(e) * 100)}%` : h.boost > 0 ? '太累，沒效果' : '沒有加減'}</small></>; return k === s.hours ? <span key={i} aria-current="true">{inner}</span> : <button key={i} onClick={() => void set2(k)}>{inner}</button>; })}</div>
       <Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} mark={HOURS[s.hours]!.tired} />
@@ -163,7 +170,7 @@ function WorkHours({ s }: { s: StudioView }) {
 
 function Wages({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1;
-  const change = async (wage: Wage) => { if (await act('studio/wage', { wage })) toast(wage > s.wage ? '全公司加薪，士氣大振' : '減薪了，士氣會低落 6 小時'); };
+  const change = async (wage: Wage) => { if (await act('studio/wage', { wage })) report(wage > s.wage ? '全公司加薪，士氣大振' : '減薪了，士氣會低落 6 小時'); };
   return (
     <div className="card">
       <header><b>薪資水準</b><small>一般員工的薪水；越好，公司形象越好</small></header>
@@ -190,7 +197,7 @@ function Harvest({ s }: { s: StudioView }) {
     const r = await act<{ profit: number; treasury: number; income: number }>(many ? 'studio/collect-all' : 'studio/collect');
     if (r) {
       if (btn.current) { coins(btn.current, [...document.querySelectorAll<HTMLElement>('.treasury')].find((e) => e.getClientRects().length > 0) ?? null); coins(btn.current, document.getElementById('cash'), 7); }
-      toast(`收成 ${int(r.result.profit)}：公司 ${int(r.result.treasury)}，你分到 ${int(r.result.income)}`);
+      void report(`收成 ${int(r.result.profit)}`, false, { list: [{ text: `公司現金 +${int(r.result.treasury)}`, tone: 'up' }, { text: `你分到 +${int(r.result.income)}`, tone: 'up' }] });
     }
     setBusy(false);
   };

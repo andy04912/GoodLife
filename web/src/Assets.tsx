@@ -64,7 +64,7 @@ export function Assets() {
 type Tally = StudioView['tally'];
 /** 一間公司從接手到現在的錢：放進去多少、賺了多少、花了多少、拿回多少。 */
 const Statement = ({ t }: { t: Tally }) => (
-  <dl className="tiles two"><div><dt>投入</dt><dd>{int(t.put)}</dd></div><div><dt>收入</dt><dd className="up">+{int(t.income)}</dd></div><div><dt>支出</dt><dd className="down">−{int(t.spent)}</dd></div><div><dt>分給你</dt><dd className="up">+{int(t.mine)}</dd></div>{t.raised >= 1 && <div className="wide"><dt>上市募到</dt><dd>{int(t.raised)}</dd></div>}</dl>
+  <dl className="tiles two"><div><dt>投入</dt><dd>{int(t.put)}</dd></div><div><dt>收入</dt><dd className="plus">+{int(t.income)}</dd></div><div><dt>支出</dt><dd className="minus">−{int(t.spent)}</dd></div><div><dt>分給你</dt><dd className="plus">+{int(t.mine)}</dd></div>{t.raised >= 1 && <div className="wide"><dt>上市募到</dt><dd>{int(t.raised)}</dd></div>}</dl>
 );
 
 function Firms() {

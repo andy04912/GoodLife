@@ -11,6 +11,13 @@ function niceTicks(lo: number, hi: number, n = 4) {
   for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(v);
   return { ticks: out, digits: Math.max(0, Math.min(2, -Math.floor(Math.log10(step) + 1e-9))) };
 }
+/** 時間軸：照寬度決定放幾個，平均分布，而且不重複。跨好幾天只寫日期，一兩天才寫幾點。 */
+function axis(t0: number, t1: number, range: Range, width: number) {
+  const days = (t1 - t0) / 86_400_000, text = (t: number) => { const d = new Date(t); return range === '1h' || days < 0.9 ? clock(t) : days < 3 ? `${d.getDate()}日 ${d.getHours()}時` : `${d.getMonth() + 1}/${d.getDate()}`; };
+  const room = Math.max(...[t0, t1].map((t) => [...text(t)].reduce((n, c) => n + (c > '\u2e80' ? 14 : 8), 0))) + 22, n = Math.max(2, Math.min(4, Math.floor(width / room))), out: { t: number; text: string }[] = [];
+  for (let i = 0; i < n; i++) { const t = t0 + ((t1 - t0) * i) / (n - 1), s = text(t); if (out.at(-1)?.text !== s) out.push({ t, text: s }); }
+  return out;
+}
 const short = (v: number, digits: number) => (Math.abs(v) >= 1e8 ? `${(v / 1e8).toFixed(2)}億` : Math.abs(v) >= 1e4 ? `${Number((v / 1e4).toFixed(2))}萬` : v.toFixed(digits));
 
 export function LineChart({ pts, range, stale, mark, height = 196, format, label }: { pts: { t: number; v: number }[]; range: Range; stale?: boolean; mark?: { v: number; text: string } | null; height?: number; format: (v: number) => string; label: string }) {
@@ -47,7 +54,7 @@ export function LineChart({ pts, range, stale, mark, height = 196, format, label
         {geo && last ? (
           <>
             {geo.ticks.map((v) => <g key={v}><path className="grid" d={`M0 ${geo.y(v)}H${W - R}`} /><text x={W - R + 6} y={geo.y(v) + 4}>{short(v, geo.digits)}</text></g>)}
-            {[0, 1, 2, 3].map((i) => { const p = pts[Math.round((i / 3) * (pts.length - 1))]!; return <text key={i} x={geo.x(p.t)} y={H - 6} textAnchor={i === 0 ? 'start' : i === 3 ? 'end' : 'middle'}>{stamp(p.t, range)}</text>; })}
+            {axis(pts[0]!.t, last.t, range, W - R).map((k, i, a) => <text key={k.t} x={geo.x(k.t)} y={H - 6} textAnchor={i === 0 ? 'start' : i === a.length - 1 ? 'end' : 'middle'}>{k.text}</text>)}
             <path className="area" d={geo.area} /><path className="line" d={geo.line} />
             {mark && mark.v > geo.lo && mark.v < geo.hi && <g className="avg"><path d={`M0 ${geo.y(mark.v)}H${W - R}`} /><text x="4" y={geo.y(mark.v) - 5}>{mark.text}</text></g>}
             {at ? <><path className="cross" d={`M${geo.x(at.t)} ${T}V${H - B}`} /><circle className="nowdot" cx={geo.x(at.t)} cy={geo.y(at.v)} r="4.5" /></> : <circle className="nowdot" cx={geo.x(last.t)} cy={geo.y(last.v)} r="4.5" />}

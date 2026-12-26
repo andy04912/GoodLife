@@ -1,4 +1,5 @@
 // 前端狀態、API 呼叫與每秒推播。
+import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MeView, NewsView, ProView, StudioView, TickMessage } from '../../shared/api.ts';
 import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
@@ -110,7 +111,7 @@ export async function act<T = unknown>(path: string, body: object = {}): Promise
     set({ me: withStudio(r.me) });
     return r;
   } catch (e) {
-    toast((e as Error).message, true);
+    void report((e as Error).message, true);
     return null;
   }
 }
@@ -123,7 +124,7 @@ export async function suspense<T>(path: string, body: object, ms: number): Promi
   const [r] = await Promise.all([call<{ result: T; me: MeView }>('POST', path, { at: state.me?.studio?.id, ...body }).catch((e: Error) => e), new Promise((ok) => setTimeout(ok, ms))]);
   holding = false;
   if (!(r instanceof Error)) set({ me: withStudio(r.me) });
-  else toast(r.message, true);
+  else void report(r.message, true);
   for (const n of waiting.splice(0)) onNews(n);
   return r instanceof Error ? null : r.result;
 }
