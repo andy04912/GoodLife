@@ -1,13 +1,14 @@
 // 人才網：談薪水、合約、忠誠度、公司形象與工時。前後端共用的數值與公式。
 import { DAY, HOUR, talentValue, type Staffing } from './economy.ts';
-import { basePay } from './talents.ts';
+import { basePay, talentById, type Rarity } from './talents.ts';
 
 export const CAREER = {
-  value: 0.2, // 人才期待拿到「他幫公司多賺的錢」的幾成
+  value: { R: 0.2, SR: 0.28, SSR: 0.45 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴
+  low: { R: 0.6, SR: 0.8, SSR: 1 } as Record<Rarity, number>, // 公開搶人時，最低要開到行情的幾成
   star: 0.15, // 每多一星，行情多多少
   mood: [1, 1.35], // 直接談時，開價是行情的幾倍，每個人不一樣
   walk: 0.85, // 主動應徵的人開的價錢打幾折
-  low: 0.6, // 最低可以殺到開價的幾成
+  haggle: 0.6, // 直接談時，最低可以殺到開價的幾成
   tries: 3, // 殺價失敗幾次就不想再跟你談
   huntMs: 12 * HOUR, // 史詩和傳說找工作時，公開搶人多久
   poachMs: 12 * HOUR, // 挖別人的員工時，對方有多久可以加薪留人
@@ -18,7 +19,8 @@ export const CAREER = {
   settleMs: 2 * DAY, // 剛到職多久不會被挖
   victimMs: DAY, // 同一位玩家多久內最多被挖走一位
   raise: 1.1, // 挖角至少要比現在的薪水高多少
-  signing: 24, // 簽約金：幾小時的薪水；挖角時再加上他每小時幫你多賺的錢
+  signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水
+  poachFee: 24, // 挖角的簽約金再加上他幾小時幫你多賺的錢
   locks: 2, // 可以鎖定幾位不給挖
   guard: 0.6, guardBase: 2, // 自動留人：最多加到他每小時幫公司多賺的六成，至少底薪兩倍
   termMs: 7 * DAY, longMs: 14 * DAY, longFee: 48, // 一般合約、長約；簽長約要先付幾小時薪水
@@ -49,27 +51,65 @@ export const overtime = (h: Hours, tired: number) => { const { boost } = HOURS[h
 /** 發生這些事時，公司形象馬上加減多少，之後慢慢回到平常的水準。 */
 export const FAME = { adUp: 4, adDown: -6, caught: -8, audit: -8, betray: -10, buyout: -5, stir: -6, quit: -2 };
 
+/** 公司要先做到這些，史詩和傳說才願意談。care：最在意形象、工時或薪水的人，那一項要求更高。 */
+export const NEEDS: Record<Rarity, { listed: boolean; floors: number; brand: number; tired: number; care: { brand: number; tired: number; pay: number } } | null> = {
+  R: null,
+  SR: { listed: false, floors: 3, brand: 45, tired: 75, care: { brand: 55, tired: 60, pay: 1 } },
+  SSR: { listed: true, floors: 7, brand: 65, tired: 50, care: { brand: 75, tired: 35, pay: 1.3 } },
+};
+
 /** 每位人才最在意的事；沒寫的都最在意薪水。 */
 const CARE: Record<string, 'brand' | 'rest'> = {
   jobs: 'brand', curie: 'brand', liubei: 'brand', shakespeare: 'brand', beethoven: 'brand', nightingale: 'brand', operator: 'brand', connector: 'brand', designer: 'brand', meme: 'brand', gossip: 'brand',
   einstein: 'rest', newton: 'rest', vangogh: 'rest', cat: 'rest', night: 'rest', ontime: 'rest', retired: 'rest', monk: 'rest', chair: 'rest',
 };
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 export type Care = 'pay' | 'brand' | 'rest';
 export const careOf = (id: string): Care => CARE[id] ?? 'pay';
-export const CARES: Record<Care, { name: string; pay: number; brand: number; rest: number }> = { pay: { name: '薪水', pay: 60, brand: 25, rest: 15 }, brand: { name: '公司形象', pay: 40, brand: 45, rest: 15 }, rest: { name: '不要太累', pay: 40, brand: 25, rest: 35 } };
-/** 他給一份條件打幾分；一般的公司給行情價大約 85～100 分。ratio：薪水是行情的幾倍。 */
-export const offerScore = (id: string, ratio: number, brand: number, tired: number) => { const w = CARES[careOf(id)]; return Math.round(w.pay * Math.min(1.8, ratio) + w.brand * Math.min(1.3, brand / 70) + w.rest * Math.min(1.25, (100 - tired) / 80)); };
+/** 滿分 100 分怎麼分給薪水、公司形象與工時。 */
+export const CARES: Record<Care, { name: string; pay: number; brand: number; rest: number }> = { pay: { name: '薪水', pay: 60, brand: 25, rest: 15 }, brand: { name: '公司形象', pay: 35, brand: 50, rest: 15 }, rest: { name: '不要太累', pay: 35, brand: 25, rest: 40 } };
+export const FULL = { pay: 1.8, brand: 90 }; // 薪水到行情的幾倍、形象到多少就拿滿分
+export const DOG_SCORE = 12; // 小公司有夢最美：黑馬加成乘上這個數，加進分數
+type Part = { got: number; max: number };
+/** 他給一份條件打幾分，拆成三項；ratio：薪水是行情的幾倍。 */
+export function offerParts(id: string, ratio: number, brand: number, tired: number): Record<Care, Part> {
+  const w = CARES[careOf(id)], part = (max: number, x: number): Part => ({ max, got: Math.round(max * clamp(x, 0, 1)) });
+  return { pay: part(w.pay, ratio / FULL.pay), brand: part(w.brand, brand / FULL.brand), rest: part(w.rest, (100 - tired) / 100) };
+}
+export const offerScore = (id: string, ratio: number, brand: number, tired: number) => { const p = offerParts(id, ratio, brand, tired); return p.pay.got + p.brand.got + p.rest.got; };
+/** 其他條件不變，薪水要開到多少才會超過 target 分；怎麼加都不夠時回傳 null。extra：黑馬多拿的分數。 */
+export function payToBeat(id: string, fair: number, brand: number, tired: number, extra: number, target: number): number | null {
+  const p = offerParts(id, 0, brand, tired), want = target + 1 - p.brand.got - p.rest.got - extra;
+  if (want > p.pay.max) return null;
+  return Math.max(0.1, Math.ceil((((want - 0.5) / p.pay.max) * FULL.pay * fair + 1e-6) * 10) / 10);
+}
+export interface Want { key: 'listed' | 'floors' | 'brand' | 'tired'; text: string; now: string; ok: boolean; how: string }
+/** 這間公司達到他的要求了嗎？一條一條列出來。 */
+export function wantsOf(id: string, c: { floors: number; brand: number; tired: number; listed: boolean }): Want[] {
+  const n = NEEDS[talentById.get(id)!.rarity], care = careOf(id);
+  if (!n) return [];
+  const brand = care === 'brand' ? n.care.brand : n.brand, tired = care === 'rest' ? n.care.tired : n.tired;
+  return [
+    ...(n.listed ? [{ key: 'listed' as const, text: '上市公司', now: c.listed ? '已上市' : '還沒上市', ok: c.listed, how: '大樓蓋到 4 層就能上市' }] : []),
+    { key: 'floors', text: `大樓 ${n.floors} 層以上`, now: `${c.floors} 層`, ok: c.floors >= n.floors, how: `再加蓋 ${n.floors - c.floors} 層` },
+    { key: 'brand', text: `公司形象 ${brand} 以上`, now: `${Math.floor(c.brand)}`, ok: c.brand >= brand, how: '提高薪資水準、多請行銷部，或打形象廣告' },
+    { key: 'tired', text: `員工疲勞 ${tired} 以下`, now: `${Math.ceil(c.tired)}`, ok: c.tired <= tired, how: '工時改成「正常」或「準時下班」' },
+  ];
+}
+export const wantsMet = (id: string, c: { floors: number; brand: number; tired: number; listed: boolean }) => wantsOf(id, c).every((x) => x.ok);
+/** 公開搶人最低要開到行情的幾倍。 */
+export const lowRatio = (id: string) => { const { rarity } = talentById.get(id)!; return careOf(id) === 'pay' ? Math.max(CAREER.low[rarity], NEEDS[rarity]?.care.pay ?? 0) : CAREER.low[rarity]; };
 /** 他給現在的公司打幾分：條件加上感情。 */
-export const stayScore = (id: string, ratio: number, brand: number, tired: number, loy: number) => offerScore(id, ratio, brand, tired) + Math.round((loy - 50) * 0.6);
+export const stayScore = (id: string, ratio: number, brand: number, tired: number, loy: number) => offerScore(id, ratio, brand, tired) + Math.round((loy - 50) * 0.4);
 export const starOf = (xp: number) => CAREER.xp.filter((x) => xp >= x).length;
 
-const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x)), tenth = (x: number) => Math.round(x * 10) / 10;
+const tenth = (x: number) => Math.round(x * 10) / 10;
 /** 行情：底薪和「他幫公司多賺的幾成」取高的。公司越大，行情越高。 */
-export const fairPay = (c: Staffing | null, id: string, star: number) => tenth(Math.max(basePay(id) * (1 + CAREER.star * (Math.max(1, star) - 1)), c ? talentValue(c, id, Math.max(1, star)) * CAREER.value : 0));
+export const fairPay = (c: Staffing | null, id: string, star: number) => tenth(Math.max(basePay(id) * (1 + CAREER.star * (Math.max(1, star) - 1)), c ? talentValue(c, id, Math.max(1, star)) * CAREER.value[talentById.get(id)!.rarity] : 0));
 /** 期望薪水：公司形象好可以少付，形象差要多付。 */
 export const askPay = (fair: number, mood: number, brand: number, walk: boolean) => tenth(fair * mood * (1.25 - brand / 200) * (walk ? CAREER.walk : 1));
 /** 殺價成功的機率；照他開的條件一定成。 */
-export const dealChance = (pay: number, ask: number, brand: number) => (pay >= ask ? 1 : pay < ask * CAREER.low - 1e-9 ? 0 : clamp(1 - (1 - pay / ask) * (2.4 - brand / 100), 0.05, 0.95));
+export const dealChance = (pay: number, ask: number, brand: number) => (pay >= ask ? 1 : pay < ask * CAREER.haggle - 1e-9 ? 0 : clamp(1 - (1 - pay / ask) * (2.4 - brand / 100), 0.05, 0.95));
 /** 忠誠度最後會停在哪裡。 */
 export const loyaltyGoal = (pay: number, fair: number, brand: number, tired: number) => Math.round(clamp(55 + clamp(60 * (pay / Math.max(0.1, fair) - 1), -40, 25) + (brand - 50) * 0.3 - Math.max(0, tired - 30) * 0.6, 0, 100));
 /** 公司形象最後會停在哪裡，逐項列出來。 */
@@ -82,8 +122,8 @@ export const brandGoal = (c: Staffing & { listed: boolean; tired: number }) => c
 export const walkRate = (brand: number) => 0.2 + 2.4 * (brand / 100) ** 2;
 export const brandWord = (x: number, b = Math.round(x)) => (b >= 80 ? '夢幻企業' : b >= 65 ? '口碑很好' : b >= 45 ? '普通' : b >= 28 ? '名聲不好' : '血汗工廠');
 export const loyaltyWord = (x: number, n = Math.round(x)) => (n >= 75 ? '死忠' : n >= 55 ? '穩定' : n >= CAREER.openAt ? '普通' : n >= CAREER.quitAt ? '不滿' : '想走');
-/** 簽約金：找工作中的人只算薪水，挖角再加上他能幫你多賺的錢。 */
-export const signingOf = (pay: number, value = 0) => Math.round((pay + value) * CAREER.signing);
+/** 簽約金：找工作中的人只算薪水，越稀有的要先付越多；挖角再加上他能幫你多賺的錢。 */
+export const signingOf = (id: string, pay: number, value = 0) => Math.round(pay * CAREER.signing[talentById.get(id)!.rarity] + value * CAREER.poachFee);
 /** 買斷合約：一般簽約金加倍，再付清剩下的合約。 */
 export const buyoutFee = (signing: number, pay: number, leftMs: number) => Math.round(signing * CAREER.buyout + pay * (Math.max(0, leftMs) / HOUR));
 export const stirFee = (pay: number, value: number) => Math.max(CAREER.stir.min, Math.round((pay + value) * CAREER.stir.hours));

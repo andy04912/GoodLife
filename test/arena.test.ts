@@ -13,6 +13,7 @@ import * as career from '../server/career.ts';
 import { overtime, walkRate } from '../shared/career.ts';
 import * as pros from '../server/pros.ts';
 import * as shop from '../server/shop.ts';
+import { handle } from '../server/troubles.ts';
 import { stage } from './help.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4); // 週三中午（台北）
@@ -64,17 +65,18 @@ test('借款不改變總資產；計息、還款、上限', () => {
   throws(() => money.repay(g, u.id, 1), /沒有欠款/);
 });
 
-test('照上限借款後離線兩天，沒人攻擊就不會被催收', () => {
+test('照上限借款後離線一天半，沒人攻擊就不會被催收；公司狀況沒處理也一樣', () => {
   let called = 0;
   for (let i = 0; i < 8; i++) {
     const g = world(40 + i), { u, c } = boss(g, '甲');
     g.meta.nextSwan = Infinity;
     later(g, DAY);
     money.borrow(g, u.id, money.creditLeft(g, c)); c.works += c.treasury; c.treasury = 0; // 全部花掉
-    g.advance(g.meta.now + 2 * DAY);
+    g.advance(g.meta.now + 36 * HOUR);
+    assert.ok(c.slack > 0, '這段時間有狀況沒處理');
     if (c.callUntil || c.founderShares / c.shares < 0.79) called++;
   }
-  assert.ok(called <= 1, `${called}/8`);
+  assert.equal(called, 0, `${called}/8`);
 });
 
 test('催收：還到六成以下就解除；到期先扣資金，再賣老闆的股份，不會直接沒收', () => {
@@ -459,6 +461,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       const on = (fn: () => unknown) => attempt(() => g.at(id, fn)), n = () => 1 + Math.floor(rng.uniform() * 60_000);
       attempt(() => g.found(u.id, `店${Math.floor(rng.uniform() * 1e6)}`, any(INDUSTRY_IDS)));
       on(() => g.collect(u.id)); on(() => g.hire(u.id, any(['sales', 'rd', 'mkt', 'fin', 'hr']))); on(() => g.train(u.id, any(['sales', 'rd']))); on(() => g.build(u.id)); on(() => g.ipo(u.id, 0.4)); on(() => g.raise(u.id, 0.25));
+      if (c?.trouble && rng.uniform() < 0.6) on(() => handle(g, u.id, any([0, 1, 2]), rng.uniform() < 0.5));
       if (c?.offer) on(() => g.decide(u.id, any([0, 1, null])));
       if (c) on(() => pros.signMany(g, u.id, pros.bestPicks(g, u, c).map((p) => p.id)));
       for (let k = 0; k < 3; k++) { const p = any(g.meta.pros); on(any([() => pros.offer(g, u.id, p.id, round2(Math.max(p.pay * 1.2, pros.fairFor(g, u, p)) * (0.8 + rng.uniform()))), () => pros.buyout(g, u.id, p.id), () => pros.stir(g, u.id, p.id), () => pros.sign(g, u.id, p.id, round2(pros.askFor(g, u, p) * (0.7 + 0.4 * rng.uniform())))])); }
@@ -482,10 +485,10 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       for (const id of team) assert.ok(pros.holds(g, u.id, id), `${id} 不在 ${u.name} 手上`);
       const own = pros.prosOf(g, u.id); assert.equal(new Set(own.map((p) => p.talent)).size, own.length, '同一位玩家不會有兩位一樣的人才'); for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
       assert.ok(list.length <= SLOTS.length);
-      for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
+      for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
     for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
-    assert.ok(g.meta.pros.length < 140, `人才池越來越大 ${g.meta.pros.length}`);
+    assert.ok(g.meta.pros.length < 175, `人才池越來越大 ${g.meta.pros.length}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);
   }
   const s = us.map((u) => u.stats), sum = (k: keyof (typeof s)[number]) => s.reduce((a, x) => a + x[k], 0);

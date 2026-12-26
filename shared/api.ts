@@ -64,6 +64,9 @@ export interface OfferView {
   until: number;
   choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
 }
+/** 公司狀況：要限時處理的麻煩事。late：放著不管的後果；cost：要花多少；chance＜1 代表看機率，bad：沒成功的後果。 */
+export interface TroubleView { title: string; text: string; tip: string; until: number; slack: number; late: Effect[]; ways: { label: string; cost: number; chance: number; why: string; good: Effect[]; bad: Effect[] }[] }
+export interface HandleResult { win: boolean; text: string; effects: Effect[] }
 /** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票。 */
 export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number }
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
@@ -102,6 +105,8 @@ export interface StudioView extends Staffing {
   moraleUntil: number;
   buildUntil: number;
   offer: OfferView | null;
+  trouble: TroubleView | null;
+  due: number; // 欠繳的罰款
   debtUntil: number;
   at: number; // pending 的計算時間
   fullAt: number; // 離線累積滿的時間
@@ -186,4 +191,4 @@ export interface LedgerView {
   price: number;
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
-export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number } }
+export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }

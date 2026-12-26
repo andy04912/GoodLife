@@ -8,6 +8,7 @@ import {
 import { coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Offer } from './Offer.tsx';
+import { Trouble } from './Trouble.tsx';
 import { Safety, Switcher, explain, slotText } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { ask } from './Modal.tsx';
@@ -36,7 +37,7 @@ export function Founding() {
     <form className="stack founding" onSubmit={submit}>
       {count > 0 && <Switcher />}
       <h2>{count ? `開第 ${count + 1} 間公司` : '開一間公司'}</h2>
-      <p className="hint">{count ? `${slotText(count)}你有現金 ${int(cash)}。` : '一開始只有你和一名員工。開張免費，之後放著也會自己賺錢，不用一直投錢，也不會因為沒上線就倒閉。'}</p>
+      <p className="hint">{count ? `${slotText(count)}你有現金 ${int(cash)}。` : '一開始只有你和一名員工。開張免費，之後放著也會賺錢，不會因為沒上線就倒閉；不過公司偶爾會出狀況，沒回來處理會被罰錢。'}</p>
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setPicked)}><LogoMark logo={logo} size={64} /><span><b>公司標誌</b><small>選圖案、顏色和外框，之後隨時可以換</small></span><em>設計</em></button>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
@@ -56,6 +57,7 @@ export function CompanyTab() {
   return (
     <div className="stack">
       <CompanyNav />
+      {s.trouble && <Trouble key={s.trouble.until} s={s} t={s.trouble} />}
       {s.offer && <Offer key={s.offer.until} o={s.offer} />}
       <Overview s={s} used={used} room={room} />
       {!calmDown && <Safety s={s} />}
@@ -87,6 +89,7 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
       <div className="factors">{s.factors.length ? s.factors.map((f) => <i key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}>{f.name} {f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</i>) : <i>目前沒有加成</i>}<button className="link" onClick={() => explain(s, morale, heat, now)}>營收怎麼來的</button></div>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司現金<small>每次收成存進七成，用來請人、升級、加蓋</small></span><b className="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
+      {s.due >= 1 && <p className="tip bad">欠繳罰款 {int(s.due)}。公司一有現金就會先扣掉。</p>}
     </section>
   );
 }

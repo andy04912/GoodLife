@@ -4,15 +4,15 @@ import { HOUR, INDUSTRY_IDS, floorCost, headcount, hireCost, seats, studioRate, 
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
 import * as money from '../server/money.ts';
 import { setHours } from '../server/career.ts';
-import { recruit } from './bot.ts';
+import { cope, recruit } from './bot.ts';
 import * as shop from '../server/shop.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
-interface Bot { name: string; every: number; cards?: false; list?: false; pass?: true; whale?: true; loan?: true; firms?: true; fund?: true; stocks?: true; grind?: true }
+interface Bot { name: string; every: number; cards?: false; list?: false; pass?: true; whale?: true; loan?: true; firms?: true; fund?: true; stocks?: true; grind?: true; lazy?: true }
 const bots: Bot[] = [
   { name: '免費，6 小時上線一次', every: 6 }, { name: '免費，一天上線一次', every: 24 }, { name: '免費，不上市', every: 6, list: false }, { name: '免費，不找人才', every: 6, cards: false },
   { name: '月卡，6 小時一次', every: 6, pass: true }, { name: '月卡，一天一次', every: 24, pass: true }, { name: '重課，每天買滿', every: 6, pass: true, whale: true },
-  { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true }, { name: '輪流爆肝和休息', every: 6, grind: true },
+  { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true }, { name: '輪流爆肝和休息', every: 6, grind: true }, { name: '免費，不處理狀況', every: 6, lazy: true },
 ];
 const copy = (c: Company): Staffing => ({ floors: c.floors, wage: c.wage, dept: structuredClone(c.dept), people: c.people, team: c.team });
 /** 每次都買「回本最快」的項目，直到錢不夠。 */
@@ -42,6 +42,7 @@ function play(g: Game, u: User, b: Bot, h: number) {
   const firms = g.studiosOf(u.id);
   if (!b.firms || firms.length >= 5 || h < 48) g.at(firms[0]!.id, () => attempt(() => g.inject(u.id, Math.floor(u.cash))));
   for (const c of firms) g.at(c.id, () => {
+    if (!b.lazy) cope(g, u, c);
     if (b.cards !== false) recruit(g, u, c);
     if (b.grind) attempt(() => setHours(g, u.id, c.tired < 45 ? 3 : c.tired > 70 ? 0 : c.hours));
     if (b.loan) attempt(() => money.borrow(g, u.id, money.creditLeft(g, c)));

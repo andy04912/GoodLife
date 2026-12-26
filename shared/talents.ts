@@ -7,8 +7,8 @@ export interface Talent { id: string; name: string; title: string; rarity: Rarit
 
 export const RARITY: Record<Rarity, { name: string; power: number; pay: number }> = {
   R: { name: '稀有', power: 1.2, pay: 5 }, // power：抵幾個普通員工；pay：底薪（每小時）
-  SR: { name: '史詩', power: 1.6, pay: 8 },
-  SSR: { name: '傳說', power: 2.4, pay: 14 },
+  SR: { name: '史詩', power: 1.6, pay: 10 },
+  SSR: { name: '傳說', power: 2.4, pay: 40 },
 };
 export const STAR = { max: 5, power: 0.1, skill: 0.05 }; // 每多一星，戰力與技能加多少
 

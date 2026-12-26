@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
 import { ARENA, LISTED } from '../../shared/arena.ts';
-import { CAREER } from '../../shared/career.ts';
+import { CAREER, NEEDS } from '../../shared/career.ts';
+import { TROUBLE_NOTE } from './Trouble.tsx';
 import { CFG } from '../../shared/economy.ts';
 import { ask, openModal, tell } from './Modal.tsx';
 import { act, get, inCompany, livePending, set, toast, useStore, type Me, type Tab } from './store.ts';
@@ -113,6 +114,7 @@ const graduate = (reward: number) => tell('教學完成！', [
   { text: `蓋到 ${CFG.ipoFloors} 層樓就能上市，營收 +${LISTED.sign * 100}%`, tone: 'up' as const },
   { text: '上市滿一天，就能買新聞、檢舉查稅、搶別人的公司', tone: 'up' as const },
   { text: '每幾個小時會有突發抉擇，賭贏賺很多', tone: 'up' as const },
+  { text: '公司偶爾會出狀況，記得回來處理，不然會被罰錢', tone: 'down' as const },
 ], { tone: 'gold', text: '接下來可以朝這些目標走：' });
 
 // ───────── 玩法說明 ─────────
@@ -121,11 +123,12 @@ const TOPICS: [string, ReactNode][] = [
   ['錢有兩種', <><b>個人現金</b>是你自己的，用來買股票、開公司、買公司。<b>公司現金</b>用來請人、升級部門、加蓋。公司現金不夠時，可以用個人現金補；投進公司的錢不能直接拿回來。</>],
   ['怎麼賺得更快', <>先請<b>業務</b>，業務直接帶進營收。人多了再請<b>研發</b>，放大全部業務的成績。座位滿了就<b>加蓋</b>。每顆按鈕上都有寫每小時能多賺多少。</>],
   ['員工和人才', <><b>員工</b>付錢就請得到，每個人能力一樣。<b>人才</b>是城市裡的人，每一位在哪家公司、有沒有在找工作，都看得到。一位抵好幾個員工，上班越久星等越高。</>],
-  ['搶人才的方法', <><b>找工作中</b>的稀有人才直接談薪水；史詩和傳說要公開搶，{CAREER.huntMs / 3_600_000} 小時後他選分數最高的公司，看薪水、公司形象和工時。<b>想跳槽</b>的可以高薪挖角。<b>穩定在職</b>的只能強制收買，或先挑撥。公司形象好，人才會自己上門。</>],
+  ['公司出狀況', <>{TROUBLE_NOTE}可以花錢解決、自己扛，或賭賭看。員工太累、形象太差、公司現金放太多，都比較容易出事。</>],
+  ['搶人才的方法', <><b>找工作中</b>的稀有人才直接談薪水；史詩和傳說會挑公司，達到條件才能開價。傳說要求<b>上市、大樓 {NEEDS.SSR!.floors} 層、公司形象 {NEEDS.SSR!.brand}、員工不太累</b>，薪水和簽約金也貴很多。開價後 {CAREER.huntMs / 3_600_000} 小時，他去總分最高的公司。<b>想跳槽</b>的可以高薪挖角。<b>穩定在職</b>的只能強制收買，或先挑撥。公司形象好，人才會自己上門。</>],
   ['留住人才', <>薪水比行情低、工時太長，忠誠度就會掉，低到一個程度會<b>提離職</b>。加薪、簽長約、準時下班都能留人。沒上線時，系統會自動加薪留人。</>],
   ['收成和離線', <>公司賺的錢會先累積，按<b>收成</b>才入帳：七成進公司，三成分給老闆和股東。離線也會累積，但有時數上限，滿了就停。</>],
   ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
-  ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
+  ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢，賺的可能不夠罰。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
 ];
 export const openHelp = () => void openModal({
   title: '玩法說明', wide: true,

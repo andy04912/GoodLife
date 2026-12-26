@@ -1,4 +1,5 @@
 // HTTP API、登入與每秒推播。
+import { handle, troubleView } from './troubles.ts';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
@@ -101,7 +102,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
-    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
+    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
@@ -376,6 +377,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/build': (u, b) => game.build(u, b.own === true),
     'guide/skip': (u, b) => game.skipStep(u, b.step),
     'guide/end': (u) => game.endGuide(u),
+    'studio/handle': (u, b) => handle(game, u, b.choice, b.own === true),
     'studio/decide': (u, b) => game.decide(u, b.choice ?? null),
     'studio/ipo': (u, b) => game.ipo(u, b.pct),
     'studio/raise': (u, b) => game.raise(u, b.pct),

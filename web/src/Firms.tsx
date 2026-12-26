@@ -15,7 +15,7 @@ export function Switcher() {
   if (me.studios.length < 2 && !can) return null;
   return (
     <div className="firms">
-      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span>{(s.offer || s.debtUntil > 0 || s.loan.callUntil > 0) && <i className="dot" aria-label="需要處理" />}</button>)}
+      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span>{(s.offer || s.trouble || s.debtUntil > 0 || s.loan.callUntil > 0) && <i className="dot" aria-label="需要處理" />}</button>)}
       {can && <button className="add" aria-pressed={tab === 'found'} onClick={() => set({ tab: 'found' })}><i aria-hidden="true">＋</i><span>開新公司</span></button>}
     </div>
   );
@@ -54,7 +54,7 @@ export function Safety({ s }: { s: StudioView }) {
   if (s.fansUntil > now) rows.push(['good', `全城聲援中，${span(s.fansUntil - now)}內沒人能打你`, null]);
   if (owed > 0 && s.loan.callUntil <= now) rows.push([s.loan.fall < 0.2 ? 'warn' : 'good', `有貸款 ${int(owed)}，公司價值再跌 ${Math.round(s.loan.fall * 100)}% 會被催收`, ['銀行', () => goTab('bank')]]);
   if (s.status === 'listed' && s.ownership < 0.5) rows.push(['warn', `你只剩 ${(s.ownership * 100).toFixed(0)}% 股份，別人可以挑戰經營權`, null]);
-  if (!rows.length) rows.push(['good', '安全。沒有欠債，放著不管也不會倒閉，薪水自動從營收扣', null]);
+  if (!rows.length) rows.push(['good', '安全。沒有欠債，不會倒閉，薪水自動從營收扣', null]);
   const [level, text, go] = rows[0]!;
   return <p className={`safety ${level}`}><i aria-hidden="true">{level === 'good' ? '✓' : '!'}</i><span>{text}{rows.length > 1 && <small>還有 {rows.length - 1} 件事要注意</small>}</span>{go && <button className="chip" onClick={go[1]}>{go[0]}</button>}</p>;
 }

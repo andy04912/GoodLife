@@ -46,6 +46,7 @@ function Hud() {
       <FirmStrip />
       <Side />
       {swan && <p className="alarm">黑天鵝・{swan}</p>}
+      {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}，剩 {span(s.trouble.until - now)}</button>)}
       {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}，剩 {span((s.debtUntil || s.loan.callUntil) - now)}</button>)}
     </header>
   );
@@ -94,7 +95,7 @@ function Income() {
 }
 
 function Panel() {
-  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
+  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer || x.trouble))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet, founded]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
   return (
@@ -160,7 +161,7 @@ function Alerts() {
 
 function Toasts() {
   const toasts = useStore((s) => s.toasts);
-  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => { if (typeof t.go === 'number') set({ sheet: t.go, tall: true }); else if (t.go && 'offer' in t.go) { manage(t.go.offer); set({ tab: 'company', sheet: null }); } else if (t.go) set({ sheet: t.go.sheet ?? null, ...(t.go.tab && { tab: t.go.tab as Tab }), tall: true }); }}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
+  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => { if (typeof t.go === 'number') set({ sheet: t.go, tall: true }); else if (t.go && 'offer' in t.go) { manage(t.go.offer); set({ tab: 'company', sheet: null }); } else if (t.go) { if ('firm' in t.go && t.go.firm) manage(t.go.firm); set({ sheet: t.go.sheet ?? null, ...(t.go.tab && { tab: t.go.tab as Tab }), tall: true }); } }}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
 }
 
 export function App() {
