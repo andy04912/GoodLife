@@ -23,11 +23,6 @@ export function finish(g: Game, userId: number) {
   g.payGems(g.user(userId), 'finish', GEMS.finish);
   c.buildUntil = g.meta.now;
 }
-export function buyResumes(g: Game, userId: number) {
-  const u = g.user(userId);
-  g.payGems(u, 'resumes', GEMS.resumes);
-  u.resumes += SHOP.resumes;
-}
 export function insure(g: Game, userId: number) {
   const u = g.user(userId);
   need(!u.insured, '已經有破產保險了');

@@ -3,6 +3,7 @@
 import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
+import { adopt } from './pros.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
 const SCHEMA = [
@@ -80,6 +81,7 @@ export class Store {
       game.dirty.companies.add(c.id);
     }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
+    if (!game.meta.pros.length) adopt(game);
     return game;
   }
 

@@ -10,8 +10,8 @@ import { openEmbedded } from '../../server/db.ts';
 import { GameError, broken, makeRng } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
-import * as roster from '../../server/roster.ts';
-import * as career from '../../server/career.ts';
+import * as pros from '../../server/pros.ts';
+import { recruit } from '../bot.ts';
 import { Store } from '../../server/store.ts';
 
 const list = (s?: string) => (s && s !== '-' ? s.split(',') : []), port = Number(process.argv[2]), vets = list(process.argv[3]), fresh = list(process.argv[4]), days = Number(process.argv[5] ?? 8), names = [...vets, ...fresh], WARM = vets.length ? 5 : 0;
@@ -33,13 +33,11 @@ function autopilot(id: number) {
   const u = g.user(id), botNo = bots.indexOf(u.name);
   g.touch(id);
   if (!g.studioOf(id)) attempt(() => g.found(id, `重生${Math.floor(g.rng.uniform() * 999)}`, 'food'));
-  if (u.resumes >= 10) roster.draw(g, id, 10);
   for (const c of g.studiosOf(id)) g.at(c.id, () => {
     attempt(() => g.collect(id));
     if (c.totalProfit < 3000) attempt(() => g.inject(id, 40_000));
     if (c.offer && !process.env.E2E) attempt(() => g.decide(id, 0)); // 瀏覽器測試不賭，免得主角公司剛好倒閉
-    for (const t of Object.keys(u.talents)) attempt(() => g.assign(id, t));
-    { const best = career.worthSigning(g, u, c).map((m) => m.id); if (best.length) attempt(() => career.signMany(g, id, best)); }
+    recruit(g, u, c);
     for (let n = 0; n < 15; n++) if (headcount(c) >= seats(c.floors) ? !attempt(() => g.build(id)) && !attempt(() => g.train(id, g.rng.uniform() < 0.6 ? 'sales' : 'rd')) : !attempt(() => g.hire(id, (['sales', 'sales', 'rd', 'mkt', 'hr'] as DeptId[])[headcount(c) % 5]))) break;
     attempt(() => g.ipo(id, 0.3));
     if (botNo < 0) return;
@@ -58,17 +56,20 @@ await store.commit(g, [], true);
 if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主角是第一位老手
   const [a, b, c] = vets.map((n) => [...g.users.values()].find((u) => u.name === n)!), [fa, fb, fc] = [a, b, c].map((u) => g.studioOf(u!.id)!);
   for (const f of [fa!, fb!, fc!]) if (f.status !== 'listed') { f.floors = Math.max(5, f.floors); g.ipo(f.ownerId!, 0.3); }
-  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.locks = []; u.poachedAt = 0; }
+  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.listedAt -= 9 * DAY; f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; }
   fb!.founderShares = Math.floor(fb!.shares * 0.44);
   g.setHolding(c!.id, fb!.id, Math.round(fb!.shares * 0.16), 9000);
   money.launch(g, c!.id, fb!.id);
   g.at(fc!.id, () => money.setForSale(g, c!.id, true));
-  c!.talents.newton = 1; c!.away = c!.away.filter((x) => x !== 'newton'); for (const u of g.users.values()) if (u !== c && roster.holds(u, 'newton')) roster.lose(g, u, 'newton');
-  fc!.people.splice(0, 1); g.recount(fc!); if (!g.working(c!.id).has('newton')) g.at(fc!.id, () => attempt(() => g.assign(c!.id, 'newton'))); c!.moved.newton = 0;
-  c!.bonds.newton = { loy: 60, until: 0 }; for (const id of ['curie', 'million']) for (const u of g.users.values()) if (roster.holds(u, id)) roster.lose(g, u, id);
-  b!.talents.million = 2; b!.away = b!.away.filter((x) => x !== 'million'); fb!.people.splice(0, 1); g.recount(fb!); g.at(fb!.id, () => attempt(() => g.assign(b!.id, 'million'))); b!.bonds.million = { loy: 60, until: g.meta.now + 5 * DAY }; b!.moved.million = 0; fa!.floors++;
-  a!.leads = [{ talent: 'newton', from: c!.id, until: g.meta.now + DAY }, { talent: 'million', from: b!.id, until: g.meta.now + DAY }, { talent: 'curie', from: 0, until: g.meta.now + DAY, mood: 1, left: 3 }]; a!.resumes = 12; g.addGems(a!, 2000, '測試');
+  // 人才：居裡夫人在找工作、牛蹲在大寶那裡沒有合約、百萬業務在小魚那裡有合約、話很多的業務主動來應徵、愛因斯袒是阿德的人
+  const stage = (talent: string, o: Partial<pros.Pro>) => { const same = g.meta.pros.filter((p) => p.talent === talent); for (const p of same) pros.leave(g, p, false); const p = same[0]!; Object.assign(p, { xp: 30, since: 0, ...o }); return p; };
+  for (const f of [fa!, fb!, fc!]) f.floors += 2;
+  stage('curie', {}); stage('newton', { owner: c!.id, at: fc!.id, pay: 20, loy: 30, term: 0 }); stage('million', { owner: b!.id, at: fb!.id, pay: 12, loy: 70, term: g.meta.now + 5 * DAY }); stage('einstein', { owner: a!.id, at: fa!.id, pay: 20, loy: 55, term: g.meta.now + 3 * DAY });
+  if (!g.meta.pros.some((p) => p.talent === 'talker' && p.owner === null && p.at === null)) g.meta.pros.push({ ...g.meta.pros.find((p) => p.talent === 'curie')!, id: ++g.meta.serial, talent: 'talker', no: {}, stirs: [] });
+  for (const p of g.meta.pros) if (p.owner === a!.id && p.talent === 'talker') pros.leave(g, p, false);
+  g.meta.pros.find((p) => p.talent === 'talker' && p.owner === null && p.at === null)!.eye = { user: a!.id, until: g.meta.now + 6 * HOUR };
+  pros.syncAll(g); g.addGems(a!, 2000, '測試');
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }
 const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;

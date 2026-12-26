@@ -1,6 +1,6 @@
 // 前端狀態、API 呼叫與每秒推播。
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { ArenaView, CompanyView, DecideResult, DrawnCard, Heat, MarketView, MeView, NewsView, StudioView, TickMessage } from '../../shared/api.ts';
+import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MeView, NewsView, ProView, StudioView, TickMessage } from '../../shared/api.ts';
 import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
@@ -29,8 +29,8 @@ interface State {
   toasts: Toast[];
   hot: number[];
   crises: number[]; // 財務危機中的公司
-  drawn: DrawnCard[] | null; // 剛抽到的卡
-  card: { talent: string } | { person: number } | null; // 正在看的員工卡
+  pool: ProView[]; // 人才池
+  card: { pro: number } | { person: number } | null; // 正在看的員工卡
   reveal: { label: string; result: DecideResult | null } | null;
   swan: string | null;
   preview: { name: string; industry: IndustryId; logo: Logo } | null; // 開業前的大樓預覽
@@ -48,7 +48,7 @@ export function setLow(low: boolean) {
 
 let state: State = {
   phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, drawn: null, card: null, swan: null, preview: null, replay: null, low: recall('low') === '1',
+  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, preview: null, replay: null, low: recall('low') === '1',
 };
 const listeners = new Set<() => void>();
 export const get = () => state;
@@ -151,7 +151,7 @@ export async function logout() {
 function leave() {
   source?.close();
   source = null;
-  set({ phase: 'guest', me: null, sheet: null, swan: null, hot: [], crises: [], reveal: null, drawn: null, card: null });
+  set({ phase: 'guest', me: null, sheet: null, swan: null, hot: [], crises: [], reveal: null, pool: [], card: null });
 }
 
 async function enter(me: MeView) {
@@ -214,7 +214,7 @@ function connect() {
   });
   source.addEventListener('goal', (e) => {
     const g = JSON.parse((e as MessageEvent).data) as { name: string; reward: number };
-    toast(`成就達成：${g.name}，徵才券 +${g.reward}`);
+    toast(`成就達成：${g.name}，鑽石 +${g.reward}`);
   });
   source.addEventListener('me', () => {
     clearTimeout(meTimer);

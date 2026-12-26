@@ -48,7 +48,6 @@ export interface Can { ok: boolean; why?: string }
 /** 買新聞的報價：每個方案的現金價、鑽石價與預估漲跌範圍。 */
 export interface AdQuote extends Can { room: number; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
 export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
-export interface PoachView { id: number; talent: string; other: string; pay: number; until: number; incoming: boolean }
 /** 權謀頁的公開與個人資料。 */
 export interface ArenaView {
   gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; room: number; donors: { name: string; party: PartyId; amount: number }[] };
@@ -69,13 +68,16 @@ export interface OfferView {
 export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number }
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
 export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
-/** 抽到別人的員工：在哪裡上班、現在薪水、至少要開多少。 */
-/** 手上的一份履歷。from 是 0 代表還沒有工作：ask 是期望薪水、left 是還能談幾次。在別人公司上班的：min 是最低出價、bound 是合約綁住了、buyout 是買斷要多少、stir 是挑撥要多少。 */
-export interface LeadView { talent: string; from: number; boss: string; company: string | null; pay: number; min: number; until: number; ask: number; walk: boolean; left: number; term: number; loy: number; bound: boolean; buyout: number; stir: number }
+/** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他。 */
+export interface ProView {
+  id: number; talent: string; star: number; status: 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest'; care: 'pay' | 'brand' | 'rest'; mine: boolean;
+  company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
+  fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; stir: number; worth: number;
+  contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null }[] } | null;
+  own?: { loy: number; xp: number; quit: number; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
+}
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
-/** star＝自己的人升星；full＝已經滿星；lead＝拿到履歷，可以談或挖；none＝全城的都有工作，換回徵才券。 */
-export interface DrawnCard { id: string; star: number; kind: 'star' | 'full' | 'lead' | 'none'; refund: number; bonus: number; lead?: LeadView }
 /** 離線報告。 */
 export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
@@ -113,7 +115,6 @@ export interface StudioView extends Staffing {
   adCost: number;
   raiseAt: number;
   totalProfit: number;
-  resumePrice: number | null; // 花公司現金抽一份履歷的價錢；null＝今天抽完了
   factors: Factor[]; // 營收加減的明細
   loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
   issue: number; // 增資與套現用的公司價值：現價與 24 小時均價取低
@@ -131,9 +132,6 @@ export interface MeView {
   cash: number;
   crowns: number;
   busts: number;
-  talents: Record<string, number>;
-  resumes: number;
-  pity: { sr: number; ssr: number };
   tasks: { bonus: boolean; list: { text: string; goal: number; now: number }[] };
   goals: string[];
   guide: GuideStep[] | null; // 新手教學完成的步驟；null＝教學結束了
@@ -152,14 +150,9 @@ export interface MeView {
   favor: number;
   group: { name: string; logo: Logo } | null;
   slotFee: number | null; // 開下一間公司的名額費；null＝滿了
-  pay: Record<string, number>; // 人才的薪水
-  away: string[];
-  locks: string[];
   guard: boolean;
-  leads: LeadView[];
-  bonds: Record<string, { loy: number; until: number }>; // 忠誠度與合約到期時間
-  quits: { talent: string; ask: number; until: number }[];
-  poaches: PoachView[];
+  mates: ProView[]; // 我的人才
+  bids: ProView[]; // 我正在搶的人，以及主動來應徵的人
   players: number; // 全城玩家數，決定史詩人才有幾位
   gems: number;
   passUntil: number;
