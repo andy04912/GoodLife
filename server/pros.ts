@@ -488,7 +488,7 @@ function walkIn(g: Game, u: User) {
   let r = rng.uniform() * pool.reduce((n, p) => n + weight(p), 0);
   const p = pool.find((x) => (r -= weight(x)) <= 0) ?? pool.at(-1)!;
   p.eye = { user: u.id, until: g.meta.now + CAREER.eyeMs };
-  g.notice(u.id, `${nameOf(p)}聽說「${best.name}」是好公司，主動來應徵，等你 6 小時`, 'up', { tab: 'talent' });
+  g.notice(u.id, `${nameOf(p)}聽說「${best.name}」是好公司，主動來應徵，等你 ${CAREER.eyeMs / HOUR} 小時`, 'up', { tab: 'talent' });
 }
 export function prosStep(g: Game, prev: number) {
   const { now } = g.meta, hourly = Math.floor(now / HOUR) - Math.floor(prev / HOUR);

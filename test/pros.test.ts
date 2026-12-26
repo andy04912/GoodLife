@@ -50,7 +50,7 @@ test('直接談：照開價一定成，殺價看機率，三次談不攏就不�
   assert.ok(askPay(20, 1, 90, false) < 20 && askPay(20, 1, 20, false) > 20); assert.ok(dealChance(16, 20, 90) > dealChance(16, 20, 20));
 });
 
-test('公開搶人：六小時後選分數最高的，沒選上全額退費；最後十分鐘出價會延長', () => {
+test('公開搶人：時間到選分數最高的，沒選上全額退費；最後十分鐘出價會延長', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs'), fair = pros.fairFor(g, a.u, p);
   throws(() => pros.offer(g, a.u.id, p.id, fair * 0.3), /至少要開到/);
   const r1 = pros.offer(g, a.u.id, p.id, fair); assert.ok(r1.lead); assert.equal(pros.statusOf(g, p), 'bid'); assert.equal(p.contest!.until, g.meta.now + CAREER.huntMs); assert.equal(a.c.treasury, 1e6 - signingOf(round2(fair)));
