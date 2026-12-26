@@ -4,8 +4,8 @@ import { BOOST_CAP, DEAL, GROUP, SLOTS, boostOf, groupPct, groupTitle } from '..
 import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
-import { ask, openModal } from './Modal.tsx';
-import { act, goTab, int, manage, set, span, toast, useStore } from './store.ts';
+import { ask, openModal, report } from './Modal.tsx';
+import { act, goTab, int, manage, set, span, useStore } from './store.ts';
 import { HEAT, heatLevel } from './ui.tsx';
 import { useState } from 'react';
 
@@ -15,17 +15,17 @@ export function Switcher() {
   if (me.studios.length < 2 && !can) return null;
   return (
     <div className="firms">
-      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span>{(s.offer || s.trouble || s.debtUntil > 0 || s.loan.callUntil > 0) && <i className="dot" aria-label="需要處理" />}</button>)}
+      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span>{(s.offer || s.trouble || s.leaving.length > 0 || s.debtUntil > 0 || s.loan.callUntil > 0) && <i className="dot" aria-label="需要處理" />}</button>)}
       {can && <button className="add" aria-pressed={tab === 'found'} onClick={() => set({ tab: 'found' })}><i aria-hidden="true">＋</i><span>開新公司</span></button>}
     </div>
   );
 }
 
 /** 成立集團後，每間公司大約多多少。 */
-const Preview = () => { const list = useStore((s) => s.me!.studios); return <ul className="effects small">{list.map((c) => <li key={c.id} className="up"><i aria-hidden="true">▲</i><span>「{c.name}」營收 +{Math.round(groupPct(c, list.filter((x) => x !== c)) * 1000) / 10}%</span></li>)}</ul>; };
+const Preview = () => { const list = useStore((s) => s.me!.studios); return <ul className="effects small">{list.map((c) => <li key={c.id} className="up"><i aria-hidden="true">＋</i><span>「{c.name}」營收 +{Math.round(groupPct(c, list.filter((x) => x !== c)) * 1000) / 10}%</span></li>)}</ul>; };
 function GroupForm({ close, start }: { close: (ok: boolean) => void; start: { name: string; logo: Logo } | null }) {
   const [name, setName] = useState(start?.name ?? ''), [logo, setLogo] = useState<Logo>(start?.logo ?? { i: 'crown', c: 1, s: 2 }), [busy, setBusy] = useState(false);
-  const save = async () => { setBusy(true); if (await act('group/set', { name, logo })) { toast(start ? '集團資料改好了' : `「${groupTitle(name.trim())}」成立！`); close(true); } setBusy(false); };
+  const save = async () => { setBusy(true); if (await act('group/set', { name, logo })) { report(start ? '集團資料改好了' : `「${groupTitle(name.trim())}」成立！`); close(true); } setBusy(false); };
   return (
     <form className="amount" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {!start && <div className="says">旗下公司會互相加成：相關產業最多 +12%，同產業 +6%，其他 +3%。規模太小的公司加成會打折。</div>}
@@ -89,10 +89,10 @@ export function SellCard({ s }: { s: StudioView }) {
   if (s.status !== 'listed') return <section className="card"><header><b>賣公司</b></header><p className="hint">上市滿 7 天就能把公司賣給其他玩家或創投。</p></section>;
   const talents = s.team.length ? `裡面的 ${s.team.length} 位人才會一起賣掉，想留的人先請他回家（估價會跟著變低）。` : '';
   const list = async () => {
-    if (s.sale.on) { if (await act('deal/sell', { on: false })) toast('不賣了'); return; }
-    if (await ask({ title: `掛牌出售「${s.name}」？`, yes: '掛牌', text: `價格跟著市價走，不能自己喊價。${talents}`, lines: [{ text: `成交時你約拿到 ${int(s.sale.price * (1 - DEAL.tax))}（已扣 5% 稅）`, tone: 'up' }, { text: '有人買下後，公司就是他的了', tone: 'down' }] }) && await act('deal/sell', { on: true })) toast('掛牌了，全城都看得到');
+    if (s.sale.on) { if (await act('deal/sell', { on: false })) report('不賣了'); return; }
+    if (await ask({ title: `掛牌出售「${s.name}」？`, yes: '掛牌', text: `價格跟著市價走，不能自己喊價。${talents}`, lines: [{ text: `成交時你約拿到 ${int(s.sale.price * (1 - DEAL.tax))}（已扣 5% 稅）`, tone: 'up' }, { text: '有人買下後，公司就是他的了', tone: 'down' }] }) && await act('deal/sell', { on: true })) report('掛牌了，全城都看得到');
   };
-  const fund = async () => { if (await ask({ title: `把「${s.name}」賣給創投？`, danger: true, yes: '賣掉', text: `立刻成交，不能反悔。${talents}`, lines: [{ text: `個人現金 +${int(s.sale.price * DEAL.fund)}`, tone: 'up' }, { text: '公司之後由電腦經營', tone: 'down' }, ...(many === 1 ? [{ text: '你會變成沒有公司，可以免費重新開一間', tone: 'down' as const }] : [])] }) && await act('deal/fund')) { toast('成交！錢已經進你的口袋'); set({ tab: 'company' }); } };
+  const fund = async () => { if (await ask({ title: `把「${s.name}」賣給創投？`, danger: true, yes: '賣掉', text: `立刻成交，不能反悔。${talents}`, lines: [{ text: `個人現金 +${int(s.sale.price * DEAL.fund)}`, tone: 'up' }, { text: '公司之後由電腦經營', tone: 'down' }, ...(many === 1 ? [{ text: '你會變成沒有公司，可以免費重新開一間', tone: 'down' as const }] : [])] }) && await act('deal/fund')) { report('成交！錢已經進你的口袋'); set({ tab: 'company' }); } };
   return (
     <section className="card"><header><b>賣公司</b><small>估價 {int(s.sale.price)}</small></header>
       {wait > 0 ? <p className="hint">{span(wait)}後才能賣。</p> : <><p className="hint">{s.sale.on ? '掛牌中，任何人都能買下你的全部股份。' : '賣給玩家拿 95%，賣給創投拿 75% 但馬上成交。'}</p>

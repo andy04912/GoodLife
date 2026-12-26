@@ -4,8 +4,8 @@ import type { ArenaView, CompanyView } from '../../shared/api.ts';
 import { DEAL, DOG_MIN, GEMS, GOV, MEDIA, PARTIES, favorOf, groupTitle, type PartyId } from '../../shared/arena.ts';
 import { Emblem } from './Emblem.tsx';
 import { LogoMark } from './Logo.tsx';
-import { ask, askAmount, openModal } from './Modal.tsx';
-import { act, big, change, favor, get, int, manage, set, span, toast, useArena, useStore } from './store.ts';
+import { ask, askAmount, openModal, report } from './Modal.tsx';
+import { act, big, change, favor, get, int, manage, set, span, useArena, useStore } from './store.ts';
 import { Delta, Icon } from './ui.tsx';
 
 const useNow = () => useStore((s) => s.now);
@@ -25,11 +25,11 @@ export function Power() {
 
 function War({ a }: { a: ArenaView }) {
   const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), now = useNow(), rivals = companies.filter((c) => c.kind === 'studio' && c.ownerId !== me.id && c.status === 'listed');
-  const trace = async (at: number) => { if (!await ask({ title: '請徵信社？', yes: `花 ${int(MEDIA.detective)}`, text: `${MEDIA.reveal * 100}% 機率查出是誰買的壞消息。` })) return; const r = await act<{ found: string | null }>('media/trace', { at }); if (r) toast(r.result.found ? `查到了，是${r.result.found}！` : '這次沒查到，可以再試一次', !r.result.found); };
+  const trace = async (at: number) => { if (!await ask({ title: '請徵信社？', yes: `花 ${int(MEDIA.detective)}`, text: `${MEDIA.reveal * 100}% 機率查出是誰買的壞消息。` })) return; const r = await act<{ found: string | null }>('media/trace', { at }); if (r) report(r.result.found ? `查到了，是${r.result.found}！` : '這次沒查到，可以再試一次', !r.result.found); };
   return (
     <>
       {a.battles.map((b) => <Battle key={b.id} b={b} />)}
-      {a.claims.map((k) => <section key={k.companyId} className="card claim"><header><b>收購「{k.company}」剩下的股份</b><small>剩 {span(k.until - now)}</small></header><div className="line"><p className="hint">原老闆{k.from}還有 {int(k.qty)} 股，你可以加價 {DEAL.takePremium * 100}% 全部買下。</p><button className="cta" disabled={me.cash < k.cost} onClick={() => void ask({ title: `買下${k.from}的股份？`, yes: `付 ${int(k.cost)}`, lines: [{ text: `你在「${k.company}」多 ${int(k.qty)} 股`, tone: 'up' }] }).then((ok) => { if (ok) void act('battle/claim', { companyId: k.companyId }).then((r) => r && toast('全部買下來了')); })}>{int(k.cost)}</button></div></section>)}
+      {a.claims.map((k) => <section key={k.companyId} className="card claim"><header><b>收購「{k.company}」剩下的股份</b><small>剩 {span(k.until - now)}</small></header><div className="line"><p className="hint">原老闆{k.from}還有 {int(k.qty)} 股，你可以加價 {DEAL.takePremium * 100}% 全部買下。</p><button className="cta" disabled={me.cash < k.cost} onClick={() => void ask({ title: `買下${k.from}的股份？`, yes: `付 ${int(k.cost)}`, lines: [{ text: `你在「${k.company}」多 ${int(k.qty)} 股`, tone: 'up' }] }).then((ok) => { if (ok) void act('battle/claim', { companyId: k.companyId }).then((r) => r && report('全部買下來了')); })}>{int(k.cost)}</button></div></section>)}
       {a.traces.map((t) => <section key={t.companyId} className="card"><header><b>有人在打「{t.company}」</b><small>{t.n} 則壞消息來源不明</small></header><div className="line"><p className="hint">請徵信社查是誰買的。</p><button className="cta" onClick={() => void trace(t.companyId)}>去查 {int(MEDIA.detective)}</button></div></section>)}
       <Pacts />
       <section className="card"><header><b>選一家公司出手</b><small>{rivals.length} 家玩家公司</small></header>
@@ -46,12 +46,12 @@ export const Flags = ({ c }: { c: { open: boolean; battle: boolean; fans: boolea
 
 function Battle({ b }: { b: ArenaView['battles'][number] }) {
   const now = useNow(), { stake } = b, side = b.role === 'atk' ? 'atk' : b.role === 'def' ? 'def' : b.vote, pct = (x: number) => `${(x * 100).toFixed(1)}%`, idle = Math.max(0, 1 - stake.atk - stake.def - stake.retail);
-  const pay = async (s: 'atk' | 'def') => { const me = get().me!, n = await askAmount({ title: `幫${s === 'atk' ? b.attacker : b.defender}出宣傳費`, max: Math.min(b.room[s], me.cash, me.purse), yes: '出錢', text: `散戶看宣傳費投票，花四倍的錢只多一倍效果。雙方出多少，開票才公開。` }); if (n && await act('battle/campaign', { id: b.id, side: s, amount: n })) toast('宣傳車出發了'); };
+  const pay = async (s: 'atk' | 'def') => { const me = get().me!, n = await askAmount({ title: `幫${s === 'atk' ? b.attacker : b.defender}出宣傳費`, max: Math.min(b.room[s], me.cash, me.purse), yes: '出錢', text: `散戶看宣傳費投票，花四倍的錢只多一倍效果。雙方出多少，開票才公開。` }); if (n && await act('battle/campaign', { id: b.id, side: s, amount: n })) report('宣傳車出發了'); };
   return (
     <section className="battle"><header><LogoMark logo={b.logo} size={46} /><div><small>經營權大戰・剩 {span(b.until - now)}</small><h2>{b.company}</h2></div></header>
       <div className="versus"><span className={side === 'atk' ? 'on' : ''}><small>挑戰者</small><b>{b.attacker}</b><strong>{pct(stake.atk)}</strong></span><i>VS</i><span className={side === 'def' ? 'on' : ''}><small>現任老闆</small><b>{b.defender}</b><strong>{pct(stake.def)}</strong></span></div>
       <div className="tug" role="img" aria-label={`挑戰者 ${pct(stake.atk)}，散戶 ${pct(stake.retail)}，現任 ${pct(stake.def)}`}><i className="atk" style={{ flexGrow: stake.atk }} /><i className="mid" style={{ flexGrow: stake.retail }}>散戶 {pct(stake.retail)}</i>{idle > 0.005 && <i className="idle" style={{ flexGrow: idle }}>未表態 {pct(idle)}</i>}<i className="def" style={{ flexGrow: stake.def }} /></div>
-      {b.role === 'holder' && <><p>你有 {pct(stake.mine)} 的票，{b.vote ? `投給${b.vote === 'atk' ? b.attacker : b.defender}，開票前都能改` : '選邊站吧'}。</p><div className="pair even"><button className="cta risk" aria-pressed={b.vote === 'atk'} onClick={() => void act('battle/vote', { id: b.id, side: 'atk' }).then((r) => r && toast(`投給${b.attacker}了`))}>挺挑戰者</button><button className="cta" aria-pressed={b.vote === 'def'} onClick={() => void act('battle/vote', { id: b.id, side: 'def' }).then((r) => r && toast(`投給${b.defender}了`))}>挺現任老闆</button></div></>}
+      {b.role === 'holder' && <><p>你有 {pct(stake.mine)} 的票，{b.vote ? `投給${b.vote === 'atk' ? b.attacker : b.defender}，開票前都能改` : '選邊站吧'}。</p><div className="pair even"><button className="cta risk" aria-pressed={b.vote === 'atk'} onClick={() => void act('battle/vote', { id: b.id, side: 'atk' }).then((r) => r && report(`投給${b.attacker}了`))}>挺挑戰者</button><button className="cta" aria-pressed={b.vote === 'def'} onClick={() => void act('battle/vote', { id: b.id, side: 'def' }).then((r) => r && report(`投給${b.defender}了`))}>挺現任老闆</button></div></>}
       {side ? <button className="cta ghost" onClick={() => void pay(side)}>出宣傳費爭取散戶{b.mySpend > 0 && <small>你已經出了 {int(b.mySpend)}</small>}</button> : b.role === 'none' && <p className="hint">買它的股票，就能投票決定誰當老闆。<button className="link" onClick={() => set({ sheet: b.companyId })}>去買</button></p>}
     </section>
   );
@@ -62,7 +62,7 @@ function Pacts() {
   if (!rows.length) return <section className="card"><header><b>盟友</b><small>互相加成、不能互打</small></header><p className="hint">還沒有盟友。點一家玩家公司，送出結盟邀請。盟友買你的股票，你的營收還會再增加。</p></section>;
   return (
     <section className="card"><header><b>盟友</b><small>{allies.length} 個</small></header>
-      {invites.map(({ s, p }) => <div key={`${s.id}-${p.id}`} className="line ally"><LogoMark logo={p.logo} size={38} /><span className="who2"><b>{p.name}</b><small>{p.boss}想跟「{s.name}」結盟</small></span><button className="cta" onClick={() => void act('pact/reply', { companyId: p.id, yes: true }).then((r) => r && toast('結盟成功！'))}>答應</button><button className="chip" onClick={() => void act('pact/reply', { companyId: p.id, yes: false })}>婉拒</button></div>)}
+      {invites.map(({ s, p }) => <div key={`${s.id}-${p.id}`} className="line ally"><LogoMark logo={p.logo} size={38} /><span className="who2"><b>{p.name}</b><small>{p.boss}想跟「{s.name}」結盟</small></span><button className="cta" onClick={() => void act('pact/reply', { companyId: p.id, yes: true }).then((r) => r && report('結盟成功！'))}>答應</button><button className="chip" onClick={() => void act('pact/reply', { companyId: p.id, yes: false })}>婉拒</button></div>)}
       {allies.map(({ s, p }) => <button key={`${s.id}-${p.id}`} className="line ally" onClick={() => { manage(s.id); set({ sheet: p.id }); }}><LogoMark logo={p.logo} size={38} /><span className="who2"><b>{p.name}</b><small>{p.boss}・跟「{s.name}」結盟，對方持有 {(p.share * 100).toFixed(1)}%</small></span><em>+{Math.round((0.02 + p.share) * 1000) / 10}%</em></button>)}
       {sent.map(({ s, p }) => <div key={`${s.id}-${p.id}`} className="line ally"><LogoMark logo={p.logo} size={38} /><span className="who2"><b>{p.name}</b><small>等{p.boss}答應</small></span><button className="chip" onClick={() => void act('pact/break', { at: s.id, companyId: p.id })}>收回</button></div>)}
     </section>
@@ -71,7 +71,7 @@ function Pacts() {
 
 function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; close: (ok: boolean) => void }) {
   const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, me.networth) - favorOf(g.gift[party], me.networth);
-  const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); toast(r.result.gain > 0 ? `捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}` : `捐給${PARTIES[party].name}，選贏就有加倍人情`); };
+  const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); report(r.result.gain > 0 ? `捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}` : `捐給${PARTIES[party].name}，選贏就有加倍人情`); };
   return (
     <div className="amount">
       <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中：馬上拿到人情' : '在野：選贏才拿，而且加倍'}</small></button>)}</div>
@@ -86,7 +86,7 @@ function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; clos
 function Gov({ g }: { g: ArenaView['gov'] }) {
   const now = useNow(), me = useStore((s) => s.me)!, s = me.studio, cost = (n: number) => Math.max(1, n - (me.dog >= DOG_MIN ? 1 : 0)), chill = Math.round(g.poll * 100);
   const donate = (p: PartyId) => void openModal({ title: '政治獻金', tone: 'gold', body: (close) => <Donate g={g} start={p} close={close} /> });
-  const use = async (path: string, title: string, n: number, lines: string[], done: string) => { if (await ask({ title, yes: `花 ${cost(n)} 點人情`, lines: lines.map((text) => ({ text, tone: 'up' as const })) }) && await act(path)) toast(done); };
+  const use = async (path: string, title: string, n: number, lines: string[], done: string) => { if (await ask({ title, yes: `花 ${cost(n)} 點人情`, lines: lines.map((text) => ({ text, tone: 'up' as const })) }) && await act(path)) report(done); };
   return (
     <>
       <section className="card gov"><header><b>{PARTIES[g.ruling].name}執政中</b><small>{span(g.term - now)}後選舉</small></header>
@@ -100,7 +100,7 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
         {!s ? <p className="hint">先開一間公司。</p> : <div className="moves">
           <Favor name="找靠山" note={s.shieldUntil > now ? `靠山還在，剩 ${span(s.shieldUntil - now)}` : '兩天內擋一次查稅'} n={cost(GOV.shield)} off={s.shieldUntil > now || s.status !== 'listed'} have={me.favor} onRun={() => void use('gov/shield', `幫「${s.name}」找靠山？`, GOV.shield, ['48 小時內，下一次查稅會被擋下', '你會知道是誰檢舉的'], '有靠山了')} />
           <Favor name="政府標案" note={`「${s.name}」營收 +${GOV.contractPct * 100}%，12 小時`} n={cost(GOV.contract)} off={s.factors.some((f) => f.name === '政府標案')} have={me.favor} onRun={() => void use('gov/contract', `讓「${s.name}」接標案？`, GOV.contract, [`營收 +${GOV.contractPct * 100}%，持續 12 小時`], '標案到手')} />
-          <Favor name="檢舉查稅" note="到對手的公司頁面使用" n={cost(GOV.audit)} off have={me.favor} onRun={() => {}} />
+          <Favor name="檢舉查稅" note="到對手的頁面使用" n={cost(GOV.audit)} off have={me.favor} onRun={() => {}} />
         </div>}
       </section>
       {g.donors.length > 0 && <section className="card"><header><b>這週的金主</b><small>獻金全部公開</small></header><ul className="rows inner">{g.donors.map((d, i) => <li key={i}><span>{d.name}<small>{PARTIES[d.party].name}</small></span><b>{int(d.amount)}</b></li>)}</ul></section>}

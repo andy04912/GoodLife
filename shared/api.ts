@@ -3,7 +3,7 @@ import type { IndustryId, Staffing } from './economy.ts';
 import type { AdId, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
-import type { Hours } from './career.ts';
+import type { Hours, Leaning } from './career.ts';
 
 export type Heat = Record<IndustryId, number>; // 產業景氣，約 -2（寒冬）到 2（熱絡）
 
@@ -64,6 +64,8 @@ export interface OfferView {
   until: number;
   choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
 }
+/** 想離職的一般員工。up：每小時要多加多少薪水才留得住；level 2 留不住。 */
+export interface LeaveView { id: number; until: number; level: Leaning; why: string; up: number }
 /** 公司狀況：要限時處理的麻煩事。late：放著不管的後果；cost：要花多少；chance＜1 代表看機率，bad：沒成功的後果。 */
 export interface TroubleView { title: string; text: string; tip: string; until: number; slack: number; late: Effect[]; ways: { label: string; cost: number; chance: number; why: string; good: Effect[]; bad: Effect[] }[] }
 export interface HandleResult { win: boolean; text: string; effects: Effect[] }
@@ -77,7 +79,7 @@ export interface ProView {
   company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
   fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; stir: number; worth: number;
   contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null }[] } | null;
-  own?: { loy: number; xp: number; quit: number; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
+  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
 }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
@@ -107,6 +109,7 @@ export interface StudioView extends Staffing {
   offer: OfferView | null;
   trouble: TroubleView | null;
   due: number; // 欠繳的罰款
+  leaving: LeaveView[]; // 想離職的一般員工
   debtUntil: number;
   at: number; // pending 的計算時間
   fullAt: number; // 離線累積滿的時間

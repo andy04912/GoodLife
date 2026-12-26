@@ -60,6 +60,8 @@ export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 export interface Member { id: string; star: number; pay?: number } // pay：每小時薪水，沒寫就是底薪
 export const basePay = (id: string) => RARITY[talentById.get(id)!.rarity].pay;
 export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + STAR.power * (m.star - 1));
+/** 給玩家看的戰力：一般員工是 100，越高越強。 */
+export const might = (m: Member) => Math.round(talentPower(m) * 100);
 export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + STAR.skill * (m.star - 1));
 /** 團隊裡某種技能的總和。 */
 export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);
@@ -71,7 +73,7 @@ export const skillText = (m: Member) => {
 
 // ───────── 一般員工 ─────────
 
-export interface Person { id: number; d: DeptId }
+export interface Person { id: number; d: DeptId; up?: number } // up：慰留時多加的薪水（每小時）
 const NAMES = ['阿明', '小雯', '阿宏', '佩佩', '大頭', '小安', '阿哲', '婷婷', '阿賢', '小米', '阿國', '莉莉', '阿凱', '小玲', '阿德', '圓圓', '阿信', '小魚', '阿豪', '靜靜', '阿水', '小花', '阿忠', '妮妮', '阿勇', '小芳', '阿義', '安安', '阿福', '小桃', '阿龍', '珊珊', '阿吉', '小慧', '阿昌', '真真', '阿文', '小虎', '阿源', '蓉蓉'];
 const QUIRKS = [
   '專長是準時下班', '每天帶便當，每天忘記吃', '會用三種語言說「我再看看」', '桌上有七個沒洗的杯子', '影印機只聽他的話', '對空調溫度非常堅持', '會議中負責點頭', '抽屜裡什麼零食都有', '記得每個人的生日，除了主管的',

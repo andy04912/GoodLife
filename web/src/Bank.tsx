@@ -1,18 +1,18 @@
 // 銀行：借款、還款、催收與紓困。
 import type { StudioView } from '../../shared/api.ts';
 import { BANK, GOV } from '../../shared/arena.ts';
-import { ask, askAmount } from './Modal.tsx';
+import { ask, askAmount, report } from './Modal.tsx';
 import { CompanyNav } from './Company.tsx';
-import { act, favor as favorText, int, span, toast, useStore } from './store.ts';
+import { act, favor as favorText, int, span, useStore } from './store.ts';
 
 export function Bank() {
   const s = useStore((x) => x.me!.studio)!, now = useStore((x) => x.now), favor = useStore((x) => x.me!.favor), { loan } = s;
   const borrow = async () => {
     const n = await askAmount({ title: '借多少？', min: BANK.min, max: loan.left, yes: '借', text: `每天利息 ${(loan.rate * 100).toFixed(1)}%。錢進公司現金，拿來請人、加蓋。`, preview: (v) => v > 0 && `每天利息約 ${int((loan.owed + v) * loan.rate)}` });
-    if (n && await act('bank/borrow', { amount: n })) toast(`借到 ${int(n)}`);
+    if (n && await act('bank/borrow', { amount: n })) report(`借到 ${int(n)}`);
   };
-  const repay = async () => { const max = Math.min(Math.ceil(loan.owed), Math.floor(s.treasury)); const n = await askAmount({ title: '還多少？', max, yes: '還款', text: `公司現金 ${int(s.treasury)}` }); if (n && await act('bank/repay', { amount: n })) toast(`還了 ${int(n)}`); };
-  const bail = async () => { if (await ask({ title: '申請政府紓困？', yes: `花 ${GOV.bailout} 點人情`, lines: [{ text: '催收延後兩天，這段時間不計利息', tone: 'up' }, { text: '欠款不會變少，14 天只能用一次', tone: 'down' }] }) && await act('gov/bailout')) toast('政府出手了，催收延後兩天'); };
+  const repay = async () => { const max = Math.min(Math.ceil(loan.owed), Math.floor(s.treasury)); const n = await askAmount({ title: '還多少？', max, yes: '還款', text: `公司現金 ${int(s.treasury)}` }); if (n && await act('bank/repay', { amount: n })) report(`還了 ${int(n)}`); };
+  const bail = async () => { if (await ask({ title: '申請政府紓困？', yes: `花 ${GOV.bailout} 點人情`, lines: [{ text: '催收延後兩天，這段時間不計利息', tone: 'up' }, { text: '欠款不會變少，14 天只能用一次', tone: 'down' }] }) && await act('gov/bailout')) report('政府出手了，催收延後兩天'); };
   return (
     <div className="stack">
       <CompanyNav />

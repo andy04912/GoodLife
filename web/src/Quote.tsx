@@ -7,7 +7,8 @@ import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Flags } from './Power.tsx';
 import { Strike } from './Strike.tsx';
-import { act, big, change, dividendOf, int, load, set, toast, useStore } from './store.ts';
+import { report } from './Modal.tsx';
+import { act, big, change, dividendOf, int, load, set, useStore } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
@@ -29,7 +30,7 @@ export function Quote({ id }: { id: number }) {
         <>
           <p className="spot"><strong><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
-          <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日公布日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
+          <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
             <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天殖利率</dt><dd>{price > 0 ? ((dividendOf(c) / price) * 100).toFixed(2) : '0.00'}%</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
             <small className="hint">照昨天公布的獲利估算，公司把獲利的三成分給股東。</small></section>
@@ -67,10 +68,10 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
     setBusy(true);
     const body = { companyId: c.id, side, qty: q };
     if (byLimit) {
-      if (await act('order', { ...body, limit: lim })) toast(`掛單成功：${lim.toFixed(2)} ${buy ? '以下買進' : '以上賣出'}`);
+      if (await act('order', { ...body, limit: lim })) report(`掛單成功：${lim.toFixed(2)} ${buy ? '以下買進' : '以上賣出'}`);
     } else {
       const r = await act<{ price: number; profit: number }>('trade', body);
-      if (r) { const { price: p, profit } = r.result; toast(buy ? `買進 ${int(q)} 股，成交價 ${p.toFixed(2)}` : `賣出 ${int(q)} 股，這筆${profit >= 0 ? '賺' : '賠'} ${int(Math.abs(profit))}`, !buy && profit < 0); }
+      if (r) { const { price: p, profit } = r.result; report(buy ? `買進 ${int(q)} 股，成交價 ${p.toFixed(2)}` : `賣出 ${int(q)} 股，這筆${profit >= 0 ? '賺' : '賠'} ${int(Math.abs(profit))}`, !buy && profit < 0); }
     }
     setQty('');
     setBusy(false);

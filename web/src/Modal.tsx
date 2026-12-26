@@ -1,8 +1,9 @@
 // 彈出視窗：確認與表單共用。可以疊加，最後開的在最上面；Esc 或點背景等於取消。
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Effect } from '../../shared/api.ts';
+import { pullToClose } from './gestures.ts';
 
-interface Entry { id: number; title: string; body: (close: (ok: boolean) => void) => ReactNode; done: (ok: boolean) => void; tone?: 'danger' | 'gold'; wide?: boolean }
+interface Entry { id: number; title: string; body: (close: (ok: boolean) => void) => ReactNode; done: (ok: boolean) => void; tone?: 'danger' | 'gold'; wide?: boolean; alert?: 'ok' | 'bad'; face?: ReactNode }
 let stack: Entry[] = [], nextId = 0;
 const listeners = new Set<() => void>();
 const update = (s: Entry[]) => { stack = s; for (const l of listeners) l(); };
@@ -21,7 +22,7 @@ export const ask = (a: Ask) => openModal({
     <>
       {a.text && <div className="says">{a.text}</div>}
       {a.lines && a.lines.length > 0 && <Effects list={a.lines} />}
-      <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>{a.no ?? '再想想'}</button><button autoFocus className={a.danger ? 'cta big risk' : 'cta big'} onClick={() => close(true)}>{a.yes}</button></div>
+      <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>{a.no ?? '再想想'}</button><button data-go className={a.danger ? 'cta big risk' : 'cta big'} onClick={() => close(true)}>{a.yes}</button></div>
     </>
   ),
 });
@@ -29,7 +30,14 @@ export const ask = (a: Ask) => openModal({
 /** 告訴玩家剛剛發生了什麼事。 */
 export const tell = (title: string, list: Effect[], o: { text?: ReactNode; tone?: 'danger' | 'gold'; onPick?: (id: number) => void } = {}) => openModal({
   title, tone: o.tone,
-  body: (close) => <>{o.text && <div className="says">{o.text}</div>}{list.length > 0 && <Effects list={list} onPick={o.onPick && ((id) => { close(true); o.onPick!(id); })} />}<div className="acts one"><button autoFocus className="cta big" onClick={() => close(true)}>知道了</button></div></>,
+  body: (close) => <>{o.text && <div className="says">{o.text}</div>}{list.length > 0 && <Effects list={list} onPick={o.onPick && ((id) => { close(true); o.onPick!(id); })} />}<div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
+});
+
+/** 按下按鈕之後的結果：跳出小視窗告訴玩家成功或失敗。more：再做一次的按鈕，按了回傳 true。 */
+export const report = (title: string, bad = false, o: { text?: ReactNode; list?: Pick<Effect, 'text' | 'tone'>[]; face?: ReactNode; more?: ReactNode } = {}) => openModal({
+  title, alert: bad ? 'bad' : 'ok',
+  body: (close) => <>{o.text && <div className="says">{o.text}</div>}{o.list && o.list.length > 0 && <Effects list={o.list} />}<div className={o.more ? 'acts' : 'acts one'}>{o.more && <button className="cta big ghost" onClick={() => close(true)}>{o.more}</button>}<button data-go className="cta big" onClick={() => close(false)}>好</button></div></>,
+  ...(o.face && { face: o.face }),
 });
 
 export interface AskAmount { title: string; text?: ReactNode; max: number; min?: number; yes: string; danger?: boolean; quick?: [string, number][]; preview?: (n: number) => ReactNode; decimal?: boolean; start?: number }
@@ -53,15 +61,22 @@ export function askAmount(a: AskAmount): Promise<number | null> {
 
 /** 一條一條列出會發生或已經發生的事。 */
 export const Effects = ({ list, onPick }: { list: Effect[]; onPick?: (id: number) => void }) => (
-  <ul className="effects">{list.map((e, i) => <li key={i} className={e.tone} style={{ animationDelay: `${120 + i * 90}ms` }}><i aria-hidden="true">{e.tone === 'up' ? '▲' : '▼'}</i>{e.companyId && onPick ? <button className="link" onClick={() => onPick(e.companyId!)}>{e.text}</button> : <span>{e.text}</span>}</li>)}</ul>
+  <ul className="effects">{list.map((e, i) => <li key={i} className={e.tone} style={{ animationDelay: `${120 + i * 90}ms` }}><i aria-hidden="true">{e.tone === 'up' ? '＋' : '－'}</i>{e.companyId && onPick ? <button className="link" onClick={() => onPick(e.companyId!)}>{e.text}</button> : <span>{e.text}</span>}</li>)}</ul>
 );
 
 function Box({ m }: { m: Entry }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current!.showModal(); if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'range') ref.current!.focus(); ref.current!.scrollTop = 0; }, []); // 焦點會落在下方的按鈕上，內容要從頭看
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    // 滑鼠與鍵盤：焦點放在主要按鈕，Enter 就能確定；觸控：不要框住任何按鈕或拉桿
+    if (!(document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'range')) (matchMedia('(hover: hover)').matches ? d.querySelector<HTMLElement>('[data-go]') ?? d : d).focus();
+    d.scrollTop = 0; // 內容要從頭看
+    return pullToClose(d, () => finish(m, false));
+  }, []);
   return (
-    <dialog ref={ref} tabIndex={-1} className={`modal ${m.tone ?? ''}${m.wide ? ' wide' : ''}`} aria-label={m.title} onCancel={(e) => { e.preventDefault(); finish(m, false); }} onClick={(e) => { if (e.target === ref.current) finish(m, false); }}>
-      <div className="inside"><h2>{m.title}</h2>{m.body((ok) => finish(m, ok))}</div>
+    <dialog ref={ref} tabIndex={-1} className={`modal ${m.tone ?? ''}${m.wide ? ' wide' : ''}${m.alert ? ` alert ${m.alert}` : ''}`} aria-label={m.title} onCancel={(e) => { e.preventDefault(); finish(m, false); }} onClick={(e) => { if (e.target === ref.current) finish(m, false); }}>
+      <div className="inside">{m.face ?? (m.alert && <i className="seal" aria-hidden="true">{m.alert === 'ok' ? '✓' : '!'}</i>)}<h2>{m.title}</h2>{m.body((ok) => finish(m, ok))}</div>
     </dialog>
   );
 }

@@ -1,13 +1,13 @@
 // 安裝到主畫面：Android 與電腦版 Chrome 可以直接跳出安裝視窗；iPhone 只能教使用者自己加。
 import { useSyncExternalStore } from 'react';
-import { openModal } from './Modal.tsx';
-import { toast } from './store.ts';
+import { openModal, report } from './Modal.tsx';
+
 
 interface InstallEvent extends Event { prompt(): Promise<unknown>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 let ready: InstallEvent | null = null;
 const listeners = new Set<() => void>(), update = (e: InstallEvent | null) => { ready = e; for (const l of listeners) l(); };
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); update(e as InstallEvent); });
-addEventListener('appinstalled', () => { update(null); toast('安裝好了，之後從主畫面打開就行'); });
+addEventListener('appinstalled', () => { update(null); report('安裝好了，之後從主畫面打開就行'); });
 
 /** 已經是從主畫面打開的。 */
 const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;

@@ -10,7 +10,7 @@ import { ARENA, BANK, CASHOUT, DEAL, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
-import { imageAd, imageCost, setHours } from './career.ts';
+import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
 import { buyPass, cleanCode, finish, insure, sprint } from './shop.ts';
 import type { ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
@@ -102,7 +102,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
-    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
+    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
@@ -377,6 +377,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/build': (u, b) => game.build(u, b.own === true),
     'guide/skip': (u, b) => game.skipStep(u, b.step),
     'guide/end': (u) => game.endGuide(u),
+    'studio/keep': (u, b) => keepPerson(game, u, b.person),
+    'studio/release': (u, b) => releasePerson(game, u, b.person),
     'studio/handle': (u, b) => handle(game, u, b.choice, b.own === true),
     'studio/decide': (u, b) => game.decide(u, b.choice ?? null),
     'studio/ipo': (u, b) => game.ipo(u, b.pct),

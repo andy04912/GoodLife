@@ -18,7 +18,7 @@ import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, ty
 import { rescue } from './shop.ts';
 import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
 import { careerStep, overtimeOf } from './career.ts';
-import { HOURS, type Hours } from '../shared/career.ts';
+import { HOURS, type Hours, type Leaning } from '../shared/career.ts';
 import { defaultLogo, validLogo, type Logo } from '../shared/logos.ts';
 import { COMPANY_NEWS, INDUSTRY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from './content.ts';
 
@@ -124,6 +124,7 @@ export interface Company extends Staffing {
   troubled: number[]; // 最近遇過的狀況
   slack: number; // 連續幾次放著不管
   due: number; // 欠繳的罰款
+  leaving: { id: number; until: number; level: Leaning; why: string; up: number }[]; // 想離職的一般員工
 }
 
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
@@ -132,7 +133,7 @@ export const userDefaults = () => ({
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -645,6 +646,7 @@ export class Game {
 
   /** 部門人數以 people 為準。 */
   recount(c: Company) {
+    c.leaving = c.leaving.filter((x) => c.people.some((p) => p.id === x.id));
     for (const d of Object.keys(DEPTS) as DeptId[]) c.dept[d].n = c.people.filter((p) => p.d === d).length;
     this.dirty.companies.add(c.id);
     this.listVersion++;
@@ -693,6 +695,7 @@ export class Game {
     const c = this.ownStudio(userId), p = this.personOf(c, personId), cost = moveCost(c);
     this.spend(c, cost, `${personInfo(c.id, p.id).name}的資遣費`);
     c.people = c.people.filter((x) => x !== p);
+    c.leaving = c.leaving.filter((x) => x.id !== p.id);
     this.recount(c);
     return { cost };
   }

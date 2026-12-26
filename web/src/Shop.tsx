@@ -1,8 +1,8 @@
 // 鑽石商店與兌換碼。
 import { useId, useState } from 'react';
 import { GEMS, GEM_DAILY, SHOP } from '../../shared/arena.ts';
-import { openModal } from './Modal.tsx';
-import { act, int, span, toast, useStore } from './store.ts';
+import { openModal, report } from './Modal.tsx';
+import { act, int, span, useStore } from './store.ts';
 
 export function Gem({ n }: { n?: number }) {
   const id = useId(); // 同一頁有好幾顆鑽石，漸層要各用各的，不然第一顆被藏起來時全部都會變透明
@@ -11,7 +11,7 @@ export function Gem({ n }: { n?: number }) {
 
 function Shop({ close }: { close: (ok: boolean) => void }) {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), s = me.studio, [code, setCode] = useState(''), [busy, setBusy] = useState(false), vip = me.passUntil > now;
-  const run = async (path: string, done: string, body = {}) => { setBusy(true); const r = await act(path, body); if (r) toast(done); setBusy(false); return r; };
+  const run = async (path: string, done: string, body = {}) => { setBusy(true); const r = await act(path, body); if (r) report(done); setBusy(false); return r; };
   const left = (k: keyof typeof GEM_DAILY) => GEM_DAILY[k] - (me.gemsUsed[k] ?? 0);
   const items: { name: string; note: string; price: number; path: string; done: string; off?: string | false }[] = [
     { name: '老闆月卡', note: `30 天：離線多累積 ${SHOP.passHours} 小時、自動收成不限次數、分紅 +${SHOP.passBonus * 100}%、每天回饋 ${SHOP.gems} 鑽`, price: GEMS.pass, path: 'shop/pass', done: '月卡生效！', off: vip && me.passUntil - now > SHOP.passMs && '還有一個月以上' },

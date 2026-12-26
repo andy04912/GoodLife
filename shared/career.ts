@@ -37,6 +37,20 @@ export const CAREER = {
   xp: [0, 24, 96, 264, 600], // 累積上班幾小時升到 1～5 星
   study: { hours: 12, cost: 8, min: 500 }, // 進修：等於上班幾小時、花費是他幾小時的薪水加貢獻；一天一次
 };
+/** 自請離職：工時正常也會有人想走。程度 0 有點想走、1 很想走（加薪留得住）、2 心意已決（留不住）。 */
+export type Leaning = 0 | 1 | 2;
+export const LEAVE = {
+  names: ['有點想走', '很想走', '心意已決'],
+  staff: 0.02, // 一般員工每人每天想離職的機率（不累、標準薪水、形象普通時）；人越多增加得越慢
+  pro: 0.025, // 人才因為個人因素想離職的機率（每人每天）
+  waitMs: 12 * HOUR, // 給老闆多久決定
+  up: [0.25, 0.6], // 留一般員工要加幾成薪水
+  ask: [1.1, 1.3], // 留人才要加到現在薪水的幾倍
+  awayMs: 3 * DAY, // 老闆超過這麼久沒上線，不再有新的人想走
+};
+/** 一般員工想離職的機率倍數：累、薪水低、形象差都會提高。 */
+export const restless = (c: { tired: number; brand: number; wage: number }) => (1 + Math.max(0, c.tired - 25) / 18) * [1.3, 0.8, 0.5][c.wage]! * (1.35 - c.brand / 140);
+
 /** 工時：做越多賺越多，但會累；累過頭加成就沒了，人也想走。 */
 export const HOURS: { name: string; boost: number; tired: number; about: string }[] = [
   { name: '準時下班', boost: -0.05, tired: 0, about: '恢復最快，形象加分' },

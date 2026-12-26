@@ -1,10 +1,10 @@
 // 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
 import { BANK, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
-import { CAREER, DOG_SCORE, FAME, askPay, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf } from '../shared/career.ts';
+import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
 import { DAY, HOUR, headcount, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
 import { TALENTS, basePay, talentById, type Member, type Rarity } from '../shared/talents.ts';
-import { fame } from './career.ts';
+import { fame, leaningOf, present, reason } from './career.ts';
 import { need, type Company, type Game, type User } from './game.ts';
 
 /** 一份條件。user 是 null 代表電腦公司；fee 是先付的簽約金，沒被選上會退回；電腦公司的 pay 是行情的幾倍。分數每次重算。 */
@@ -27,6 +27,8 @@ export interface Pro {
   mood: number; // 直接談時，開價是行情的幾倍
   lock: boolean;
   quit: number; // 提了離職，要加到多少才留；0＝沒有
+  level?: Leaning; // 想離職的程度；2＝心意已決，留不住
+  why?: string; // 為什麼想走
   contest: Contest | null;
   eye: { user: number; until: number } | null; // 主動應徵哪一位玩家
   no: Record<number, number>; // 每位玩家殺價失敗幾次
@@ -232,9 +234,15 @@ export function offer(g: Game, userId: number, id: unknown, rawPay: unknown) {
   return { score, lead, stay: k.why === 'poach' ? stayOf(g, p) : null, until: k.until };
 }
 /** 時間到了，他做決定。 */
-function settle(g: Game, p: Pro) {
+function settle(g: Game, p: Pro, go = false) {
   const k = p.contest!, good = (o: Offer) => { const c = g.companies.get(o.company); return c && c.status !== 'retired' && (o.user === null ? c.kind === 'npc' : c.ownerId === o.user && !holds(g, o.user, p.talent)); };
   const rank = k.offers.filter(good).map((o) => ({ o, s: scoreOf(g, p, o) })).sort((a, b) => b.s - a.s), top = rank[0], name = nameOf(p), boss = bossOf(g, p), tell = (o: Offer, text: string, tone: 'up' | 'down') => { if (o.user !== null) g.notice(o.user, text, tone, { tab: 'talent' }); };
+  if (k.why === 'quit' && !go && boss?.guard && p.level !== 2 && p.quit <= guardLimit(g, p)) { // 自動留人：老闆沒空處理，時間到才加薪
+    p.pay = Math.max(p.pay, p.quit);
+    g.notice(boss.id, `你沒空處理，自動幫${name}加薪到每小時 ${p.pay}，把人留住了`, null, { tab: 'talent' });
+    keep(g, p);
+    return sync(g, p.at);
+  }
   if (!top) {
     if (k.why === 'quit') { if (boss) g.notice(boss.id, `${name}離職了，先去休息一天`, 'down', { tab: 'talent' }); const at = firmOf(g, p); leave(g, p, true); fame(g, at, FAME.quit); } else cancel(g, p);
     return;
@@ -318,7 +326,7 @@ export function raise(g: Game, userId: number, id: unknown, pay: unknown) {
   need(typeof pay === 'number' && Number.isFinite(pay) && pay <= 1e5 && round2(pay) > p.pay, `要比現在的 ${p.pay} 高`);
   p.loy = Math.min(100, p.loy + Math.min(25, 50 * (pay / p.pay - 1)));
   p.pay = round2(pay);
-  if (p.quit && p.pay >= p.quit) keep(g, p);
+  if (p.quit && p.level !== 2 && p.pay >= p.quit) keep(g, p);
   sync(g, p.at);
   return { loy: Math.round(p.loy) };
 }
@@ -369,6 +377,7 @@ function keep(g: Game, p: Pro) {
 export function stay(g: Game, userId: number, id: unknown) {
   const p = mine(g, userId, id);
   need(p.quit, '他沒有要離職');
+  need(p.level !== 2, '他心意已決，加薪也留不住');
   p.pay = Math.max(p.pay, p.quit);
   keep(g, p);
   sync(g, p.at);
@@ -376,7 +385,7 @@ export function stay(g: Game, userId: number, id: unknown) {
 /** 放人：有人在挖就讓他過去，沒有就回到市場找工作。 */
 export function letGo(g: Game, userId: number, id: unknown) {
   const p = mine(g, userId, id);
-  if (p.contest?.offers.length) { p.contest.why = 'quit'; return settle(g, p); }
+  if (p.contest?.offers.length) { p.contest.why = 'quit'; return settle(g, p, true); }
   leave(g, p, false);
 }
 export function toggleLock(g: Game, userId: number, id: unknown) {
@@ -476,16 +485,18 @@ function mood(g: Game, p: Pro, h: number) {
     if (p.loy >= CAREER.renewAt) p.term = now + CAREER.termMs;
     else if (u?.guard && Math.max(fair, p.pay) <= guardLimit(g, p)) { p.pay = Math.max(p.pay, fair); keep(g, p); sync(g, p.at); g.log(u.id, `${nameOf(p)}合約到期，自動加薪到每小時 ${p.pay} 續約`, c, null, 'down'); } else { p.term = 0; if (u) g.notice(u.id, `${nameOf(p)}的合約到期了，他還不想續約`, 'down', { tab: 'talent' }); }
   }
-  if (p.loy >= CAREER.quitAt || (p.term > now && p.loy >= CAREER.breakAt) || rng.uniform() >= 1 - Math.exp(-h / CAREER.quitHours)) return;
-  const ask = Math.max(round2(p.pay * 1.1), askPay(fair, 1.1, npc ? 60 : c.brand, false));
-  if (npc ? rng.uniform() < 0.4 : u!.guard && ask <= guardLimit(g, p)) { // 自動留人：沒上線也不會無緣無故少人
-    p.pay = ask; keep(g, p); sync(g, p.at);
-    if (u) g.log(u.id, `${nameOf(p)}想離職，自動加薪到每小時 ${ask} 留住他`, c, null, 'down');
-    return;
+  if (!npc && u!.guard && p.loy < CAREER.openAt && p.pay < fair && fair <= guardLimit(g, p)) { // 自動留人：薪水低於行情又快留不住，先加到行情
+    p.loy = Math.min(100, p.loy + Math.min(25, 50 * (fair / p.pay - 1))); p.pay = fair; sync(g, p.at);
+    g.log(u!.id, `${nameOf(p)}覺得薪水太低，自動加到行情每小時 ${fair}`, c, null, 'down');
   }
-  p.quit = ask;
+  // 個人因素：工時正常、薪水也夠，還是可能有人想走；忠誠度越高越少
+  const life = !npc && present(g, u!.id) && rng.uniform() < 1 - Math.exp((-LEAVE.pro * (1.6 - p.loy / 80) * h) / 24);
+  if (!life && (p.loy >= CAREER.quitAt || (p.term > now && p.loy >= CAREER.breakAt) || rng.uniform() >= 1 - Math.exp(-h / CAREER.quitHours))) return;
+  const level: Leaning = npc ? 0 : life && p.loy >= CAREER.openAt ? (rng.uniform() < 0.1 ? 2 : rng.uniform() < 0.4 ? 1 : 0) : leaningOf(g, c), ask = life && p.loy >= CAREER.openAt ? round2(p.pay * LEAVE.ask[level === 1 ? 1 : 0]!) : Math.max(round2(p.pay * LEAVE.ask[level === 1 ? 1 : 0]!), askPay(fair, 1.1, npc ? 60 : c.brand, false));
+  if (npc && rng.uniform() < 0.4) { p.pay = ask; keep(g, p); return sync(g, p.at); }
+  Object.assign(p, { quit: ask, level, why: npc ? '' : reason(g, c, level, p.pay < fair) });
   p.contest = { why: 'quit', until: now + CAREER.quitMs, offers: [] };
-  if (u) g.notice(u.id, `${nameOf(p)}想離職：${c.tired > 55 ? '他說太累了' : '他覺得薪水太低'}。12 小時內可以慰留`, 'down', { tab: 'talent' });
+  if (u) g.notice(u.id, `${nameOf(p)}想離職（${LEAVE.names[level]}）：${p.why}${level < 2 ? '。12 小時內可以加薪留他' : ''}`, 'down', { tab: 'talent' });
   else if (rarityOf(p) === 'SSR') g.event('talent', null, `傳說人才「${nameOf(p)}」要離開「${c.name}」了`, c);
 }
 /** 有人看到公司形象好，主動來應徵。 */
@@ -525,6 +536,6 @@ export function proView(g: Game, me: User, p: Pro): ProView {
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
     contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null })).sort((a, b) => b.score - a.score) },
     buyout: own || !hired ? 0 : buyoutCost(g, me, p), stir: own || !c ? 0 : stirCost(g, me, p), worth: own ? 0 : hired ? round2(best.v) : 0,
-    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
+    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
   };
 }

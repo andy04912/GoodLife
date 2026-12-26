@@ -21,7 +21,8 @@ import { Modals } from './Modal.tsx';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side } from './Side.tsx';
 import { Quote } from './Quote.tsx';
-import { big, change, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
+import { panelGestures } from './gestures.ts';
+import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
 import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
@@ -95,11 +96,22 @@ function Income() {
 }
 
 function Panel() {
-  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer || x.trouble))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
+  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer || x.trouble || x.leaving.length))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panelGestures(panel.current!, body.current!, {
+    tall: () => get().tall, setTall: (v) => set({ tall: v }),
+    swipe: (step) => {
+      const s = get();
+      if (s.sheet !== null) { if (step === -1) set({ sheet: null }); return true; }
+      const to = TABS[TABS.findIndex(([id]) => id === s.tab || (id === 'company' && inCompany(s.tab))) + step]?.[0];
+      if (to) set({ tab: to, sheet: null });
+      return Boolean(to);
+    },
+  }), []);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, sheet, founded]); // 新版瀏覽器的 scrollTo 會回傳 Promise，不能直接 return
   return (
-    <section className={tall ? 'panel tall' : 'panel'}>
+    <section ref={panel} className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>
       <nav aria-label="主選單" style={{ '--at': TABS.findIndex(([id]) => id === tab || (id === 'company' && inCompany(tab))), '--of': TABS.length } as React.CSSProperties}>
         {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</span></button>)}

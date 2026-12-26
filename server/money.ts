@@ -152,7 +152,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
     for (const o of [...g.orders.values()]) if (o.companyId === c.id && o.userId === buyer.id) g.dropOrder(o);
   }
   c.ownerId = buyer?.id ?? null;
-  Object.assign(c, { trouble: null, nextTrouble: 0, slack: 0, due: 0 }); // 前任老闆的麻煩不留給新老闆
+  Object.assign(c, { trouble: null, nextTrouble: 0, slack: 0, due: 0, leaving: [] }); // 前任老闆的麻煩不留給新老闆
   syncAll(g);
   if (old) { g.dirty.users.add(old.id); g.onUserChange(old.id); if (old.group && g.studiosOf(old.id).length < 2) old.group = null; }
   if (buyer) g.onUserChange(buyer.id);

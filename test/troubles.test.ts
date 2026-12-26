@@ -4,6 +4,10 @@ import { test } from 'node:test';
 import { DAY, HOUR, INDUSTRY_IDS } from '../shared/economy.ts';
 import { TROUBLE } from '../shared/trouble.ts';
 import { Game, GameError, broken, makeRng } from '../server/game.ts';
+import { keepPerson, releasePerson } from '../server/career.ts';
+import { LEAVE, restless } from '../shared/career.ts';
+import { payroll } from '../shared/economy.ts';
+import type { Person } from '../shared/talents.ts';
 import { TROUBLES, charge, handle, startTrouble, troubleView } from '../server/troubles.ts';
 
 const throws = (fn: () => unknown, msg: RegExp) => assert.throws(fn, (e) => e instanceof GameError && msg.test(e.message));
@@ -62,4 +66,19 @@ test('公司越多事情越多，但不會加倍；倒閉就一筆勾銷', () =>
   const { g, u, c } = shop(9, 1e6); u.cash = 1e6; c.floors = 5; g.ipo(u.id, 0.2); const d = g.found(u.id, '二店', 'tech'); let n = 0;
   for (let h = 0; h < 30 * 24; h++) { g.advance(g.meta.now + HOUR, 10 * 60_000); g.touch(u.id); for (const x of [c, d]) { x.treasury = 1e6; if (x.trouble) { n++; g.at(x.id, () => handle(g, u.id, TROUBLES[x.trouble!.id]!.ways.findIndex((w) => w.pay))); } } }
   assert.ok(n / 30 > 2.2 && n / 30 < 3.2, `一天 ${n / 30} 次`); startTrouble(g, c); c.due = 500; g.goBust(c, '{c}倒了'); assert.ok(c.due === 0 && c.trouble === null);
+});
+
+test('一般員工自請離職：不嚴重的加薪留得住，薪水以後照付；心意已決的留不住；沒人理就走了', () => {
+  const { g, u, c } = shop(), [a, b, d] = c.people as [Person, Person, Person], until = g.meta.now + LEAVE.waitMs; c.nextTrouble = Infinity;
+  c.leaving = [{ id: a.id, until, level: 0, why: '', up: 1.5 }, { id: b.id, until, level: 2, why: '', up: 0 }, { id: d.id, until, level: 1, why: '', up: 3 }];
+  const pay = payroll(c); keepPerson(g, u.id, a.id); assert.equal(a.up, 1.5); assert.ok(Math.abs(payroll(c) - pay - 1.5) < 1e-9); throws(() => keepPerson(g, u.id, a.id), /已經做出決定/); throws(() => keepPerson(g, u.id, b.id), /心意已決/); throws(() => keepPerson(g, u.id, 9999), /已經做出決定/);
+  const n = c.people.length, cash = c.treasury; releasePerson(g, u.id, b.id); assert.equal(c.people.length, n - 1); assert.equal(c.treasury, cash, '自己要走的不用付資遣費'); assert.equal(c.dept.sales.n, n - 1);
+  g.touch(u.id); g.advance(until + 60_000); assert.ok(!c.people.some((p) => p.id === d.id)); assert.ok(c.people.some((p) => p.id === a.id)); assert.ok(g.dirty.logs.some((l) => /因為沒有人慰留他/.test(l.text)));
+  c.leaving = [{ id: a.id, until: until + 1e9, level: 0, why: '', up: 1 }]; g.fire(u.id, a.id); assert.equal(c.leaving.length, 0, '被請走就不用再處理');
+});
+
+test('工時正常也有人想走；越累、薪水越低越常發生；放假太久就停', () => {
+  assert.ok(restless({ tired: 80, brand: 50, wage: 0 }) > restless({ tired: 20, brand: 50, wage: 0 }) * 2.5); assert.ok(restless({ tired: 20, brand: 50, wage: 2 }) < restless({ tired: 20, brand: 50, wage: 0 }) / 2);
+  const run = (tired: number, days: number, online: boolean) => { let n = 0; const levels = new Set<number>(); for (let seed = 1; seed <= 4; seed++) { const { g, u, c } = shop(seed); c.floors = 5; for (let i = 0; i < 15; i++) c.people.push({ id: c.nextPerson++, d: 'sales' }); g.recount(c); for (let h = 0; h < days * 24; h++) { if (online || !h) g.touch(u.id); c.tired = tired; c.trouble = null; c.nextTrouble = Infinity; for (const x of [...c.leaving]) { n++; levels.add(x.level); if (x.level < 2) keepPerson(g, u.id, x.id); else c.leaving = c.leaving.filter((k) => k !== x); } g.advance(g.meta.now + HOUR, 30 * 60_000); } } return { n: n / (4 * days), levels }; };
+  const usual = run(20, 25, true), tired = run(85, 25, true); assert.ok(usual.n > 0.1 && usual.n < 0.5, `一天 ${usual.n}`); assert.ok(tired.n > usual.n * 2, `${tired.n}`); assert.equal(tired.levels.size, 3); assert.ok(run(20, 25, false).n < usual.n / 2);
 });
