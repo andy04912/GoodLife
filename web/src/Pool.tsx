@@ -43,7 +43,7 @@ export const Status = ({ p }: { p: ProView }) => <i className={`status ${p.statu
 function Where({ p, now }: { p: ProView; now: number }) {
   const place = p.company ? `「${p.company}」` : p.boss ? `${p.boss}那邊，還沒上班` : '';
   if (p.status === 'rest') return <>剛離職，再休息 {span(p.rest - now)}就會開始找工作。</>;
-  if (p.status === 'hunt') return <>{p.walk ? <b className="good">他主動來應徵你，等你 {span(p.walk - now)}。</b> : p.direct ? '可以直接談薪水。' : '很搶手，要公開搶人。有人開價後，倒數 6 小時決定。'}</>;
+  if (p.status === 'hunt') return <>{p.walk ? <b className="good">他主動來應徵你，等你 {span(p.walk - now)}。</b> : p.direct ? '可以直接談薪水。' : `很搶手，要公開搶人。有人開價後，倒數 ${span(CAREER.huntMs)}決定。`}</>;
   if (p.contest && p.status === 'bid' && p.contest.why === 'hunt') return <>{p.contest.offers.length} 家在搶，剩 {span(p.contest.until - now)}。</>;
   return <>在{place}{p.boss && p.company ? `（老闆 ${p.boss}）` : ''}，薪水 {wage(p.pay)}／時，{p.happy ? '看起來很穩定' : '對公司不太滿意'}{p.term > now ? `，合約剩 ${span(p.term - now)}` : '，沒有合約'}。{p.contest && `${p.contest.offers.length ? `${p.contest.offers.length} 家在搶，` : ''}剩 ${span(p.contest.until - now)}決定。`}</>;
 }
@@ -101,7 +101,7 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
   const go = async () => { setBusy(true); const r = await act<{ lead: boolean; score: number }>('talent/offer', { id: p.id, pay }); setBusy(false); if (r) { setRaw(null); toast(r.result.lead ? `條件送出，你目前最高分（${r.result.score} 分）` : `條件送出，${r.result.score} 分，還不是最高`); close(); } };
   return (
     <div className="bidding">
-      <p className="says">{p.contest ? `還有 ${span(p.contest.until - now)}決定。` : hired ? '開價之後，對方有 12 小時可以加薪留人。' : '你開價之後，開始倒數 6 小時，別家公司也會來搶。'}時間到，他選分數最高的。</p>
+      <p className="says">{p.contest ? `還有 ${span(p.contest.until - now)}決定。` : hired ? `開價之後，對方有 ${span(CAREER.poachMs)}可以加薪留人。` : `你開價之後，開始倒數 ${span(CAREER.huntMs)}，別家公司也會來搶。`}時間到，他選分數最高的。</p>
       <p className="cares">他最在意<b>{care.name}</b><small>薪水 {care.pay}%・形象 {care.brand}%・工時 {care.rest}%</small></p>
       <ul className="scores">{rows.map((r) => <li key={r.name} className={r.me ? 'me' : ''}><span>{r.name}</span><i><em style={{ width: `${(r.score / bar) * 100}%` }} /></i><b>{r.score}</b></li>)}</ul>
       <p>開價 <b className="offerpay">{wage(pay)}</b>／時（行情 {wage(p.fair)}）</p>

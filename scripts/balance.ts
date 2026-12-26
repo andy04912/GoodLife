@@ -57,7 +57,7 @@ for (let r = 0; r < RUNS; r++) {
   g.seed(Date.UTC(2026, 11, 28), 2 * HOUR);
   const t0 = g.meta.now, us = bots.map((b, i) => { const u = g.addUser(`玩家${i}`); if (b.pass) u.gems = 1e6; if (!b.stocks) g.found(u.id, `公司${i}`, 'food'); return u; });
   for (let h = 0; h <= DAYS * 24; h += 6) {
-    bots.forEach((b, i) => { if (h % b.every === 0) play(g, us[i]!, b, h); });
+    for (let k = 0; k < bots.length; k++) { const i = (k + h / 6 + r * 5) % bots.length, b = bots[i]!; if (h % b.every === 0) play(g, us[i]!, b, h); } // 輪流先行動，免得排第一個的每次都先搶到人才
     const m = marks.indexOf(h / 24);
     if (m >= 0) us.forEach((u, i) => { sum[i]![m]! += g.networth(u.id) / RUNS; });
     g.advance(t0 + (h + 6) * HOUR, 5 * 60_000);
