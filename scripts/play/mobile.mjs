@@ -32,6 +32,14 @@ for (const [k, v] of [['大', { width: 440, height: 790 }], ['中', { width: 390
   await step('其他', async () => { await tab(6); await look('排行'); await tab(7); await look('快報'); await p.click('.gembtn:visible'); await look('商店'); await p.keyboard.press('Escape'); await p.click('.helpbtn:visible'); await look('說明'); });
   await c.close();
 }
+// iPhone 主畫面模式：iOS 會少算狀態列的高度（874 只給 812）。沒撐滿時不能再多留白、底下要同色；撐滿後按鈕列要貼著安全距離
+if (!only) {
+  const c = await b.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', serviceWorkers: 'block' }); await c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+  const p = await c.newPage(), d = await c.newCDPSession(p); await d.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom: 34, topMax: 62, bottomMax: 34 } });
+  await p.goto(`http://127.0.0.1:${port}/`); await p.fill('[name=name]', '小魚'); await p.fill('[name=password]', 'password-1'); await p.click('.auth .cta'); await p.waitForSelector('.panel nav');
+  const at = async () => { await p.waitForTimeout(900); return p.evaluate(() => ({ nav: Math.round(document.querySelector('.panel nav button').getBoundingClientRect().bottom), panel: Math.round(document.querySelector('.panel').getBoundingClientRect().bottom), same: getComputedStyle(document.body).backgroundColor === getComputedStyle(document.querySelector('.panel nav')).backgroundColor })); }, check = (name, r, nav, panel, same) => { if (r.nav !== nav || r.panel !== panel || r.same !== same) { bad++; console.log(`[主畫面] ${name}`, JSON.stringify(r)); } };
+  check('沒撐滿', await at(), 806, 812, true); await p.setViewportSize({ width: 402, height: 874 }); check('撐滿', await at(), 834, 874, false); await c.close();
+}
 await b.close();
 console.log(bad ? `${bad} 頁有問題` : '手機版每一頁都沒有問題');
 process.exit(bad ? 1 : 0);
