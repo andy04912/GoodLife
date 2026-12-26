@@ -222,14 +222,14 @@ export function offer(g: Game, userId: number, id: unknown, rawPay: unknown) {
   need(c.treasury + (old && old.company === c.id ? old.fee : 0) >= fee, `公司現金不夠付簽約金 ${money(fee)}`);
   const k = (p.contest ??= { why: poach ? 'poach' : 'hunt', until: g.meta.now + (poach ? CAREER.poachMs : CAREER.huntMs), offers: [] }), before = [...k.offers].sort((a, b) => scoreOf(g, p, b) - scoreOf(g, p, a))[0];
   if (old) { refund(g, p, old); k.offers = k.offers.filter((o) => o !== old); }
-  g.fund(c, -fee, `搶${nameOf(p)}的簽約金`);
+  g.fund(c, -fee, `搶人才「${nameOf(p)}」的簽約金`);
   const mineNow: Offer = { user: userId, company: c.id, pay, fee };
   k.offers.push(mineNow);
   if (k.why !== 'quit' && k.until - g.meta.now < CAREER.lateMs) k.until = g.meta.now + CAREER.lateMs;
   g.count(userId, 'scout', ...(poach && !old ? ['poach' as const] : []));
   const score = scoreOf(g, p, mineNow), rivals = k.offers.filter((o) => o !== mineNow).map((o) => scoreOf(g, p, o)), lead = rivals.every((x) => x < score);
-  if (lead && before && before.user !== null && before.user !== userId) g.notice(before.user, `「${c.name}」搶${nameOf(p)}的條件超過你了`, 'down', { tab: 'talent' });
-  if (poach && !old && p.owner !== null) g.notice(p.owner, `「${c.name}」在挖你的${nameOf(p)}，${Math.round((k.until - g.meta.now) / HOUR)} 小時內可以加薪留人`, 'down', { tab: 'talent' });
+  if (lead && before && before.user !== null && before.user !== userId) g.notice(before.user, `「${c.name}」搶人才「${nameOf(p)}」的條件超過你了`, 'down', { tab: 'talent' });
+  if (poach && !old && p.owner !== null) g.notice(p.owner, `「${c.name}」在挖你的人才「${nameOf(p)}」，${Math.round((k.until - g.meta.now) / HOUR)} 小時內可以加薪留人`, 'down', { tab: 'talent' });
   g.onUserChange(userId);
   return { score, lead, stay: k.why === 'poach' ? stayOf(g, p) : null, until: k.until };
 }
@@ -262,7 +262,7 @@ function settle(g: Game, p: Pro, go = false) {
   cancel(g, p, top.o);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `${name}跳槽到「${c.name}」了`, 'down', { tab: 'talent' }); }
   const pay = top.o.user === null ? fairPay(null, p.talent, starsOf(p)) * Math.max(0.9, top.o.pay) : top.o.pay, working = join(g, p, c, pay, k.why === 'poach' ? CAREER.start.poach : CAREER.start.won);
-  if (top.o.user !== null) { g.count(top.o.user, 'won'); g.notice(top.o.user, `搶到${name}了${working ? '，已經到公司報到' : '。公司座位滿了，他只等你一天'}`, 'up', { tab: 'talent' }); }
+  if (top.o.user !== null) { g.count(top.o.user, 'won'); g.notice(top.o.user, `搶到人才「${name}」了${working ? '，已經到公司報到' : '。公司座位滿了，他只等你一天'}`, 'up', { tab: 'talent' }); }
   if (k.why !== 'hunt' || rarityOf(p) === 'SSR') g.event('talent', null, `${name}被「${c.name}」搶走了`, c);
 }
 

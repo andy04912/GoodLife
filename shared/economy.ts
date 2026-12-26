@@ -26,7 +26,6 @@ export const CFG = {
   emaHalfLifeH: 4, // 獲利反映到股價的速度
   priceHalfLifeH: 8, // 股價回到合理價值的速度
   cycleHalfLifeH: 18,
-  npcGrowthPerDay: 0.006,
   marketVol: 0.015,
   marketSize: 20,
   minNpc: 8, // 電腦公司至少幾家，新手才有安全的投資
@@ -87,15 +86,26 @@ export interface Staffing {
 }
 
 // amp：景氣起伏；vol：每日股價波動；base：長期獲利倍率（起伏大的略高，補償風險）
-export const INDUSTRIES: Record<IndustryId, { name: string; amp: number; vol: number; base: number; trait: string }> = {
-  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, trait: '起伏偏大，長期略高' },
-  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, trait: '大起大落，看準景氣才賺' },
-  food: { name: '餐飲', amp: 0.06, vol: 0.035, base: 1.0, trait: '最穩定，適合長期掛機' },
-  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, trait: '跟著話題走，波動明顯' },
-  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, trait: '循環清楚，中等風險' },
-  energy: { name: '能源', amp: 0.09, vol: 0.045, base: 1.01, trait: '偏穩，偶爾有大行情' },
-  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, trait: '看天吃飯，也看阿公心情' },
-  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, trait: '贏球就漲，輸球就跌' },
+// pay、grow 只用在電腦公司：獲利拿幾成出來分紅、獲利每天成長多少。變動小的多分紅、少成長；變動大的相反
+export const INDUSTRIES: Record<IndustryId, { name: string; amp: number; vol: number; base: number; pay: number; grow: number; trait: string }> = {
+  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, pay: 0.17, grow: -0.001, trait: '起伏偏大，長期略高' },
+  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, pay: 0.07, grow: 0.007, trait: '大起大落，看準景氣才賺' },
+  food: { name: '餐飲', amp: 0.035, vol: 0.018, base: 1.0, pay: 0.38, grow: 0.001, trait: '最穩定，適合長期掛機' },
+  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, pay: 0.1, grow: 0.005, trait: '跟著話題走，波動明顯' },
+  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.26, grow: -0.004, trait: '循環清楚，中等風險' },
+  energy: { name: '能源', amp: 0.055, vol: 0.026, base: 1.01, pay: 0.34, grow: 0.001, trait: '偏穩，偶爾有大行情' },
+  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.26, grow: -0.004, trait: '看天吃飯，也看阿公心情' },
+  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, pay: 0.21, grow: -0.002, trait: '贏球就漲，輸球就跌' },
+};
+/** 獲利拿幾成出來分紅：玩家公司固定三成，電腦公司看產業。 */
+export const payoutOf = (c: { kind: 'npc' | 'studio'; industry: IndustryId }) => (c.kind === 'npc' ? INDUSTRIES[c.industry].pay : CFG.payout);
+/** 這檔股票適合怎麼玩。 */
+export type StockStyle = 'steady' | 'middle' | 'wild';
+export const styleOf = (i: IndustryId): StockStyle => (INDUSTRIES[i].vol < 0.05 ? 'steady' : INDUSTRIES[i].vol < 0.07 ? 'middle' : 'wild');
+export const STYLES: Record<StockStyle, { name: string; about: string }> = {
+  steady: { name: '存股', about: '股價變動小、分紅多，適合長期放著領' },
+  middle: { name: '均衡', about: '股價和分紅都中等' },
+  wild: { name: '衝價差', about: '股價變動大、分紅少，靠低買高賣賺' },
 };
 export const INDUSTRY_IDS = Object.keys(INDUSTRIES) as IndustryId[];
 

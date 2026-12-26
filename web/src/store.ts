@@ -2,7 +2,7 @@
 import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MeView, NewsView, ProView, StudioView, TickMessage } from '../../shared/api.ts';
-import { CFG, HOUR, type IndustryId } from '../../shared/economy.ts';
+import { CFG, HOUR, payoutOf, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
@@ -259,7 +259,9 @@ export function liveParts(s: State) {
 /** 股票的未實現損益：現在的市值減掉買進成本。只有股票才分已實現與未實現。 */
 export const livePaper = (s: State) => liveParts(s).stocks - (s.me?.holdings.reduce((n, h) => n + h.cost, 0) ?? 0);
 /** 一股一天大約領多少分紅：照昨天公布的獲利，三成分給股東。 */
-export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares'>) => (c.shares ? (c.report * CFG.payout) / c.shares : 0);
+export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares' | 'kind' | 'industry'>) => (c.shares ? (c.report * payoutOf(c)) / c.shares : 0);
+/** 每天殖利率：照現價買，每天大約領回幾成。 */
+export const yieldOf = (c: Parameters<typeof dividendOf>[0], price: number | undefined) => (price ? dividendOf(c) / price : 0);
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
 
 /** 權謀頁資料；自己的狀態變了或每 15 秒重抓一次。 */

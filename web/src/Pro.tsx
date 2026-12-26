@@ -1,4 +1,5 @@
 // 人才的詳細頁：先看他會不會走，再看他多強，最後是能對他做的事。
+import { tint } from './Tint.tsx';
 import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, LEAVE, fairPay, loyaltyGoal, loyaltyWord } from '../../shared/career.ts';
@@ -64,7 +65,7 @@ function Loyalty({ c, p }: { c: Care; p: ProView }) {
   const { own, goal } = c, hunted = p.contest?.why === 'poach', down = goal < own.loy - 2, up = goal > own.loy + 2, risk = own.quit > 0 || hunted || goal < CAREER.openAt;
   return (
     <section className={risk ? 'loyal risk' : 'loyal'}>
-      <header><span>忠誠</span><strong>{own.loy}</strong>{!down && !risk && <em>{loyaltyWord(own.loy)}</em>}<b className={`to ${risk || down ? 'bad' : up ? 'good' : ''}`}>{own.quit ? `想離職・${LEAVE.names[own.level]}` : hunted ? '有人在挖他' : down ? `↘ 會掉到 ${goal}` : up ? `↗ 會升到 ${goal}` : '穩定'}</b></header>
+      <header><span>忠誠</span><strong>{own.loy}</strong>{!down && !risk && <em>{loyaltyWord(own.loy)}</em>}<b className={`to ${own.quit || hunted ? 'warn' : down ? 'minus' : up ? 'plus' : ''}`}>{own.quit ? `想離職・${LEAVE.names[own.level]}` : hunted ? '有人在挖他' : down ? `↘ 會掉到 ${goal}` : up ? `↗ 會升到 ${goal}` : '穩定'}</b></header>
       <Bar v={own.loy} tone={own.loy >= 55 ? 'good' : own.loy >= CAREER.openAt ? 'mid' : 'bad'} mark={goal} />
       <p>{own.quit ? `${own.why ? `${own.why}。` : ''}${own.level === 2 ? '加多少薪水都留不住了。' : ''}` : hunted ? (c.save ? '別家的條件比較好，不加薪他就會走。' : '他目前比較想留下來。') : c.why.join('、')}{p.contest && `剩 ${span(p.contest.until - c.now)}決定。`}</p>
       {own.quit && own.level === 2 ? null : c.save ? <button className="cta" onClick={() => void c.stay()}>加到 {wage(c.save)} 留住他</button> : p.company && (c.low ? <div className="pair even"><button className="cta" onClick={c.toFair}>加到行情 {wage(c.fair)}</button><button className="cta ghost" onClick={() => void c.custom()}>自己決定</button></div> : <button className="cta ghost" onClick={() => void c.custom()}>再加薪</button>)}
@@ -97,9 +98,9 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
   return (
     <div className="prox">
       <Head p={p} close={close} />
-      {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to bad">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
+      {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to warn">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
       <Facts p={p} c={at ?? s} pay={p.pay} label="薪水／時" />
-      <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
+      <p className="proskill"><b>專屬技能</b>{tint(skillText({ id: p.talent, star: p.star }))}</p>
       <ul className="prolines">
         <Line icon="rank" name={c.next ? `升到 ${p.star + 1} 星` : '滿星'} note={<>{c.next ? `再 ${span((c.next - c.own.xp) * 3_600_000)}` : '已經最強了'}<Bar v={c.step * 100} tone="good" /></>}>{c.next && <button className="chip" disabled={c.study.off} onClick={c.study.run}>進修 {c.study.text}</button>}</Line>
         <Line icon="log" name="合約" note={p.term > c.now ? `剩 ${span(p.term - c.now)}` : '沒有合約，容易被挖'}><button className="chip" disabled={c.renew.off} onClick={c.renew.run}>續約 {c.renew.text}</button></Line>
@@ -117,7 +118,7 @@ function Other({ p, close }: { p: ProView; close: () => void }) {
     <div className="prox">
       <Head p={p} close={close} />
       <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
-      <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
+      <p className="proskill"><b>專屬技能</b>{tint(skillText({ id: p.talent, star: p.star }))}</p>
       <p className="proskill"><b>最在意</b>{CARES[p.care].name}</p>
       <div className="does"><Moves p={p} /></div>
     </div>

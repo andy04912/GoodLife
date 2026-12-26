@@ -1,4 +1,5 @@
 // 突發抉擇、揭曉畫面與倒閉畫面。
+import { tint } from './Tint.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { DecideResult, OfferView } from '../../shared/api.ts';
 import { CFG } from '../../shared/economy.ts';
@@ -29,8 +30,8 @@ export function Offer({ o }: { o: OfferView }) {
       <ul>{o.choices.map((c, i) => (
         <li key={i}><button className={c.tier} disabled={busy} onClick={() => void choose(i)}>
           <span><b>{c.label}</b><em>{TIER[c.tier]}・成功率 {Math.round(c.chance * 100)}%</em></span>
-          <span className="odds"><i className="win">+{int(c.gain)}</i>{c.loss > 0 && <i className="lose">−{int(c.loss)}</i>}</span>
-          {c.win.length > 0 && <small className="extra">{c.win.map((e) => e.text).join('、')}</small>}
+          <span className="odds"><i className="plus">+{int(c.gain)}</i>{c.loss > 0 && <i className="minus">−{int(c.loss)}</i>}</span>
+          {c.win.length > 0 && <small className="extra">{tint(c.win.map((e) => e.text).join('、'))}</small>}
           {(c.debt || c.quit > 0) && <small>輸了會{[c.debt && '負債', c.quit > 0 && `走掉 ${c.quit} 名員工`].filter(Boolean).join('、')}</small>}
         </button></li>
       ))}</ul>

@@ -1,4 +1,5 @@
 // 公司分頁：部門、薪資與收成；還沒開公司時是開業表單。
+import { tint } from './Tint.tsx';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { StudioView } from '../../shared/api.ts';
 import {
@@ -91,7 +92,7 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
     <section className="overview">
       <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) report('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><b>{s.name}</b><small>{INDUSTRIES[s.industry].name}業老闆・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
-      <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd>−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</dd></div></dl>
+      <dl className="trio"><div><dt>每小時營收</dt><dd className="plus">{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd className="minus">−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd className={net >= 0 ? 'plus' : 'minus'}>{net < 0 && '−'}{int(Math.abs(net))}</dd></div></dl>
       <div className="vitals"><button onClick={() => jump('.brandcard')}><small>公司形象</small><b>{Math.round(s.brand)}<em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => jump('.hourscard')}><small>員工疲勞</small><b>{Math.round(s.tired)}<em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button></div>
       <div className="factors">{s.factors.length ? s.factors.map((f) => <i key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}>{f.name} {f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</i>) : <i>目前沒有加成</i>}<button className="link" onClick={() => explain(s, morale, heat, now)}>營收怎麼來的</button></div>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司現金<small>每次收成存進七成，用來請人、升級、加蓋</small></span><b className="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
@@ -143,7 +144,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
     <li>
       <button className="info" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`badge ${d}`}><Icon name={d} /></span>
-        <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em><small>{size || d === 'sales' ? effect(s, d) : BRIEF[d]}</small></span>
+        <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em><small>{size || d === 'sales' ? tint(effect(s, d)) : BRIEF[d]}</small></span>
         <span className="crew">{stars.slice(0, 3).map((m) => <TalentFace key={m.id} id={m.id} />)}{s.people.filter((p) => p.d === d).slice(0, Math.max(0, 3 - stars.length)).map((p) => <PersonFace key={p.id} companyId={s.id} id={p.id} />)}</span>
       </button>
       {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
@@ -161,7 +162,7 @@ function WorkHours({ s }: { s: StudioView }) {
   return (
     <div className="card hourscard">
       <header><b>工時</b><small>疲勞 {Math.round(s.tired)}／100{s.tired > 70 ? '，大家快撐不住了' : s.tired > 45 ? '，有點累' : ''}</small></header>
-      <div className="wages four">{HOURS.map((h, i) => { const k = i as Hours, e = overtime(k, s.tired), inner = <><b>{h.name}</b><small>{e ? `營收 ${e > 0 ? '+' : '−'}${Math.round(Math.abs(e) * 100)}%` : h.boost > 0 ? '太累，沒效果' : '沒有加減'}</small></>; return k === s.hours ? <span key={i} aria-current="true">{inner}</span> : <button key={i} onClick={() => void set2(k)}>{inner}</button>; })}</div>
+      <div className="wages four">{HOURS.map((h, i) => { const k = i as Hours, e = overtime(k, s.tired), inner = <><b>{h.name}</b><small>{e ? tint(`營收 ${e > 0 ? '+' : '−'}${Math.round(Math.abs(e) * 100)}%`) : h.boost > 0 ? '太累，沒效果' : '沒有加減'}</small></>; return k === s.hours ? <span key={i} aria-current="true">{inner}</span> : <button key={i} onClick={() => void set2(k)}>{inner}</button>; })}</div>
       <Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} mark={HOURS[s.hours]!.tired} />
       <small className="hint">{HOURS[s.hours]!.about}。疲勞超過 50，加班越來越沒效果，人才會想離職，公司形象也會變差。</small>
     </div>
@@ -176,7 +177,7 @@ function Wages({ s }: { s: StudioView }) {
       <header><b>薪資水準</b><small>一般員工的薪水；越好，公司形象越好</small></header>
       <div className="wages">
         {WAGES.map((w, i) => {
-          const pick = i as Wage, gain = <><b>{w.name}</b><small>淨賺 {int(studioRate({ ...s, wage: pick }, s.cycle, morale))}／時</small></>;
+          const pick = i as Wage, gain = <><b>{w.name}</b><small>{tint(`淨賺 ${int(studioRate({ ...s, wage: pick }, s.cycle, morale))}／時`)}</small></>;
           return pick === s.wage ? <span key={i} aria-current="true">{gain}</span> : <Confirm key={i} className="" onRun={() => void change(pick)} about={{ title: `薪資改成「${w.name}」？`, yes: pick < s.wage ? '減薪' : '加薪', danger: pick < s.wage, lines: [
             { text: `每小時薪水 ${int(payroll(s))} → ${int(payroll({ ...s, wage: pick }))}`, tone: pick > s.wage ? 'down' : 'up' },
             { text: `每小時淨賺 ${int(studioRate(s, s.cycle, morale))} → ${int(studioRate({ ...s, wage: pick }, s.cycle, 1))}`, tone: studioRate({ ...s, wage: pick }, s.cycle, 1) >= studioRate(s, s.cycle, morale) ? 'up' : 'down' },

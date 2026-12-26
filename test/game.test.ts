@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
 import { TALENTS, personInfo, talentById } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
@@ -547,7 +547,7 @@ test('人才占座位、提升獲利；倒閉後各自離開，先休息一天�
 });
 
 test('貓主任會在累積滿時自動收成', () => {
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'); c.nextTrouble = Infinity;
   stage(g, 'cat', c, { pay: 1 });
   g.advance(g.meta.now + 40 * HOUR);
   assert.ok(c.treasury > 0 && c.totalProfit > 0);
@@ -812,4 +812,14 @@ test('公司收支累計對得起來：投入＋收入＋募資－支出－分�
   borrow(g, u.id, 1000); const { income } = c.tally; near('借款不算收入'); assert.equal(c.tally.income, income);
   g.fund(c, -500, '簽約金'); const { spent } = c.tally; g.fund(c, 500, '退回', 'back'); assert.equal(c.tally.spent, spent - 500); near('退回的簽約金');
   c.floors = 5; g.ipo(u.id, 0.2); assert.ok(c.tally.raised > 0); near('上市募資不算收入');
+});
+
+test('分紅與波動相反：變動小的產業多分紅、少出事；玩家公司固定三成', () => {
+  const by = [...INDUSTRY_IDS].sort((a, b) => INDUSTRIES[a].vol - INDUSTRIES[b].vol); for (let i = 1; i < by.length; i++) assert.ok(INDUSTRIES[by[i]!].pay <= INDUSTRIES[by[i - 1]!].pay, `${by[i]}`);
+  assert.equal(styleOf('food'), 'steady'); assert.equal(styleOf('energy'), 'steady'); assert.equal(styleOf('bio'), 'wild'); assert.equal(payoutOf({ kind: 'studio', industry: 'bio' }), CFG.payout); assert.ok(payoutOf({ kind: 'npc', industry: 'food' }) > 4 * payoutOf({ kind: 'npc', industry: 'bio' }));
+  const move = { steady: [] as number[], wild: [] as number[] }, pay = { steady: 0, wild: 0 };
+  for (let seed = 1; seed <= 4; seed++) { const g = world(4000 + seed), u = g.addUser('存股族'), cs = g.active().filter((c) => c.kind === 'npc'), qty = 10; for (const c of cs) g.setHolding(u.id, c.id, qty, 1);
+    for (let d = 0; d < 12; d++) { const p0 = new Map(cs.map((c) => [c.id, g.price(c)])); g.advance(g.meta.now + DAY, 10 * 60_000); for (const c of cs) { const k = styleOf(c.industry); if (c.status === 'listed' && k !== 'middle') move[k].push(Math.abs(g.price(c) / p0.get(c.id)! - 1)); } }
+    for (const r of g.dirty.ledger) if (r.kind === 'dividend') { const c = cs.find((x) => x.id === r.companyId)!, k = styleOf(c.industry); if (k !== 'middle') pay[k] += r.amount / (Math.exp(c.mean) * qty); } }
+  const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!; assert.ok(mid(move.steady) < mid(move.wild) / 2, `${mid(move.steady)} ${mid(move.wild)}`); assert.ok(pay.steady > pay.wild * 1.5, `${pay.steady} ${pay.wild}`);
 });

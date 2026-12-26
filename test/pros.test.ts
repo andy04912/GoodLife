@@ -94,7 +94,7 @@ test('挖角：條件比現在好才會走，原老闆可以加薪留人，也�
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.guard = false;
   const p = stage(g, 'million', a.c, { pay: 20, loy: 60, term: 0 }), fair = pros.fairFor(g, b.u, p);
   throws(() => pros.offer(g, b.u.id, p.id, 21), /至少要開到每小時 22/);
-  const r = pros.offer(g, b.u.id, p.id, fair * 1.5); assert.ok(r.score > r.stay!); assert.match(notes(g, a.u), /在挖你的百萬業務/);
+  const r = pros.offer(g, b.u.id, p.id, fair * 1.5); assert.ok(r.score > r.stay!); assert.match(notes(g, a.u), /在挖你的人才「百萬業務」/);
   const need = pros.proView(g, a.u, p).own!.keep!; assert.ok(need > p.pay); pros.raise(g, a.u.id, p.id, need);
   quiet(g, CAREER.poachMs + 60_000); assert.equal(p.owner, a.u.id, '加薪之後留下來'); assert.ok(b.c.treasury >= 1e6 - 1, '沒挖到全額退費');
   // 沒處理就會走；同一位玩家一天最多被挖走一位

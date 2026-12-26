@@ -88,7 +88,7 @@ function hurtLines(x: Hurt): Effect[] {
   if (x.tired) out.push({ text: `員工疲勞 ${sign(x.tired)}${Math.abs(x.tired)}`, tone: tone(x.tired < 0) });
   return out;
 }
-const fine = (n: number, word = '罰'): Effect => ({ text: `${word} ${n.toLocaleString('zh-TW')}`, tone: 'down' });
+const fine = (n: number): Effect => ({ text: `罰款 −${n.toLocaleString('zh-TW')}`, tone: 'down' });
 const stockLine = (c: Company): Effect[] => (c.status === 'listed' ? [{ text: `上新聞，自家股價約 −${TROUBLE.stock * 100}%`, tone: 'down' }] : []);
 function hurt(g: Game, c: Company, x: Hurt, title: string) {
   if (x.boost) g.addBuff(c, title, x.boost[0], x.boost[1]);
@@ -133,7 +133,7 @@ export function handle(g: Game, userId: number, choice: unknown, own = false) {
     if (own) g.cover(userId, cost);
     need(c.treasury >= cost, `公司現金不夠，需要 ${cost.toLocaleString('zh-TW')}`);
     g.fund(c, -cost, `${t.title}・${w.label}`);
-    effects.push({ text: `花了 ${cost.toLocaleString('zh-TW')}`, tone: 'down' });
+    effects.push({ text: `公司現金 −${cost.toLocaleString('zh-TW')}`, tone: 'down' });
   }
   c.trouble = null;
   c.slack = 0;
