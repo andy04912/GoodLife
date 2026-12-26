@@ -27,6 +27,7 @@ npm run balance    # 模擬各種打法四週後的淨資產，改數值後一�
 | `shared/arena.ts` | 對抗玩法與鑽石的全部數值 |
 | `shared/logos.ts` | 公司標誌的圖案、顏色與外框 |
 | `server/content.ts`、`server/gambles.ts` | 公司名稱、新聞、梗、突發抉擇的文字 |
+| `server/troubles.ts`、`shared/trouble.ts` | 公司狀況：會罰錢的事件、處理方式與罰款 |
 | `server/game.ts` | 遊戲規則與股價引擎，所有金錢變動都在這裡 |
 | `server/pros.ts`、`career.ts`、`money.ts`、`politics.ts`、`shop.ts` | 人才池、公司形象與工時、銀行與併購、媒體政府與結盟、鑽石 |
 | `scripts/codes.ts` | 產生鑽石兌換碼 |

@@ -10,6 +10,7 @@ import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { personInfo, skillSum, talentById } from '../shared/talents.ts';
 import { ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
+import { payDue, troubleStep } from './troubles.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
 import type { Buff, Effect, Factor } from '../shared/api.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
@@ -118,6 +119,11 @@ export interface Company extends Staffing {
   tired: number; // 員工疲勞 0～100
   hours: Hours; // 工時
   brandAt: number; // 上次打形象廣告的時間
+  trouble: { id: number; until: number; base: number } | null; // 等老闆處理的狀況；base：當時每小時淨賺多少
+  nextTrouble: number; // 下一次狀況的時間；0＝還沒排
+  troubled: number[]; // 最近遇過的狀況
+  slack: number; // 連續幾次放著不管
+  due: number; // 欠繳的罰款
 }
 
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
@@ -126,7 +132,7 @@ export const userDefaults = () => ({
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -159,7 +165,7 @@ export interface LedgerRow {
   price: number;
 }
 /** 公司紀錄：公司現金的進出，以及發生在玩家身上的事。 */
-export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number } }
+export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
 export interface Candle { companyId: number; res: 'm' | 'h'; t: number; o: number; h: number; l: number; c: number }
 export interface WorthRow { userId: number; t: number; cash: number; stocks: number; company: number }
 export interface WeekRow { week: number; rank: number; userId: number; name: string; growth: number; networth: number }
@@ -226,7 +232,7 @@ export const int = (v: unknown, message: string, max = 1e9): number => {
 
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
-  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'brand', 'tired'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'brand', 'tired', 'due'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
   for (const c of g.companies.values()) for (const [k, v] of Object.entries(c.tally)) if (!Number.isFinite(v)) return `${c.name}.tally.${k}`;
   for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
   for (const p of g.meta.pros) for (const k of ['xp', 'pay', 'loy', 'mood'] as const) if (!Number.isFinite(p[k])) return `人才 ${p.talent}.${k}`;
@@ -471,7 +477,7 @@ export class Game {
   fairValue(c: Company) {
     return c.kind === 'npc'
       ? c.fund * this.cycle(c.industry) * CFG.peDays
-      : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan;
+      : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due;
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
@@ -578,6 +584,7 @@ export class Game {
     c.lastCollect = this.meta.now;
     this.clearDebt(c);
     this.log(userId, auto ? '自動收成' : '收成', c, profit - pool);
+    payDue(this, c);
     if (c.loan > 0 && c.autoPay && c.treasury > 0) payLoan(this, c, Math.min(c.treasury, (profit - pool) * BANK.autoPay), '收成自動還款');
     this.credit(userId, income, 'collect', c);
     if (this.vip(userId)) this.credit(userId, round2(income * SHOP.passBonus), 'bonus', c);
@@ -615,7 +622,7 @@ export class Game {
   }
 
   /** 公司現金不夠時，用老闆的個人現金補上差額。要先確認其他條件都符合才呼叫，免得錢投了事情卻沒做成。 */
-  private cover(userId: number, cost: number) {
+  cover(userId: number, cost: number) {
     const c = this.ownStudio(userId), gap = Math.ceil(cost - c.treasury);
     if (gap <= 0) return;
     const amount = c.status === 'listed' ? Math.max(gap, Math.ceil(Math.max(this.price(c), this.average(c)))) : gap; // 上市公司至少要買一股
@@ -899,9 +906,9 @@ export class Game {
     this.meta.battles = this.meta.battles.filter((b) => b.companyId !== c.id);
     this.meta.claims = this.meta.claims.filter((k) => k.companyId !== c.id);
     c.team = [];
-    c.loan = c.callUntil = 0;
+    c.loan = c.callUntil = c.due = 0;
     c.status = 'retired';
-    c.offer = null;
+    c.offer = c.trouble = null;
     c.debtUntil = 0;
     this.live.m.delete(c.id);
     this.live.h.delete(c.id);
@@ -1293,6 +1300,7 @@ export class Game {
     if (rng.uniform() < (CFG.surgesPerDay * dt) / DAY) this.spawnSurge();
     for (const c of broke) this.goBust(c, this.pick(BUST.studio));
     careerStep(this, prev);
+    troubleStep(this);
     prosStep(this, prev);
     battleStep(this);
     politicsStep(this);

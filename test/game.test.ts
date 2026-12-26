@@ -107,7 +107,7 @@ test('不能取消別人的掛單；過期掛單自動退款', () => {
 });
 
 test('離線收入有累積上限，收成按 30/70 分配', () => {
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'); c.nextTrouble = Infinity;
   g.advance(g.meta.now + g.offlineCap(c));
   // 每次離線免費自動收成一次，之後滿了就停
   g.advance(g.meta.now + 1000);
@@ -648,10 +648,10 @@ test('總損益：開業估值與東山再起金不算賺的', () => {
 test('每個人的薪水加起來就是公司的薪水支出；人才照合約，薪資水準只影響一般員工', () => {
   const c = newStaffing();
   assert.equal(personPay(c, 'sales'), 4);
-  assert.equal(talentPay({ id: 'jobs', star: 1 }), 14);
+  assert.equal(talentPay({ id: 'jobs', star: 1 }), 40);
   c.dept.sales = { n: 3, lv: 4 }; c.dept.rd = { n: 2, lv: 2 }; c.wage = 1;
   c.team = [{ id: 'jobs', star: 2, pay: 40 }, { id: 'beethoven', star: 1 }, { id: 'million', star: 1 }];
-  assert.ok(Math.abs(payroll(c) - (3 * 14.5 + 2 * 11.5 + 40 + 14 + 8) * 0.65) < 1e-9); // 貝多煩讓總薪水少 35%
+  assert.ok(Math.abs(payroll(c) - (3 * 14.5 + 2 * 11.5 + 40 + 40 + 10) * 0.65) < 1e-9); // 貝多煩讓總薪水少 35%
   const plain = { ...c, team: [], wage: 0 as const };
   assert.ok(revenue({ ...plain, wage: 2 }) > revenue(plain));
 });

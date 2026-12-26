@@ -7,7 +7,7 @@ import type { Logo } from '../../shared/logos.ts';
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
 /** 公司分頁底下的子頁。 */
 export const inCompany = (t: Tab) => t === 'company' || t === 'expand' || t === 'bank' || t === 'found';
-export interface Toast { id: number; text: string; bad: boolean; go?: number | { offer: number } | { tab?: string; sheet?: number } }
+export interface Toast { id: number; text: string; bad: boolean; go?: number | { offer: number } | { tab?: string; sheet?: number; firm?: number } }
 /** studio 是目前選到的那一間公司。 */
 export type Me = MeView & { studio: StudioView | null };
 interface State {
@@ -210,7 +210,7 @@ function connect() {
     if (m.v !== state.version) void refreshMarket();
   });
   source.addEventListener('notice', (e) => {
-    const n = JSON.parse((e as MessageEvent).data) as { text: string; tone: 'up' | 'down' | null; go?: { tab?: string; sheet?: number } };
+    const n = JSON.parse((e as MessageEvent).data) as { text: string; tone: 'up' | 'down' | null; go?: { tab?: string; sheet?: number; firm?: number } };
     toast(n.text, n.tone === 'down', n.go);
   });
   source.addEventListener('goal', (e) => {

@@ -26,7 +26,7 @@ export function Bank() {
       </section>
       {loan.callUntil > now && <section className="card"><header><b>政府紓困</b><small>人情 {favorText(favor)}</small></header><div className="line"><p className="hint">催收延後兩天，期間不計利息。</p><button className="cta" disabled={favor < 1 || now - loan.bailoutAt < GOV.bailoutRestMs} onClick={() => void bail()}>申請</button></div></section>}
       <section className="card"><header><b>借錢前先看這三件事</b></header>
-        <ul className="facts3"><li>借的錢只能花在公司，總資產不會因為借錢變多。</li><li>別人可以買壞消息打你的股價，讓你被催收。{s.status === 'listed' ? '還不出來，銀行會賣掉你的股份。' : '沒上市的公司還不出來會直接倒閉。'}</li><li>離線不會讓你被催收，只有價值真的下跌才會。</li></ul></section>
+        <ul className="facts3"><li>借的錢只能花在公司，總資產不會因為借錢變多。</li><li>別人可以買壞消息打你的股價，讓你被催收。{s.status === 'listed' ? '還不出來，銀行會賣掉你的股份。' : '沒上市的公司還不出來會直接倒閉。'}</li><li>睡一覺不會被催收；但公司狀況放著不管、價值真的下跌就會。</li></ul></section>
     </div>
   );
 }

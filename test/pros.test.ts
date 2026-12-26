@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA } from '../shared/arena.ts';
-import { CAREER, askPay, careOf, dealChance, offerScore, signingOf, starOf } from '../shared/career.ts';
+import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, signingOf, starOf, wantsOf } from '../shared/career.ts';
 import { DAY, HOUR, INDUSTRY_IDS, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS, basePay } from '../shared/talents.ts';
@@ -16,7 +16,7 @@ function boss(g: Game, name: string, floors = 8) {
   const u = g.addUser(name), c = g.found(u.id, `${name}公司`, 'food');
   c.floors = floors;
   for (let i = 0; i < 20; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
-  g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; u.purse = u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
+  g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; c.brand = 90; c.nextTrouble = Infinity; u.purse = u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
   return { u, c };
 }
 function rig<T>(g: Game, values: number[], fn: () => T): T { const old = g.rng.uniform; g.rng.uniform = () => (values.length ? values.shift()! : old()); try { return fn(); } finally { g.rng.uniform = old; } }
@@ -53,10 +53,10 @@ test('直接談：照開價一定成，殺價看機率，三次談不攏就不�
 test('公開搶人：時間到選分數最高的，沒選上全額退費；最後十分鐘出價會延長', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs'), fair = pros.fairFor(g, a.u, p);
   throws(() => pros.offer(g, a.u.id, p.id, fair * 0.3), /至少要開到/);
-  const r1 = pros.offer(g, a.u.id, p.id, fair); assert.ok(r1.lead); assert.equal(pros.statusOf(g, p), 'bid'); assert.equal(p.contest!.until, g.meta.now + CAREER.huntMs); assert.equal(a.c.treasury, 1e6 - signingOf(round2(fair)));
+  const r1 = pros.offer(g, a.u.id, p.id, fair); assert.ok(r1.lead); assert.equal(pros.statusOf(g, p), 'bid'); assert.equal(p.contest!.until, g.meta.now + CAREER.huntMs); assert.equal(a.c.treasury, 1e6 - signingOf('jobs', round2(fair)));
   const r2 = pros.offer(g, b.u.id, p.id, fair * 1.4); assert.ok(r2.lead && r2.score > r1.score); assert.match(notes(g, a.u), /條件超過你/);
   throws(() => pros.offer(g, a.u.id, p.id, fair), /比上次好/);
-  pros.offer(g, a.u.id, p.id, fair * 1.2); assert.equal(p.contest!.offers.length, 2, '再出價是更新，不是多一份'); assert.equal(a.c.treasury, 1e6 - signingOf(round2(fair * 1.2)), '舊的簽約金先退');
+  pros.offer(g, a.u.id, p.id, fair * 1.2); assert.equal(p.contest!.offers.length, 2, '再出價是更新，不是多一份'); assert.equal(a.c.treasury, 1e6 - signingOf('jobs', round2(fair * 1.2)), '舊的簽約金先退');
   quiet(g, CAREER.huntMs - 5 * 60_000); const until = p.contest!.until; pros.offer(g, a.u.id, p.id, fair * 1.7); assert.ok(p.contest!.until > until, '最後十分鐘有人出價就延長');
   const before = b.c.treasury, fee = p.contest!.offers.find((o) => o.user === b.u.id)!.fee; quiet(g, 20 * 60_000);
   assert.equal(p.owner, a.u.id); assert.ok(a.c.team.some((m) => m.id === 'jobs')); assert.equal(p.contest, null); assert.ok(b.c.treasury >= before + fee, '沒選上全額退費'); assert.match(notes(g, b.u), /選了「甲公司」/); assert.equal(a.u.stats.won, 1);
@@ -67,8 +67,25 @@ test('每個人在意的事不一樣：在意形象或工時的人，不一定�
   assert.ok(offerScore('jobs', 1, 85, 20) > offerScore('jobs', 1.3, 45, 20)); assert.ok(offerScore('million', 1, 85, 20) < offerScore('million', 1.5, 45, 20)); assert.ok(offerScore('einstein', 1, 60, 5) > offerScore('einstein', 1.1, 60, 95));
 });
 
+test('傳說和史詩會挑公司：條件沒到不能搶也不能收買，說得出差在哪裡', () => {
+  const g = world(), { u, c } = boss(g, '甲'), p = stage(g, 'jobs'), pay = pros.fairFor(g, u, p) * 1.5; g.advance(g.meta.now + 1000);
+  c.brand = 60; throws(() => pros.offer(g, u.id, p.id, pay), /達不到假伯斯的要求：公司形象 75 以上（現在 60）/); c.brand = 80; c.floors = 6; throws(() => pros.offer(g, u.id, p.id, pay), /大樓 7 層以上/); c.floors = 8;
+  c.tired = 80; assert.deepEqual(wantsOf('jobs', { ...c, listed: true }).filter((x) => !x.ok).map((x) => x.key), ['tired']); c.tired = 20; throws(() => pros.offer(g, u.id, p.id, pros.fairFor(g, u, p) * 0.9), /至少要開到/);
+  pros.offer(g, u.id, p.id, pay); c.brand = 50; pros.offer(g, u.id, p.id, pay * 1.1); assert.equal(p.contest!.offers.length, 1, '已經在搶的人，加價不再檢查');
+  const npc = g.active().find((x) => x.kind === 'npc')!, q = stage(g, 'curie', null, { at: npc.id, loy: 60, term: g.meta.now + DAY }); throws(() => pros.buyout(g, u.id, q.id), /達不到/); assert.equal(c.team.length, 0);
+  assert.equal(wantsOf('talker', { floors: 1, brand: 0, tired: 100, listed: false }).length, 0, '稀有人才不挑公司'); assert.ok(wantsOf('cat', { floors: 2, brand: 50, tired: 20, listed: false }).some((x) => !x.ok));
+  assert.ok(lowRatio('napoleon') > lowRatio('jobs') && lowRatio('jobs') > lowRatio('talker'), '在意薪水的傳說要開更高'); assert.ok(signingOf('jobs', 100) === 3 * signingOf('talker', 100));
+});
+
+test('分數滿分 100、三項加起來就是總分；「加到多少會贏」算得準', () => {
+  for (const t of TALENTS) for (const [ratio, brand, tired] of [[0.6, 20, 90], [1, 50, 20], [1.4, 77, 41], [3, 100, 0]] as const) {
+    const x = offerParts(t.id, ratio, brand, tired), sum = x.pay.got + x.brand.got + x.rest.got; assert.equal(sum, offerScore(t.id, ratio, brand, tired)); assert.equal(x.pay.max + x.brand.max + x.rest.max, 100); if (ratio === 3) assert.equal(sum, 100);
+    for (const target of [40, 60, 75]) { const pay = payToBeat(t.id, 50, brand, tired, 0, target); if (pay === null) assert.ok(offerScore(t.id, 9, brand, tired) <= target); else { assert.ok(offerScore(t.id, pay / 50, brand, tired) > target, `${t.id} ${pay}`); if (pay > 0.3) assert.ok(offerScore(t.id, (pay - 0.2) / 50, brand, tired) <= target, '不會叫人多付'); } }
+  }
+});
+
 test('座位滿了也能搶，但他只等一天；沒班可上就回去找工作', () => {
-  const g = world(), { u, c } = boss(g, '甲', 4), p = stage(g, 'jobs'); while (headcount(c) < seats(c.floors)) { c.people.push({ id: c.nextPerson++, d: 'sales' }); g.recount(c); }
+  const g = world(), { u, c } = boss(g, '甲', 7), p = stage(g, 'jobs'); while (headcount(c) < seats(c.floors)) { c.people.push({ id: c.nextPerson++, d: 'sales' }); g.recount(c); }
   pros.offer(g, u.id, p.id, pros.fairFor(g, u, p) * 1.3); quiet(g, CAREER.huntMs + 60_000); assert.equal(p.owner, u.id); assert.equal(p.at, null); throws(() => pros.assign(g, u.id, p.id), /座位滿了/);
   quiet(g, CAREER.idleMs); assert.equal(p.owner, null); assert.equal(pros.statusOf(g, p), 'hunt'); assert.match(notes(g, u), /一天沒班可上/);
 });
@@ -102,7 +119,7 @@ test('有合約、剛到職、鎖定、保護期、已經有同一位：都不�
 test('強制收買：很貴、對方不能留人、忠誠度低、公司形象變差；電腦公司的人也可以', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs', a.c, { star: 2, pay: 14, loy: 80 }); b.c.treasury = 10;
   throws(() => pros.buyout(g, b.u.id, p.id), /不夠付違約金/); b.c.treasury = 1e6;
-  const cost = pros.buyoutCost(g, b.u, p), brand = b.c.brand, best = pros.bestFirm(g, b.u, p).v; assert.ok(cost > signingOf(p.pay * 1.5, best) * 1.9);
+  const cost = pros.buyoutCost(g, b.u, p), brand = b.c.brand, best = pros.bestFirm(g, b.u, p).v; assert.ok(cost > signingOf('jobs', p.pay * 1.5, best) * 1.9);
   const r = pros.buyout(g, b.u.id, p.id); assert.equal(b.c.treasury, 1e6 - cost); assert.ok(p.owner === b.u.id && pros.starsOf(p) === 2 && r.loy <= 50 && p.loy === r.loy); assert.ok(b.c.brand < brand); assert.match(notes(g, a.u), /強制收買走了/);
   const npc = g.active().find((c) => c.kind === 'npc')!, q = stage(g, 'curie', null, { at: npc.id, loy: 60, term: g.meta.now + DAY }); b.u.poachedAt = 0; pros.buyout(g, b.u.id, q.id); assert.equal(q.owner, b.u.id);
   throws(() => pros.buyout(g, b.u.id, stage(g, 'einstein').id), /沒有工作/);
