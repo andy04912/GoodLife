@@ -50,6 +50,6 @@ PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機�
 
 ## 標誌與安裝到主畫面
 
-- 標誌是「K 棒眼睛＋走勢線笑容」，原稿在 `design/logo/`。改了原稿後跑 `scripts/icons.mjs` 重新產生 `web/public/icons/`。分頁小圖示 `web/public/icon.svg` 是加粗版，登入頁用沒有底色的 `web/public/logo.svg`。
+- 標誌是「一綠一紅兩根錘子線當眼睛＋走勢線笑容」（由跌轉漲），原稿在 `design/logo/`。改了原稿後跑 `scripts/icons.mjs` 重新產生 `web/public/icons/`。分頁小圖示 `web/public/icon.svg` 是加粗版，登入頁用沒有底色的 `web/public/logo.svg`。
 - PWA 設定在 `web/public/manifest.webmanifest` 與 `web/public/sw.js`。背景服務只快取檔名帶指紋的程式與字型，頁面永遠先問伺服器，`/api/` 完全不經過它。每次建置會自動換編號，舊快取會清掉。
 - 新增 iPhone 尺寸時，在 `web/index.html` 加一行 `apple-touch-startup-image`，再跑 `scripts/icons.mjs`。
