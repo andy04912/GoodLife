@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Effect } from '../../shared/api.ts';
 import { pullToClose } from './gestures.ts';
+import { Tint, signOf, tint } from './Tint.tsx';
 
 interface Entry { id: number; title: string; body: (close: (ok: boolean) => void) => ReactNode; done: (ok: boolean) => void; tone?: 'danger' | 'gold'; wide?: boolean; alert?: 'ok' | 'bad'; face?: ReactNode }
 let stack: Entry[] = [], nextId = 0;
@@ -14,13 +15,14 @@ export function openModal(m: Omit<Entry, 'id' | 'done'>): Promise<boolean> {
 }
 const finish = (m: Entry, ok: boolean) => { if (!stack.includes(m)) return; update(stack.filter((x) => x !== m)); m.done(ok); };
 
-export interface Ask { title: string; text?: ReactNode; lines?: Pick<Effect, 'text' | 'tone'>[]; yes: string; no?: string; danger?: boolean }
+export interface Ask { title: string; text?: ReactNode; lines?: Pick<Effect, 'text' | 'tone'>[]; yes: string; no?: string; danger?: boolean; face?: ReactNode }
 /** 不能反悔的動作都先問過這裡：寫清楚會發生什麼事。 */
 export const ask = (a: Ask) => openModal({
   title: a.title, tone: a.danger ? 'danger' : undefined,
   body: (close) => (
     <>
-      {a.text && <div className="says">{a.text}</div>}
+      {a.face}
+      {a.text && <div className="says"><Tint>{a.text}</Tint></div>}
       {a.lines && a.lines.length > 0 && <Effects list={a.lines} />}
       <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>{a.no ?? '再想想'}</button><button data-go className={a.danger ? 'cta big risk' : 'cta big'} onClick={() => close(true)}>{a.yes}</button></div>
     </>
@@ -30,13 +32,13 @@ export const ask = (a: Ask) => openModal({
 /** 告訴玩家剛剛發生了什麼事。 */
 export const tell = (title: string, list: Effect[], o: { text?: ReactNode; tone?: 'danger' | 'gold'; onPick?: (id: number) => void } = {}) => openModal({
   title, tone: o.tone,
-  body: (close) => <>{o.text && <div className="says">{o.text}</div>}{list.length > 0 && <Effects list={list} onPick={o.onPick && ((id) => { close(true); o.onPick!(id); })} />}<div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
+  body: (close) => <>{o.text && <div className="says"><Tint>{o.text}</Tint></div>}{list.length > 0 && <Effects list={list} onPick={o.onPick && ((id) => { close(true); o.onPick!(id); })} />}<div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
 });
 
 /** 按下按鈕之後的結果：跳出小視窗告訴玩家成功或失敗。more：再做一次的按鈕，按了回傳 true。 */
 export const report = (title: string, bad = false, o: { text?: ReactNode; list?: Pick<Effect, 'text' | 'tone'>[]; face?: ReactNode; more?: ReactNode } = {}) => openModal({
   title, alert: bad ? 'bad' : 'ok',
-  body: (close) => <>{o.text && <div className="says">{o.text}</div>}{o.list && o.list.length > 0 && <Effects list={o.list} />}<div className={o.more ? 'acts' : 'acts one'}>{o.more && <button className="cta big ghost" onClick={() => close(true)}>{o.more}</button>}<button data-go className="cta big" onClick={() => close(false)}>好</button></div></>,
+  body: (close) => <>{o.text && <div className="says"><Tint>{o.text}</Tint></div>}{o.list && o.list.length > 0 && <Effects list={o.list} />}<div className={o.more ? 'acts' : 'acts one'}>{o.more && <button className="cta big ghost" onClick={() => close(true)}>{o.more}</button>}<button data-go className="cta big" onClick={() => close(false)}>好</button></div></>,
   ...(o.face && { face: o.face }),
 });
 
@@ -60,8 +62,8 @@ export function askAmount(a: AskAmount): Promise<number | null> {
 }
 
 /** 一條一條列出會發生或已經發生的事。 */
-export const Effects = ({ list, onPick }: { list: Effect[]; onPick?: (id: number) => void }) => (
-  <ul className="effects">{list.map((e, i) => <li key={i} className={e.tone} style={{ animationDelay: `${120 + i * 90}ms` }}><i aria-hidden="true">{e.tone === 'up' ? '＋' : '－'}</i>{e.companyId && onPick ? <button className="link" onClick={() => onPick(e.companyId!)}>{e.text}</button> : <span>{e.text}</span>}</li>)}</ul>
+export const Effects = ({ list, onPick }: { list: Pick<Effect, 'text' | 'tone' | 'companyId'>[]; onPick?: (id: number) => void }) => (
+  <ul className="effects">{list.map((e, i) => { const sign = signOf(e.text); return <li key={i} className={sign} style={{ animationDelay: `${120 + i * 90}ms` }}><i aria-hidden="true">{sign === 'plus' ? '＋' : sign === 'minus' ? '－' : e.tone === 'up' ? '✓' : '!'}</i>{e.companyId && onPick ? <button className="link" onClick={() => onPick(e.companyId!)}>{tint(e.text)}</button> : <span>{tint(e.text)}</span>}</li>; })}</ul>
 );
 
 function Box({ m }: { m: Entry }) {
@@ -76,7 +78,7 @@ function Box({ m }: { m: Entry }) {
   }, []);
   return (
     <dialog ref={ref} tabIndex={-1} className={`modal ${m.tone ?? ''}${m.wide ? ' wide' : ''}${m.alert ? ` alert ${m.alert}` : ''}`} aria-label={m.title} onCancel={(e) => { e.preventDefault(); finish(m, false); }} onClick={(e) => { if (e.target === ref.current) finish(m, false); }}>
-      <div className="inside">{m.face ?? (m.alert && <i className="seal" aria-hidden="true">{m.alert === 'ok' ? '✓' : '!'}</i>)}<h2>{m.title}</h2>{m.body((ok) => finish(m, ok))}</div>
+      <div className="inside">{m.face ?? (m.alert && <i className="seal" aria-hidden="true">{m.alert === 'ok' ? '✓' : '!'}</i>)}<h2>{tint(m.title)}</h2>{m.body((ok) => finish(m, ok))}</div>
     </dialog>
   );
 }

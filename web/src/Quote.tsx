@@ -1,7 +1,7 @@
 // 個股頁：走勢圖、買賣、股東。
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { Candle2, CompanyDetail } from '../../shared/api.ts';
-import { CFG, INDUSTRIES, execPrice, round2 } from '../../shared/economy.ts';
+import { CFG, INDUSTRIES, STYLES, execPrice, payoutOf, round2, styleOf } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
@@ -33,7 +33,7 @@ export function Quote({ id }: { id: number }) {
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
             <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天殖利率</dt><dd>{price > 0 ? ((dividendOf(c) / price) * 100).toFixed(2) : '0.00'}%</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
-            <small className="hint">照昨天公布的獲利估算，公司把獲利的三成分給股東。</small></section>
+            {c.kind === 'npc' && <p className="tip"><b>{STYLES[styleOf(c.industry)].name}</b>　{STYLES[styleOf(c.industry)].about}。</p>}<small className="hint">照昨天公布的獲利估算，公司把獲利的 {Math.round(payoutOf(c) * 100)}% 分給股東。</small></section>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} done={refresh} />}
           {detail && <Strike c={detail} done={refresh} />}

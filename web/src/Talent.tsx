@@ -1,4 +1,5 @@
 // 人才分頁：人才池、我的人才、員工名冊、任務與成就。
+import { tint } from './Tint.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AwayView, StudioView } from '../../shared/api.ts';
 import { CAREER, loyaltyWord } from '../../shared/career.ts';
@@ -138,11 +139,11 @@ export function AwayReport() {
         <small>你離開了 {span(r.ms)}</small>
         <strong className={diff >= 0 ? 'up' : 'down'}>{diff >= 0 ? '+' : '−'}{int(Math.abs(diff))}</strong>
         <p>淨資產從 {int(r.worthFrom)} 變成 {int(r.worthTo)}</p>
-        {r.mine.length > 0 && <ul className="mine">{r.mine.slice(0, 3).map((l, i) => <li key={i} className={l.tone ?? ''}>{l.text}</li>)}</ul>}
+        {r.mine.length > 0 && <ul className="mine">{r.mine.slice(0, 3).map((l, i) => <li key={i} className={l.tone ?? ''}>{tint(l.text)}</li>)}</ul>}
         <ul className="rows">
           {r.pending > 0 && <li><span>公司待收成{r.full && <small>已經滿了，停止累積</small>}</span><b>{int(r.pending)}</b></li>}
-          {r.collected > 0 && <li><span>自動收成，你分到</span><b>{int(r.collected)}</b></li>}
-          {r.dividend > 0 && <li><span>股票分紅</span><b>{int(r.dividend)}</b></li>}
+          {r.collected > 0 && <li><span>自動收成，你分到</span><b className="plus">+{int(r.collected)}</b></li>}
+          {r.dividend > 0 && <li><span>股票分紅</span><b className="plus">+{int(r.dividend)}</b></li>}
           {r.lost.map((x) => <li key={x}><span>{x}倒閉，持股歸零</span></li>)}
         </ul>
         {r.news.length > 0 && <ul className="feed">{r.news.map((n) => <li key={n.id}><div><span><NewsText n={n} /> <Effects of={n} /></span></div></li>)}</ul>}

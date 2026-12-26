@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Candle2, CompanyView } from '../../shared/api.ts';
-import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.ts';
+import { INDUSTRIES, INDUSTRY_IDS, STYLES, styleOf, type IndustryId } from '../../shared/economy.ts';
 import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
-import { change, int, liveParts, load, set, useSparks, useStore } from './store.ts';
+import { change, int, liveParts, load, set, useSparks, useStore, yieldOf } from './store.ts';
 import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
-  const [filter, setFilter] = useState<IndustryId | null>(null), [mode, setMode] = useState<'all' | 'gain' | 'loss'>('all');
+  const [filter, setFilter] = useState<IndustryId | null>(null), [mode, setMode] = useState<'all' | 'gain' | 'loss' | 'pay'>('all');
   const heat = useStore((s) => s.heat)!, companies = useStore((s) => s.companies);
   // 排序只在切換時或每 10 秒更新，清單才不會一直跳動
-  const order = useStore((s) => (mode === 'all' ? '' : s.companies.filter((c) => c.status === 'listed').map((c) => [c.id, change(c, s.prices[c.id])] as const).sort((a, b) => (mode === 'gain' ? b[1] - a[1] : a[1] - b[1])).map((x) => x[0]).join()));
+  const order = useStore((s) => (mode === 'all' ? '' : s.companies.filter((c) => c.status === 'listed').map((c) => [c.id, mode === 'pay' ? yieldOf(c, s.prices[c.id]) : change(c, s.prices[c.id])] as const).sort((a, b) => (mode === 'loss' ? a[1] - b[1] : b[1] - a[1])).map((x) => x[0]).join()));
   const [held, setHeld] = useState({ order, at: 0, mode });
   if (held.mode !== mode || Date.now() - held.at > 10_000) if (held.order !== order || held.mode !== mode) setHeld({ order, at: Date.now(), mode });
   const rank = held.order.split(',').map(Number);
@@ -25,7 +25,8 @@ export function Market() {
       <div className="sectors" role="group" aria-label="依產業篩選">
         {INDUSTRY_IDS.map((id) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? null : id)}><b>{INDUSTRIES[id].name}</b><HeatBar z={heat[id]} /><small>{HEAT[heatLevel(heat[id])]}</small></button>)}
       </div>
-      <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
+      <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多'], ['pay', '分紅多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
+      {mode === 'pay' && <p className="hint">標示「存股」的餐飲與能源，股價變動小、分紅多，適合長期放著領。變動大的產業分紅少，靠低買高賣賺。</p>}
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
       {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.floors} 層樓</small></span></button></li>)}</ul></>}
     </div>
@@ -37,7 +38,7 @@ function Row({ c }: { c: CompanyView }) {
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
       <Emblem c={c} />
-      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
+      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner ? `・${c.owner}` : `・每天配 ${(yieldOf(c, price) * 100).toFixed(1)}%`}{held && <i className="held">持有</i>}</small>{!c.owner && styleOf(c.industry) === 'steady' && <i className="flag steady">{STYLES.steady.name}</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
       <Spark data={sparks[c.id]} now={price} />
       <span className="px"><Tick v={price} /><Delta x={change(c, price)} /></span>
     </button></li>

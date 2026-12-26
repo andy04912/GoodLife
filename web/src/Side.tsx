@@ -16,7 +16,7 @@ export function flowOf(s: StudioView, now: number) {
 const open = (id: number) => { manage(id); goTab('company'); };
 
 function Flow({ income, pay, net }: { income: number; pay: number; net: number }) {
-  return <span className="flow3"><span><small>營收／時</small><b>{int(income)}</b></span><span><small>支出／時</small><b>−{int(pay)}</b></span><span><small>{net >= 0 ? '淨賺' : '倒賠'}／時</small><b className={net >= 0 ? 'good' : 'badc'}>{int(Math.abs(net))}</b></span></span>;
+  return <span className="flow3"><span><small>營收／時</small><b className="plus">{int(income)}</b></span><span><small>支出／時</small><b className="minus">−{int(pay)}</b></span><span><small>{net >= 0 ? '淨賺' : '倒賠'}／時</small><b className={net >= 0 ? 'plus' : 'minus'}>{net < 0 && '−'}{int(Math.abs(net))}</b></span></span>;
 }
 
 function Firms() {
@@ -28,7 +28,7 @@ function Firms() {
       <button className="sidehead" onClick={() => open((one ?? me.studio ?? list[0]!).id)}>{one ? <><LogoMark logo={one.logo} size={38} /><span><b>{one.name}</b><small>{INDUSTRIES[one.industry].name}・{one.floors} 層・{headcount(one)}／{seats(one.floors)} 人</small></span></> : <span><b>我的公司</b><small>{list.length} 間合計</small></span>}<span className="cap"><small>公司市值</small><b>{big(sum((i) => caps[i]!))}</b></span></button>
       <div className={cash < 0 ? 'till debt' : 'till'}><small>公司現金{owed > 0 && <em>欠款 {big(owed)}</em>}</small><strong className="treasury"><Rolling value={Math.floor(cash)} /></strong></div>
       <Flow income={sum((i) => flows[i]!.income)} pay={sum((i) => flows[i]!.pay)} net={sum((i) => flows[i]!.net)} />
-      {!one && <ul>{list.map((s, i) => <li key={s.id}><button onClick={() => open(s.id)}><LogoMark logo={s.logo} size={28} /><b>{s.name}</b><span><small>現金</small>{big(s.treasury)}</span><span><small>淨賺</small>{int(flows[i]!.net)}</span></button></li>)}</ul>}
+      {!one && <ul>{list.map((s, i) => <li key={s.id}><button onClick={() => open(s.id)}><LogoMark logo={s.logo} size={28} /><b>{s.name}</b><span><small>現金</small>{big(s.treasury)}</span><span><small>淨賺</small><b className={flows[i]!.net >= 0 ? 'plus' : 'minus'}>{int(flows[i]!.net)}</b></span></button></li>)}</ul>}
     </section>
   );
 }
@@ -51,7 +51,7 @@ export function FirmStrip() {
   const me = useStore((s) => s.me)!, now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), cash = me.studios.reduce((n, s) => n + s.treasury, 0), net = me.studios.reduce((n, s) => n + flowOf(s, now).net, 0);
   return (
     <div className="strip">
-      {me.studios.length > 0 ? <button className="flowbtn" onClick={() => goTab('company')}><span><small>公司現金</small><b className={cash < 0 ? 'badc' : ''}>{cash >= 1e6 ? big(cash) : int(cash)}</b></span><span><small>淨賺／時</small><b>{net >= 1e5 ? big(net) : int(net)}</b></span></button> : <span className="flowbtn"><small>開一間公司，開始賺錢</small></span>}
+      {me.studios.length > 0 ? <button className="flowbtn" onClick={() => goTab('company')}><span><small>公司現金</small><b className={cash < 0 ? 'minus' : ''}>{cash >= 1e6 ? big(cash) : int(cash)}</b></span><span><small>淨賺／時</small><b className={net >= 0 ? 'plus' : 'minus'}>{net >= 1e5 ? big(net) : int(net)}</b></span></button> : <span className="flowbtn"><small>開一間公司，開始賺錢</small></span>}
       <button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button>
       <button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button>
     </div>

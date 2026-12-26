@@ -4,7 +4,7 @@ import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
   dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, offlineCapMs, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
-  type DeptId, type IndustryId, type Staffing, type Wage,
+  type DeptId, type IndustryId, type Staffing, type Wage, payoutOf, styleOf,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
@@ -963,7 +963,7 @@ export class Game {
     meta.nextCrisis = now + (CFG.crisisMinDays + (CFG.crisisMaxDays - CFG.crisisMinDays) * rng.uniform()) * DAY;
     const pool = this.active().filter((c) => c.kind === 'npc' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
-    const c = this.pick(pool), span = (40 + 60 * rng.uniform()) * MINUTE;
+    const c = this.lively(pool, 1.5), span = (40 + 60 * rng.uniform()) * MINUTE;
     meta.drifts.push({ target: 'price', id: c.id, perMs: (-0.45 - 0.3 * rng.uniform()) / span, until: now + span });
     const crisis = { id: c.id, until: now + (3 + 6 * rng.uniform()) * HOUR, dies: rng.uniform() < CFG.crisisDeath };
     meta.crises.push(crisis);
@@ -1248,7 +1248,7 @@ export class Game {
     for (const c of this.companies.values()) {
       if (c.status === 'retired') continue;
       if (c.kind === 'npc') {
-        c.fund *= Math.exp(CFG.npcGrowthPerDay * days + 0.012 * root * rng.normal());
+        c.fund *= Math.exp(INDUSTRIES[c.industry].grow * days + 0.012 * root * rng.normal());
       } else {
         if (c.buildUntil && now >= c.buildUntil) {
           c.buildUntil = 0;
@@ -1338,7 +1338,7 @@ export class Game {
   private npcDividends() {
     for (const c of this.companies.values())
       if (c.kind === 'npc' && c.status === 'listed')
-        this.payDividend(c, ((c.fund * this.cycle(c.industry)) / 24) * CFG.payout / c.shares);
+        this.payDividend(c, ((c.fund * this.cycle(c.industry)) / 24) * payoutOf(c) / c.shares);
   }
 
   private newDay() {
@@ -1415,11 +1415,17 @@ export class Game {
   pick = <T>(a: T[]) => a[Math.floor(this.rng.uniform() * a.length)]!;
 
   /** 飆股：短時間急漲。少數有真利多，多數是炒作，衝高後會摔下來。 */
+  /** 挑一家公司出事：平常變動越大的越容易被挑到，穩定的很少。 */
+  private lively(pool: Company[], power: number) {
+    const w = pool.map((c) => (INDUSTRIES[c.industry].vol / 0.055) ** power);
+    let r = this.rng.uniform() * w.reduce((n, x) => n + x, 0);
+    return pool[Math.max(0, w.findIndex((x) => (r -= x) <= 0))]!;
+  }
   spawnSurge() {
-    const { rng, meta, pick } = this, now = meta.now;
+    const { rng, meta } = this, now = meta.now;
     const pool = this.active().filter((c) => c.status === 'listed' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
-    const c = pick(pool), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
+    const c = this.lively(pool, 1.5), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
     const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string) =>
       meta.queue.push({ t, kind, tone, text: text.replace('{c}', c.name), companyId: c.id });
     const seen = now + rise * (0.3 + 0.2 * rng.uniform()), top = peak + (5 + 35 * rng.uniform()) * MINUTE;
@@ -1444,10 +1450,10 @@ export class Game {
     if (warned) this.event('rumor', 'down', s.omen);
     for (const c of this.active()) {
       if (c.status !== 'listed') continue;
-      const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform());
+      const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform()) * (c.kind === 'npc' && styleOf(c.industry) === 'steady' ? 0.5 : 1); // 存股比較抗跌
       meta.drifts.push({ target: 'price', id: c.id, perMs: hit / span, from: start, until: start + span });
     }
-    for (const i of INDUSTRY_IDS) meta.drifts.push({ target: 'industry', id: i, perMs: (s.hit[i] * 0.4) / span, from: start, until: start + span });
+    for (const i of INDUSTRY_IDS) meta.drifts.push({ target: 'industry', id: i, perMs: (s.hit[i] * (styleOf(i) === 'steady' ? 0.2 : 0.4)) / span, from: start, until: start + span });
     meta.queue.push({ t: start + 20_000, kind: 'swan', tone: 'down', text: `黑天鵝・${s.name}：${s.text}`, companyId: null });
     meta.queue.push({ t: start + (18 + 10 * rng.uniform()) * HOUR, kind: 'swan', tone: 'up', text: s.calm, companyId: null });
     meta.swan = { name: s.name, from: start + 20_000, until: start + 2 * HOUR };
@@ -1485,7 +1491,7 @@ export class Game {
     const npcs = this.active().filter((c) => c.kind === 'npc');
     if (!npcs.length) return;
     const c = pick(npcs), rumor = roll >= 0.86;
-    if (!rumor || rng.uniform() < 0.5) meta.drifts.push({ target: 'company', id: c.id, perMs: (sign * (0.04 + 0.08 * rng.uniform())) / span, until });
+    if (!rumor || rng.uniform() < 0.5) meta.drifts.push({ target: 'company', id: c.id, perMs: (sign * (0.04 + 0.08 * rng.uniform()) * Math.min(1.5, (INDUSTRIES[c.industry].vol / 0.055) ** 1.5)) / span, until }); // 穩定的公司受消息影響小
     this.event(rumor ? 'rumor' : 'company', tone, this.fresh((rumor ? RUMORS : COMPANY_NEWS)[tone]).replace('{c}', c.name), c);
   }
 }
