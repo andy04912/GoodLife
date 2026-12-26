@@ -5,6 +5,7 @@ import { weekStart } from '../../shared/economy.ts';
 import { LEAGUES, groupTitle } from '../../shared/arena.ts';
 import { LogoMark } from './Logo.tsx';
 import { openHelp } from './Guide.tsx';
+import { InstallButton } from './Install.tsx';
 import { Effects, NewsText, Today } from './News.tsx';
 import { ago, big, int, load, logout, set, setLow, useStore, type Tab } from './store.ts';
 import { BossFace } from './Emblem.tsx';
@@ -52,7 +53,7 @@ export function Log() {
     <div className="stack">
       <div className="seg"><button aria-pressed={view === 'news'} onClick={() => setView('news')}>城市快報</button><button aria-pressed={view === 'logs'} onClick={() => setView('logs')}>公司紀錄</button><button aria-pressed={view === 'ledger'} onClick={() => setView('ledger')}>個人帳本</button></div>
       <div key={view} className="stack">{view === 'news' ? <News /> : view === 'logs' ? <Logs /> : <Ledger />}</div>
-      <div className="card"><header><b>{name}</b><span className="links"><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
+      <div className="card"><header><b>{name}</b><span className="links"><InstallButton /><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
         <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label></div>
     </div>
   );

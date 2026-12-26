@@ -130,7 +130,7 @@ export async function suspense<T>(path: string, body: object, ms: number): Promi
 
 // ───────── 登入狀態與連線 ─────────
 
-let source: EventSource | null = null, build = '';
+let source: EventSource | null = null, build = '', lastTick = 0;
 let meTimer: ReturnType<typeof setTimeout> | undefined;
 
 export async function start() {
@@ -204,6 +204,7 @@ function connect() {
   };
   source.addEventListener('tick', (e) => {
     const m = JSON.parse((e as MessageEvent).data) as TickMessage;
+    lastTick = Date.now();
     if (m.b && build && m.b !== build) { toast('遊戲更新了，馬上重新整理'); build = ''; setTimeout(() => location.reload(), 2500); } else if (m.b) build ||= m.b;
     set({ prices: m.p, heat: m.heat, now: m.t, index: m.i, swan: m.swan, hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
     if (m.v !== state.version) void refreshMarket();
@@ -235,7 +236,7 @@ function onNews(n: NewsView) {
     for (const l of newsListeners) l(n);
 }
 setInterval(() => { if (state.phase === 'ready' && !document.hidden) void refreshMe(); }, 30_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = '股得人生 Good Life'; if (!document.hidden && state.phase === 'ready') void refreshMe(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = '股得人生 Good Life'; if (!document.hidden && state.phase === 'ready') { void refreshMe(); if (Date.now() - lastTick > 5000) connect(); } }); // 手機把遊戲凍結在背景時連線會默默斷掉，切回來就重新接上
 
 // ───────── 由即時股價推算的數字 ─────────
 

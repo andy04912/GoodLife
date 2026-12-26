@@ -26,4 +26,6 @@ assert.ok(me.studios[0].loan.owed >= 2000);
 assert.ok((await call('logs')).length >= 3);
 assert.equal(me.holdings[0].qty, 10);
 assert.equal(market.companies.filter((c: any) => c.status === 'listed').length, 20);
+// 可以安裝到主畫面需要的檔案都要送得出來，類型也要對
+for (const [path, type] of [['manifest.webmanifest', 'application/manifest+json'], ['sw.js', 'text/javascript'], ['offline.html', 'text/html'], ['icons/icon-512.png', 'image/png'], ['icons/apple-touch-icon.png', 'image/png']]) { const r = await fetch(`${base}/${path}`); assert.ok(r.ok && r.headers.get('content-type')?.startsWith(type!), `${path} ${r.status} ${r.headers.get('content-type')}`); assert.ok(path !== 'sw.js' || !(await r.text()).includes('__BUILD__'), '背景服務沒有編號'); }
 console.log(`${stage} 通過：淨資產 ${Math.round(me.networth)}`);

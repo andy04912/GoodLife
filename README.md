@@ -47,3 +47,9 @@ npm run balance    # 模擬各種打法四週後的淨資產，改數值後一�
 `deploy/k3s/goodlife.yaml` 是 VPS Master 的設定。合併到 `main` 後，CI 會測試、建置映像、用正式機的資源上限實際啟動並重啟一次，再推到私有 GHCR。
 
 PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機的每日備份靠它找到資料庫。
+
+## 標誌與安裝到主畫面
+
+- 標誌是「K 棒眼睛＋走勢線笑容」，原稿在 `design/logo/`。改了原稿後跑 `scripts/icons.mjs` 重新產生 `web/public/icons/`。分頁小圖示 `web/public/icon.svg` 是加粗版，登入頁用沒有底色的 `web/public/logo.svg`。
+- PWA 設定在 `web/public/manifest.webmanifest` 與 `web/public/sw.js`。背景服務只快取檔名帶指紋的程式與字型，頁面永遠先問伺服器，`/api/` 完全不經過它。每次建置會自動換編號，舊快取會清掉。
+- 新增 iPhone 尺寸時，在 `web/index.html` 加一行 `apple-touch-startup-image`，再跑 `scripts/icons.mjs`。

@@ -44,9 +44,9 @@ const STEPS: Record<GuideStep, Step> = {
 
 /** 把說明泡泡擺在目標旁邊：左邊有空間就放左邊，不然放上面或下面。 */
 function place(box: HTMLElement, t: DOMRect, edge: number) { // edge：面板的左緣，泡泡不要蓋住面板
-  const w = box.offsetWidth, h = box.offsetHeight, gap = 20, W = innerWidth, H = innerHeight, clamp = (x: number, max: number) => Math.max(12, Math.min(x, max - 12));
-  const side = edge - gap - w >= 12 ? 'left' : t.top - gap - h >= 12 ? 'above' : 'below';
-  const x = side === 'left' ? edge - gap - w : clamp(t.left + t.width / 2 - w / 2, W - w), y = side === 'left' ? clamp(t.top + t.height / 2 - h / 2, H - h) : side === 'above' ? t.top - gap - h : clamp(t.bottom + gap, H - h);
+  const w = box.offsetWidth, h = box.offsetHeight, gap = 20, W = innerWidth, H = innerHeight, notch = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--notch')) || 0, clamp = (x: number, max: number, min = 12) => Math.max(min, Math.min(x, max - 12));
+  const side = edge - gap - w >= 12 ? 'left' : t.top - gap - h >= 12 + notch ? 'above' : 'below';
+  const x = side === 'left' ? edge - gap - w : clamp(t.left + t.width / 2 - w / 2, W - w), y = side === 'left' ? clamp(t.top + t.height / 2 - h / 2, H - h) : side === 'above' ? t.top - gap - h : clamp(t.bottom + gap, H - h, 12 + notch);
   box.dataset.side = side;
   box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   box.style.setProperty('--tip', `${Math.round(side === 'left' ? t.top + t.height / 2 - y : t.left + t.width / 2 - x)}px`);
