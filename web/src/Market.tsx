@@ -54,7 +54,7 @@ function Index() {
   const pts = useMemo(() => (data?.list ?? []).map((k, i, a) => ({ t: k.t, v: i === a.length - 1 ? v : k.c })), [data, v]), x = open ? v / open - 1 : 0;
   return (
     <section className="card index"><div className="line"><div><small>人生加權指數</small><strong className={`quote ${tone(x)}`}>{v.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}</strong> <Delta x={x} /></div><p className="breadth"><span className="up">{up} 家漲</span><span className="down">{down} 家跌</span></p></div>
-      <Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={130} format={(n) => n.toFixed(0)} label="大盤指數" quote /></section>
+      <Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={130} format={(n) => n.toFixed(0)} label="大盤指數" /></section>
   );
 }
 

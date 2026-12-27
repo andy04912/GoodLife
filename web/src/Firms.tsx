@@ -74,7 +74,7 @@ export function explain(s: StudioView, morale: number, heat: number, now: number
           {Math.abs(brief) > BOOST_CAP.brief && <li className={brief > 0 ? 'down' : 'up'}><span>限時加成最多 ±{BOOST_CAP.brief * 100}%</span><b>{brief > 0 ? '−' : '+'}{int(base * (Math.abs(brief) - BOOST_CAP.brief))}</b></li>}
           {morale < 1 && <li className="down"><span>{`士氣低落 −${Math.round((1 - morale) * 100)}%`}</span><b>−{int(base * boost * (1 - morale))}</b></li>}
           <li className="down"><span>薪水<small>自動扣，不用另外付</small></span><b>−{int(pay)}</b></li>
-          <li className="sum"><span>每小時淨賺</span><b className="plus">{int(Math.max(0, total - pay))}</b></li>
+          <li className="sum"><span>每小時淨賺</span><b>+{int(Math.max(0, total - pay))}</b></li>
         </ul>
         <p className="hint">限時加成只影響收成，不會影響股價。</p>
         <div className="acts one"><button autoFocus className="cta big" onClick={() => close(true)}>看懂了</button></div>

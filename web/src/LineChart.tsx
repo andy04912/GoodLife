@@ -20,8 +20,7 @@ function axis(t0: number, t1: number, range: Range, width: number) {
 }
 const short = (v: number, digits: number) => (Math.abs(v) >= 1e8 ? `${(v / 1e8).toFixed(2)}億` : Math.abs(v) >= 1e4 ? `${Number((v / 1e4).toFixed(2))}萬` : v.toFixed(digits));
 
-/** quote：股價或指數，座標與數值用中性色，不套正負的顏色。 */
-export function LineChart({ pts, range, stale, mark, height = 196, format, label, quote }: { quote?: boolean; pts: { t: number; v: number }[]; range: Range; stale?: boolean; mark?: { v: number; text: string } | null; height?: number; format: (v: number) => string; label: string }) {
+export function LineChart({ pts, range, stale, mark, height = 196, format, label }: { pts: { t: number; v: number }[]; range: Range; stale?: boolean; mark?: { v: number; text: string } | null; height?: number; format: (v: number) => string; label: string }) {
   const [hover, setHover] = useState<number | null>(null), [W, setW] = useState(400), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const ro = new ResizeObserver(([e]) => setW(Math.max(220, e!.contentRect.width)));
@@ -54,15 +53,15 @@ export function LineChart({ pts, range, stale, mark, height = 196, format, label
         <defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffb163" stopOpacity=".34" /><stop offset="1" stopColor="#ffb163" stopOpacity="0" /></linearGradient></defs>
         {geo && last ? (
           <>
-            {geo.ticks.map((v) => <g key={v}><path className="grid" d={`M0 ${geo.y(v)}H${W - R}`} /><text className={quote ? '' : v > 0 ? 'val' : v < 0 ? 'val low' : ''} x={W - R + 6} y={geo.y(v) + 4}>{short(v, geo.digits)}</text></g>)}
+            {geo.ticks.map((v) => <g key={v}><path className="grid" d={`M0 ${geo.y(v)}H${W - R}`} /><text x={W - R + 6} y={geo.y(v) + 4}>{short(v, geo.digits)}</text></g>)}
             {axis(pts[0]!.t, last.t, range, W - R).map((k, i, a) => <text key={k.t} x={geo.x(k.t)} y={H - 6} textAnchor={i === 0 ? 'start' : i === a.length - 1 ? 'end' : 'middle'}>{k.text}</text>)}
             <path className="area" d={geo.area} /><path className="line" d={geo.line} />
-            {mark && mark.v > geo.lo && mark.v < geo.hi && <g className={quote ? 'avg quote' : 'avg'}><path d={`M0 ${geo.y(mark.v)}H${W - R}`} /><text x="4" y={geo.y(mark.v) - 5}>{mark.text}</text></g>}
+            {mark && mark.v > geo.lo && mark.v < geo.hi && <g className="avg"><path d={`M0 ${geo.y(mark.v)}H${W - R}`} /><text x="4" y={geo.y(mark.v) - 5}>{mark.text}</text></g>}
             {at ? <><path className="cross" d={`M${geo.x(at.t)} ${T}V${H - B}`} /><circle className="nowdot" cx={geo.x(at.t)} cy={geo.y(at.v)} r="4.5" /></> : <circle className="nowdot" cx={geo.x(last.t)} cy={geo.y(last.v)} r="4.5" />}
           </>
         ) : <text x={W / 2} y={H / 2} textAnchor="middle">資料累積中，過一會兒再看</text>}
       </svg>
-      {at && geo && <div className={quote ? 'tipbox quote' : 'tipbox'} style={{ left: Math.min(W - R - 104, Math.max(0, geo.x(at.t) - 52)) }}><b>{format(at.v)}</b><span>{stamp(at.t, range)}</span></div>}
+      {at && geo && <div className="tipbox" style={{ left: Math.min(W - R - 104, Math.max(0, geo.x(at.t) - 52)) }}><b>{format(at.v)}</b><span>{stamp(at.t, range)}</span></div>}
     </div>
   );
 }
