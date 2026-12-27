@@ -1,5 +1,4 @@
 // 人才分頁：人才池、我的人才、員工名冊、任務與成就。
-import { tint } from './Tint.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AwayView, StudioView } from '../../shared/api.ts';
 import { CAREER, loyaltyWord } from '../../shared/career.ts';
@@ -11,7 +10,8 @@ import { pullToClose } from './gestures.ts';
 import { openHire } from './Hire.tsx';
 import { report } from './Modal.tsx';
 import { Effects, NewsText } from './News.tsx';
-import { Bar, Brand, Pool, Urgent } from './Pool.tsx';
+import { Todos } from './Decide.tsx';
+import { Bar, Brand, Pool } from './Pool.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { ProDetail } from './Pro.tsx';
 import { act, get, int, load, set, span, useStore, wage } from './store.ts';
@@ -41,7 +41,7 @@ export function TalentTab() {
   const [view, setView] = useState<'pool' | 'mine' | 'staff' | 'goals'>('pool'), n = useStore((s) => s.me!.mates.length), s = useStore((x) => x.me!.studio);
   return (
     <div className="stack">
-      <Urgent />
+      <Todos />
       <div className="seg">{([['pool', '人才池'], ['mine', `我的人才 ${n || ''}`], ['staff', '員工'], ['goals', '任務成就']] as const).map(([k, l]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
       {view === 'pool' ? <Pool /> : view === 'mine' ? <>{s && <Brand s={s} />}<Mates /></> : view === 'staff' ? <Staff /> : <><Tasks /><Goals /></>}
     </div>
@@ -139,7 +139,7 @@ export function AwayReport() {
         <small>你離開了 {span(r.ms)}</small>
         <strong className={diff >= 0 ? 'up' : 'down'}>{diff >= 0 ? '+' : '−'}{int(Math.abs(diff))}</strong>
         <p>淨資產從 {int(r.worthFrom)} 變成 {int(r.worthTo)}</p>
-        {r.mine.length > 0 && <ul className="mine">{r.mine.slice(0, 3).map((l, i) => <li key={i} className={l.tone ?? ''}>{tint(l.text)}</li>)}</ul>}
+        {r.mine.length > 0 && <ul className="mine">{r.mine.slice(0, 3).map((l, i) => <li key={i} className={l.tone ?? ''}>{l.text}</li>)}</ul>}
         <ul className="rows">
           {r.pending > 0 && <li><span>公司待收成{r.full && <small>已經滿了，停止累積</small>}</span><b>{int(r.pending)}</b></li>}
           {r.collected > 0 && <li><span>自動收成，你分到</span><b className="plus">+{int(r.collected)}</b></li>}

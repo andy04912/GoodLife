@@ -89,7 +89,7 @@ function hurtLines(x: Hurt): Effect[] {
   return out;
 }
 const fine = (n: number): Effect => ({ text: `罰款 −${n.toLocaleString('zh-TW')}`, tone: 'down' });
-const stockLine = (c: Company): Effect[] => (c.status === 'listed' ? [{ text: `上新聞，自家股價約 −${TROUBLE.stock * 100}%`, tone: 'down' }] : []);
+const stockLine = (c: Company): Effect[] => (c.status === 'listed' ? [{ text: `自家股價 −${TROUBLE.stock * 100}%`, tone: 'down' }] : []);
 function hurt(g: Game, c: Company, x: Hurt, title: string) {
   if (x.boost) g.addBuff(c, title, x.boost[0], x.boost[1]);
   if (x.brand) fame(g, c, x.brand);

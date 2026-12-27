@@ -1,44 +1,9 @@
-// 突發抉擇、揭曉畫面與倒閉畫面。
-import { tint } from './Tint.tsx';
+// 突發抉擇的揭曉畫面，以及倒閉畫面。選項在 Decide.tsx。
 import { useEffect, useRef, useState } from 'react';
-import type { DecideResult, OfferView } from '../../shared/api.ts';
 import { CFG } from '../../shared/economy.ts';
-import { calm, fireworks } from './effects.ts';
-import { Effects, ask } from './Modal.tsx';
-import { act, int, recall, remember, set, span, suspense, useStore } from './store.ts';
-
-const TIER = { safe: '穩穩來', risky: '賭一把', insane: '全押' } as const;
-
-export function Offer({ o }: { o: OfferView }) {
-  const now = useStore((s) => s.now), [busy, setBusy] = useState(false);
-  const choose = async (i: number) => {
-    const c = o.choices[i]!, p = Math.round(c.chance * 100);
-    if (c.loss > 0 && !await ask({
-      title: `${c.label}`, danger: true, yes: c.tier === 'insane' ? '全押' : '賭了', no: '先不要',
-      text: <div className="bet"><div className="up"><b>{p}% 成功</b><Effects list={[{ text: `公司現金 +${int(c.gain)}`, tone: 'up' }, ...c.win]} /></div><div className="down"><b>{100 - p}% 失敗</b><Effects list={[{ text: `公司現金 −${int(c.loss)}`, tone: 'down' }, ...c.lose, ...(c.quit ? [{ text: `走掉 ${c.quit} 名員工`, tone: 'down' as const }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉', tone: 'down' as const }] : [])]} /></div></div>,
-    })) return;
-    setBusy(true);
-    set({ reveal: { label: o.choices[i]!.label, result: null } });
-    const r = await suspense<DecideResult>('studio/decide', { choice: i }, o.choices[i]!.tier === 'safe' || calm() ? 300 : 2300);
-    set({ reveal: r && { label: o.choices[i]!.label, result: r } });
-    setBusy(false);
-  };
-  return (
-    <section className="offer">
-      <header><small>突發抉擇</small><small>剩 {span(o.until - now)}</small></header>
-      <h2>{o.title}</h2><p>{o.text}</p>
-      <ul>{o.choices.map((c, i) => (
-        <li key={i}><button className={c.tier} disabled={busy} onClick={() => void choose(i)}>
-          <span><b>{c.label}</b><em>{TIER[c.tier]}・成功率 {Math.round(c.chance * 100)}%</em></span>
-          <span className="odds"><i className="plus">+{int(c.gain)}</i>{c.loss > 0 && <i className="minus">−{int(c.loss)}</i>}</span>
-          {c.win.length > 0 && <small className="extra">{tint(c.win.map((e) => e.text).join('、'))}</small>}
-          {(c.debt || c.quit > 0) && <small>輸了會{[c.debt && '負債', c.quit > 0 && `走掉 ${c.quit} 名員工`].filter(Boolean).join('、')}</small>}
-        </button></li>
-      ))}</ul>
-      <button className="link" disabled={busy} onClick={() => void act('studio/decide', { choice: null })}>當作沒看到</button>
-    </section>
-  );
-}
+import { fireworks } from './effects.ts';
+import { Effects } from './Modal.tsx';
+import { int, recall, remember, set, useStore } from './store.ts';
 
 /** 揭曉輸贏。 */
 export function Reveal() {

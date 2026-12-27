@@ -13,7 +13,7 @@ const stampWorker = (): Plugin => ({
 
 export default defineConfig({
   root: 'web',
-  plugins: [react(), stampWorker()],
+  plugins: [react({ jsxImportSource: '#jsx' }), stampWorker()], // 數字上色接在這裡，見 web/src/jsx/paint.ts,
   build: { outDir: '../dist', emptyOutDir: true, assetsInlineLimit: 0 },
   server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8080' } },
 });

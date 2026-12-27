@@ -834,7 +834,7 @@ export class Game {
     const out: Effect[] = [], change = win ? x.boost : x.bane, hype = TIERS[x.tier].hype * (win ? 1 : -1.2), sign = (n: number) => `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) * 100)}%`;
     if (change) out.push({ text: `營收 ${sign(change[0])}，持續 ${change[1]} 小時`, tone: win ? 'up' : 'down' });
     if (win && x.picks) out.push({ text: `${x.picks} 檔股票會真的上漲，選完就告訴你是哪${x.picks > 1 ? '幾檔' : '一檔'}`, tone: 'up' });
-    if (c.status === 'listed' && hype) out.push({ text: `自家股價約 ${sign(hype)}`, tone: win ? 'up' : 'down' });
+    if (c.status === 'listed' && hype) out.push({ text: `自家股價 ${sign(hype)}`, tone: win ? 'up' : 'down' });
     return out;
   }
   /** 挑幾檔股票，十五分鐘內真的漲上去；消息晚五分鐘才公開，讓選的人有時間先買。 */
@@ -878,7 +878,7 @@ export class Game {
       { text: `公司現金 ${delta >= 0 ? '+' : '−'}${Math.abs(delta).toLocaleString('zh-TW')}`, tone },
       ...picks.map((p) => ({ text: `${p.c.name}未來 15 分鐘約漲 ${Math.round(p.pct * 100)}%`, tone: 'up' as const, companyId: p.c.id })),
       ...this.extras(c, { ...pick, picks: 0 }, win),
-      ...(quit ? [{ text: `${quit} 名員工離職`, tone: 'down' as const }] : []),
+      ...(quit ? [{ text: `員工 −${quit}`, tone: 'down' as const }] : []),
     ];
     this.log(userId, `${g.title}・${pick.label}：${text.replace(/^的/, '')}`, c, delta);
     for (const e of effects.slice(1)) this.log(userId, e.text, e.companyId ? this.company(e.companyId) : c, null, e.tone);

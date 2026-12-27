@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#jsx/jsx-runtime": "./web/src/jsx/jsx-runtime.ts",
+    "#jsx/jsx-dev-runtime": "./web/src/jsx/jsx-dev-runtime.ts"
+  },
   "engines": {
     "node": ">=24"
   },

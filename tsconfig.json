@@ -5,6 +5,7 @@
     "moduleResolution": "NodeNext",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
+    "jsxImportSource": "#jsx",
     "strict": true,
     "noEmit": true,
     "noUnusedLocals": true,

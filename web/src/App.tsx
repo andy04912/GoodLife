@@ -17,12 +17,13 @@ import { Bust, Reveal } from './Offer.tsx';
 import { InstallButton } from './Install.tsx';
 import { Log, Ranking } from './Records.tsx';
 import { Effects, NewsText } from './News.tsx';
+import { jumpTrouble } from './Decide.tsx';
 import { Modals } from './Modal.tsx';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side } from './Side.tsx';
 import { Quote } from './Quote.tsx';
 import { panelGestures } from './gestures.ts';
-import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, useStore, type Tab } from './store.ts';
+import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
 import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
@@ -47,7 +48,7 @@ function Hud() {
       <FirmStrip />
       <Side />
       {swan && <p className="alarm">黑天鵝・{swan}</p>}
-      {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}，剩 {span(s.trouble.until - now)}</button>)}
+      {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}，剩 {span(s.trouble.until - now)}</button>)}
       {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}，剩 {span((s.debtUntil || s.loan.callUntil) - now)}</button>)}
     </header>
   );
@@ -64,7 +65,7 @@ function Dock() {
   return (
     <div className="dock">
       {offer && <button className="glass pick" onClick={() => set({ tab: 'company', sheet: null })}><small>突發抉擇</small><b>{offer}</b></button>}
-      {own && <button className="glass" onClick={() => set({ sheet: own.id })}><small>自家股價</small><b>{price.toFixed(2)} <Delta x={change(own, price)} /></b></button>}
+      {own && <button className="glass" onClick={() => set({ sheet: own.id })}><small>自家股價</small><b><span className={`quote ${tone(change(own, price))}`}>{price.toFixed(2)}</span> <Delta x={change(own, price)} /></b></button>}
       {until > 0 && <button className="glass" onClick={() => set({ tab: 'expand', sheet: null })}><small>{floors + 1} 樓加蓋中</small><b>剩 {span(until - now)}</b></button>}
       {news && <button key={news.id} className="glass news" onClick={() => (news.companyId ? set({ sheet: news.companyId }) : set({ tab: 'log', sheet: null }))}><small>城市快報</small><b><NewsText n={news} /><Effects of={news} /></b></button>}
     </div>
