@@ -7,6 +7,7 @@ import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LedgerList } from './Records.tsx';
 import { LogoMark } from './Logo.tsx';
+import { openToday } from './Why.tsx';
 import { act, change, dividendOf, get, goTab, int, livePaper, liveParts, liveStake, load, manage, set, tone, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
@@ -35,7 +36,7 @@ export function Assets() {
     <div className="stack">
       <section className="hero">
         <small>總資產</small><strong><Rolling value={total} /></strong>
-        <div className="pls"><div><small>今日總資產變動</small><Diff v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週總資產變動</small><Diff v={total - me.baseline} base={me.baseline} /></div></div>
+        <div className="pls"><div><small>今日總資產變動<button className="whybtn" onClick={() => void openToday()}>看原因</button></small><Diff v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週總資產變動</small><Diff v={total - me.baseline} base={me.baseline} /></div></div>
       </section>
       <History />
       <section className="card">

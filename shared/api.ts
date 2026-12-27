@@ -83,8 +83,11 @@ export interface ProView {
 }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
+/** 總資產變動的原因：每一組加起來是小計，三組加起來是總數。 */
+export interface WhyLine { text: string; amount: number; note?: string; companyId?: number }
+export interface WhyGroup { key: 'cash' | 'stocks' | 'company'; name: string; amount: number; lines: WhyLine[]; note?: string }
 /** 離線報告。 */
-export interface AwayView { ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
+export interface AwayView { why: WhyGroup[]; ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
 export interface MarketView extends Mood { index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
 export interface TickMessage extends Mood { b: string; i: number; t: number; v: number; p: Record<number, number>; heat: Heat }

@@ -13,9 +13,10 @@ import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate,
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
 import { buyPass, cleanCode, finish, insure, sprint } from './shop.ts';
-import type { ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
+import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
-import { GameError, broken, type Company, type Game } from './game.ts';
+import { GameError, broken, type Company, type Game, type LedgerRow, type User } from './game.ts';
+import { whyChanged, type Snap } from './why.ts';
 import type { Store } from './store.ts';
 
 export interface AppOptions {
@@ -48,6 +49,7 @@ const nameKey = (s: string) => s.normalize('NFKC').toLowerCase();
 
 export function createApp(game: Game, store: Store, opts: AppOptions) {
   const streams = new Map<ServerResponse, number>();
+  const unread = new Map<number, number>(); // 離線報告還沒拿走的人；等到這個時間為止，先不要更新他最後在線的紀錄
   const changed = new Set<number>();
   const failures = new Map<string, { n: number; until: number }>();
 
@@ -79,7 +81,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   /** 每秒呼叫一次。 */
   function tick() {
-    for (const id of new Set(streams.values())) game.touch(id);
+    for (const id of new Set(streams.values())) if ((unread.get(id) ?? 0) < Date.now()) { unread.delete(id); game.touch(id); }
     const p: Record<number, number> = {};
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
     broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
@@ -183,17 +185,39 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return act(userId, () => ({ gems: row.gems }));
   }
 
+  /** 改版前的離線紀錄只有總數：用當時的股價與資產歷史回推持股和公司各值多少。 */
+  async function guess(u: User, from: User['seen']): Promise<User['seen'] | undefined> {
+    const row = (await store.db.query('SELECT cash FROM worth WHERE user_id = $1 AND t <= $2 ORDER BY t DESC LIMIT 1', [u.id, from.t]))[0];
+    if (!row) return;
+    const at = async (id: number) => Number((await store.db.query(`SELECT c FROM candles WHERE company_id = $1 AND res = 'm' AND t <= $2 ORDER BY t DESC LIMIT 1`, [id, from.t]))[0]?.c ?? 0), held: Snap['held'] = {}, firms: Snap['firms'] = {};
+    for (const [id, h] of game.holdings.get(u.id) ?? []) { const p = await at(id); if (!p) return; held[id] = [h.qty, p]; }
+    const cash = Number(row.cash), stocks = Object.values(held).reduce((n, [q, p]) => n + q * p, 0), company = from.worth - cash - stocks, list = game.studiosOf(u.id);
+    for (const c of list) { const p = c.status === 'listed' ? await at(c.id) : 0, shares = p ? c.founderShares : 0; firms[c.id] = { shares, price: p, money: 0, stake: list.length === 1 ? company : shares * p, rate: 0 }; }
+    return { ...from, cash, stocks, company, index: game.meta.index.v, held, firms, rough: true };
+  }
+  /** 總資產從某個時間點到現在為什麼變動；太舊的紀錄沒有細項時回傳空的。 */
+  async function why(u: User, from: User['seen'] | undefined, bucket: 'away' | 'day'): Promise<WhyGroup[]> {
+    if (!from) return [];
+    if (!from.held || !from.firms) from = await guess(u, from);
+    if (!from?.held) return [];
+    const sways = new Map(game.studiosOf(u.id).map((c) => [c.id, { ...c.sway[bucket] }])); // 查資料庫的時候，累計可能會被歸零，先抄下來
+    const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [u.id, from.t])).map((r) => r.data as LedgerRow), waiting = game.dirty.ledger.filter((r) => r.userId === u.id && r.t > from.t);
+    const mine = game.studiosOf(u.id).map((c) => String(c.id)), news = mine.length ? (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'companyId' = ANY($2) AND data->>'kind' NOT IN ('floor', 'talent', 'founded', 'crown') ORDER BY id`, [from.t, mine])).map((r) => r.data) : [];
+    return whyChanged(game, u, from as Snap, sways, [...rows, ...waiting], news);
+  }
   /** 離開超過 10 分鐘才有報告。 */
   async function away(userId: number): Promise<AwayView | null> {
-    const u = game.user(userId), all = game.studiosOf(userId), since = u.seen.t, ms = game.meta.now - since;
+    const u = game.user(userId), from = u.seen, all = game.studiosOf(userId), since = from.t, ms = game.meta.now - since;
     if (ms < 10 * MINUTE) return null;
+    const reasons = await why(u, from, 'away');
+    unread.delete(userId);
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
     const major = `('swan','bust','crown','talent','battle','deal','gov','surge')`;
     const mine = (await store.db.query(`SELECT data FROM logs WHERE user_id = $1 AND t > $2 AND data ? 'go' ORDER BY id DESC LIMIT 6`, [userId, since])).map((r) => r.data);
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {
-      ms, worthFrom: u.seen.worth, worthTo: game.networth(userId), pending: all.reduce((n, s) => n + Math.floor(s.pending), 0), full: all.some((s) => game.meta.now >= s.lastCollect + game.offlineCap(s)),
+      why: reasons, ms, worthFrom: from.worth, worthTo: game.networth(userId), pending: all.reduce((n, s) => n + Math.floor(s.pending), 0), full: all.some((s) => game.meta.now >= s.lastCollect + game.offlineCap(s)),
       dividend: sum('dividend'), collected: sum('collect'), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news, mine,
     };
   }
@@ -412,6 +436,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     switch (path) {
       case 'me': return meView(uid);
       case 'away': return away(uid);
+      case 'today': { const u = game.user(uid); return { from: u.dayWorth, to: game.networth(uid), why: await why(u, u.day, 'day') }; }
       case 'market': return marketView();
       case 'arena': return arenaView(uid);
       case 'company': return companyDetail(id, uid);
@@ -436,6 +461,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const uid = await currentUser(req);
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
     res.write('retry: 2000\n\n');
+    if (game.meta.now - game.user(uid).seen.t >= 10 * MINUTE) unread.set(uid, Date.now() + 15_000);
     streams.set(res, uid);
     res.on('close', () => streams.delete(res));
   }

@@ -75,6 +75,17 @@ test('擋下跨站請求與不合法的輸入', async () => {
   assert.equal((await c.get('me')).data.cash, 100_000);
 });
 
+test('離線報告說得出原因：新紀錄有細項、舊紀錄用歷史回推；連線先到也不會把紀錄洗掉', async () => {
+  const c = await join('離線族'), u = [...game.users.values()].find((x) => x.name === '離線族')!; await c.post('studio/found', { name: '說清楚', industry: 'tech' }); const s = game.studioOf(u.id)!; s.floors = 5; for (let i = 0; i < 10; i++) s.people.push({ id: s.nextPerson++, d: 'sales' }); game.recount(s); s.nextOffer = Infinity; game.ipo(u.id, 0.2);
+  for (const x of game.active().filter((k) => k.kind === 'npc').slice(0, 3)) game.trade(u.id, x.id, 'buy', 10); game.touch(u.id); assert.equal((await c.get('away')).data, null, '沒離開就沒有報告');
+  const total = (r: any) => r.why.reduce((n: number, k: any) => n + k.amount, 0), check = (r: any, what: string) => { assert.equal(r.why.length, 3, what); assert.ok(Math.abs(total(r) - (r.worthTo - r.worthFrom)) <= 3, `${what} ${total(r)} ${r.worthTo - r.worthFrom}`); for (const k of r.why) if (k.lines.length) assert.equal(k.lines.reduce((n: number, x: any) => n + x.amount, 0), k.amount, `${what}・${k.name}`); };
+  const leave = async (ms: number) => { game.advance(game.meta.now + ms, 60_000); await store.commit(game, [], true); };
+  await leave(2 * HOUR); const before = u.seen; const ctl = new AbortController(), stream = await fetch(`${base}/api/stream`, { headers: { Cookie: c.jar() }, signal: ctl.signal }); app.tick(); assert.equal(u.seen, before, '報告還沒拿走，先不更新');
+  const r = (await c.get('away')).data; check(r, '新紀錄'); assert.ok(r.why[2].lines.some((x: any) => /大盤和科技股/.test(x.text))); app.tick(); assert.notEqual(u.seen, before, '拿走之後就恢復更新'); ctl.abort(); await stream.body?.cancel().catch(() => {}); await new Promise((ok) => setTimeout(ok, 50));
+  u.seen = { t: u.seen.t, worth: u.seen.worth }; await leave(3 * HOUR); const old = (await c.get('away')).data; check(old, '舊紀錄'); assert.ok(old.why[2].lines.some((x: any) => /自家股價(上漲|下跌)/.test(x.text)), JSON.stringify(old.why[2])); assert.ok(old.why[1].lines.some((x: any) => /^股價 /.test(x.note)));
+  const day = (await c.get('today')).data; assert.ok(Number.isFinite(day.from) && Array.isArray(day.why));
+});
+
 test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   const c = await join('Carol');
   const m = (await c.get('market')).data;

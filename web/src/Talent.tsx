@@ -11,6 +11,7 @@ import { openHire } from './Hire.tsx';
 import { report } from './Modal.tsx';
 import { Effects, NewsText } from './News.tsx';
 import { Todos } from './Decide.tsx';
+import { Why, signed } from './Why.tsx';
 import { Bar, Brand, Pool } from './Pool.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { ProDetail } from './Pro.tsx';
@@ -137,17 +138,14 @@ export function AwayReport() {
     <div className="reveal away" role="dialog" aria-label="離線報告">
       <div className="box">
         <small>你離開了 {span(r.ms)}</small>
-        <strong className={diff >= 0 ? 'up' : 'down'}>{diff >= 0 ? '+' : '−'}{int(Math.abs(diff))}</strong>
-        <p>淨資產從 {int(r.worthFrom)} 變成 {int(r.worthTo)}</p>
-        {r.mine.length > 0 && <ul className="mine">{r.mine.slice(0, 3).map((l, i) => <li key={i} className={l.tone ?? ''}>{l.text}</li>)}</ul>}
-        <ul className="rows">
-          {r.pending > 0 && <li><span>公司待收成{r.full && <small>已經滿了，停止累積</small>}</span><b>{int(r.pending)}</b></li>}
-          {r.collected > 0 && <li><span>自動收成，你分到</span><b className="plus">+{int(r.collected)}</b></li>}
-          {r.dividend > 0 && <li><span>股票分紅</span><b className="plus">+{int(r.dividend)}</b></li>}
-          {r.lost.map((x) => <li key={x}><span>{x}倒閉，持股歸零</span></li>)}
-        </ul>
-        {r.news.length > 0 && <ul className="feed">{r.news.map((n) => <li key={n.id}><div><span><NewsText n={n} /> <Effects of={n} /></span></div></li>)}</ul>}
-        <button className="cta big" onClick={() => setR(null)}>開工</button>
+        <strong>{signed(diff)}</strong>
+        <p>總資產從 {int(r.worthFrom)} 變成 {int(r.worthTo)}</p>
+        {r.why.length > 0 && <><h3>{diff >= 0 ? '為什麼變多' : '為什麼變少'}</h3><Why list={r.why} onStock={() => setR(null)} /></>}
+        {r.pending > 0 && <p className="unpaid"><span>還沒入帳：公司待收成{r.full && '（已經滿了，停止累積）'}</span><b>{int(r.pending)}</b></p>}
+        {r.lost.length > 0 && <ul className="mine">{r.lost.map((x) => <li key={x}>{x}倒閉，持股歸零</li>)}</ul>}
+        {r.mine.length > 0 && <><h3>你不在的時候</h3><ul className="mine">{r.mine.slice(0, 4).map((l, i) => <li key={i}>{l.text}</li>)}</ul></>}
+        {r.news.length > 0 && <><h3>城市大事</h3><ul className="feed">{r.news.map((n) => <li key={n.id}><div><span><NewsText n={n} /> <Effects of={n} /></span></div></li>)}</ul></>}
+        <div className="endbar"><button className="cta big" onClick={() => setR(null)}>開工</button></div>
       </div>
     </div>
   );

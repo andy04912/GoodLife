@@ -14,7 +14,7 @@ export function split(text: string): Piece[] {
     const [all, clock, sign, num] = m, before = text.slice(0, m.index);
     if (clock || /[A-Za-z_.]$/.test(before)) continue; // 英文字後面的數字是名字的一部分
     if (Number(num!.replaceAll(',', '')) === 0 || sign === '±') continue;
-    if (!sign && /(股價|成交價|均價|現價|單價|市價|指數)[ 約]*$/.test(before)) continue; // 價格本身沒有正負
+    if (!sign && /(股價|成交價|均價|現價|單價|市價|指數)[ 約]*(?:[\d,.]+ → )?$/.test(before)) continue; // 價格本身沒有正負
     const dash = sign === '-' && /[\d\w）)]$/.test(before), start = dash ? m.index + 1 : m.index; // 兩個數字中間的 - 是連字號
     plain(start);
     out.push({ text: dash ? all.slice(1) : all, tone: sign === '−' || (sign === '-' && !dash) || /(少賺|倒賠|賠|虧) ?$/.test(before) ? 'minus' : 'plus' });
