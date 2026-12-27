@@ -12,7 +12,7 @@ test('正數紅、負數綠、零不上色；使用者截圖裡的每個數字�
   assert.deepEqual(see('46% 成功'), ['紅46%']); assert.deepEqual(see('賭一把・成功率 71%'), ['紅71%']); assert.deepEqual(see('121,244'), ['紅121,244']); assert.deepEqual(see('1.1 萬'), ['紅1.1 萬']); assert.deepEqual(see('−5,055'), ['綠−5,055']); assert.deepEqual(see('剩 1 小時 18 分'), ['紅1', '紅18']);
   assert.deepEqual(see('罰款 −960、公司形象 −6、自家股價 −3%'), ['綠−960', '綠−6', '綠−3%']); assert.deepEqual(see('+13,680'), ['紅+13,680']); assert.deepEqual(see('0'), []); assert.deepEqual(see('0.00%'), []); assert.deepEqual(see('忠誠度 −14～24'), ['綠−14～24']); assert.deepEqual(see('-6.1%'), ['綠-6.1%']);
   assert.deepEqual(see('薪水 9 → 14，每小時少賺 29'), ['紅9', '紅14', '綠29']); assert.deepEqual(see('18／24 人・4 層樓'), ['紅18', '紅24', '紅4']); assert.deepEqual(see('限時加成最多 ±40%'), []);
-  assert.deepEqual(see('今天 14:05，12/27 開盤'), [], '時鐘和日期不是數量'); assert.deepEqual(see('v2 與 SSR3'), [], '英文名字裡的數字不算'); assert.deepEqual(see('買進 20 股，成交價 97.62'), ['紅20'], '股價本身沒有正負'); assert.deepEqual(see('自家股價 −3%'), ['綠−3%']); assert.equal(signOf('公司現金 −4,514'), 'minus'); assert.equal(signOf('沒有數字'), null);
+  assert.deepEqual(see('今天 14:05，12/27 開盤'), [], '時鐘和日期不是數量'); assert.deepEqual(see('v2 與 SSR3'), [], '英文名字裡的數字不算'); assert.deepEqual(see('買進 20 股，成交價 97.62'), ['紅20'], '股價本身沒有正負'); assert.deepEqual(see('自家股價 −3%'), ['綠−3%']); assert.deepEqual(see('自家股價 81.34 → 88.05（+8.2%）'), ['紅+8.2%']); assert.equal(signOf('公司現金 −4,514'), 'minus'); assert.equal(signOf('沒有數字'), null);
 });
 
 test('接在 React 產生元素的地方：分段的負號、條件式、片段都對；元素位置不變', () => {

@@ -11,6 +11,7 @@ import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { personInfo, skillSum, talentById } from '../shared/talents.ts';
 import { ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
+import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
 import type { Buff, Effect, Factor } from '../shared/api.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
@@ -58,7 +59,8 @@ export interface User {
   insured: boolean; // 破產保險
   saved: { floors: number; people: number } | null; // 保險留下來的規模，開下一間公司時用
   used: { day: number; n: Record<string, number> }; // 今天用過的課金項目次數
-  seen: { t: number; worth: number }; // 最後在線的時間與當時的淨資產
+  seen: { t: number; worth: number } & Partial<Snap>; // 最後在線的時間與當時的資產
+  day?: Snap; // 今天 00:00 的資產
   skipped: string[]; // 新手教學略過的步驟
   taught: boolean; // 新手教學結束了
 }
@@ -119,6 +121,7 @@ export interface Company extends Staffing {
   tired: number; // 員工疲勞 0～100
   hours: Hours; // 工時
   brandAt: number; // 上次打形象廣告的時間
+  sway: { away: Sway; day: Sway }; // 股價變動的原因累計：從老闆離線、從今天 00:00
   trouble: { id: number; until: number; base: number } | null; // 等老闆處理的狀況；base：當時每小時淨賺多少
   nextTrouble: number; // 下一次狀況的時間；0＝還沒排
   troubled: number[]; // 最近遇過的狀況
@@ -133,7 +136,7 @@ export const userDefaults = () => ({
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -772,8 +775,8 @@ export class Game {
   /** 記下玩家在線的時間點，給離線報告比較用。 */
   touch(userId: number) {
     const u = this.user(userId);
-    u.seen = { t: this.meta.now, worth: this.networth(userId) };
-    for (const c of this.studiosOf(userId)) c.autoUsed = false;
+    u.seen = snap(this, userId);
+    for (const c of this.studiosOf(userId)) { c.autoUsed = false; c.sway.away = calmSway(); }
     this.dirty.users.add(userId);
   }
 
@@ -1283,7 +1286,9 @@ export class Game {
       const own = INDUSTRIES[c.industry].vol * 0.8 * root * rng.normal();
       const before = Math.exp(c.lp - (moved.get(c.id) ?? 0));
       c.hype *= hypeKeep;
-      c.lp += (Math.log(this.fairPrice(c)) + c.hype + smear(this, c) - c.lp) * pull + market + sector[c.industry]! + own;
+      const back = (Math.log(this.fairPrice(c)) + c.hype + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
+      c.lp += back + tide + own;
+      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { k.event += moved.get(c.id) ?? 0; k.market += tide; k.noise += own; k.value += back; }
       c.mean += (c.lp - c.mean) * settle;
       capBefore += c.shares * before;
       capAfter += c.shares * Math.exp(c.lp);
@@ -1346,7 +1351,8 @@ export class Game {
     this.markDogs();
     this.crownLord();
     for (const u of this.users.values()) if (this.vip(u.id)) { this.addGems(u, SHOP.gems, '月卡每日回饋'); this.notice(u.id, `月卡今天回饋 ${SHOP.gems} 鑽`, 'up'); }
-    for (const u of this.users.values()) { u.dayWorth = this.networth(u.id); this.dirty.users.add(u.id); }
+    for (const u of this.users.values()) { u.dayWorth = this.networth(u.id); u.day = snap(this, u.id); this.dirty.users.add(u.id); }
+    for (const c of this.companies.values()) if (c.kind === 'studio' && c.status !== 'retired') c.sway.day = calmSway();
     for (const c of this.companies.values()) {
       if (c.status !== 'listed') continue;
       c.dayOpen = this.price(c);
