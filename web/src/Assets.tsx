@@ -7,7 +7,7 @@ import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LedgerList } from './Records.tsx';
 import { LogoMark } from './Logo.tsx';
-import { act, change, dividendOf, get, goTab, int, livePaper, liveParts, liveStake, load, manage, set, useSparks, useStore } from './store.ts';
+import { act, change, dividendOf, get, goTab, int, livePaper, liveParts, liveStake, load, manage, set, tone, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -83,12 +83,12 @@ function Holdings() {
       {rows.map((h) => { const v = h.qty * h.price, c = h.c!; return (
         <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}>
           <Emblem c={c} />
-          <span className="who2"><b>{c.name}</b><small>{int(h.qty)} 股・均價 {(h.cost / h.qty).toFixed(2)}</small></span>
+          <span className="who2"><b>{c.name}</b><small>{int(h.qty)} 股・均 <span className="quote">{(h.cost / h.qty).toFixed(2)}</span></small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
-          <span className="facts"><small>現價 {h.price.toFixed(2)}</small><small>今天 <Delta x={change(c, h.price)} /></small><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></span>
+          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></span>
         </button></li>); })}
-      {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small>{o.limit.toFixed(2)} {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
+      {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small><span className="quote">{o.limit.toFixed(2)}</span> {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
     </ul>
   );
 }

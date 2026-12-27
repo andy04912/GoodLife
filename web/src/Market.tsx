@@ -4,7 +4,7 @@ import { INDUSTRIES, INDUSTRY_IDS, STYLES, styleOf, type IndustryId } from '../.
 import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
-import { change, int, liveParts, load, set, useSparks, useStore, yieldOf } from './store.ts';
+import { change, int, liveParts, load, set, tone, useSparks, useStore, yieldOf } from './store.ts';
 import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
@@ -40,7 +40,7 @@ function Row({ c }: { c: CompanyView }) {
       <Emblem c={c} />
       <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner ? `・${c.owner}` : `・每天配 ${(yieldOf(c, price) * 100).toFixed(1)}%`}{held && <i className="held">持有</i>}</small>{!c.owner && styleOf(c.industry) === 'steady' && <i className="flag steady">{STYLES.steady.name}</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
       <Spark data={sparks[c.id]} now={price} />
-      <span className="px"><Tick v={price} /><Delta x={change(c, price)} /></span>
+      <span className="px"><span className={`quote ${tone(change(c, price))}`}><Tick v={price} /></span><Delta x={change(c, price)} /></span>
     </button></li>
   );
 }
@@ -53,8 +53,8 @@ function Index() {
   useEffect(() => { let on = true; void load<Candle2[]>(`history?id=0&range=${range}`).then((list) => { if (on) setData({ range, list }); }, () => {}); return () => { on = false; }; }, [range]);
   const pts = useMemo(() => (data?.list ?? []).map((k, i, a) => ({ t: k.t, v: i === a.length - 1 ? v : k.c })), [data, v]), x = open ? v / open - 1 : 0;
   return (
-    <section className="card index"><div className="line"><div><small>人生加權指數</small><strong>{v.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}</strong> <Delta x={x} /></div><p className="breadth"><span className="up">{up} 家漲</span><span className="down">{down} 家跌</span></p></div>
-      <Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={130} format={(n) => n.toFixed(0)} label="大盤指數" /></section>
+    <section className="card index"><div className="line"><div><small>人生加權指數</small><strong className={`quote ${tone(x)}`}>{v.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}</strong> <Delta x={x} /></div><p className="breadth"><span className="up">{up} 家漲</span><span className="down">{down} 家跌</span></p></div>
+      <Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={130} format={(n) => n.toFixed(0)} label="大盤指數" quote /></section>
   );
 }
 

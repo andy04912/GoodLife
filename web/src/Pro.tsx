@@ -1,5 +1,4 @@
 // 人才的詳細頁：先看他會不會走，再看他多強，最後是能對他做的事。
-import { tint } from './Tint.tsx';
 import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, LEAVE, fairPay, loyaltyGoal, loyaltyWord } from '../../shared/career.ts';
@@ -100,7 +99,7 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
       <Head p={p} close={close} />
       {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to warn">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
       <Facts p={p} c={at ?? s} pay={p.pay} label="薪水／時" />
-      <p className="proskill"><b>專屬技能</b>{tint(skillText({ id: p.talent, star: p.star }))}</p>
+      <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
       <ul className="prolines">
         <Line icon="rank" name={c.next ? `升到 ${p.star + 1} 星` : '滿星'} note={<>{c.next ? `再 ${span((c.next - c.own.xp) * 3_600_000)}` : '已經最強了'}<Bar v={c.step * 100} tone="good" /></>}>{c.next && <button className="chip" disabled={c.study.off} onClick={c.study.run}>進修 {c.study.text}</button>}</Line>
         <Line icon="log" name="合約" note={p.term > c.now ? `剩 ${span(p.term - c.now)}` : '沒有合約，容易被挖'}><button className="chip" disabled={c.renew.off} onClick={c.renew.run}>續約 {c.renew.text}</button></Line>
@@ -118,7 +117,7 @@ function Other({ p, close }: { p: ProView; close: () => void }) {
     <div className="prox">
       <Head p={p} close={close} />
       <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
-      <p className="proskill"><b>專屬技能</b>{tint(skillText({ id: p.talent, star: p.star }))}</p>
+      <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
       <p className="proskill"><b>最在意</b>{CARES[p.care].name}</p>
       <div className="does"><Moves p={p} /></div>
     </div>

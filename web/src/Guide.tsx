@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
 import { ARENA, LISTED } from '../../shared/arena.ts';
 import { CAREER, NEEDS } from '../../shared/career.ts';
-import { TROUBLE_NOTE } from './Trouble.tsx';
+import { TROUBLE } from '../../shared/trouble.ts';
 import { CFG } from '../../shared/economy.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { act, get, inCompany, livePending, set, useStore, type Me, type Tab } from './store.ts';
@@ -123,7 +123,7 @@ const TOPICS: [string, ReactNode][] = [
   ['錢有兩種', <><b>個人現金</b>是你自己的，用來買股票、開公司、買公司。<b>公司現金</b>用來請人、升級部門、加蓋。公司現金不夠時，可以用個人現金補；投進公司的錢不能直接拿回來。</>],
   ['怎麼賺得更快', <>先請<b>業務</b>，業務直接帶進營收。人多了再請<b>研發</b>，放大全部業務的成績。座位滿了就<b>加蓋</b>。每顆按鈕上都有寫每小時能多賺多少。</>],
   ['員工和人才', <><b>員工</b>付錢就請得到，每個人戰力都是 100。<b>人才</b>是城市裡的人，每一位在哪家公司、有沒有在找工作，都看得到。戰力從 120 起跳，上班越久星等越高、越強。</>],
-  ['公司出狀況', <>{TROUBLE_NOTE}可以花錢解決、自己扛，或賭賭看。員工太累、形象太差、公司現金放太多，都比較容易出事。</>],
+  ['公司出狀況', <>公司平均一天會出兩次狀況，要在 {TROUBLE.waitMs / 3_600_000} 小時內處理。放著不管會被罰錢，連續不管越罰越重。可以花錢解決、自己扛，或賭賭看。員工太累、形象太差、公司現金放太多，都比較容易出事。</>],
   ['搶人才的方法', <><b>找工作中</b>的稀有人才直接談薪水；史詩和傳說會挑公司，達到條件才能開價。傳說要求<b>上市、大樓 {NEEDS.SSR!.floors} 層、公司形象 {NEEDS.SSR!.brand}、員工不太累</b>，薪水和簽約金也貴很多。開價後 {CAREER.huntMs / 3_600_000} 小時，他去總分最高的公司。<b>想跳槽</b>的可以高薪挖角。<b>穩定在職</b>的只能強制收買，或先挑撥。公司形象好，人才會自己上門。</>],
   ['留住人才', <>薪水比行情低、工時太長，忠誠度就會掉，低到一個程度會<b>提離職</b>；工時正常，也偶爾有人因為個人因素想走。<b>有點想走、很想走</b>的加薪留得住，<b>心意已決</b>的留不住。員工越累、公司形象越差，越容易一去不回。開著自動留人時，你沒空處理，系統會幫你加薪。</>],
   ['手勢', <><b>左右滑</b>切換分頁；在股票頁<b>往右滑</b>返回。面板上緣<b>往上拉</b>展開、<b>往下拉</b>收起。視窗<b>往下拉</b>就關掉。</>],

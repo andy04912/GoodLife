@@ -1,0 +1,172 @@
+// 要玩家決定的事：頁面上只列清單，點開才看詳細。每個選項的結果都一條一條列出來，看完再選。
+import { useState, type ReactNode } from 'react';
+import type { DecideResult, HandleResult, LeaveView, OfferView, ProView, StudioView, TroubleView } from '../../shared/api.ts';
+import { LEAVE } from '../../shared/career.ts';
+import { DEPTS, headcount, personPay, seats } from '../../shared/economy.ts';
+import { personInfo, talentById } from '../../shared/talents.ts';
+import { calm } from './effects.ts';
+import { PersonFace, TalentFace } from './Emblem.tsx';
+import { openModal, report } from './Modal.tsx';
+import { Who, bidFor, gainOf, haggle, letGo, signAt } from './Pool.tsx';
+import { act, get, goTab, int, manage, set, span, suspense, useStore, wage } from './store.ts';
+
+// ───────── 詳細視窗 ─────────
+
+type Line = { text: string };
+export interface Choice {
+  label: string;
+  yes: string; // 選了之後，下面按鈕寫什麼
+  off?: string; // 不能選的原因
+  chance?: number; // 看機率的才有
+  sure?: Line[]; // 一定會發生
+  win?: Line[];
+  lose?: Line[];
+  danger?: boolean;
+  run: () => void | Promise<void>;
+}
+/** 「公司形象 −6」拆成名稱與數字，對齊排好；後面的補充（例如 8 小時）放在旁邊。 */
+export function parts(text: string): [string, string, string] {
+  const m = /^(.*?) ?([−+＋]\d[\d,.]*(?:[～~][\d,.]+)?(?:%| ?[萬億])?|[\d,.]+ → [\d,.]+)(.*)$/.exec(text);
+  return m && m[1] ? [m[1], m[2]!, m[3]!.replace(/^[，、。 ]+/, '')] : [text, '', ''];
+}
+const Fate = ({ kind, title, list }: { kind: 'sure' | 'win' | 'lose' | 'miss'; title: ReactNode; list: Line[] }) => (
+  <section className={`fate ${kind}`}><h4>{title}</h4><ul>{list.map((x, i) => { const [name, value, note] = parts(x.text); return <li key={i}><span>{name}</span>{value && <b>{value}</b>}{note && <small>{note}</small>}</li>; })}</ul></section>
+);
+export function Decision({ text, face, choices, miss, tip, until, close }: { until: number; text?: ReactNode; face?: ReactNode; choices: Choice[]; miss?: { title: string; list: Line[] }; tip?: string; close: () => void }) {
+  const [pick, setPick] = useState<number | null>(null), [busy, setBusy] = useState(false), now = useStore((x) => x.now), c = pick === null ? null : choices[pick]!;
+  return (
+    <div className="decide">
+      {face}{text && <p className="says">{text}</p>}
+      <div className="options" role="radiogroup" aria-label="怎麼做">{choices.map((x, i) => (
+        <button key={i} type="button" role="radio" aria-checked={pick === i} disabled={busy || Boolean(x.off)} onClick={() => setPick(i)}>
+          <span className="opt"><i aria-hidden="true" /><b>{x.label}</b>{x.off ? <em>{x.off}</em> : x.chance !== undefined && <em>成功率 {Math.round(x.chance * 100)}%</em>}</span>
+          {x.sure && x.sure.length > 0 && <Fate kind="sure" title="結果" list={x.sure} />}
+          {x.win && <Fate kind="win" title="✓ 成功" list={x.win} />}
+          {x.lose && <Fate kind="lose" title="✗ 失敗" list={x.lose} />}
+        </button>
+      ))}</div>
+      <p className="timeleft">還有 {span(until - now)}可以決定</p>
+      {miss && <Fate kind="miss" title={miss.title} list={miss.list} />}
+      {tip && <p className="hint">{tip}</p>}
+      <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className={c?.danger ? 'cta big risk' : 'cta big'} disabled={!c || busy} onClick={() => { setBusy(true); void Promise.resolve(c!.run()).finally(() => setBusy(false)); }}>{c ? c.yes : '先選一個'}</button></div>
+    </div>
+  );
+}
+const Gone = ({ close }: { close: () => void }) => <><p className="says">這件事已經過去了。</p><div className="acts one"><button className="cta big" onClick={close}>知道了</button></div></>;
+const NOTHING: Line[] = [{ text: '沒事，不用花錢' }];
+
+// ───────── 公司出狀況 ─────────
+
+function TroubleBox({ firm, close }: { firm: number; close: () => void }) {
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), cash = useStore((x) => x.me!.cash), t = s?.trouble;
+  if (!s || !t) return <Gone close={close} />;
+  const run = async (i: number, w: TroubleView['ways'][number]) => {
+    const r = await act<HandleResult>('studio/handle', { choice: i, own: w.cost > s.treasury, at: s.id });
+    if (r) { close(); void report(r.result.win ? '處理好了' : '搞砸了', !r.result.win, { text: `${s.name}${r.result.text}。`, list: r.result.effects }); }
+  };
+  return <Decision close={close} until={t.until} text={t.text} tip={t.tip} miss={{ title: t.slack > 0 ? `時間到沒處理（連續第 ${t.slack + 1} 次，罰更重）` : '時間到沒處理', list: t.late }} choices={t.ways.map((w, i): Choice => ({
+    label: w.label, run: () => run(i, w), off: w.cost > s.treasury + cash ? '錢不夠' : undefined,
+    ...(w.chance < 1 ? { yes: '賭了', danger: true, chance: w.chance, win: w.good.length ? w.good : NOTHING, lose: w.bad } : { yes: w.cost ? '付錢處理' : '就這麼辦', sure: [...(w.cost ? [{ text: `公司現金 −${int(w.cost)}` }] : []), ...(w.cost > s.treasury ? [{ text: `不夠的從個人現金補 −${int(Math.ceil(w.cost - s.treasury))}` }] : []), ...w.good] }),
+  }))} />;
+}
+export const openTrouble = (s: StudioView) => void openModal({ title: s.trouble!.title, body: (close) => <TroubleBox firm={s.id} close={() => close(false)} /> });
+
+// ───────── 突發抉擇 ─────────
+
+const TIER = { safe: '穩穩來', risky: '賭一把', insane: '全押' } as const;
+function OfferBox({ firm, close }: { firm: number; close: () => void }) {
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), o = s?.offer;
+  if (!s || !o) return <Gone close={close} />;
+  const run = async (i: number, c: OfferView['choices'][number]) => {
+    close();
+    set({ reveal: { label: c.label, result: null } });
+    const r = await suspense<DecideResult>('studio/decide', { choice: i, at: s.id }, c.tier === 'safe' || calm() ? 300 : 2300);
+    set({ reveal: r && { label: c.label, result: r } });
+  };
+  return <Decision close={close} until={o.until} text={o.text} miss={{ title: '時間到沒選', list: [{ text: '沒有損失，也沒有好處' }] }} choices={[
+    ...o.choices.map((c, i): Choice => ({
+      label: `${c.label}（${TIER[c.tier]}）`, run: () => run(i, c), yes: c.tier === 'safe' ? '就這麼辦' : TIER[c.tier] === '全押' ? '全押' : '賭了', danger: c.tier !== 'safe',
+      ...(c.tier === 'safe' ? { sure: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win] } : { chance: c.chance, win: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win], lose: [{ text: `公司現金 −${int(c.loss)}` }, ...c.lose, ...(c.quit ? [{ text: `員工 −${c.quit}` }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉' }] : [])] }),
+    })),
+    { label: '當作沒看到', yes: '跳過', sure: [{ text: '沒有損失，也沒有好處' }], run: async () => { if (await act('studio/decide', { choice: null, at: s.id })) close(); } },
+  ]} />;
+}
+export const openOffer = (s: StudioView) => void openModal({ title: s.offer!.title, body: (close) => <OfferBox firm={s.id} close={() => close(false)} /> });
+
+// ───────── 一般員工想離職 ─────────
+
+export const Level = ({ v }: { v: 0 | 1 | 2 }) => <i className={`lean l${v}`}>{LEAVE.names[v]}</i>;
+function LeaveBox({ firm, id, close }: { firm: number; id: number; close: () => void }) {
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), x = s?.leaving.find((k) => k.id === id), p = s?.people.find((k) => k.id === id);
+  if (!s || !x || !p) return <Gone close={close} />;
+  const { name } = personInfo(s.id, id), pay = personPay(s, p.d) + (p.up ?? 0);
+  return <Decision close={close} until={x.until} face={<div className="whois"><PersonFace companyId={s.id} id={id} /><div><p><b>{name}</b><Level v={x.level} /></p><small>{DEPTS[p.d].name}・一般員工</small><small>{x.why}</small></div></div>} miss={{ title: '時間到沒處理', list: [{ text: '員工 −1' }, ...(x.level < 2 ? [{ text: '公司形象 −1' }] : [])] }} choices={[
+    { label: '加薪留人', yes: '加薪留人', off: x.level === 2 ? '他心意已決' : undefined, sure: x.level === 2 ? [{ text: '加多少都留不住' }] : [{ text: `薪水 ${wage(pay)} → ${wage(pay + x.up)}，每小時` }, { text: '他會留下來' }], run: async () => { if (await act('studio/keep', { person: id, at: s.id })) { close(); void report(`${name}決定留下來`, false, { list: [{ text: `薪水 ${wage(pay)} → ${wage(pay + x.up)}，每小時`, tone: 'up' }] }); } } },
+    { label: x.level === 2 ? '祝福他離開' : '讓他走', yes: '讓他走', danger: x.level < 2, sure: [{ text: '員工 −1' }, { text: '空座位 +1' }, { text: '自己要走的，不用付資遣費' }], run: async () => { if (await act('studio/release', { person: id, at: s.id })) { close(); void report(`${name}離職了`, false, { text: '你祝福他一路順風。' }); } } },
+  ]} />;
+}
+const openLeave = (s: StudioView, x: LeaveView) => void openModal({ title: `${personInfo(s.id, x.id).name}想離職`, body: (close) => <LeaveBox firm={s.id} id={x.id} close={() => close(false)} /> });
+
+// ───────── 人才 ─────────
+
+const nameOf = (p: ProView) => talentById.get(p.talent)!.name;
+/** 自己的人才想離職，或別家在挖他。 */
+function MateBox({ id, close }: { id: number; close: () => void }) {
+  const me = useStore((x) => x.me)!, p = me.mates.find((k) => k.id === id), k = p?.contest;
+  if (!p || !k) return <Gone close={close} />;
+  const own = p.own!, name = nameOf(p), quit = own.quit > 0, firm = quit && own.level === 2, pay = quit ? own.quit : own.keep && own.keep > p.pay ? own.keep : 0, top = k.offers[0], safe = !quit && own.keep !== null && !pay, auto = me.guard && !firm && pay > 0;
+  return <Decision close={close} until={k.until} face={<Who p={p} />} text={quit ? own.why && `${own.why}。` : <>別家最高 {top?.score ?? 0} 分，他給你 {p.stay ?? 0} 分。分數高的會把他帶走。</>} miss={{ title: '時間到沒處理', list: auto ? [{ text: '開著自動留人，會試著幫你加薪' }] : safe ? [{ text: '他會留下來' }] : [{ text: '人才 −1' }] }} choices={[
+    { label: '加薪留人', yes: '加薪留人', off: firm ? '他心意已決' : safe ? '不用加薪' : !pay ? '加薪也留不住' : undefined, sure: pay && !firm ? [{ text: `薪水 ${wage(p.pay)} → ${wage(pay)}，每小時` }, { text: '他會留下來' }] : [{ text: safe ? '他目前比較想留下來' : '加多少都留不住' }], run: async () => { if (await act(quit ? 'talent/stay' : 'talent/raise', { id: p.id, pay })) { close(); void report(`人才「${name}」決定留下來`, false, { list: [{ text: `薪水 ${wage(p.pay)} → ${wage(pay)}，每小時`, tone: 'up' }] }); } } },
+    { label: '讓他走', yes: '讓他走', danger: true, sure: [{ text: '人才 −1' }, { text: k.offers.length ? '他馬上去分數最高的那一家' : '他回到人才池，別人可以請他' }], run: async () => { if (await letGo(p)) close(); } },
+  ]} />;
+}
+/** 有人主動來應徵。 */
+function WalkBox({ id, close }: { id: number; close: () => void }) {
+  const p = useStore((x) => x.me!.bids.find((k) => k.id === id && k.walk)), s = useStore((x) => x.me!.studio), now = useStore((x) => x.now);
+  if (!p || !s) return <Gone close={close} />;
+  const net = gainOf(p, s, now, p.ask), full = headcount(s) >= seats(s.floors);
+  return <Decision close={close} until={p.walk} face={<Who p={p} />} text="他聽說你的公司不錯，自己找上門，開價比行情便宜。" miss={{ title: '時間到沒處理', list: [{ text: '他會去找別家公司' }] }} choices={[
+    { label: '照他開的價簽約', yes: '簽約', sure: [{ text: `每小時薪水 −${wage(p.ask)}` }, ...(net >= 1 ? [{ text: `扣掉薪水，每小時多賺 +${int(net)}` }] : []), ...(full ? [{ text: '座位滿了，他先在家等一天' }] : [])], run: async () => { if (await signAt(p)) close(); } },
+    { label: '跟他殺價', yes: '去殺價', sure: [{ text: '可能更便宜，也可能談不成' }, { text: `可以談的次數 +${p.left}` }], run: () => { close(); haggle(p, s); } },
+  ]} />;
+}
+/** 簽了約但沒有座位，在家等。 */
+function WaitBox({ id, close }: { id: number; close: () => void }) {
+  const p = useStore((x) => x.me!.mates.find((k) => k.id === id && k.idle)), s = useStore((x) => x.me!.studio);
+  if (!p || !s) return <Gone close={close} />;
+  const full = headcount(s) >= seats(s.floors);
+  return <Decision close={close} until={p.idle} face={<Who p={p} />} text="他已經是你的人，但是還沒有座位可以上班。" miss={{ title: '時間到沒處理', list: [{ text: '人才 −1' }] }} choices={[
+    { label: '請他來上班', yes: '來上班', off: full ? '座位滿了' : undefined, sure: [{ text: '空座位 −1' }, { text: '馬上開始幫忙' }], run: async () => { if (await act('studio/assign', { id: p.id })) { close(); void report(`人才「${nameOf(p)}」來上班了`); } } },
+    { label: '先去加蓋', yes: '去加蓋', sure: [{ text: '空座位 +6' }, { text: '要等蓋好，注意時間' }], run: () => { close(); goTab('expand'); } },
+  ]} />;
+}
+
+// ───────── 清單 ─────────
+
+/** 清單上只寫大概剩多久，名字才放得下；點開有完整的。 */
+const short = (ms: number) => (ms >= 3 * 3_600_000 ? `${Math.round(ms / 3_600_000)} 小時` : ms >= 3_600_000 ? `${(Math.floor(ms / 360_000) / 10).toFixed(1).replace('.0', '')} 小時` : `${Math.max(1, Math.ceil(ms / 60_000))} 分鐘`);
+interface Todo { key: string; mark: ReactNode; title: string; kind: string; left: number; hot?: boolean; open: () => void }
+const firmTodos = (s: StudioView, many: boolean): Todo[] => [
+  ...(s.trouble ? [{ key: `t${s.id}`, mark: <i className="mark2 bad">!</i>, title: s.trouble.title, kind: `${many ? `${s.name}・` : ''}公司出狀況`, left: s.trouble.until, hot: true, open: () => openTrouble(s) }] : []),
+  ...(s.offer ? [{ key: `o${s.id}`, mark: <i className="mark2 bet2">?</i>, title: s.offer.title, kind: `${many ? `${s.name}・` : ''}突發抉擇`, left: s.offer.until, open: () => openOffer(s) }] : []),
+  ...s.leaving.map((x) => ({ key: `l${s.id}-${x.id}`, mark: <PersonFace companyId={s.id} id={x.id} />, title: `${personInfo(s.id, x.id).name}想離職`, kind: `一般員工・${LEAVE.names[x.level]}`, left: x.until, open: () => openLeave(s, x) })),
+];
+const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
+  const face = (p: ProView) => <TalentFace id={p.talent} />, show = (title: string, body: (close: () => void) => ReactNode) => void openModal({ title, body: (close) => body(() => close(false)) });
+  return [
+    ...mates.filter((p) => p.contest).map((p) => ({ key: `m${p.id}`, mark: face(p), title: p.own!.quit ? `${nameOf(p)}想離職` : `有人在挖${nameOf(p)}`, kind: p.own!.quit ? `你的人才・${LEAVE.names[p.own!.level]}` : '你的人才', left: p.contest!.until, hot: true, open: () => show(p.own!.quit ? '他想離職' : '有人在挖他', (c) => <MateBox id={p.id} close={c} />) })),
+    ...mates.filter((p) => p.idle).map((p) => ({ key: `w${p.id}`, mark: face(p), title: `${nameOf(p)}在等座位`, kind: '你的人才・還沒上班', left: p.idle, open: () => show('他在家等座位', (c) => <WaitBox id={p.id} close={c} />) })),
+    ...bids.filter((p) => p.walk).map((p) => ({ key: `a${p.id}`, mark: face(p), title: `${nameOf(p)}來應徵`, kind: '主動應徵・比行情便宜', left: p.walk, open: () => show('有人主動來應徵', (c) => <WalkBox id={p.id} close={c} />) })),
+    ...bids.filter((p) => !p.walk && p.contest).map((p) => { const k = p.contest!, mine = k.offers.find((o) => o.mine), lead = k.offers[0]?.mine; return { key: `b${p.id}`, mark: face(p), title: `正在搶${nameOf(p)}`, kind: lead ? `你 ${mine?.score ?? 0} 分，目前最高` : `你 ${mine?.score ?? 0} 分，最高 ${k.offers[0]?.score ?? 0} 分`, left: k.until, hot: !lead, open: () => bidFor(p) }; }),
+  ];
+};
+/** 要你決定的事。firm：公司頁，全部都列；人才頁只列人才的。 */
+export function Todos({ firm }: { firm?: boolean }) {
+  const me = useStore((s) => s.me)!, now = useStore((s) => s.now), list = [...(firm ? me.studios.flatMap((s) => firmTodos(s, me.studios.length > 1)) : []), ...proTodos(me.mates, me.bids)].sort((a, b) => Number(b.hot ?? false) - Number(a.hot ?? false) || a.left - b.left);
+  return list.length > 0 && (
+    <section className="card todos"><header><b>要你決定</b><small>{list.length} 件</small></header>
+      <ul>{list.map((x) => <li key={x.key}><button onClick={x.open}>{x.mark}<span><b>{x.title}</b><small>{x.kind}</small></span><em>剩 {short(x.left - now)}</em></button></li>)}</ul></section>
+  );
+}
+/** 從上方的警示列點進來：切到那間公司，直接打開。 */
+export function jumpTrouble(id: number) { manage(id); goTab('company'); const s = get().me?.studios.find((x) => x.id === id); if (s?.trouble) openTrouble(s); }

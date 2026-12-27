@@ -8,7 +8,7 @@ import { groupTitle } from '../../shared/arena.ts';
 import { Flags } from './Power.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
-import { act, big, change, dividendOf, int, load, set, useStore } from './store.ts';
+import { act, big, change, dividendOf, int, load, set, tone, useStore } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
@@ -28,7 +28,7 @@ export function Quote({ id }: { id: number }) {
       {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
       {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
         <>
-          <p className="spot"><strong><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
+          <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
@@ -105,8 +105,8 @@ function Chart({ id, price, avg }: { id: number; price: number; avg: number | nu
   return (
     <figure className="chart">
       <Ranges list={RANGES} value={range} onPick={setRange}><button className="aslist" aria-pressed={table} onClick={() => setTable(!table)}>數字表</button></Ranges>
-      {table ? <div className="table"><table><thead><tr><th>時間</th><th>最低</th><th>最高</th><th>收</th></tr></thead><tbody>{[...data].reverse().map((k) => <tr key={k.t}><td>{stamp(k.t, shown)}</td><td>{k.l.toFixed(2)}</td><td>{k.h.toFixed(2)}</td><td>{k.c.toFixed(2)}</td></tr>)}</tbody></table></div>
-        : <LineChart pts={pts} range={shown} stale={loaded !== range} format={(v) => v.toFixed(2)} label="股價走勢" mark={avg ? { v: avg, text: `你的均價 ${avg.toFixed(2)}` } : null} />}
+      {table ? <div className="table quote"><table><thead><tr><th>時間</th><th>最低</th><th>最高</th><th>收</th></tr></thead><tbody>{data.map((k, i) => <tr key={k.t}><td>{stamp(k.t, shown)}</td><td>{k.l.toFixed(2)}</td><td>{k.h.toFixed(2)}</td><td className={tone(k.c / (data[i - 1]?.c ?? k.o) - 1)}>{k.c.toFixed(2)}</td></tr>).reverse()}</tbody></table></div>
+        : <LineChart pts={pts} range={shown} stale={loaded !== range} format={(v) => v.toFixed(2)} label="股價走勢" quote mark={avg ? { v: avg, text: `你的均價 ${avg.toFixed(2)}` } : null} />}
     </figure>
   );
 }
