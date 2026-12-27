@@ -5,7 +5,7 @@ import type { Company, Game, LedgerRow, User } from './game.ts';
 
 /** 某個時間點的資產。held：持股的股數與股價；firms：自己的公司。 */
 export interface Snap {
-  t: number; worth: number; cash: number; stocks: number; company: number; index: number;
+  t: number; worth: number; cash: number; stocks: number; company: number;
   held: Record<number, [number, number]>;
   firms: Record<number, { shares: number; price: number; money: number; stake: number; rate: number }>;
   rough?: boolean; // 從歷史紀錄回推的，說不出股價是被什麼推動的
@@ -20,7 +20,7 @@ export function snap(g: Game, userId: number): Snap {
   const p = g.worthParts(userId), held: Snap['held'] = {}, firms: Snap['firms'] = {};
   for (const [id, h] of g.holdings.get(userId) ?? []) held[id] = [h.qty, g.price(g.company(id))];
   for (const c of g.studiosOf(userId)) firms[c.id] = { shares: c.status === 'listed' ? c.founderShares : 0, price: c.status === 'listed' ? g.price(c) : 0, money: moneyOf(c), stake: g.stake(c), rate: g.rate(c) };
-  return { t: g.meta.now, worth: g.networth(userId), ...p, index: g.meta.index.v, held, firms };
+  return { t: g.meta.now, worth: g.networth(userId), ...p, held, firms };
 }
 
 const pct = (x: number) => `${x >= 0 ? '+' : '−'}${(Math.abs(x) * 100).toFixed(1)}%`, int = (n: number) => Math.round(n).toLocaleString('zh-TW');
@@ -62,7 +62,7 @@ export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway
     if (b.shares !== a.shares) lines.push({ text: `${tag}你的股份${b.shares > a.shares ? '變多' : '變少'}`, amount: (b.shares - a.shares) * a.price, note: `${int(a.shares)} → ${int(b.shares)} 股` });
     const said = news.filter((x) => x.companyId === c.id).at(-1)?.text;
     lines.push(
-      { text: `${tag}大盤和${INDUSTRIES[c.industry].name}股${k.market >= 0 ? '上漲' : '下跌'}`, amount: k.market * w, note: `大盤 ${pct(now.index / from.index - 1)}` },
+      { text: `${tag}${INDUSTRIES[c.industry].name}股整體${k.market >= 0 ? '上漲' : '下跌'}`, amount: k.market * w },
       { text: `${tag}新聞和事件`, amount: k.event * w, ...(said && { note: said }) },
       { text: `${tag}${k.value >= 0 ? '股價偏低，往上補' : '股價偏高，往下修'}`, amount: k.value * w, note: `每小時淨賺 ${int(a.rate)} → ${int(b.rate)}` },
       { text: `${tag}市場買賣的起伏`, amount: (k.noise + moved - whole) * w },
