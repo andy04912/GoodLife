@@ -1,13 +1,15 @@
 // 人才池：每一位人才現在在哪裡、什麼狀態，以及談薪水、公開搶人、挖角、強制收買、挑撥。
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance, loyaltyWord, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Care, type Want } from '../../shared/career.ts';
-import { DEPTS, DEPT_IDS, floorTimeMs, headcount, hireCost, marketBoost, offlineCapMs, seats, trainCost, type DeptId, type Staffing } from '../../shared/economy.ts';
-import { RARITY, skillText, talentById, type Member } from '../../shared/talents.ts';
-import { openHire } from './Hire.tsx';
+import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
+import { RARITY, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
+import { ProName } from './Crew.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { TalentFace } from './Emblem.tsx';
+import { Facts2, Table } from './Table.tsx';
 import { TalentCard, hiring } from './Talent.tsx';
+import { signed } from './Why.tsx';
 import { act, get, goTab, int, load, set, span, useStore, wage } from './store.ts';
 import { Confirm } from './ui.tsx';
 
@@ -29,43 +31,27 @@ export function usePool() {
 
 // ───────── 狀態 ─────────
 
-export const STATUS: Record<ProView['status'], { name: string; about: string }> = {
-  hunt: { name: '找工作中', about: '沒有公司，可以找他' }, open: { name: '想跳槽', about: '沒有合約或對老闆不滿，可以高薪挖角' }, quit: { name: '提離職中', about: '快離職了，先預約就優先' }, bid: { name: '搶人中', about: '有人在出價，可以加入' }, bound: { name: '穩定在職', about: '有合約，只能強制收買或先挑撥' }, rest: { name: '休息中', about: '剛離職，休息完才找工作' },
-};
+export const STATUS: Record<ProView['status'], { name: string }> = { hunt: { name: '找工作中' }, open: { name: '想跳槽' }, quit: { name: '提離職中' }, bid: { name: '搶人中' }, bound: { name: '穩定在職' }, rest: { name: '休息中' } };
 const ORDER: ProView['status'][] = ['hunt', 'bid', 'quit', 'open', 'bound', 'rest'];
 export const Status = ({ p }: { p: ProView }) => <i className={`status ${p.status}`}>{p.idle ? '在家待命' : STATUS[p.status].name}</i>;
-/** 一句話說明他現在的狀況。 */
-function Where({ p, now }: { p: ProView; now: number }) {
-  const place = p.company ? `「${p.company}」` : p.boss ? `${p.boss}那邊，還沒上班` : '';
-  if (p.status === 'rest') return <>剛離職，再休息 {span(p.rest - now)}就會開始找工作。</>;
-  if (p.status === 'hunt') return <>{p.walk ? <b className="good">他主動來應徵你，等你 {span(p.walk - now)}。</b> : p.direct ? '可以直接談薪水。' : `很搶手，要公開搶人。有人開價後，倒數 ${span(CAREER.huntMs)}決定。`}</>;
-  if (p.contest && p.status === 'bid' && p.contest.why === 'hunt') return <>{p.contest.offers.length} 家在搶，剩 {span(p.contest.until - now)}。</>;
-  return <>在{place}{p.boss && p.company ? `（老闆 ${p.boss}）` : ''}，薪水 {wage(p.pay)}／時，{p.happy ? '看起來很穩定' : '對公司不太滿意'}{p.term > now ? `，合約剩 ${span(p.term - now)}` : '，沒有合約'}。{p.contest && `${p.contest.offers.length ? `${p.contest.offers.length} 家在搶，` : ''}剩 ${span(p.contest.until - now)}決定。`}</>;
+/** 他現在的狀況，一行一項。 */
+export function stateRows(p: ProView, now: number): [string, ReactNode][] {
+  const k = p.contest, how = p.mine ? null : p.status === 'rest' ? '等他休息完' : p.direct ? '直接簽約，也可以殺價' : p.status === 'bound' ? '強制收買，或先挑撥' : k?.why === 'quit' ? '先預約，等他離職' : p.company || p.boss ? '高薪挖角' : '開條件，分數最高的得到他';
+  return [
+    ['狀態', <Status p={p} />], ['怎麼請', how],
+    ['現在的公司', p.company], ['老闆', p.boss], ['現在的薪水', (p.company || p.boss) && !p.mine ? `${wage(p.pay)}／時` : null], ['滿不滿意公司', (p.company || p.boss) && !p.mine ? (p.happy ? '滿意' : '不滿意') : null], ['合約', (p.company || p.boss) && !p.mine ? (p.term > now ? `剩 ${span(p.term - now)}` : '沒有合約') : null],
+    ['幾家在搶', k && k.offers.length ? `${k.offers.length} 家` : null], ['決定時間', k ? `剩 ${span(k.until - now)}` : null], ['等你回覆', p.walk ? `剩 ${span(p.walk - now)}` : null], ['休息', p.status === 'rest' ? `剩 ${span(p.rest - now)}` : null],
+  ];
 }
-/** 他來了之後，除了營收以外還幫到什麼。 */
-function perks(s: StudioView, m: Member) {
-  const to = { ...s, team: [...s.team, m] }, out: string[] = [], pct = (x: number) => `${Math.max(1, Math.round(x * 100))}%`, { skill } = talentById.get(m.id)!, cheap = (f: (c: Staffing) => number) => 1 - f(to) / Math.max(1e-9, f(s));
-  const hours = (offlineCapMs(to) - offlineCapMs(s)) / 3_600_000, fame = marketBoost(to) - marketBoost(s), hire = cheap(hireCost), train = cheap((c) => trainCost(c, 'sales')), build = cheap(floorTimeMs);
-  if (hours > 0.05) out.push(`離線多累積 ${hours.toFixed(1)} 小時`);
-  if (fame > 0.004) out.push(`公司評價多 ${pct(fame)}`);
-  if (hire > 0.004) out.push(`請人便宜 ${pct(hire)}`);
-  if (train > 0.004) out.push(`部門升級便宜 ${pct(train)}`);
-  if (build > 0.004) out.push(`加蓋快 ${pct(build)}`);
-  if (skill.kind === 'luck' || skill.kind === 'auto') out.push(skillText(m));
-  return out;
-}
-
-/** 他來了之後對公司的好處。 */
-function Worth({ p, s, now }: { p: ProView; s: StudioView; now: number }) {
-  const pay = p.direct ? p.ask : Math.max(p.fair, p.min), m = asMember(p, pay), plan = hiring(s, [m], now), net = plan.gain - plan.pay, extra = net < 0 ? perks(s, m) : [];
-  return <>{p.direct ? '他要' : '行情'} <b className="want">{wage(pay)}</b>／時，{net >= 0 ? <>來了每小時<b className="plus">多賺 {int(net)}</b></> : extra.length ? <>他不直接帶進營收，<b>{extra.join('、')}</b></> : <>公司還小，他多賺的錢<b>不夠付他的薪水</b></>}。</>;
-}
+/** 專長的短寫法，表格放得下。 */
+const SHORT: Record<SkillKind, [string, string]> = { revenue: ['營收', '+'], train: ['升級費', '−'], hire: ['招募費', '−'], offline: ['離線', '+'], market: ['評價', '+'], luck: ['抉擇', '+'], build: ['加蓋', '−'], pay: ['薪水', '−'], auto: ['自動收成', ''] };
+export const skillShort = (m: Member) => { const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), [name, sign] = SHORT[kind]; return kind === 'auto' ? name : kind === 'offline' ? `${name} +${v.toFixed(1)} 小時` : `${name} ${sign}${Math.round(v * 100)}%`; };
 
 // ───────── 動作 ─────────
 
 const welcome = (p: ProView, pay: number) => report(`${nameOf(p)}簽約了！`, false, { face: <TalentCard id={p.talent} star={p.star} />, text: `「${talentById.get(p.talent)!.quote}」`, list: [{ text: `薪水每小時 ${wage(pay)}`, tone: 'up' }, get().me!.mates.find((x) => x.id === p.id)?.company ? { text: '已經到公司報到', tone: 'up' } : { text: '公司座位滿了，他只在家等你一天', tone: 'down' }] });
 /** 照他開的價簽約；成功回傳 true。 */
-export const signAt = async (p: ProView) => { const r = await act('talent/sign', { id: p.id, pay: p.ask }); if (r) void welcome(p, p.ask); return r !== null; };
+export const signAt = async (p: ProView) => { const r = await act('talent/sign', { id: p.id, pay: p.ask }); if (r) { set({ card: null }); void welcome(p, p.ask); } return r !== null; };
 export const haggle = (p: ProView, s: StudioView) => void openModal({ title: '談薪水', body: (close) => <Haggle p={p} s={s} close={close} /> });
 /** 請他來之後，扣掉薪水每小時還多賺多少。 */
 export const gainOf = (p: ProView, s: StudioView, now: number, pay: number) => { const x = hiring(s, [asMember(p, pay)], now); return x.gain - x.pay; };
@@ -77,7 +63,7 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
     const r = await act<{ state: 'signed' | 'refused' | 'gone'; left: number }>('talent/sign', { id: p.id, pay });
     setBusy(false);
     if (!r) return close(false);
-    if (r.result.state === 'signed') { close(true); void welcome(p, pay); } else if (r.result.state === 'gone') { close(false); void tell('談判破局', [{ text: `${nameOf(p)}不想再跟你談了`, tone: 'down' }], { text: '殺價三次都沒成。等他換過工作，才會再考慮你。' }); } else { setLeft(r.result.left); setSaid(['「這個數字，我很難跟家裡交代。」', '「隔壁公司開得比較高喔。」', '「再加一點，我明天就來上班。」'][r.result.left % 3]!); }
+    if (r.result.state === 'signed') { close(true); set({ card: null }); void welcome(p, pay); } else if (r.result.state === 'gone') { close(false); void tell('談判破局', [{ text: `${nameOf(p)}不想再跟你談了`, tone: 'down' }], { text: '殺價三次都沒成。等他換過工作，才會再考慮你。' }); } else { setLeft(r.result.left); setSaid(['「這個數字，我很難跟家裡交代。」', '「隔壁公司開得比較高喔。」', '「再加一點，我明天就來上班。」'][r.result.left % 3]!); }
   };
   return (
     <div className="haggle">
@@ -92,9 +78,10 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
 
 /** 視窗最上面先介紹他是誰：臉、稀有度、部門、專長，來了對你有什麼好處。 */
 export function Who({ p }: { p: ProView }) {
-  const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, net = s ? gainOf(p, s, now, p.mine ? p.pay : Math.max(p.fair, p.min)) : 0;
+  const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, pay = p.mine ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min);
   return (
-    <div className={`whois ${t.rarity}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p><small>{DEPTS[t.dept].name}的人才，{t.title}</small><small>專長　{skillText({ id: p.talent, star: p.star })}</small>{net >= 1 && <small>扣掉薪水，每小時{`多賺 ${int(net)}`}</small>}</div></div>
+    <div className={`whois ${t.rarity}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p>
+      <Facts2 rows={[['部門', DEPTS[t.dept].name], ['專長', skillShort({ id: p.talent, star: p.star })], [p.mine ? '現在薪水' : p.direct ? '他要' : '行情', `${wage(pay)}／時`], ['每小時多賺', s && !p.mine ? signed(gainOf(p, s, now, pay)) : null]]} /></div></div>
   );
 }
 const listing = (s: StudioView) => ({ floors: s.floors, brand: s.brand, tired: s.tired, listed: s.status === 'listed' });
@@ -112,7 +99,7 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
   const name = nameOf(p), wants = wantsOf(p.talent, listing(s)), miss = mine ? [] : wants.filter((w) => !w.ok), extra = Math.round(me.dog * DOG_SCORE), fair = Math.max(0.1, p.fair), parts = offerParts(p.talent, pay / fair, s.brand, s.tired), score = parts.pay.got + parts.brand.got + parts.rest.got + extra;
   const hired = p.status !== 'hunt' && p.contest?.why !== 'hunt', fee = signingOf(p.talent, pay, hired ? p.worth : 0), others = (p.contest?.offers ?? []).filter((o) => !o.mine), stay = p.contest?.why === 'quit' || !hired ? null : p.stay, funds = s.treasury + (mine?.pay ? signingOf(p.talent, mine.pay, hired ? p.worth : 0) : 0);
   const rivals = [...others.map((o) => ({ name: `「${o.name}」`, score: o.score })), ...(stay !== null ? [{ name: p.company ? `他現在的公司「${p.company}」` : '他現在的公司', score: stay }] : [])].sort((x, y) => y.score - x.score), best = rivals[0], win = !best || score > best.score, beat = best && !win ? payToBeat(p.talent, fair, s.brand, s.tired, extra, best.score) : null;
-  const go = async () => { setBusy(true); const r = await act<{ lead: boolean; score: number }>('talent/offer', { id: p.id, pay }); setBusy(false); if (r) { setRaw(null); report(r.result.lead ? `條件送出，你目前最高分（${r.result.score} 分）` : `條件送出，${r.result.score} 分，還不是最高`); close(); } };
+  const go = async () => { setBusy(true); const r = await act<{ lead: boolean; score: number }>('talent/offer', { id: p.id, pay }); setBusy(false); if (r) { setRaw(null); set({ card: null }); report(r.result.lead ? `條件送出，你目前最高分（${r.result.score} 分）` : `條件送出，${r.result.score} 分，還不是最高`); close(); } };
   if (miss.length) return (
     <div className="bidding">
       <Who p={p} />
@@ -127,7 +114,7 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
       <Who p={p} />
       <p className="says">{p.contest ? `還有 ${span(p.contest.until - now)}決定。` : hired ? `開價之後，對方有 ${span(CAREER.poachMs)}可以加薪留人。` : `你開價之後，倒數 ${span(CAREER.huntMs)}，別家公司也會來搶。`}時間到，他去<b>總分最高</b>的那一家。</p>
       {wants.length > 0 && <p className="passed">✓ 他要求的 {wants.length} 項條件，你都達到了</p>}
-      <section className="myscore"><header><span>你的總分</span><strong>{score}<small>／100 分</small></strong></header>
+      <section className="myscore"><header><span>你的總分</span><strong className={score < 60 ? 'fail' : ''}>{score}<small>／100 分</small></strong></header>
         {PARTS.map(([k, label]) => <div key={k}><span>{label}{p.care === k && <em>他最在意</em>}</span><i><b style={{ width: `${(parts[k].got / parts[k].max) * 100}%` }} /></i><small>{parts[k].got}／{parts[k].max}</small></div>)}
         {extra > 0 && <p>{`小公司加分 +${extra}`}</p>}
       </section>
@@ -144,6 +131,7 @@ export const bidFor = (p: ProView) => openModal({ title: p.contest?.why === 'qui
 async function buyOut(p: ProView) {
   if (!await ask({ title: '強制收買他？', face: <Who p={p} />, danger: true, yes: `付 ${int(p.buyout)}`, text: '替他付清違約金，馬上過來，對方不能留人。', lines: [{ text: `公司現金 −${int(p.buyout)}`, tone: 'down' }, { text: `薪水每小時 ${wage(Math.ceil(p.pay * 15) / 10)}`, tone: 'down' }, { text: '他不是自願來的，忠誠度可能很低，容易再跑掉', tone: 'down' }, { text: '公司形象 −5', tone: 'down' }] })) return;
   const r = await act<{ loy: number; pay: number }>('talent/buyout', { id: p.id });
+  if (r) set({ card: null });
   if (r) await tell(`${nameOf(p)}被你買過來了`, [{ text: `薪水每小時 ${wage(r.result.pay)}`, tone: 'up' }, { text: `忠誠度 ${r.result.loy}（${loyaltyWord(r.result.loy)}）${r.result.loy < CAREER.openAt ? '，最好快點加薪安撫' : ''}`, tone: r.result.loy < CAREER.openAt ? 'down' : 'up' }]);
 }
 async function stirUp(p: ProView) {
@@ -171,36 +159,23 @@ export function Moves({ p }: { p: ProView }) {
 
 // ───────── 清單 ─────────
 
-function Row({ p }: { p: ProView }) {
-  const now = useStore((s) => s.now), s = useStore((x) => x.me!.studio), t = talentById.get(p.talent)!;
-  return (
-    <li>
-      <button className="pic" aria-label={`看${t.name}的資料`} onClick={() => set({ card: { pro: p.id } })}><TalentCard id={p.talent} star={p.star} /></button>
-      <div className="who3">
-        <p className="nm"><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i><Status p={p} />{p.walk > 0 && <i className="tag">主動應徵</i>}{p.lock && <i className="tag dim">鎖定</i>}</p>
-        <p className="sub">{DEPTS[t.dept].name}・{skillText({ id: p.talent, star: p.star })}</p>
-        <p className="sub"><Where p={p} now={now} /></p>
-        {s && p.status !== 'rest' && !p.mine && <p className="sub"><Worth p={p} s={s} now={now} /></p>}
-        <div className="does">{p.mine ? <button className="chip" onClick={() => set({ card: { pro: p.id } })}>這是你的人</button> : <Moves p={p} />}</div>
-      </div>
-    </li>
-  );
-}
 export function Pool() {
-  const pool = usePool(), s = useStore((x) => x.me!.studio), now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [status, setStatus] = useState<ProView['status'] | 'all'>('all'), [dept, setDept] = useState<DeptId | null>(null), [n, setN] = useState(8);
-  const net = useMemo(() => new Map(pool.map((p) => { if (!s) return [p.id, 0]; const plan = hiring(s, [asMember(p, p.direct ? p.ask : Math.max(p.fair, p.min))], now); return [p.id, plan.gain - plan.pay]; })), [pool, s, now]);
+  const pool = usePool(), s = useStore((x) => x.me!.studio), now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [status, setStatus] = useState<ProView['status'] | 'all'>('all'), [dept, setDept] = useState<DeptId | null>(null);
+  const price = (p: ProView) => (p.direct ? p.ask : Math.max(p.fair, p.min)), net = useMemo(() => new Map(pool.map((p) => [p.id, s ? gainOf(p, s, now, price(p)) : 0])), [pool, s, now]);
   const ready = (p: ProView) => p.direct || (s !== null && wantsMet(p.talent, listing(s))); // 請得到的排前面
   const others = pool.filter((p) => !p.mine), list = others.filter((p) => (status === 'all' || p.status === status) && (!dept || talentById.get(p.talent)!.dept === dept)).sort((a, b) => Number(b.walk > 0) - Number(a.walk > 0) || ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || Number(ready(b)) - Number(ready(a)) || net.get(b.id)! - net.get(a.id)!);
+  const first = list.find((p) => p.direct && !p.why)?.id;
   return (
-    <section className="card poolcard"><header><b>人才池</b><small>全城 {others.length} 位</small></header>
+    <section className="card tablecard poolcard"><header><b>人才池</b><small>全城 {others.length} 位</small></header>
       <div className="filters">
-        <label><span>狀態</span><select value={status} onChange={(e) => { setStatus(e.target.value as typeof status); setN(8); }}>{(['all', ...ORDER] as const).map((k) => <option key={k} value={k}>{k === 'all' ? '全部' : STATUS[k].name}（{k === 'all' ? others.length : others.filter((p) => p.status === k).length}）</option>)}</select></label>
-        <label><span>部門</span><select value={dept ?? ''} onChange={(e) => { setDept((e.target.value || null) as DeptId | null); setN(8); }}><option value="">全部</option>{DEPT_IDS.map((d) => <option key={d} value={d}>{DEPTS[d].name}</option>)}</select></label>
+        <label><span>狀態</span><select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>{(['all', ...ORDER] as const).map((k) => <option key={k} value={k}>{k === 'all' ? '全部' : STATUS[k].name}（{k === 'all' ? others.length : others.filter((p) => p.status === k).length}）</option>)}</select></label>
+        <label><span>部門</span><select value={dept ?? ''} onChange={(e) => setDept((e.target.value || null) as DeptId | null)}><option value="">全部</option>{DEPT_IDS.map((d) => <option key={d} value={d}>{DEPTS[d].name}</option>)}</select></label>
       </div>
-      {status !== 'all' && <p className="hint">{STATUS[status].about}。</p>}
-      {!pool.length ? <p className="hint">載入中…</p> : !list.length ? <p className="hint">現在沒有這種狀態的人。</p> : <ul className="cands">{list.slice(0, n).map((p) => <Row key={p.id} p={p} />)}</ul>}
-      {list.length > n && <button className="link" onClick={() => setN(n + 12)}>再看 {Math.min(12, list.length - n)} 位</button>}
-      <p className="hint">只想快點補人？<button className="link" onClick={() => openHire()}>招募一般員工</button>，付錢馬上報到。</p>
+      {!pool.length ? <p className="hint">載入中…</p> : !list.length ? <p className="hint">現在沒有這種狀態的人。</p> : <Table key={`${status}${dept}`} rows={list} id={(p) => p.id} label={(p) => `看${nameOf(p)}的資料`} onRow={(p) => set({ card: { pro: p.id } })} guide={(p) => (p.id === first ? 'sign' : undefined)} cols={[
+        { key: 'name', name: '人才', wide: true, by: (p) => RARITY[talentById.get(p.talent)!.rarity].power * 10 + p.star, cell: (p) => <ProName p={p} state={<span className="cellstate"><i className={`lamp ${p.status}`} />{p.walk ? '主動來應徵' : STATUS[p.status].name}</span>} sub={`${DEPTS[talentById.get(p.talent)!.dept].name.replace('部', '')}・${skillShort({ id: p.talent, star: p.star })}`} /> },
+        { key: 'pay', name: '薪水', by: price, cell: (p) => <b>{wage(price(p))}</b> },
+        { key: 'net', name: '多賺', by: (p) => net.get(p.id)!, cell: (p) => <b>{signed(net.get(p.id)!)}</b> },
+      ]} />}
     </section>
   );
 }

@@ -106,7 +106,7 @@ function Chart({ id, price, avg }: { id: number; price: number; avg: number | nu
     <figure className="chart">
       <Ranges list={RANGES} value={range} onPick={setRange}><button className="aslist" aria-pressed={table} onClick={() => setTable(!table)}>數字表</button></Ranges>
       {table ? <div className="table quote"><table><thead><tr><th>時間</th><th>最低</th><th>最高</th><th>收</th></tr></thead><tbody>{data.map((k, i) => <tr key={k.t}><td>{stamp(k.t, shown)}</td><td>{k.l.toFixed(2)}</td><td>{k.h.toFixed(2)}</td><td className={tone(k.c / (data[i - 1]?.c ?? k.o) - 1)}>{k.c.toFixed(2)}</td></tr>).reverse()}</tbody></table></div>
-        : <LineChart pts={pts} range={shown} stale={loaded !== range} format={(v) => v.toFixed(2)} label="股價走勢" quote mark={avg ? { v: avg, text: `你的均價 ${avg.toFixed(2)}` } : null} />}
+        : <LineChart pts={pts} range={shown} stale={loaded !== range} format={(v) => v.toFixed(2)} label="股價走勢" mark={avg ? { v: avg, text: `你的均價 ${avg.toFixed(2)}` } : null} />}
     </figure>
   );
 }

@@ -5,7 +5,8 @@ import { CAREER, CARES, LEAVE, fairPay, loyaltyGoal, loyaltyWord } from '../../s
 import { DEPTS, headcount, hrDiscount, marketBoost, offlineCapMs, seats, talentValue, type DeptId, type Staffing } from '../../shared/economy.ts';
 import { RARITY, STAR, might, skillText, talentById, type Member } from '../../shared/talents.ts';
 import { ask, askAmount, report, tell } from './Modal.tsx';
-import { Bar, Moves, Status, letGo } from './Pool.tsx';
+import { Bar, Moves, Status, letGo, stateRows } from './Pool.tsx';
+import { Facts2 } from './Table.tsx';
 import { useTalentFace } from './portrait.ts';
 import { act, int, span, useStore, wage } from './store.ts';
 import { Icon } from './ui.tsx';
@@ -16,7 +17,7 @@ const list = (x: (string | false)[]) => x.filter(Boolean) as string[];
 /** 他實際幫了什麼忙：能帶進營收的寫多賺多少，其他部門寫那個部門的效果。 */
 function helpOf(c: Staffing, id: string, star: number): [string, string] {
   const worth = talentValue(c, id, star), rest = { ...c, team: c.team.filter((m) => m.id !== id) }, to = { ...rest, team: [...rest.team, { id, star }] }, pct = (x: number) => `${(Math.max(0, x) * 100).toFixed(1).replace(/\.0$/, '')}%`;
-  if (worth >= 1) return ['幫你多賺／時', int(worth)];
+  if (worth >= 1) return ['幫你多賺／時', `+${int(worth)}`];
   switch (talentById.get(id)!.dept) {
     case 'mkt': return ['公司評價', `+${pct(marketBoost(to) - marketBoost(rest))}`];
     case 'fin': return ['離線多累積', `${((offlineCapMs(to) - offlineCapMs(rest)) / 3_600_000).toFixed(1)} 小時`];
@@ -29,7 +30,7 @@ const STRONG: Record<DeptId, string> = { sales: '在業務部，戰力越高，�
 function Facts({ p, c, pay, label }: { p: ProView; c: StudioView | null; pay: number; label: string }) {
   const t = talentById.get(p.talent)!, m: Member = { id: p.talent, star: p.star }, n = might(m), help = c ? helpOf(c, p.talent, p.star) : null;
   const explain = () => void tell('戰力是什麼？', [{ text: STRONG[t.dept], tone: 'up' }, ...(p.star < STAR.max ? [{ text: `升到 ${p.star + 1} 星，戰力變成 ${might({ ...m, star: p.star + 1 })}`, tone: 'up' as const }] : [])], { text: `就是他一個人能做多少事。一般員工是 100，${t.name}是 ${n}，等於 ${(n / 100).toFixed(1)} 個員工一起做。` });
-  return <dl className="profacts"><div><dt>{label}</dt><dd>{wage(pay)}</dd></div>{help && <div><dt>{help[0]}</dt><dd className="plus">{help[1]}</dd></div>}<button type="button" onClick={explain}><span>戰力<i>?</i></span><b>{n}</b></button></dl>;
+  return <dl className="profacts"><div><dt>{label}</dt><dd>{wage(pay)}</dd></div>{help && <div><dt>{help[0]}</dt><dd>{help[1]}</dd></div>}<button type="button" onClick={explain}><span>戰力<i>?</i></span><b>{n}</b></button></dl>;
 }
 
 /** 保護：別的公司動不了他；名額有限，要選最重要的人。 */
@@ -64,7 +65,7 @@ function Loyalty({ c, p }: { c: Care; p: ProView }) {
   const { own, goal } = c, hunted = p.contest?.why === 'poach', down = goal < own.loy - 2, up = goal > own.loy + 2, risk = own.quit > 0 || hunted || goal < CAREER.openAt;
   return (
     <section className={risk ? 'loyal risk' : 'loyal'}>
-      <header><span>忠誠</span><strong>{own.loy}</strong>{!down && !risk && <em>{loyaltyWord(own.loy)}</em>}<b className={`to ${own.quit || hunted ? 'warn' : down ? 'minus' : up ? 'plus' : ''}`}>{own.quit ? `想離職・${LEAVE.names[own.level]}` : hunted ? '有人在挖他' : down ? `↘ 會掉到 ${goal}` : up ? `↗ 會升到 ${goal}` : '穩定'}</b></header>
+      <header><span>忠誠</span><strong className={own.loy < CAREER.openAt ? 'fail' : ''}>{own.loy}</strong>{!down && !risk && <em>{loyaltyWord(own.loy)}</em>}<b className={`to ${own.quit || hunted ? 'warn' : down ? 'minus' : up ? 'plus' : ''}`}>{own.quit ? `想離職・${LEAVE.names[own.level]}` : hunted ? '有人在挖他' : down ? `↘ 會掉到 ${goal}` : up ? `↗ 會升到 ${goal}` : '穩定'}</b></header>
       <Bar v={own.loy} tone={own.loy >= 55 ? 'good' : own.loy >= CAREER.openAt ? 'mid' : 'bad'} mark={goal} />
       <p>{own.quit ? `${own.why ? `${own.why}。` : ''}${own.level === 2 ? '加多少薪水都留不住了。' : ''}` : hunted ? (c.save ? '別家的條件比較好，不加薪他就會走。' : '他目前比較想留下來。') : c.why.join('、')}{p.contest && `剩 ${span(p.contest.until - c.now)}決定。`}</p>
       {own.quit && own.level === 2 ? null : c.save ? <button className="cta" onClick={() => void c.stay()}>加到 {wage(c.save)} 留住他</button> : p.company && (c.low ? <div className="pair even"><button className="cta" onClick={c.toFair}>加到行情 {wage(c.fair)}</button><button className="cta ghost" onClick={() => void c.custom()}>自己決定</button></div> : <button className="cta ghost" onClick={() => void c.custom()}>再加薪</button>)}
@@ -112,13 +113,12 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
 
 /** 別人的，或還沒有公司的人才。 */
 function Other({ p, close }: { p: ProView; close: () => void }) {
-  const s = useStore((x) => x.me!.studio);
+  const s = useStore((x) => x.me!.studio), now = useStore((x) => x.now);
   return (
     <div className="prox">
       <Head p={p} close={close} />
       <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
-      <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
-      <p className="proskill"><b>最在意</b>{CARES[p.care].name}</p>
+      <Facts2 rows={[['專屬技能', skillText({ id: p.talent, star: p.star })], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
       <div className="does"><Moves p={p} /></div>
     </div>
   );
