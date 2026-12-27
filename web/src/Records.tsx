@@ -30,7 +30,7 @@ export function Ranking() {
   const data = usePoll<RankingView>('ranking'), myId = useStore((s) => s.me!.id), now = useMinute(), [view, setView] = useState<'grow' | 'rich' | 'group'>('grow');
   if (!data) return <p className="hint">載入中…</p>;
   const ranked = data.now.filter((r) => r.eligible), fresh = data.now.filter((r) => !r.eligible), rich = [...data.now].sort((a, b) => b.networth - a.networth), groups = rich.filter((r) => r.group);
-  const row = (r: RankingView['now'][number], i: number, side: React.ReactNode) => <li key={r.userId} className={r.userId === myId ? 'me' : ''}><i>{i + 1}</i><BossFace userId={r.userId} /><span><b>{r.name}</b><small>{big(r.networth)}{r.firms > 1 && `・${r.firms} 間公司`}{r.dog > 0 && `・黑馬 +${Math.round(r.dog * 100)}%`}{r.crowns > 0 && `・金冠 ${r.crowns} 次`}{r.busts > 0 && `・脫褲 ${r.busts} 次`}</small></span>{side}</li>;
+  const row = (r: RankingView['now'][number], i: number, side: React.ReactNode) => <li key={r.userId} className={r.userId === myId ? 'me' : ''}><i>{i + 1}</i><BossFace userId={r.userId} /><span><b>{r.name}</b><small className="bits"><span>{big(r.networth)}</span>{r.firms > 1 && <span>{r.firms} 間公司</span>}{r.dog > 0 && <span>黑馬 +{Math.round(r.dog * 100)}%</span>}{r.crowns > 0 && <span>金冠 {r.crowns} 次</span>}{r.busts > 0 && <span>脫褲 {r.busts} 次</span>}</small></span>{side}</li>;
   return (
     <div className="stack">
       {data.lord && <section className="lord"><BossFace userId={data.lord.userId} /><div><small>現任城主・在位 {Math.max(1, Math.ceil((now - data.lord.since) / 86_400_000))} 天</small><b>{data.lord.name}</b><p>把城主拉下來，就換你坐這個位子。</p></div></section>}

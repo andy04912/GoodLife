@@ -193,7 +193,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     for (const [id, h] of game.holdings.get(u.id) ?? []) { const p = await at(id); if (!p) return; held[id] = [h.qty, p]; }
     const cash = Number(row.cash), stocks = Object.values(held).reduce((n, [q, p]) => n + q * p, 0), company = from.worth - cash - stocks, list = game.studiosOf(u.id);
     for (const c of list) { const p = c.status === 'listed' ? await at(c.id) : 0, shares = p ? c.founderShares : 0; firms[c.id] = { shares, price: p, money: 0, stake: list.length === 1 ? company : shares * p, rate: 0 }; }
-    return { ...from, cash, stocks, company, index: game.meta.index.v, held, firms, rough: true };
+    return { ...from, cash, stocks, company, held, firms, rough: true };
   }
   /** 總資產從某個時間點到現在為什麼變動；太舊的紀錄沒有細項時回傳空的。 */
   async function why(u: User, from: User['seen'] | undefined, bucket: 'away' | 'day'): Promise<WhyGroup[]> {

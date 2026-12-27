@@ -132,10 +132,11 @@ function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () =
 export function AwayReport() {
   const id = useStore((s) => s.me?.id ?? 0), [r, setR] = useState<AwayView | null>(null);
   useEffect(() => { if (id) void load<AwayView | null>('away').then(setR, () => {}); }, [id]);
+  useEffect(() => { if (!r) return; const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setR(null); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [r]);
   if (!r) return null;
   const diff = r.worthTo - r.worthFrom;
   return (
-    <div className="reveal away" role="dialog" aria-label="離線報告">
+    <div className="reveal away" role="dialog" aria-label="離線報告" onClick={(e) => { if (e.target === e.currentTarget) setR(null); }}>
       <div className="box">
         <small>你離開了 {span(r.ms)}</small>
         <strong>{signed(diff)}</strong>
