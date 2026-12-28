@@ -73,8 +73,8 @@ export interface LeaveView { id: number; until: number; level: Leaning; why: str
 /** 公司狀況：要限時處理的麻煩事。late：放著不管的後果；cost：要花多少；chance＜1 代表看機率，bad：沒成功的後果。 */
 export interface TroubleView { title: string; text: string; tip: string; until: number; slack: number; late: Effect[]; ways: { label: string; cost: number; chance: number; why: string; good: Effect[]; bad: Effect[] }[] }
 export interface HandleResult { win: boolean; text: string; effects: Effect[] }
-/** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票。 */
-export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number }
+/** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票；foe：發生在對手身上，他的損失對你有利。 */
+export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number; foe?: boolean }
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
 export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
 /** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他。 */

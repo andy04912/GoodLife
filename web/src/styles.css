@@ -15,7 +15,7 @@
   --on-warm: #23150a;
   --blue: #3c5a8f;
   --up: #ff8a78;
-  --down: #57d9a5; /* 只有增減才用紅（增加）綠（減少），見 jsx/paint.ts；不及格的分數用 .fail */
+  --down: #57d9a5; /* 只有增減才用紅（有利）綠（不利），股價漲紅跌綠，見 jsx/paint.ts；不及格的分數用 .fail */
   --sans: 'Chiron GoRound TC Variable', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
   --num: var(--sans);
   --spring: cubic-bezier(.3, 1.45, .5, 1);
@@ -48,7 +48,7 @@ ul, ol { padding: 0; list-style: none; } fieldset { border: 0; padding: 0; min-w
 button, input { font: inherit; color: inherit; } button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 small { font-size: 13.5px; color: var(--mute); }
-.up { color: var(--up); } .down { color: var(--down); } n-t, n-p, n-m { display: inline; } n-p { color: var(--up); } n-m { color: var(--down); } .plus.plus { color: var(--up); } .minus.minus, .minus n-p { color: var(--down); } .fail.fail, .fail.fail n-p { color: var(--up); } .flat { color: var(--mute); } .hint { color: var(--mute); font-size: 14px; } .error { color: var(--up); }
+.up { color: var(--up); } .down { color: var(--down); } n-t, n-p, n-m { display: inline; } n-p { color: var(--up); } n-m { color: var(--down); } .plus.plus { color: var(--up); } .minus.minus, .fail.fail { color: var(--down); } .flat { color: var(--mute); } .hint { color: var(--mute); font-size: 14px; } .error { color: var(--up); }
 .link { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 4px 13px; border-radius: 11px; font-size: 14px; font-weight: 650; line-height: 1.3; color: var(--warm-1); background: rgb(255 190 110 / .15); box-shadow: inset 0 0 0 1px rgb(255 201 144 / .42); transition: background .18s; } .link:hover:not(:disabled) { background: rgb(255 190 110 / .28); } .link:disabled { opacity: .5; cursor: not-allowed; }
 
 .app, .stage3d, .shade, .fx { position: fixed; inset: 0; }
@@ -181,7 +181,7 @@ legend { padding: 0 0 8px; font-size: 14px; color: var(--mute); }
 
         .odds { text-align: right; font: 650 16px/1.35 var(--num); } .odds i { display: block; }
 .dot { display: inline-block; width: 8px; height: 8px; margin: 0 0 7px 4px; border-radius: 50%; background: #ff6a55; } .dock .pick { background: linear-gradient(150deg, #57358c, #2b2357); }
-.tiles .debt dd { color: var(--up); } .flag.dark { background: #5b1a16; box-shadow: inset 0 0 0 1px #ff8a78; } .stocks .crisis-row { background: linear-gradient(90deg, rgb(60 12 12 / .85), rgb(60 12 12 / .2)); }
+.tiles .debt dd { color: var(--down); } .flag.dark { background: #5b1a16; box-shadow: inset 0 0 0 1px #ff8a78; } .stocks .crisis-row { background: linear-gradient(90deg, rgb(60 12 12 / .85), rgb(60 12 12 / .2)); }
 .reveal { position: fixed; z-index: 12; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(5 8 18 / .84); overflow: hidden; } .reveal canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .reveal .box { position: relative; display: grid; justify-items: center; gap: 8px; max-width: 520px; text-align: center; font-size: 17px; } .reveal small { font-size: 16px; } .reveal strong { font-size: clamp(50px, 12vw, 92px); font-weight: 900; line-height: 1.12; } .reveal .cta { margin-top: 16px; } .rolling strong { font-size: clamp(34px, 8vw, 58px); } .reveal .sum { font: 700 44px/1.1 var(--num); } .reveal .debt { padding: 7px 16px; border-radius: 11px; font-weight: 700; background: #b3261e; }
 .won strong { color: var(--warm-1); text-shadow: 0 0 60px rgb(255 170 80 / .8); } .won .sum { color: var(--warm); } .lost { background: radial-gradient(circle, rgb(90 12 12 / .9), rgb(10 4 8 / .95)); } .lost .sum { color: var(--up); } .lost .box { animation: shake .5s; } .won .box { animation: pop .3s ease; }
 .drum { display: flex; gap: 14px; margin-top: 18px; } .drum i { width: 18px; height: 18px; border-radius: 50%; background: var(--warm-2); animation: drum .42s ease-in-out infinite alternate; } .drum i:nth-child(2) { animation-delay: .14s; } .drum i:nth-child(3) { animation-delay: .28s; }
@@ -268,7 +268,7 @@ legend { padding: 0 0 8px; font-size: 14px; color: var(--mute); }
 .sources h4 { font-size: 15.5px; font-weight: 750; color: var(--warm); } .sources .tiles .gain { font-size: 17px; }
 
 /* ───── 人才網 ───── */
-.bar { position: relative; display: block; height: 8px; border-radius: 5px; background: rgb(255 255 255 / .13); } .bar i { display: block; height: 100%; border-radius: 5px; transition: width .6s var(--ease); } .bar.good i { background: linear-gradient(90deg, #ffb163, #ffe3bf); } .bar.mid i { background: linear-gradient(90deg, #6b8fd6, #a9c8ff); } .bar.bad i { background: linear-gradient(90deg, #c23a30, #ff8a78); } .bar em { position: absolute; top: -3px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: #fff; }
+.bar { position: relative; display: block; height: 8px; border-radius: 5px; background: rgb(255 255 255 / .13); } .bar i { display: block; height: 100%; border-radius: 5px; transition: width .6s var(--ease); } .bar.good i { background: linear-gradient(90deg, #ffb163, #ffe3bf); } .bar.mid i { background: linear-gradient(90deg, #6b8fd6, #a9c8ff); } .bar.bad i { background: linear-gradient(90deg, #1f8a62, #57d9a5); } .bar em { position: absolute; top: -3px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: #fff; }
 .score { display: flex; align-items: center; gap: 14px; } .score strong { font: 800 42px/1 var(--num); color: var(--warm-1); } .score b { display: block; font-size: 17px; } .score small { font-size: 13.5px; }
      .nm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .nm b { font-size: 17.5px; font-weight: 750; }      
 .rar { padding: 0 8px; border-radius: 7px; font-size: 12.5px; font-weight: 700; line-height: 20px; color: #fff; background: #3a78c9; } .rar.SR { background: #8a52d6; } .rar.SSR { color: var(--on-warm); background: linear-gradient(90deg, #ffd27a, #ffb14a); } .tag { padding: 0 8px; border-radius: 7px; font-size: 12.5px; font-weight: 700; line-height: 20px; color: #bff3d8; background: rgb(40 160 110 / .4); }

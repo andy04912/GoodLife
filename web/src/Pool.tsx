@@ -134,7 +134,7 @@ async function buyOut(p: ProView) {
 }
 async function stirUp(p: ProView) {
   const me = get().me!;
-  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: `放話讓他對現在的公司失望。忠誠度低於 ${CAREER.openAt}，合約就綁不住他，可以直接高薪挖角。`, lines: [{ text: `出手預算 −${int(p.stir)}（你有 ${int(me.purse)}）`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up' }, { text: `${CAREER.stir.caught * 100}% 機率被抓到，公司形象 −6，全城都會知道`, tone: 'down' }] })) return;
+  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: `放話讓他對現在的公司失望。忠誠度低於 ${CAREER.openAt}，合約就綁不住他，可以直接高薪挖角。`, lines: [{ text: `出手預算 −${int(p.stir)}（你有 ${int(me.purse)}）`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, { text: `${CAREER.stir.caught * 100}% 機率被抓到，公司形象 −6，全城都會知道`, tone: 'down' }] })) return;
   const r = await act<{ hit: number; caught: boolean; loy: number; open: boolean }>('talent/stir', { id: p.id });
   if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...(r.result.open ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6，對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
