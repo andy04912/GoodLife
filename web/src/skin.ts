@@ -1,4 +1,5 @@
 // 外觀：原本的遊戲畫面，或只有電腦能用的記事本。看有沒有滑鼠，不能只看寬度：電腦的視窗縮小時也不可以跳回遊戲畫面。
+import { reskinPush } from './push.tsx';
 import { pageTitle, recall, remember, set } from './store.ts';
 
 const wide = matchMedia('(min-width: 961px), (hover: hover) and (pointer: fine)'), root = document.documentElement;
@@ -31,7 +32,7 @@ function dropSkin() {
   const rest = hash.toString();
   history.replaceState(null, '', location.pathname + location.search + (rest && `#${rest}`));
 }
-export function setNote(on: boolean) { want = on; dropSkin(); remember('skin', on ? 'note' : 'game'); apply(); }
+export function setNote(on: boolean) { want = on; dropSkin(); remember('skin', on ? 'note' : 'game'); apply(); reskinPush(); }
 export function setTone(to: Tone) { tone = to; remember('tone', to); apply(); }
 export function startSkin() {
   if (recall('skin')) dropSkin(); // 記不住的瀏覽器要靠網址，不能拿掉

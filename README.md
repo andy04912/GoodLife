@@ -29,6 +29,8 @@ npm run balance    # 模擬各種打法四週後的淨資產，改數值後一�
 | `server/content.ts`、`server/gambles.ts` | 公司名稱、新聞、梗、突發抉擇的文字 |
 | `server/troubles.ts`、`shared/trouble.ts` | 公司狀況：會罰錢的事件、處理方式與罰款 |
 | `server/game.ts` | 遊戲規則與股價引擎，所有金錢變動都在這裡 |
+| `server/mega.ts` | 全服大事件：預告、倒數、揭曉；機率與頻率在 `ODDS` |
+| `server/push.ts` | 推播通知：訂閱、加密、發送；金鑰自動產生，存在資料庫 |
 | `server/pros.ts`、`career.ts`、`money.ts`、`politics.ts`、`shop.ts` | 人才池、公司形象與工時、銀行與併購、媒體政府與結盟、鑽石 |
 | `scripts/codes.ts` | 產生鑽石兌換碼 |
 | `server/store.ts` | 狀態寫入與讀回資料庫 |

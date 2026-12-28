@@ -7,11 +7,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { ARENA, BANK, CASHOUT, DEAL, GOV, type AdId } from '../shared/arena.ts';
-import { CFG, DAY, HOUR, INDUSTRIES, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
+import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, sprint } from './shop.ts';
 import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
@@ -24,6 +25,7 @@ export interface AppOptions {
   production?: boolean;
   origin?: string; // 正式網址；沒設定時用 Host 標頭比對
   staticDir?: string;
+  post?: Post; // 測試用：代替真的送出推播
 }
 
 const SESSION_MS = 30 * DAY;
@@ -52,6 +54,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const unread = new Map<number, number>(); // 離線報告還沒拿走的人；等到這個時間為止，先不要更新他最後在線的紀錄
   const changed = new Set<number>();
   const failures = new Map<string, { n: number; until: number }>();
+  const push = createPush(store.db, opts.origin, opts.post), pushMega = push.watch(game);
 
   game.onEvent = (e) => broadcast('news', e);
   game.onGoal = (id, name, reward) => { for (const [res, uid] of streams) if (uid === id) send(res, 'goal', { name, reward }); };
@@ -75,8 +78,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   /** 只公布已經發布消息的飆股與黑天鵝，不洩漏還沒發生的。 */
   const mood = (): Mood => {
-    const { now, hot, swan } = game.meta;
-    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null };
+    const { now, hot, swan, mega, megaDone } = game.meta;
+    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null, mega, megaDone: megaDone && now - megaDone.at < MEGA.showMs ? megaDone : null };
   };
 
   /** 每秒呼叫一次。 */
@@ -86,6 +89,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
     broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
     notify();
+    void pushMega();
   }
   function notify() {
     if (!changed.size) return;
@@ -202,7 +206,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     if (!from?.held) return [];
     const sways = new Map(game.studiosOf(u.id).map((c) => [c.id, { ...c.sway[bucket] }])); // 查資料庫的時候，累計可能會被歸零，先抄下來
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [u.id, from.t])).map((r) => r.data as LedgerRow), waiting = game.dirty.ledger.filter((r) => r.userId === u.id && r.t > from.t);
-    const mine = game.studiosOf(u.id).map((c) => String(c.id)), news = mine.length ? (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'companyId' = ANY($2) AND data->>'kind' NOT IN ('floor', 'talent', 'founded', 'crown') ORDER BY id`, [from.t, mine])).map((r) => r.data) : [];
+    const mine = game.studiosOf(u.id).map((c) => String(c.id)); // 自己公司的消息，加上揭曉過的大事件（說明持股為什麼漲跌）
+    const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND (data->>'companyId' = ANY($2) AND data->>'kind' NOT IN ('floor', 'talent', 'founded', 'crown') OR data->>'kind' = 'mega' AND data ? 'move') ORDER BY id`, [from.t, mine])).map((r) => r.data);
     return whyChanged(game, u, from as Snap, sways, [...rows, ...waiting], news);
   }
   /** 離開超過 10 分鐘才有報告。 */
@@ -213,6 +218,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     unread.delete(userId);
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
+    // 大事件一天有十次左右，會把其他消息擠掉；跟自己持股有關的在 mine 裡
     const major = `('swan','bust','crown','talent','battle','deal','gov','surge')`;
     const mine = (await store.db.query(`SELECT data FROM logs WHERE user_id = $1 AND t > $2 AND data ? 'go' ORDER BY id DESC LIMIT 6`, [userId, since])).map((r) => r.data);
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
@@ -423,7 +429,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       if (path === 'register') return register(req, res, b);
       if (path === 'login') return login(req, res, b);
       const uid = await currentUser(req);
+      if (path === 'push/on') return push.on(uid, b);
+      if (path === 'push/off') return push.off(uid, b.endpoint);
       if (path === 'logout') {
+        await push.off(uid, b.endpoint); // 登出後這台裝置就不再收到通知
         await store.db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(tokenOf(req)!)]);
         res.setHeader('Set-Cookie', cookie('', 0));
         return {};
@@ -451,6 +460,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         lord: game.meta.lord && { userId: game.meta.lord.id, name: game.users.get(game.meta.lord.id)?.name ?? '', since: game.meta.lord.since },
       };
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
+      case 'push': return { key: await push.publicKey() };
       case 'pool': return game.meta.pros.map((p) => proView(game, game.user(uid), p));
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));

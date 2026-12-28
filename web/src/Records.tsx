@@ -7,6 +7,7 @@ import { LogoMark } from './Logo.tsx';
 import { openHelp } from './Guide.tsx';
 import { InstallButton } from './Install.tsx';
 import { Effects, NewsText, Today } from './News.tsx';
+import { PushToggle } from './push.tsx';
 import { canNote, setNote } from './skin.ts';
 import { ago, big, int, load, logout, manage, set, setLow, useStore, type Tab } from './store.ts';
 import { BossFace } from './Emblem.tsx';
@@ -56,12 +57,13 @@ export function Log() {
       <div key={view} className="stack">{view === 'news' ? <News /> : view === 'logs' ? <Logs /> : <Ledger />}</div>
       <div className="card"><header><b>{name}</b><span className="links"><InstallButton /><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
         <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label>
+        <PushToggle />
         {(note || canNote()) && <label className="toggle"><input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} />記事本外觀<small>看起來像文字檔，旁邊的人看不出在玩遊戲；按 Esc 變成會議紀錄，深淺在上方「檢視」</small></label>}</div>
     </div>
   );
 }
 
-const LABEL: Record<NewsView['kind'], string> = { industry: '產業', company: '公司', rumor: '傳聞', ipo: '上市', raise: '增資', retire: '下市', crown: '金冠', founded: '開張', floor: '擴建', surge: '飆漲', swan: '黑天鵝', meme: '趣聞', gossip: '八卦', gamble: '豪賭', crisis: '危機', bust: '倒閉', talent: '人才', ad: '新聞', expose: '抓包', gov: '政府', pact: '結盟', deal: '收購', battle: '大戰', group: '集團' };
+const LABEL: Record<NewsView['kind'], string> = { industry: '產業', company: '公司', rumor: '傳聞', ipo: '上市', raise: '增資', retire: '下市', crown: '金冠', founded: '開張', floor: '擴建', surge: '飆漲', swan: '黑天鵝', meme: '趣聞', gossip: '八卦', gamble: '豪賭', crisis: '危機', bust: '倒閉', talent: '人才', ad: '新聞', expose: '抓包', gov: '政府', pact: '結盟', deal: '收購', battle: '大戰', group: '集團', mega: '大事件' };
 function News() {
   const news = useStore((s) => s.news), now = useMinute();
   return (

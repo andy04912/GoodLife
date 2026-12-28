@@ -1,0 +1,94 @@
+// 全服大事件：公平性、保密、排程、存檔與撞期。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DAY, HOUR, MEGA, megaMove, megaPitch } from '../shared/economy.ts';
+import { openEmbedded } from '../server/db.ts';
+import { Game, makeRng } from '../server/game.ts';
+import { ODDS, announce, settleMega, skipMissed, swanStart } from '../server/mega.ts';
+import { Store } from '../server/store.ts';
+import { snap, whyChanged } from '../server/why.ts';
+
+const MINUTE = 60_000, NOON = Date.UTC(2026, 11, 28, 2); // 台北 10:00
+function world(seed: number) {
+  const g = new Game(makeRng(seed)); g.seed(NOON, 2 * HOUR);
+  g.meta.nextSwan = g.meta.nextCrisis = Infinity; g.meta.nextMega = NOON + 30 * MINUTE; // 第一次固定在一小時後揭曉，方便對時間
+  return { g, u: g.addUser('甲') };
+}
+const said = (g: Game, re: RegExp) => g.dirty.events.filter((e) => e.kind === 'mega' && re.test(e.text));
+
+test('長期不賺不賠：六成照預告、四成反向 1.5 倍，平均是 0；抽出來的比例與幅度也對', () => {
+  for (const up of [true, false]) for (const size of ODDS.sizes) {
+    assert.ok(Math.abs(ODDS.hit * megaMove(up, size, true) + (1 - ODDS.hit) * megaMove(up, size, false)) < 1e-12);
+    assert.ok(Math.abs(megaMove(up, size, false) + megaMove(up, size, true) * 1.5) < 1e-12);
+  }
+  const { g } = world(1); let hits = 0, sum = 0; const N = 6000;
+  for (let i = 0; i < N; i++) {
+    g.meta.mega = null;
+    const m = announce(g, g.meta.now)!, c = g.company(m.companyId), lp = c.lp, fund = c.fund;
+    settleMega(g);
+    const d = g.meta.megaDone!, real = Math.exp(c.lp - lp) - 1;
+    assert.ok(Math.abs(real - megaMove(m.up, m.size, d.hit)) < 1e-9); assert.ok(Math.abs(c.fund / fund - 1 - real) < 1e-9, '獲利同步調整，事後不會自己漲跌回去');
+    hits += Number(d.hit); sum += real; c.lp = lp; c.fund = fund;
+  }
+  assert.ok(Math.abs(hits / N - 0.6) < 0.025, `照預告 ${hits / N}`); assert.ok(Math.abs(sum / N) < 0.012, `平均 ${sum / N}`);
+});
+
+test('預告、倒數、揭曉：間隔隨機 2～3 小時，全天都有，只挑電腦公司，不會連續點名同一檔', () => {
+  const { g } = world(2), at: number[] = [], who: number[] = [];
+  g.onEvent = (e) => { if (e.kind === 'mega' && e.move !== undefined) { at.push(g.meta.megaDone!.at); who.push(e.companyId!); assert.equal(g.company(e.companyId!).kind, 'npc'); } };
+  g.advance(NOON + 29 * MINUTE); assert.equal(g.meta.mega, null);
+  g.advance(NOON + 31 * MINUTE); const m = g.meta.mega!; assert.equal(m.at, NOON + HOUR);
+  g.advance(m.at - 1000); assert.equal(g.meta.mega, m); assert.equal(at.length, 0);
+  g.advance(m.at, 1000); assert.equal(g.meta.mega, null); assert.equal(g.meta.megaDone!.id, m.id); assert.ok(g.urgent);
+  g.advance(NOON + 14 * DAY);
+  const gaps = at.slice(1).map((t, i) => (t - at[i]!) / HOUR); assert.ok(gaps.every((x) => x >= 2 && x <= 3), `${Math.min(...gaps)}～${Math.max(...gaps)}`);
+  assert.ok(Math.min(...gaps) < 2.15 && Math.max(...gaps) > 2.85 && at.length > 120, '真的有在變'); assert.equal(new Set(at.map((t) => new Date(t).getUTCHours())).size, 24, '每個鐘點都遇得到');
+  who.forEach((id, i) => assert.ok(!who.slice(Math.max(0, i - ODDS.rest), i).includes(id), '最近點名過的不再點'));
+});
+
+test('玩家看到的文字不寫機率', () => {
+  const { g } = world(12); g.advance(NOON + 3 * DAY); const all = said(g, /./).map((e) => e.text); assert.ok(all.length > 40);
+  for (const t of [...all, megaPitch(true, 0.1), megaPitch(false, 0.1)]) assert.ok(!/[46]0 ?%|六成|四成|機率 ?\d|\d% ?(的)?機/.test(t), t);
+  assert.match(megaPitch(true, 0.1), /很有機率成功 \+10%，些微機率失敗 −15%/); assert.match(megaPitch(false, 0.08), /很有機率下跌 −8%，些微機率反彈 \+12%/);
+});
+
+test('揭曉前任何地方都沒有答案：同一個存檔可以走向兩種結果', () => {
+  const { g } = world(3); g.advance(NOON + 45 * MINUTE);
+  assert.deepEqual(Object.keys(g.meta.mega!).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']); assert.ok(!g.meta.drifts.some((d) => d.id === g.meta.mega!.companyId));
+  const seen = new Set<boolean>(), saved = structuredClone(g.meta);
+  for (let i = 0; i < 20; i++) { g.meta = structuredClone(saved); g.meta.now = saved.mega!.at; g.rng = makeRng(i); settleMega(g); seen.add(g.meta.megaDone!.hit); }
+  assert.equal(seen.size, 2);
+});
+
+test('揭曉的漲跌一次到位，之後不會繼續漲或跌回來', () => {
+  let drift = 0; const N = 60;
+  for (let i = 0; i < N; i++) { const { g } = world(500 + i); g.advance(NOON + HOUR); const d = g.meta.megaDone!, c = g.company(d.companyId); assert.ok(c.status === 'listed'); g.meta.drifts = []; g.meta.nextMega = Infinity; const p = g.price(c); g.advance(g.meta.now + 6 * HOUR); drift += (Math.log(g.price(c) / p) * Math.sign(d.move)) / N; }
+  assert.ok(Math.abs(drift) < 0.03, `事後順勢 ${drift}`);
+});
+
+test('黑天鵝的崩跌會避開倒數，但不會因此變少；倒數中的股票不會同時飆漲、爆危機', () => {
+  const { g } = world(4); g.advance(NOON + 45 * MINUTE); const m = g.meta.mega!;
+  assert.ok(swanStart(g, g.meta.now, 10 * MINUTE) > m.at); assert.ok(swanStart(g, g.meta.nextMega - 5 * MINUTE, 10 * MINUTE) > g.meta.nextMega + MEGA.leadMs); assert.equal(swanStart(g, m.at + 20 * MINUTE, 10 * MINUTE), m.at + 20 * MINUTE, '沒撞到就不動');
+  for (let i = 0; i < 60; i++) { assert.notEqual(g.spawnSurge()?.company.id, m.companyId); assert.notEqual(g.spawnCrisis()?.company.id, m.companyId); }
+  const c = world(6).g; let swans = 0, megas = 0; c.onEvent = (e) => { if (e.kind === 'mega' && e.move !== undefined) megas++; if (e.kind === 'swan' && e.tone === 'down') { swans++; assert.equal(c.meta.mega, null, '黑天鵝發生時沒有大事件在倒數'); } };
+  for (let i = 0; i < 40; i++) { c.meta.nextSwan = c.meta.now + 5 * HOUR * c.rng.uniform(); c.advance(c.meta.now + DAY); } assert.ok(swans >= 39, `${swans}`); assert.ok(megas > 370, `有凶兆時大事件照常舉辦：${megas}`);
+});
+
+test('持股的人會收到通知，離線報告寫得出大事件', () => {
+  const { g, u } = world(7); g.advance(NOON + 45 * MINUTE); const c = g.company(g.meta.mega!.companyId); g.trade(u.id, c.id, 'buy', 50); g.touch(u.id); const from = snap(g, u.id);
+  g.advance(NOON + HOUR); assert.ok(g.dirty.logs.some((x) => x.userId === u.id && /大事件揭曉：你持有的/.test(x.text)));
+  const why = whyChanged(g, u, from, new Map(), g.dirty.ledger.filter((r) => r.userId === u.id && r.t > from.t), g.dirty.events); assert.match(why[1]!.lines[0]!.note!, /其中大事件 [+−]/);
+});
+
+test('重開機：倒數接著走、結果不重抽；停機錯過的不補辦；舊存檔讀得進來', async () => {
+  const db = await openEmbedded(), store = new Store(db), g = await store.load(NOON, makeRng(8)), u = g.addUser('乙'); g.meta.nextMega = NOON + 30 * MINUTE;
+  await store.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'b', 'a', 'a', JSON.stringify(u)] }]);
+  g.advance(NOON + 45 * MINUTE); assert.ok(g.urgent); await store.commit(g, [], true); assert.equal(g.urgent, false);
+  const two = await store.load(NOON, makeRng(9)); assert.deepEqual(two.meta.mega, g.meta.mega);
+  skipMissed(two, NOON + 3 * HOUR); two.advance(NOON + 3 * HOUR); assert.equal(said(two, /揭曉：/).length, 1, '停機時到期，開回來就揭曉'); await store.commit(two, [], true);
+  const three = await store.load(NOON, makeRng(10)), done = three.meta.megaDone; assert.deepEqual(done, two.meta.megaDone); assert.equal(said(three, /./).length, 0, '不會重抽');
+  const back = NOON + 12 * HOUR; skipMissed(three, back); three.advance(back); assert.equal(said(three, /./).length, 0, '停機時沒預告到的不補辦'); assert.ok(three.meta.nextMega > back && three.meta.nextMega <= back + HOUR, '開機後一小時內重新開始');
+  await db.query(`UPDATE meta SET value = value #- '{state,mega}' #- '{state,megaDone}' #- '{state,nextMega}' #- '{state,megaPast}' WHERE key = 'game'`, []);
+  const old = await store.load(NOON, makeRng(11)); assert.deepEqual([old.meta.mega, old.meta.megaDone, old.meta.nextMega, old.meta.megaPast], [null, null, 0, []]); old.advance(old.meta.now + 2 * DAY); assert.ok(old.meta.megaDone);
+  await db.close();
+});

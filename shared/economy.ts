@@ -58,6 +58,15 @@ export const CFG = {
   minuteKeepMs: 3 * DAY,
 } as const;
 
+/** 全服大事件裡玩家看得到的數字。機率、間隔與幅度在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。 */
+export const MEGA = {
+  leadMs: 0.5 * HOUR, // 提前多久預告
+  flip: 1.5, // 反著走時，幅度是預告的幾倍；要跟 ODDS.hit 一起改
+  showMs: 15 * 60_000, // 揭曉後，結果在跑馬燈上留多久
+} as const;
+/** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */
+export const megaMove = (up: boolean, size: number, hit: boolean) => (up ? 1 : -1) * (hit ? size : -size * MEGA.flip);
+
 export type IndustryId = 'tech' | 'bio' | 'food' | 'show' | 'ship' | 'energy' | 'farm' | 'sport';
 
 export type DeptId = 'sales' | 'rd' | 'mkt' | 'fin' | 'hr';
@@ -197,6 +206,13 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
 export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * dtMs) / (halfLifeH * HOUR));
 
 export const dayIndex = (t: number) => Math.floor((t + TAIPEI) / DAY);
+/** 帶正負號的百分比：+15%、−22.5%。 */
+export const signedPct = (x: number) => `${x >= 0 ? '+' : '−'}${Number((Math.abs(x) * 100).toFixed(1))}%`;
+/** 大事件的賭局怎麼說。玩家看得到的地方都用這一句，不寫機率是多少。 */
+export const megaPitch = (up: boolean, size: number) => {
+  const hit = signedPct(megaMove(up, size, true)), flip = signedPct(megaMove(up, size, false));
+  return up ? `很有機率成功 ${hit}，些微機率失敗 ${flip}` : `很有機率下跌 ${hit}，些微機率反彈 ${flip}`;
+};
 /** 台北時間的週次。1970-01-01 是週四，加 3 對齊週一。 */
 export const weekIndex = (t: number) => Math.floor((dayIndex(t) + 3) / 7);
 export const weekStart = (w: number) => (w * 7 - 3) * DAY - TAIPEI;

@@ -6,6 +6,7 @@ import { DAY, HOUR } from '../shared/economy.ts';
 import { createApp } from '../server/app.ts';
 import { openEmbedded, openPostgres, type Db } from '../server/db.ts';
 import { makeRng } from '../server/game.ts';
+import { announce } from '../server/mega.ts';
 import { Store } from '../server/store.ts';
 
 let db: Db, store: Store, game: Awaited<ReturnType<Store['load']>>, app: ReturnType<typeof createApp>, base: string;
@@ -96,8 +97,15 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   game.spawnSurge();
   game.spawnSwan();
   const again = (await c.get('market')).data;
-  assert.deepEqual([again.hot, again.crises, again.swan], [[], [], null]);
+  assert.deepEqual([again.hot, again.crises, again.swan], [m.hot, m.crises, m.swan]); // 前面的測試推進過時間，可能本來就有已發布的飆股
   assert.equal('nextSwan' in again, false);
+  // 大事件：揭曉前只有預告的內容，也看不到下一次的安排
+  game.meta.drifts = []; game.meta.hot = []; game.meta.megaDone = null; game.meta.mega = null;
+  assert.ok(announce(game, game.meta.now + HOUR));
+  const soon = (await c.get('market')).data;
+  assert.deepEqual(Object.keys(soon.mega).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']);
+  assert.equal(soon.megaDone, null); assert.equal('nextMega' in soon, false);
+  game.meta.mega = null;
 });
 
 test('四種時間範圍都有走勢資料', async () => {

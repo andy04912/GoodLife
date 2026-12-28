@@ -4,7 +4,7 @@ import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
 import { ARENA, LISTED } from '../../shared/arena.ts';
 import { CAREER, NEEDS } from '../../shared/career.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
-import { CFG } from '../../shared/economy.ts';
+import { MEGA, CFG } from '../../shared/economy.ts';
 import { BETA } from '../../shared/beta.ts';
 import { canNote, setNote } from './skin.ts';
 import { openBeta } from './Beta.tsx';
@@ -132,6 +132,7 @@ const TOPICS: [string, ReactNode][] = [
   ['手勢', <><b>左右滑</b>切換分頁；在股票頁<b>往右滑</b>返回。面板上緣<b>往上拉</b>展開、<b>往下拉</b>收起。視窗<b>往下拉</b>就關掉。</>],
   ['收成和離線', <>公司賺的錢會先累積，按<b>收成</b>才入帳：七成進公司，三成分給老闆和股東。離線也會累積，但有時數上限，滿了就停。</>],
   ['股票怎麼挑', <><b>存股</b>：餐飲、能源，股價變動小、分紅多，買了放著領。<b>衝價差</b>：生技、娛樂，股價變動大、分紅少，也比較容易倒閉，靠低買高賣賺。其他產業在中間。股市頁按<b>分紅多</b>就會照每天配息排好。</>],
+  ['大事件', <>每隔兩三個小時就有一次，時間不固定。揭曉前 {MEGA.leadMs / 60_000} 分鐘，跑馬燈會預告是哪一檔、會漲還是會跌，<b>要不要賭一把</b>由你決定：很有機率照預告走，些微機率反過來，而且幅度是 {MEGA.flip} 倍。到<b>紀錄</b>頁最下面打開<b>大事件通知</b>，沒開遊戲也收得到。</>],
   ['數字的顏色', <><b className="plus">紅色</b>是增加：漲、賺到、變多。<b className="minus">綠色</b>是減少：跌、付出、變少。分數不及格也會標紅色。其他數字是一般顏色。</>],
   ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
   ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢，賺的可能不夠罰。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
