@@ -2,11 +2,12 @@
 import type { ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, LEAVE, fairPay, loyaltyGoal } from '../../shared/career.ts';
-import { DEPTS, DEPT_IDS, headcount, payroll, personPay, seats, talentValue } from '../../shared/economy.ts';
+import { DEPTS, DEPT_IDS, headcount, payroll, personPay, seats } from '../../shared/economy.ts';
 import { RARITY, personInfo, talentById, type Person } from '../../shared/talents.ts';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { openHire } from './Hire.tsx';
 import { report } from './Modal.tsx';
+import { netOf } from './Talent.tsx';
 import { Table } from './Table.tsx';
 import { act, int, set, useStore, wage } from './store.ts';
 import { Confirm } from './ui.tsx';
@@ -33,7 +34,7 @@ export function Crew() {
 }
 
 function Pros({ mates, studios }: { mates: ProView[]; studios: StudioView[] }) {
-  const firm = (p: ProView) => studios.find((x) => x.id === p.companyId) ?? null, worth = (p: ProView) => { const c = firm(p); return c ? talentValue(c, p.talent, p.star) - p.pay : 0; };
+  const now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), firm = (p: ProView) => studios.find((x) => x.id === p.companyId) ?? null, worth = (p: ProView) => { const c = firm(p); return c ? netOf(c, { id: p.talent, star: p.star, pay: p.pay }, now) : 0; };
   const goal = (p: ProView) => { const c = firm(p); return c ? loyaltyGoal(p.pay, fairPay(c, p.talent, p.star), c.brand, c.tired) : p.own!.loy; }, rows = [...mates].sort((a, b) => a.own!.loy - b.own!.loy);
   return (
     <section className="card tablecard"><header><b>人才</b><small>{mates.length} 位</small></header>

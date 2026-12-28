@@ -2,7 +2,7 @@
 import type { DeptId } from './economy.ts';
 
 export type Rarity = 'R' | 'SR' | 'SSR';
-export type SkillKind = 'revenue' | 'train' | 'hire' | 'offline' | 'market' | 'luck' | 'build' | 'pay' | 'auto';
+export type SkillKind = 'revenue' | 'train' | 'hire' | 'market' | 'luck' | 'build' | 'pay' | 'auto';
 export interface Talent { id: string; name: string; title: string; rarity: Rarity; dept: DeptId; skill: { kind: SkillKind; value: number }; quote: string }
 
 export const RARITY: Record<Rarity, { name: string; power: number; pay: number }> = {
@@ -28,16 +28,16 @@ export const TALENTS: Talent[] = [
   t('SSR', 'fanli', '飯蠡', '三次散盡家財，又三次變回首富', 'fin', 'market', 0.2, '錢再賺就有，飯要趁熱吃。'),
   t('SSR', 'wuzetian', '武則添', '把龍椅坐成辦公椅的女皇', 'fin', 'pay', 0.3, '愛卿平身。薪水的事？跪著再談一次。'),
   t('SSR', 'liubei', '留備', '為了請一個人，跑了三趟', 'hr', 'hire', 0.35, '先生不在？沒關係，我明天再來，後天也來。'),
-  t('SSR', 'nightingale', '南丁格餓', '提著燈巡夜，順便找宵夜', 'hr', 'offline', 5, '大家都睡了嗎？那公司交給我顧。'),
+  t('SSR', 'nightingale', '南丁格餓', '提著燈巡夜，順便找宵夜', 'hr', 'revenue', 0.1, '大家都睡了嗎？那公司交給我顧。'),
   t('SSR', 'shakespeare', '傻士比亞', '寫了三十七部戲，每一部都拖稿', 'mkt', 'luck', 0.1, '做，還是不做？這題我建議全押。'),
 
   t('SR', 'engineer', '頂尖工程師', '一行程式解決三個部門', 'rd', 'revenue', 0.05, '這個很簡單。（真的很簡單）'),
   t('SR', 'million', '百萬業務', '連電梯都能賣給一樓住戶', 'sales', 'revenue', 0.05, '不買沒關係，我們先交個朋友。'),
   t('SR', 'cat', '貓主任', '踩過鍵盤就算簽核', 'hr', 'auto', 1, '喵。（收成這種小事交給我）'),
   t('SR', 'operator', '傳奇總機', '聲音好聽到客戶捨不得掛斷', 'mkt', 'market', 0.12, '您好，請問要轉接夢想還是現實？'),
-  t('SR', 'actuary', '精算阿姨', '買菜順便算出公司盈虧', 'fin', 'offline', 3, '這個三塊錢，你藏在哪裡我都知道。'),
+  t('SR', 'actuary', '精算阿姨', '買菜順便算出公司盈虧', 'fin', 'revenue', 0.05, '這個三塊錢，你藏在哪裡我都知道。'),
   t('SR', 'connector', '人脈王', '每個人都是他表哥', 'hr', 'hire', 0.15, '你要找誰？喔，他是我表哥。'),
-  t('SR', 'night', '夜班之神', '沒有人見過他白天的樣子', 'fin', 'offline', 3, '月亮出來了，上班。'),
+  t('SR', 'night', '夜班之神', '沒有人見過他白天的樣子', 'fin', 'revenue', 0.05, '月亮出來了，上班。'),
   t('SR', 'negotiator', '談判專家', '曾經把房東談到付他房租', 'sales', 'pay', 0.14, '你先別說話，聽我沉默三秒。'),
   t('SR', 'crisis', '危機處理大師', '火燒到眉毛還在喝茶', 'hr', 'luck', 0.05, '沒事，都在意料之外的意料之中。'),
   t('SR', 'foreman', '工地主任', '一眼看出水泥心情不好', 'hr', 'build', 0.2, '這個喔，喝完這罐就好了。'),
@@ -49,8 +49,8 @@ export const TALENTS: Talent[] = [
   t('R', 'retired', '退休返聘阿伯', '退休五次，回來六次', 'sales', 'pay', 0.05, '我當年啊，一個人就是一個部門。'),
   t('R', 'meme', '梗圖小編', '開會都在存圖', 'mkt', 'market', 0.05, '這個可以做成圖。'),
   t('R', 'designer', '咖啡續命設計師', '第十七版其實是第一版', 'mkt', 'market', 0.05, '這是最終版_真的最終版_2。'),
-  t('R', 'sheet', '試算表忍者', '不用滑鼠，沒人看得清他的手', 'fin', 'offline', 1.5, '忍法・樞紐分析之術！'),
-  t('R', 'stamp', '印章守護者', '沒有他，什麼都蓋不了', 'fin', 'offline', 1.5, '要蓋章，先說說你的故事。'),
+  t('R', 'sheet', '試算表忍者', '不用滑鼠，沒人看得清他的手', 'fin', 'revenue', 0.02, '忍法・樞紐分析之術！'),
+  t('R', 'stamp', '印章守護者', '沒有他，什麼都蓋不了', 'fin', 'revenue', 0.02, '要蓋章，先說說你的故事。'),
   t('R', 'gossip', '茶水間情報員', '消息比公告早三天', 'hr', 'luck', 0.02, '這個你聽聽就好，不要說是我說的。'),
   t('R', 'groupbuy', '團購主揪', '湊滿免運是他的使命', 'hr', 'hire', 0.05, '還差兩份，你要不要？'),
   t('R', 'chair', '搬椅子大隊長', '活動還沒開始椅子已經排好', 'hr', 'build', 0.06, '借過借過，後面還有三十張。'),
@@ -68,7 +68,7 @@ export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) 
 
 export const skillText = (m: Member) => {
   const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), p = `${Math.round(v * 100)}%`;
-  return { revenue: `全公司營收 +${p}`, train: `部門升級費用 −${p}`, hire: `招募費用 −${p}`, offline: `離線多累積 ${v.toFixed(1)} 小時`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
+  return { revenue: `全公司營收 +${p}`, train: `部門升級費用 −${p}`, hire: `招募費用 −${p}`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
 };
 
 // ───────── 一般員工 ─────────

@@ -54,6 +54,7 @@ function Hud() {
       <BetaAlarm />
       {swan && <p className="alarm">黑天鵝・{swan}</p>}
       {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}，剩 {span(s.trouble.until - now)}</button>)}
+      {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}，剩 {span((s.wind?.until ?? s.warnUntil) - now)}</button>)}
       {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}，剩 {span((s.debtUntil || s.loan.callUntil) - now)}</button>)}
     </header>
   );

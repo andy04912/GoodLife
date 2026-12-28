@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Effect } from '../../shared/api.ts';
 import { pullToClose } from './gestures.ts';
-import { signOf } from './jsx/paint.ts';
+import { signOf, tint } from './jsx/paint.ts';
 
 interface Entry { id: number; title: string; body: (close: (ok: boolean) => void) => ReactNode; done: (ok: boolean) => void; tone?: 'danger' | 'gold'; wide?: boolean; alert?: 'ok' | 'bad'; face?: ReactNode }
 let stack: Entry[] = [], nextId = 0;
@@ -15,7 +15,7 @@ export function openModal(m: Omit<Entry, 'id' | 'done'>): Promise<boolean> {
 }
 const finish = (m: Entry, ok: boolean) => { if (!stack.includes(m)) return; update(stack.filter((x) => x !== m)); m.done(ok); };
 
-export interface Ask { title: string; text?: ReactNode; lines?: Pick<Effect, 'text' | 'tone'>[]; yes: string; no?: string; danger?: boolean; face?: ReactNode }
+export interface Ask { title: string; text?: ReactNode; lines?: Pick<Effect, 'text' | 'tone' | 'foe'>[]; yes: string; no?: string; danger?: boolean; face?: ReactNode }
 /** 不能反悔的動作都先問過這裡：寫清楚會發生什麼事。 */
 export const ask = (a: Ask) => openModal({
   title: a.title, tone: a.danger ? 'danger' : undefined,
@@ -62,8 +62,8 @@ export function askAmount(a: AskAmount): Promise<number | null> {
 }
 
 /** 一條一條列出會發生或已經發生的事。 */
-export const Effects = ({ list, onPick }: { list: Pick<Effect, 'text' | 'tone' | 'companyId'>[]; onPick?: (id: number) => void }) => (
-  <ul className="effects">{list.map((e, i) => { const sign = signOf(e.text); return <li key={i} className={sign ?? ''} style={{ animationDelay: `${120 + i * 90}ms` }}><i aria-hidden="true">{sign === 'plus' ? '＋' : sign === 'minus' ? '－' : e.tone === 'up' ? '✓' : '!'}</i>{e.companyId && onPick ? <button className="link" onClick={() => onPick(e.companyId!)}>{e.text}</button> : <span>{e.text}</span>}</li>; })}</ul>
+export const Effects = ({ list, onPick }: { list: Pick<Effect, 'text' | 'tone' | 'companyId' | 'foe'>[]; onPick?: (id: number) => void }) => (
+  <ul className="effects">{list.map((e, i) => { const n = signOf(e.text, e), text = tint(e.text, e); return <li key={i} className={n?.tone ?? ''} style={{ animationDelay: `${120 + i * 90}ms` }}><i aria-hidden="true">{n ? (n.up ? '＋' : '－') : e.tone === 'up' ? '✓' : '!'}</i>{e.companyId && onPick ? <button className="link" onClick={() => onPick(e.companyId!)}>{text}</button> : <span>{text}</span>}</li>; })}</ul>
 );
 
 function Box({ m }: { m: Entry }) {

@@ -50,7 +50,7 @@ const join = async (name: string) => {
 
 test('沒登入看不到資料；邀請碼錯誤不能註冊', async () => {
   const c = client();
-  for (const p of ['me', 'market', 'news', 'ranking', 'ledger', 'company?id=1', 'stream']) assert.equal((await c.get(p)).status, 401, p);
+  for (const p of ['me', 'market', 'news', 'ranking', 'ledger', 'gains', 'company?id=1', 'stream']) assert.equal((await c.get(p)).status, 401, p);
   assert.equal((await c.post('register', { name: '小明', password: 'password-1', invite: 'nope' })).status, 403);
   assert.equal((await c.post('trade', { companyId: 1, side: 'buy', qty: 1 })).status, 401);
 });
@@ -105,7 +105,10 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   const soon = (await c.get('market')).data;
   assert.deepEqual(Object.keys(soon.mega).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']);
   assert.equal(soon.megaDone, null); assert.equal('nextMega' in soon, false);
-  game.meta.mega = null;
+  // 結果只在跑馬燈留 10 分鐘
+  const { now } = game.meta, after = async (minutes: number) => { game.meta.megaDone = { ...game.meta.mega!, at: now - minutes * 60_000, hit: true, move: 0.1, from: 1, to: 1.1 }; return (await c.get('market')).data.megaDone; };
+  assert.ok(await after(9.9)); assert.equal(await after(10), null);
+  game.meta.megaDone = null; game.meta.mega = null;
 });
 
 test('四種時間範圍都有走勢資料', async () => {

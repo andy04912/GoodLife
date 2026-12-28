@@ -55,7 +55,7 @@ export function boostOf(list: Factor[]) {
 export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same : SYNERGY.find((x) => x.pair.includes(a) && x.pair.includes(b))?.bonus ?? GROUP.other);
 
 /** 老闆套現：把自己的股份賣給市場，換成個人現金。 */
-export const CASHOUT = { min: 0.05, max: 0.2, tax: 0.05, restMs: 3 * DAY };
+export const CASHOUT = { min: 0.05, max: 0.2, tax: 0.05 };
 
 /** 買賣公司與經營權。 */
 export const DEAL = {
@@ -65,7 +65,7 @@ export const DEAL = {
   lockMs: 3 * DAY, // 成交後多久不能再轉手
   holdMin: 0.15, // 挑戰經營權要持有多少股份
   launchFee: 0.02, // 發動挑戰的宣傳費，占市值
-  battleMs: DAY,
+  battleMs: 12 * HOUR, // 開戰後多久開票；改了只影響之後開打的，進行中的照原訂時間
   takeMs: 2 * DAY, takePremium: 0.1, // 贏家多久內可以加價幾成，買下原老闆的全部股份
   restMs: DAY, // 一場打完後休息多久
   loserMs: 7 * DAY, // 輸掉的挑戰者多久不能再挑戰同一家
@@ -93,12 +93,40 @@ export const MEDIA = {
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
   detective: 1000, reveal: 0.6,
-  fans: 0.05, fansMs: 2 * DAY, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
+  fans: 0.05, fansMs: 12 * HOUR, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
 };
 /** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
 export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));
 /** 以小博大：打比自己大的公司更有效，打小的比較弱。 */
 export const upset = (mine: number, target: number) => Math.min(1.5, Math.max(0.7, (target / Math.max(1, mine)) ** 0.2));
+
+/** 市場信心、下市與倒閉。只有被攻擊才會掉信心；每個數字都可以單獨調整。 */
+export const DOOM = {
+  full: 100,
+  warn: 30, safe: 50, warnMs: DAY, // 低於 warn 收到下市警告；warnMs 內沒回到 safe 就下市
+  heal: 5, // 每天自己恢復多少
+  comboMs: 3 * DAY, combo: 0.25, // 幾天內對同一家用過的手法算在一起；每多一種，威力加多少
+  perDay: 18, perWay: 6, allDay: 32, // 同一個人一天最多打掉多少、每多一種手法上限加多少；所有人加起來一天最多打掉多少
+  ad: { whisper: 3, front: 6, blitz: 9 }, audit: 15, poach: 12, stir: 5, // 壞消息、查稅成功、挖走人才、挑撥各掉多少；重複買同一招不打折，才能一直打到倒
+  rally: 10, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
+  fresh: 60, // 換老闆後至少有多少信心
+  windMs: 2 * DAY, owe: 1.2, oweMin: 0.2, // 下市後多久要還清；要還的錢＝公司價值 × 外面的股份（至少兩成）× 1.2
+  relistMs: 3 * DAY, // 下市後多久才能重新上市
+  prize: 0.2, prizeMs: DAY, // 打倒公司的人營收最多加多少、多久
+  memoryMs: 7 * DAY, // 幾天內出過手的才算有出力
+};
+/** 打掉對手市場信心的手法。 */
+export const WAYS = { ad: '壞消息', audit: '查稅', stir: '挑撥', poach: '挖角' } as const;
+export type Way = keyof typeof WAYS;
+/** 出手的人最近的紀錄：用過哪些手法、自己今天打掉多少、所有人今天打掉多少。 */
+export interface Combo { used: Way[]; mine: number; all: number }
+export const comboPower = (n: number) => 1 + DOOM.combo * Math.max(0, n - 1);
+/** 再用一招會打掉多少。搭配越多種，威力越大、每天的上限也越高；所有人加起來也有上限，再多人都不會一個晚上就打倒一間公司。 */
+export function blowOf({ used, mine, all }: Combo, way: Way, points: number) {
+  const n = new Set([...used, way]).size;
+  return Math.max(0, Math.min(points * comboPower(n), DOOM.perDay + DOOM.perWay * (n - 1) - mine, DOOM.allDay - all));
+}
+export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);
 
 export type PartyId = 'chill' | 'grind';
 export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: string[] }> = {

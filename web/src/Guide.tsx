@@ -1,7 +1,7 @@
 // 新手教學：光圈指著現在該按的地方，做完自動換下一步。另外有「玩法說明」。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
-import { ARENA, LISTED } from '../../shared/arena.ts';
+import { ARENA, DOOM, LISTED } from '../../shared/arena.ts';
 import { CAREER, NEEDS } from '../../shared/career.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
 import { MEGA, CFG } from '../../shared/economy.ts';
@@ -9,6 +9,7 @@ import { BETA } from '../../shared/beta.ts';
 import { canNote, setNote } from './skin.ts';
 import { openBeta } from './Beta.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
+import { Facts2, Points } from './Table.tsx';
 import { act, get, inCompany, livePending, set, useStore, type Me, type Tab } from './store.ts';
 
 const q = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.getClientRects().length > 0) ?? null;
@@ -21,27 +22,27 @@ const on = (t: Tab, then: () => HTMLElement | null) => { const s = get(); return
 interface Step { title: string; text: (m: Me) => ReactNode; at: () => HTMLElement | null; go: () => void }
 const STEPS: Record<GuideStep, Step> = {
   found: {
-    title: '先開一間公司', text: (m) => <>{m.aid > 0 && !m.studio && !m.busts && <><b>你拿到晚加入補助 {m.aid.toLocaleString('zh-TW')}！</b><br /></>}取個名字，挑一個喜歡的產業，再按「開張」。開公司免費，之後放著也會自己賺錢。</>,
+    title: '先開一間公司', text: (m) => <Points list={[m.aid > 0 && !m.studio && !m.busts && <b>你拿到晚加入補助 {m.aid.toLocaleString('zh-TW')}！</b>, '取個名字', '挑一個產業', '按「開張」，不用錢']} />,
     at: () => on('company', () => { const name = q('.founding input:not([type=radio])') as HTMLInputElement | null; return name && name.value.trim().length < 2 ? name : q('.founding > .cta.big'); }), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   hire: {
-    title: '請第一位員工', text: () => '公司現在只有你和一名員工。多請人就賺得更快。公司還沒有資金，會先用你的個人現金付。',
+    title: '請第一位員工', text: () => <Points list={['多請人，賺得更快', '公司還沒有錢，先用你的個人現金付']} />,
     at: () => on('company', () => q('[data-guide=hire]')), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   team: {
-    title: '找第一位人才', text: () => '人才比一般員工強很多，還有特殊能力。按「簽約」他就來上班；想先看資料，點他的名字。',
+    title: '找第一位人才', text: () => <Points list={['人才比一般員工強，還有特殊能力', '按「簽約」：馬上來上班', '點名字：看他的資料']} />,
     at: () => on('talent', () => q('[data-guide=sign]') ?? q('.poolcard')), go: () => set({ tab: 'talent', sheet: null, tall: true }),
   },
   collect: {
-    title: '收成', text: (m) => (livePending({ ...get(), me: m }) < 1 ? `公司賺的錢會累積在這裡，再 ${Math.max(1, Math.ceil(((1 - livePending({ ...get(), me: m })) / Math.max(1, m.studio?.rate ?? 1)) * 3600))} 秒就有第一筆。` : '公司賺的錢累積在這裡。按「收成」，七成進公司現金，三成分給你。離線也會繼續累積，記得回來收。'),
+    title: '收成', text: (m) => (livePending({ ...get(), me: m }) < 1 ? `再 ${Math.max(1, Math.ceil(((1 - livePending({ ...get(), me: m })) / Math.max(1, m.studio?.rate ?? 1)) * 3600))} 秒就有第一筆錢` : <Points list={['公司賺的錢累積在這裡', '按「收成」：七成進公司，三成分給你', '離線也會累積']} />),
     at: () => on('company', () => q('.harvest .cta')), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   build: {
-    title: '加蓋第二層樓', text: () => `一層樓有 ${CFG.seatsPerFloor} 個座位，坐滿就不能再請人。蓋到 ${CFG.ipoFloors} 層，公司就能上市。`,
+    title: '加蓋第二層樓', text: () => <Points list={[`一層樓有 ${CFG.seatsPerFloor} 個座位`, '坐滿就不能再請人', `蓋到 ${CFG.ipoFloors} 層就能上市`]} />,
     at: () => on('expand', () => q('[data-guide=build]')), go: () => set({ tab: 'expand', sheet: null, tall: true }),
   },
   trade: {
-    title: '買第一張股票', text: () => (get().sheet === null ? '你的個人現金可以買別人的公司。挑一家點進去，紅色是漲、綠色是跌。' : '填要買幾股，再按「買進」。漲了賣掉就賺價差，放著也會分紅。'),
+    title: '買第一張股票', text: () => (get().sheet === null ? <Points list={['用個人現金買別人的公司', '紅色是漲，綠色是跌', '挑一家點進去']} /> : <Points list={['填要買幾股，按「買進」', '漲了賣掉：賺價差', '放著不賣：領分紅']} />),
     at: () => (get().sheet === null ? on('market', () => q('.stocks button')) : q('.trade')), go: () => set({ tab: 'market', sheet: null, tall: true }),
   },
 };
@@ -105,7 +106,7 @@ export function Coach() {
       <div ref={ring} className="ring" hidden aria-hidden="true" />
       <div ref={box} className="coach" hidden role="status"><div className="bubble">
         <small>新手教學 {at + 1}／{GUIDE.length}<span aria-hidden="true">{GUIDE.map((k, i) => <i key={k} className={i < at ? 'done' : i === at ? 'now' : ''} />)}</span></small>
-        <b>{step.title}</b><p>{step.text(me)}</p>
+        <b>{step.title}</b><section>{step.text(me)}</section>
         <div>{replay !== null ? <><button className="link" onClick={() => void quit()}>關閉</button><button className="chip" onClick={() => set({ replay: at + 1 < GUIDE.length ? at + 1 : null })}>{at + 1 < GUIDE.length ? '下一步' : '看完了'}</button></> : <><button className="link" onClick={() => void quit()}>結束教學</button><button className="link" onClick={() => setPaused(true)}>先自己逛逛</button>{id !== 'found' && <button className="link" onClick={() => void act('guide/skip', { step: id })}>略過這步</button>}</>}</div>
       </div></div>
     </>
@@ -114,28 +115,31 @@ export function Coach() {
 
 const graduate = (reward: number) => tell('教學完成！', [
   ...(reward ? [{ text: `鑽石 +${reward}`, tone: 'up' as const }] : []),
-  { text: `蓋到 ${CFG.ipoFloors} 層樓就能上市，營收 +${LISTED.sign * 100}%`, tone: 'up' as const },
+  { text: `蓋到 ${CFG.ipoFloors} 層樓就能上市`, tone: 'up' as const },
+  { text: `上市後營收 +${LISTED.sign * 100}%`, tone: 'up' as const },
   { text: `上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能買新聞、檢舉查稅、搶別人的公司`, tone: 'up' as const },
   { text: '每幾個小時會有突發抉擇，賭贏賺很多', tone: 'up' as const },
-  { text: '公司偶爾會出狀況，記得回來處理，不然會被罰錢', tone: 'down' as const },
+  { text: '公司出狀況沒處理，會被罰錢', tone: 'down' as const },
 ], { tone: 'gold', text: '接下來可以朝這些目標走：' });
 
 // ───────── 玩法說明 ─────────
 
+const hours = (ms: number) => `${ms / 3_600_000} 小時`;
 const TOPICS: [string, ReactNode][] = [
-  ['錢有兩種', <><b>個人現金</b>是你自己的，用來買股票、開公司、買公司。<b>公司現金</b>用來請人、升級部門、加蓋。公司現金不夠時，可以用個人現金補；投進公司的錢不能直接拿回來。</>],
-  ['怎麼賺得更快', <>先請<b>業務</b>，業務直接帶進營收。人多了再請<b>研發</b>，放大全部業務的成績。座位滿了就<b>加蓋</b>。每顆按鈕上都有寫每小時能多賺多少。</>],
-  ['員工和人才', <><b>員工</b>付錢就請得到，每個人戰力都是 100。<b>人才</b>是城市裡的人，每一位在哪家公司、有沒有在找工作，都看得到。戰力從 120 起跳，上班越久星等越高、越強。</>],
-  ['公司出狀況', <>公司平均一天會出兩次狀況，要在 {TROUBLE.waitMs / 3_600_000} 小時內處理。放著不管會被罰錢，連續不管越罰越重。可以花錢解決、自己扛，或賭賭看。員工太累、形象太差、公司現金放太多，都比較容易出事。</>],
-  ['搶人才的方法', <><b>找工作中</b>的稀有人才直接談薪水；史詩和傳說會挑公司，達到條件才能開價。傳說要求<b>上市、大樓 {NEEDS.SSR!.floors} 層、公司形象 {NEEDS.SSR!.brand}、員工不太累</b>，薪水和簽約金也貴很多。開價後 {CAREER.huntMs / 3_600_000} 小時，他去總分最高的公司。<b>想跳槽</b>的可以高薪挖角。<b>穩定在職</b>的只能強制收買，或先挑撥。公司形象好，人才會自己上門。</>],
-  ['留住人才', <>薪水比行情低、工時太長，忠誠度就會掉，低到一個程度會<b>提離職</b>；工時正常，也偶爾有人因為個人因素想走。<b>有點想走、很想走</b>的加薪留得住，<b>心意已決</b>的留不住。員工越累、公司形象越差，越容易一去不回。開著自動留人時，你沒空處理，系統會幫你加薪。</>],
-  ['手勢', <><b>左右滑</b>切換分頁；在股票頁<b>往右滑</b>返回。面板上緣<b>往上拉</b>展開、<b>往下拉</b>收起。視窗<b>往下拉</b>就關掉。</>],
-  ['收成和離線', <>公司賺的錢會先累積，按<b>收成</b>才入帳：七成進公司，三成分給老闆和股東。離線也會累積，但有時數上限，滿了就停。</>],
-  ['股票怎麼挑', <>每檔都寫著<b>每天配多少 %</b>。餐飲、能源股價變動小、配得多，買了放著領。生技、娛樂股價變動大、配得少，也比較容易倒閉，靠低買高賣賺。其他產業在中間。股市頁按<b>分紅多</b>就會從配最多的排起。</>],
-  ['大事件', <>每隔兩三個小時就有一次，時間不固定。揭曉前 {MEGA.leadMs / 60_000} 分鐘，跑馬燈會預告是哪一檔、會漲還是會跌，<b>要不要賭一把</b>由你決定：很有機率照預告走，些微機率反過來，而且幅度是 {MEGA.flip} 倍。到<b>紀錄</b>頁最下面打開<b>大事件通知</b>，沒開遊戲也收得到。</>],
-  ['數字的顏色', <><b className="plus">紅色</b>是增加：漲、賺到、變多。<b className="minus">綠色</b>是減少：跌、付出、變少。分數不及格也會標紅色。其他數字是一般顏色。</>],
-  ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
-  ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢，賺的可能不夠罰。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
+  ['錢有兩種', <><Facts2 rows={[['個人現金', '買股票、開公司、買公司'], ['公司現金', '請人、升級、加蓋']]} /><Points list={['公司現金不夠，可以用個人現金補', '投進公司的錢，不能直接拿回來']} /></>],
+  ['怎麼賺得更快', <Facts2 rows={[['先請業務', '直接帶進營收'], ['人多了請研發', '放大業務的成績'], ['座位滿了', '加蓋']]} />],
+  ['員工和人才', <Facts2 rows={[['員工', '付錢就請得到'], ['員工戰力', '都是 100'], ['人才', '全城都能搶'], ['人才戰力', '120 起跳'], ['人才上班越久', '星等越高、越強']]} />],
+  ['公司出狀況', <><Facts2 rows={[['多久一次', '平均一天兩次'], ['處理時間', `${hours(TROUBLE.waitMs)}內`], ['放著不管', '罰錢，越罰越重'], ['處理方式', '花錢、自己扛、賭賭看']]} /><b>這樣比較容易出事</b><Points list={['員工太累', '公司形象太差', '公司現金放太多']} /></>],
+  ['搶人才的方法', <><Facts2 rows={[['稀有，找工作中', '直接談薪水'], ['史詩、傳說', '達到條件才能開價'], ['開價後', `${hours(CAREER.huntMs)}，總分最高的得到`], ['想跳槽', '高薪挖角'], ['穩定在職', '強制收買，或先挑撥'], ['公司形象好', '人才自己上門']]} /><b>傳說的條件</b><Points list={['公司已上市', `大樓 ${NEEDS.SSR!.floors} 層`, `公司形象 ${NEEDS.SSR!.brand}`, '員工不太累']} /></>],
+  ['留住人才', <><b>忠誠度會掉</b><Points list={['薪水比行情低', '工時太長']} /><b>想離職的時候</b><Facts2 rows={[['有點想走、很想走', '加薪留得住'], ['心意已決', '留不住'], ['開著自動留人', '沒空處理時，系統幫你加薪']]} /></>],
+  ['手勢', <Facts2 rows={[['左右滑', '切換分頁'], ['股票頁往右滑', '返回'], ['面板上緣往上拉', '展開'], ['面板上緣往下拉', '收起'], ['視窗往下拉', '關掉']]} />],
+  ['收成和離線', <Facts2 rows={[['按「收成」', '錢才入帳'], ['公司', '拿七成'], ['老闆和股東', '分三成'], ['離線', '也會累積，滿了就停']]} />],
+  ['股票怎麼挑', <><Facts2 rows={[['餐飲、能源', '股價變動小，配得多'], ['生技、娛樂', '股價變動大，配得少'], ['其他產業', '在中間']]} /><Points list={['想放著領：挑配得多的', '想賺價差：低買高賣', '生技、娛樂比較容易倒閉', '股市頁按「分紅多」，從配最多的排起']} /></>],
+  ['大事件', <><Facts2 rows={[['多久一次', '兩三個小時，時間不固定'], ['預告', `揭曉前 ${MEGA.leadMs / 60_000} 分鐘`], ['很有機率', '照預告走'], ['些微機率', `反過來，幅度 ${MEGA.flip} 倍`]]} /><Points list={['要不要賭一把，由你決定', '到「紀錄」頁最下面，可以打開通知']} /></>],
+  ['數字的顏色', <Facts2 rows={[['對你有利', <b className="plus">紅色</b>], ['對你不利', <b className="minus">綠色</b>], ['股價', '漲紅跌綠'], ['其他數字', '一般顏色']]} />],
+  ['上市之後', <><Facts2 rows={[['上市條件', `大樓 ${CFG.ipoFloors} 層`], ['上市滿', `${hours(ARENA.listedMs)}，可以用權謀`]]} /><b>權謀可以做的事</b><Points list={['買新聞影響股價', '檢舉查稅', '搶經營權', '別人也能這樣對你']} /></>],
+  ['把對手打到倒閉', <><b>打掉市場信心的方法</b><Points list={['買壞消息', '檢舉查稅', '挑撥人才', '挖走人才']} /><b>怎麼打比較快</b><Facts2 rows={[['一招一直打', '一個人也打得倒'], ['搭配幾種手法', '更快'], ['找人一起打', '更快']]} /><b>倒閉的過程</b><Facts2 rows={[[`低於 ${DOOM.warn}`, '收到下市警告'], [`${hours(DOOM.warnMs)}內沒回到 ${DOOM.safe}`, '下市'], [`下市後 ${hours(DOOM.windMs)}沒還清`, '倒閉']]} /><b>打倒之後</b><Facts2 rows={[['有出力的人', `營收最多 +${DOOM.prize * 100}%（${hours(DOOM.prizeMs)}）`], ['它的人才', '大家都能搶']]} /></>],
+  ['怎樣會倒閉', <><b>只掛機、沒人打你，不會倒閉。這三種才會</b><Points list={['借錢還不出來', '突發抉擇全押賭輸，負債沒補上', '被打到下市，還不出股東的錢']} /><b>市場信心變低時</b><Points list={['到「公司」頁開記者會', '買自己的好消息']} /></>],
 ];
 export const openHelp = () => void openModal({
   title: '玩法說明', wide: true,
@@ -143,7 +147,7 @@ export const openHelp = () => void openModal({
     <>
       {BETA.on && <button className="tip betatip" onClick={openBeta}>刪檔封測中，結束後會清空<em>看說明</em></button>}
       {canNote() && <button className="tip betatip" onClick={() => { const on = !get().note; close(true); setNote(on); if (on) void tell('已經換成記事本', [{ text: '按 Esc：馬上變成會議紀錄', tone: 'up' }, { text: '再按 Esc：回到剛剛的畫面', tone: 'up' }, { text: '按 F11：全螢幕，看不到網址', tone: 'up' }, { text: '上方「檢視」：換深色或淺色', tone: 'up' }]); }}>{get().note ? '現在是記事本外觀' : '上班不方便？換成記事本外觀'}<em>{get().note ? '換回原本的' : '換外觀'}</em></button>}
-      <div className="topics">{TOPICS.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary><p>{x}</p></details>)}</div>
+      <div className="topics">{TOPICS.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary>{x}</details>)}</div>
       <div className="acts"><button className="cta big ghost" onClick={() => close(true)}>關閉</button><button className="cta big" onClick={() => { close(true); if (!get().me?.studio) report('先開一間公司，教學會帶著你走'); else set({ replay: 1 }); }}>重看教學</button></div>
     </>
   ),

@@ -52,7 +52,8 @@ export function TalentTab() {
 function Tasks() {
   const t = useStore((s) => s.me!.tasks);
   return (
-    <section className="card"><header><b>每日任務</b><small>{t.bonus ? '今天全部完成' : `每項 ${TASK_REWARD} 鑽，全部完成再加 ${TASK_BONUS} 鑽`}</small></header>
+    <section className="card"><header><b>每日任務</b><small>{t.bonus && '今天全部完成'}</small></header>
+      {!t.bonus && <Facts2 rows={[['完成一項', `${TASK_REWARD} 鑽`], ['全部完成再加', `${TASK_BONUS} 鑽`]]} />}
       <ul className="tasks">{t.list.map((x) => <li key={x.text} className={x.now >= x.goal ? 'done' : ''}><span>{x.text}</span><span className="meter"><i style={{ width: `${(x.now / x.goal) * 100}%` }} /></span><b>{x.now >= x.goal ? '完成' : `${x.now}／${x.goal}`}</b></li>)}</ul>
     </section>
   );
@@ -60,7 +61,7 @@ function Tasks() {
 
 function Goals() {
   const done = useStore((s) => s.me!.goals);
-  return <><p className="hint">完成 {done.length}／{GOALS.length}，獎勵會自動發給你。</p><ul className="goals">{[...GOALS].sort((a, b) => Number(done.includes(b.id)) - Number(done.includes(a.id))).map((g) => <li key={g.id} className={done.includes(g.id) ? 'done' : ''}><span><b>{g.name}</b><small>{g.text}</small></span><em>{done.includes(g.id) ? '已領取' : `${g.reward} 鑽`}</em></li>)}</ul></>;
+  return <><p className="hint">完成 {done.length}／{GOALS.length}</p><ul className="goals">{[...GOALS].sort((a, b) => Number(done.includes(b.id)) - Number(done.includes(a.id))).map((g) => <li key={g.id} className={done.includes(g.id) ? 'done' : ''}><span><b>{g.name}</b><small>{g.text}</small></span><em>{done.includes(g.id) ? '已領取' : `${g.reward} 鑽`}</em></li>)}</ul></>;
 }
 
 // ───────── 卡片詳情 ─────────
@@ -83,6 +84,9 @@ export function hiring(s: StudioView, joining: Member[], now: number) {
   const after = { ...s, team: [...s.team, ...joining] }, morale = s.moraleUntil > now ? CFG.payCutOutput : 1;
   return { after, pay: payroll(after) - payroll(s), gain: (revenue(after, s.cycle) - revenue(s, s.cycle)) * morale };
 }
+
+/** 有這位人才在，公司每小時多賺多少，已經扣掉他的薪水。 */
+export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiring({ ...s, team: s.team.filter((k) => k.id !== m.id) }, [m], now); return x.gain - x.pay; };
 
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
   const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cost = moveCost(s), poor = s.treasury < cost, face = usePersonFace(s.id, id);
@@ -112,7 +116,7 @@ export function AwayReport() {
       <div className="box">
         <small>你離開了 {span(r.ms)}</small>
         <strong>{signed(diff)}</strong>
-        <p>總資產從 {int(r.worthFrom)} 變成 {int(r.worthTo)}</p>
+        <Facts2 rows={[['離開前總資產', int(r.worthFrom)], ['現在總資產', int(r.worthTo)]]} />
         {r.why.length > 0 && <><h3>{diff >= 0 ? '為什麼變多' : '為什麼變少'}</h3><Why list={r.why} onStock={() => setR(null)} /></>}
         {r.pending > 0 && <p className="unpaid"><span>還沒入帳：公司待收成{r.full && '（已經滿了，停止累積）'}</span><b>{int(r.pending)}</b></p>}
         {r.lost.length > 0 && <ul className="mine">{r.lost.map((x) => <li key={x}>{x}倒閉，持股歸零</li>)}</ul>}

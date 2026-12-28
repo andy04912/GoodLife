@@ -6,7 +6,9 @@ import { DEPTS, headcount, personPay, seats } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { calm } from './effects.ts';
 import { PersonFace, TalentFace } from './Emblem.tsx';
+import { tint } from './jsx/paint.ts';
 import { openModal, report } from './Modal.tsx';
+import { Facts2, Points } from './Table.tsx';
 import { Who, bidFor, gainOf, haggle, letGo, signAt } from './Pool.tsx';
 import { act, get, goTab, int, manage, set, span, suspense, useStore, wage } from './store.ts';
 
@@ -30,13 +32,13 @@ export function parts(text: string): [string, string, string] {
   return m && m[1] ? [m[1], m[2]!, m[3]!.replace(/^[，、。 ]+/, '')] : [text, '', ''];
 }
 const Fate = ({ kind, title, list }: { kind: 'sure' | 'win' | 'lose' | 'miss'; title: ReactNode; list: Line[] }) => (
-  <section className={`fate ${kind}`}><h4>{title}</h4><ul>{list.map((x, i) => { const [name, value, note] = parts(x.text); return <li key={i}><span>{name}</span>{value && <b>{value}</b>}{note && <small>{note}</small>}</li>; })}</ul></section>
+  <section className={`fate ${kind}`}><h4>{title}</h4><ul>{list.map((x, i) => { const [name, value, note] = parts(x.text); return <li key={i}><span>{name}</span>{value && <b>{tint(value, { label: name })}</b>}{note && <small>{note}</small>}</li>; })}</ul></section>
 );
 export function Decision({ text, face, choices, miss, tip, until, close }: { until: number; text?: ReactNode; face?: ReactNode; choices: Choice[]; miss?: { title: string; list: Line[] }; tip?: string; close: () => void }) {
   const [pick, setPick] = useState<number | null>(null), [busy, setBusy] = useState(false), now = useStore((x) => x.now), c = pick === null ? null : choices[pick]!;
   return (
     <div className="decide">
-      {face}{text && <p className="says">{text}</p>}
+      {face}{text && <div className="says">{text}</div>}
       <div className="options" role="radiogroup" aria-label="怎麼做">{choices.map((x, i) => (
         <button key={i} type="button" role="radio" aria-checked={pick === i} disabled={busy || Boolean(x.off)} onClick={() => setPick(i)}>
           <span className="opt"><i aria-hidden="true" /><b>{x.label}</b>{x.off ? <em>{x.off}</em> : x.chance !== undefined && <em>成功率 {Math.round(x.chance * 100)}%</em>}</span>
@@ -47,7 +49,7 @@ export function Decision({ text, face, choices, miss, tip, until, close }: { unt
       ))}</div>
       <p className="timeleft">還有 {span(until - now)}可以決定</p>
       {miss && <Fate kind="miss" title={miss.title} list={miss.list} />}
-      {tip && <p className="hint">{tip}</p>}
+      {tip && <Points list={tip.split(/[。；]/)} />}
       <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className={c?.danger ? 'cta big risk' : 'cta big'} disabled={!c || busy} onClick={() => { setBusy(true); void Promise.resolve(c!.run()).finally(() => setBusy(false)); }}>{c ? c.yes : '先選一個'}</button></div>
     </div>
   );
@@ -115,7 +117,7 @@ function MateBox({ id, close }: { id: number; close: () => void }) {
   const me = useStore((x) => x.me)!, p = me.mates.find((k) => k.id === id), k = p?.contest;
   if (!p || !k) return <Gone close={close} />;
   const own = p.own!, name = nameOf(p), quit = own.quit > 0, firm = quit && own.level === 2, pay = quit ? own.quit : own.keep && own.keep > p.pay ? own.keep : 0, top = k.offers[0], safe = !quit && own.keep !== null && !pay, auto = me.guard && !firm && pay > 0;
-  return <Decision close={close} until={k.until} face={<Who p={p} />} text={quit ? own.why && `${own.why}。` : <>別家最高 {top?.score ?? 0} 分，他給你 {p.stay ?? 0} 分。分數高的會把他帶走。</>} miss={{ title: '時間到沒處理', list: auto ? [{ text: '開著自動留人，會試著幫你加薪' }] : safe ? [{ text: '他會留下來' }] : [{ text: '人才 −1' }] }} choices={[
+  return <Decision close={close} until={k.until} face={<Who p={p} />} text={quit ? own.why && `${own.why}。` : <Facts2 rows={[['別家最高', `${top?.score ?? 0} 分`], ['他給你', `${p.stay ?? 0} 分`], ['結果', '分數高的得到他']]} />} miss={{ title: '時間到沒處理', list: auto ? [{ text: '自動留人會試著幫你加薪' }] : safe ? [{ text: '他會留下來' }] : [{ text: '人才 −1' }] }} choices={[
     { label: '加薪留人', yes: '加薪留人', off: firm ? '他心意已決' : safe ? '不用加薪' : !pay ? '加薪也留不住' : undefined, sure: pay && !firm ? [{ text: `薪水 ${wage(p.pay)} → ${wage(pay)}，每小時` }, { text: '他會留下來' }] : [{ text: safe ? '他目前比較想留下來' : '加多少都留不住' }], run: async () => { if (await act(quit ? 'talent/stay' : 'talent/raise', { id: p.id, pay })) { close(); void report(`人才「${name}」決定留下來`, false, { list: [{ text: `薪水 ${wage(p.pay)} → ${wage(pay)}，每小時`, tone: 'up' }] }); } } },
     { label: '讓他走', yes: '讓他走', danger: true, sure: [{ text: '人才 −1' }, { text: k.offers.length ? '他馬上去分數最高的那一家' : '他回到人才池，別人可以請他' }], run: async () => { if (await letGo(p)) close(); } },
   ]} />;
@@ -141,7 +143,6 @@ function WaitBox({ id, close }: { id: number; close: () => void }) {
       <Who p={p} />
       <p className="says">{full ? '座位滿了，要先加蓋才能請他來上班。' : '他已經是你的人，但是還沒開始上班。'}</p>
       <p className="timeleft">還有 {span(p.idle - now)}可以決定</p>
-      <Fate kind="miss" title="時間到沒處理" list={[{ text: '人才 −1' }]} />
       <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className="cta big" disabled={full || busy} onClick={() => void start()}>請他來上班</button></div>
     </div>
   );

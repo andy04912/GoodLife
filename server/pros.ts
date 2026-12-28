@@ -1,10 +1,11 @@
 // 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
-import { BANK, copiesOf } from '../shared/arena.ts';
+import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
-import { DAY, HOUR, headcount, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
-import { TALENTS, basePay, talentById, type Member, type Rarity } from '../shared/talents.ts';
+import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
+import { TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { fame, leaningOf, present, reason } from './career.ts';
+import { poached } from './delist.ts';
 import { need, type Company, type Game, type User } from './game.ts';
 
 /** 一份條件。user 是 null 代表電腦公司；fee 是先付的簽約金，沒被選上會退回；電腦公司的 pay 是行情的幾倍。分數每次重算。 */
@@ -257,9 +258,10 @@ function settle(g: Game, p: Pro, go = false) {
       return sync(g, p.at);
     }
   }
-  const c = g.companies.get(top.o.company)!;
+  const c = g.companies.get(top.o.company)!, from = k.why === 'poach' ? firmOf(g, p) : null;
   for (const o of k.offers) if (o !== top.o) tell(o, `${name}選了「${c.name}」，簽約金退回`, 'down');
   cancel(g, p, top.o);
+  if (boss && from && top.o.user !== null) poached(g, from, top.o.user);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `${name}跳槽到「${c.name}」了`, 'down', { tab: 'talent' }); }
   const pay = top.o.user === null ? fairPay(null, p.talent, starsOf(p)) * Math.max(0.9, top.o.pay) : top.o.pay, working = join(g, p, c, pay, k.why === 'poach' ? CAREER.start.poach : CAREER.start.won);
   if (top.o.user !== null) { g.count(top.o.user, 'won'); g.notice(top.o.user, `搶到人才「${name}」了${working ? '，已經到公司報到' : '。公司座位滿了，他只等你一天'}`, 'up', { tab: 'talent' }); }
@@ -270,7 +272,7 @@ function settle(g: Game, p: Pro, go = false) {
 const buyoutPay = (p: Pro) => tenth(p.pay * 1.5);
 export const buyoutCost = (g: Game, u: User, p: Pro) => buyoutFee(signingOf(p.talent, buyoutPay(p), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now);
 export function buyout(g: Game, userId: number, id: unknown) {
-  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = stuck(g, p), name = nameOf(p);
+  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = stuck(g, p), name = nameOf(p), from = firmOf(g, p);
   need(p.at !== null || p.owner !== null, '他沒有工作，不用收買');
   need(!why, why ?? '');
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能強制收買');
@@ -279,6 +281,7 @@ export function buyout(g: Game, userId: number, id: unknown) {
   need(c.treasury >= cost, `公司現金不夠付違約金 ${money(cost)}`);
   g.fund(c, -cost, `強制收買${name}`);
   cancel(g, p);
+  if (boss && from) poached(g, from, userId);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `「${c.name}」付清違約金，把${name}強制收買走了`, 'down', { tab: 'talent' }); }
   join(g, p, c, pay, loy);
   fame(g, c, FAME.buyout);
@@ -299,6 +302,7 @@ export function stir(g: Game, userId: number, id: unknown) {
   p.loy = Math.max(0, p.loy - hit);
   p.stirs.push(g.meta.now);
   if (caught) { fame(g, home, FAME.stir); g.event('expose', 'down', `${u.name}私下對「${at.name}」的員工放話，被人錄音了`, home); }
+  if (p.owner !== null && at.ownerId === p.owner) poached(g, at, userId, DOOM.stir, 'stir');
   if (p.owner !== null) g.notice(p.owner, caught ? `${u.name}在挑撥你的${name}，忠誠度掉到 ${Math.round(p.loy)}` : `有人在跟你的${name}說閒話，忠誠度掉到 ${Math.round(p.loy)}`, 'down', { tab: 'talent' });
   g.onUserChange(userId);
   return { hit, caught, loy: Math.round(p.loy), open: !isBound(g, p) };
@@ -429,6 +433,31 @@ export function adopt(g: Game) {
   for (const c of g.companies.values()) if (c.kind === 'studio' && c.status !== 'retired' && c.ownerId !== null) for (const m of c.team)
     if (!holds(g, c.ownerId, m.id)) { spawn(g, m.id, { xp: CAREER.xp[m.star - 1] ?? 0, owner: c.ownerId, at: c.id, pay: m.pay ?? basePay(m.id), term: g.meta.now + CAREER.termMs, since: g.meta.now }); const u = g.user(c.ownerId); if (!u.met.includes(m.id)) u.met.push(m.id); }
   fillPool(g, true);
+  syncAll(g);
+}
+/** 改版前，這位人才每小時幫公司多賺多少：只有業務部的人直接帶進營收，原本專長是離線的五位和財務部都不會多賺。 */
+function oldValue(c: Company, id: string, star: number) {
+  const idle = ['nightingale', 'actuary', 'night', 'sheet', 'stamp'], rest = c.team.filter((m) => m.id !== id), { n, lv } = c.dept.sales;
+  const profit = (team: Member[]) => {
+    const x = { ...c, team }, crew = n * WAGES[c.wage]!.output + 1 + team.reduce((sum, m) => sum + (talentById.get(m.id)!.dept === 'sales' ? talentPower(m) : 0), 0);
+    const income = crew * (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + CFG.rdBoost * power(x, 'rd')) * (1 + skillSum(team.filter((m) => !idle.includes(m.id)), 'revenue'));
+    return Math.max(0, income - (payroll(x) / payCut(x)) * Math.max(0.3, 1 - skillSum(team, 'pay')));
+  };
+  return Math.max(0, profit([...rest, { id, star, pay: 0 }]) - profit(rest));
+}
+/** 每位人才都直接帶進營收之後，行情跟著變高。既有人才的薪水照行情的漲幅調，才不會一更新就全部嫌薪水低想走；調的錢最多是他多帶進來的六成。只在讀到改版前的存檔時做一次。 */
+export function repay(g: Game) {
+  for (const u of g.users.values()) {
+    const list = prosOf(g, u.id).flatMap((p) => {
+      const c = firmOf(g, p);
+      if (!c) return [];
+      const star = starsOf(p), old = oldValue(c, p.talent, star), now = talentValue(c, p.talent, star), base = fairPay(null, p.talent, star), rate = fairPay(c, p.talent, star) / Math.max(base, old * CAREER.value[rarityOf(p)]);
+      return [{ p, pay: tenth(p.pay + Math.max(0, Math.min(p.pay * (rate - 1), (now - old) * CAREER.guard))) }];
+    }).filter((x) => x.pay > x.p.pay); // 全部算完再一起改，順序才不會影響結果
+    for (const { p, pay } of list) p.pay = pay;
+    if (list.length) g.log(u.id, `人才改版：每位人才現在都直接帶進營收，${list.map(({ p }) => nameOf(p)).join('、')}的薪水跟著行情調高`);
+  }
+  g.meta.earners = true;
   syncAll(g);
 }
 /** 人數不夠時補上：傳說各一位、史詩看玩家人數、稀有隨時有幾位在找工作。 */

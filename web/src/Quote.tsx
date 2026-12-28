@@ -1,14 +1,16 @@
 // 個股頁：走勢圖、買賣、股東。
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Candle2, CompanyDetail } from '../../shared/api.ts';
-import { CFG, INDUSTRIES, execPrice, payoutOf, round2 } from '../../shared/economy.ts';
+import { CFG, INDUSTRIES, execPrice, payoutOf, round2, slipFor, tradeBill } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
+import { Doomed } from './Doom.tsx';
 import { Flags } from './Power.tsx';
 import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
+import { Facts2 } from './Table.tsx';
 import { act, big, change, dividendOf, int, load, set, tone, useStore, yieldText } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
@@ -26,8 +28,8 @@ export function Quote({ id }: { id: number }) {
       {back}
       <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></h2>
         <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${groupTitle(c.group)}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
-      {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
-      {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
+      {crisis && <div className="tip bad"><b>這家公司可能倒閉</b><Facts2 rows={[['揭曉', '幾小時內'], ['倒閉', '股票歸零'], ['撐過去', '股價大反彈']]} /></div>}
+      {c.status === 'private' ? (detail && c.wind ? <><Doomed c={{ ...detail, wind: c.wind }} /><Strike c={detail} done={refresh} /></> : <Facts2 rows={[['狀態', '還沒上市'], ['大樓', `${c.floors} 層`], ['員工', `${c.staff} 人`]]} />) : (
         <>
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <MegaCard id={id} price={price} qty={mine?.qty ?? 0} />
@@ -64,7 +66,9 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
   const q = Number(qty) || 0, buy = side === 'buy', lim = Number(limit) || 0;
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
   const max = !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
-  const unit = byLimit ? lim : q ? execPrice(price, side, q, c.float, c.prior[side]) : price, gross = unit * q, fee = gross * CFG.fee;
+  const slip = slipFor(q + 2 * c.prior[side], c.float), unit = byLimit ? round2(lim / (buy ? 1 + slip : 1 - slip)) : price; // 掛單要等股價好到付得起大量交易費才會成交
+  const bill = tradeBill(unit, byLimit ? lim : execPrice(price, side, q, c.float, c.prior[side]), side, q), sign = buy ? '+' : '−', ready = q > 0 && unit > 0, go = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, side, byLimit]); // 輸入股數後，試算和按鈕自動捲進畫面
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -72,8 +76,8 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
     if (byLimit) {
       if (await act('order', { ...body, limit: lim })) report(`掛單成功：${lim.toFixed(2)} ${buy ? '以下買進' : '以上賣出'}`);
     } else {
-      const r = await act<{ price: number; profit: number }>('trade', body);
-      if (r) { const { price: p, profit } = r.result; report(buy ? `買進 ${int(q)} 股，成交價 ${p.toFixed(2)}` : `賣出 ${int(q)} 股，這筆${profit >= 0 ? '賺' : '賠'} ${int(Math.abs(profit))}`, !buy && profit < 0); }
+      const r = await act<{ total: number; profit: number }>('trade', body);
+      if (r) { const { total, profit } = r.result; report(buy ? `買進 ${int(q)} 股，共付 ${int(total)}` : `賣出 ${int(q)} 股，這筆${profit >= 0 ? '賺' : '賠'} ${int(Math.abs(profit))}`, !buy && profit < 0); }
     }
     setQty('');
     setBusy(false);
@@ -85,8 +89,16 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
       <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setByLimit(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setByLimit(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>
       {byLimit && <label>{buy ? '低於或等於' : '高於或等於'}<input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} required /></label>}
       <label>股數（最多 {int(max)}）<span className="combo"><input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} required /><Quick last="最多" onPick={(r) => setQty(String(Math.floor(max * r)))} /></span></label>
-      <p className="hint">{q > 0 && unit > 0 ? <>單價約 {unit.toFixed(2)}，手續費 {int(Math.ceil(fee))}，{buy ? '共付' : '實收'} <b>{int(buy ? Math.ceil(gross + fee) : gross - fee)}</b>{buy && c.report > 0 && <>，每天分紅約 <b>{int(dividendOf(c) * q)}</b></>}{!buy && cost > 0 && <>，<Gain v={gross - fee - cost * q} plain /></>}</> : '一小時內買賣越多，成交價會越不利。'}</p>
-      <button className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
+      {ready ? <Facts2 two rows={[
+        [byLimit && bill.big > 0 ? '股價到這裡才成交' : '單價', unit.toFixed(2)],
+        ['股票金額', int(bill.stock)],
+        ['手續費', bill.fee > 0 && `${sign}${int(bill.fee)}`],
+        ['大量交易費', bill.big > 0 && `${sign}${int(bill.big)}`],
+        [buy ? '共付' : '實收', int(bill.total)],
+        ['這筆', !buy && cost > 0 && <Gain v={bill.paid - cost * q} plain />],
+        ['每天分紅約', buy && c.report > 0 && int(dividendOf(c) * q)],
+      ]} /> : <p className="hint">一小時內{buy ? '買' : '賣'}越多，大量交易費越高，最多 {CFG.maxSlip * 100}%。</p>}
+      <button ref={go} className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
     </form>
   );
 }

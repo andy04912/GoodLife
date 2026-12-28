@@ -4,6 +4,7 @@ import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.
 import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
+import { Facts2 } from './Table.tsx';
 import { change, int, liveParts, load, set, tone, useSparks, useStore, yieldOf, yieldText } from './store.ts';
 import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
@@ -26,9 +27,9 @@ export function Market() {
         {INDUSTRY_IDS.map((id) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? null : id)}><b>{INDUSTRIES[id].name}</b><HeatBar z={heat[id]} /><small>{HEAT[heatLevel(heat[id])]}</small></button>)}
       </div>
       <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多'], ['pay', '分紅多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
-      {mode === 'pay' && <p className="hint">照每天配多少排序。股價變動小的配得多，變動大的配得少。</p>}
+      {mode === 'pay' && <Facts2 rows={[['股價變動小', '配得多'], ['股價變動大', '配得少']]} />}
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
-      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.floors} 層樓</small></span></button></li>)}</ul></>}
+      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.wind ? '下市還債中' : `${c.floors} 層樓`}</small></span></button></li>)}</ul></>}
     </div>
   );
 }

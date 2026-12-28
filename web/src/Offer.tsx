@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CFG } from '../../shared/economy.ts';
 import { fireworks } from './effects.ts';
 import { Effects } from './Modal.tsx';
+import { Facts2 } from './Table.tsx';
 import { int, recall, remember, set, useStore } from './store.ts';
 
 /** 揭曉輸贏。 */
@@ -39,7 +40,7 @@ export function Bust() {
   return (
     <div className="reveal lost" role="alertdialog" aria-label="公司倒閉">
       <svg className="pants" viewBox="0 0 120 140" aria-hidden="true"><path d="M18 8h84l12 122H76L61 52h-2L44 130H6z" fill="#3c5a8f" stroke="#a9c8ff" strokeWidth="3" strokeLinejoin="round" /><path d="M17 20h86M60 20v26M24 34q10 8 18-14M96 34q-10 8-18-14" fill="none" stroke="#a9c8ff" strokeWidth="3" /><circle cx="60" cy="14" r="3.500" fill="#ffc990" /></svg>
-      <div className="box"><small>公司倒閉</small><strong>賠到脫褲</strong><p>大樓、員工和股票都沒了，史詩和傳說人才也回到市場。這是你第 {busts} 次。</p><p>{left > 0 ? `還好你還有 ${left} 間公司，繼續拚。` : `身家不到 ${int(CFG.comeback)} 的話會幫你補滿，三天內沒人能攻擊你，換一間公司重新來過。`}</p>
+      <div className="box"><small>公司倒閉</small><strong>賠到脫褲</strong><Facts2 rows={[['沒了', '大樓、員工、股票'], ['史詩和傳說人才', '回到市場'], ['倒閉次數', `${busts} 次`], ['你還有', left > 0 && `${left} 間公司`], ['身家補到', left === 0 && int(CFG.comeback)], ['三天內', left === 0 && '沒人能攻擊你']]} />
         <button className="cta big" onClick={() => { remember(`busts-${id}`, String(busts)); setShow(false); set({ tab: 'company', sheet: null, tall: true }); }}>{left > 0 ? '穿上褲子，繼續' : '穿上褲子，重新開始'}</button></div>
     </div>
   );

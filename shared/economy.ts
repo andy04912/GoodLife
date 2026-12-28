@@ -4,18 +4,21 @@ import { basePay, skillSum, talentById, talentPower, type Member, type Person } 
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
-const TAIPEI = 8 * HOUR;
+export const TAIPEI = 8 * HOUR;
 
 export const CFG = {
   startCash: 100_000,
   payout: 0.3, // 獲利發給股東的比例，其餘留在公司
   fee: 0.003,
   slip: 0.6, // 滑價＝slip × 成交股數／流通股數
-  maxSlip: 0.08,
+  maxSlip: 0.03, // 使用者 2026-12-29：8% 太重，最多扣 3%
   holdCap: 0.4, // 單一玩家最多持有流通股的比例
   peDays: 14, // 合理市值＝日獲利 × peDays
   salesRate: 34, // 每位業務每小時帶來的營收
   rdBoost: 0.07, // 每點研發戰力提高的營收比例
+  help: { R: 0.25, SR: 0.35, SSR: 0.6 }, // 行銷、財務、人資的人才也會帶進營收，戰力打幾折算
+  helpRd: 0.1, // 研發的人才另外還會放大營收，所以折扣比較多
+  offlineH: 12, // 離線最多累積幾小時
   trainBoost: 0.2, // 每升一級，該部門戰力加多少
   trainPay: 0.15, // 每升一級，該部門薪水加多少
   seatsPerFloor: 6,
@@ -62,7 +65,7 @@ export const CFG = {
 export const MEGA = {
   leadMs: 0.5 * HOUR, // 提前多久預告
   flip: 1.5, // 反著走時，幅度是預告的幾倍；要跟 ODDS.hit 一起改
-  showMs: 15 * 60_000, // 揭曉後，結果在跑馬燈上留多久
+  showMs: 10 * 60_000, // 揭曉後，結果在跑馬燈上留多久
 } as const;
 /** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */
 export const megaMove = (up: boolean, size: number, hit: boolean) => (up ? 1 : -1) * (hit ? size : -size * MEGA.flip);
@@ -74,7 +77,7 @@ export const DEPTS: Record<DeptId, { name: string; train: number; about: string 
   sales: { name: '業務部', train: 2500, about: '帶進營收，公司的主力' },
   rd: { name: '研發部', train: 3000, about: '放大業務帶來的營收，人多時最有感' },
   mkt: { name: '行銷部', train: 3000, about: '提高市場評價，股價更高、募資更多' },
-  fin: { name: '財務部', train: 2500, about: '離線能累積更久，募資手續費更低' },
+  fin: { name: '財務部', train: 2500, about: '每小時少付薪水，募資手續費更低' },
   hr: { name: '人資部', train: 2000, about: '請人和部門升級比較便宜' },
 };
 export const DEPT_IDS = Object.keys(DEPTS) as DeptId[];
@@ -142,7 +145,8 @@ export const seats = (floors: number) => floors * CFG.seatsPerFloor;
 export const power = (c: Staffing, d: DeptId) => (c.dept[d].n + stars(c, d) + (d === 'sales' ? 1 : 0)) * (1 + CFG.trainBoost * (c.dept[d].lv - 1));
 
 export const marketBoost = (c: Staffing) => soft(0.8, 0.04, power(c, 'mkt')) + skillSum(c.team, 'market');
-export const offlineCapMs = (c: Staffing) => (10 + soft(10, 0.08, power(c, 'fin')) + skillSum(c.team, 'offline')) * HOUR;
+/** 財務部讓總薪水便宜幾成。 */
+export const finDiscount = (c: Staffing) => soft(0.3, 0.06, power(c, 'fin'));
 export const underwriteFee = (c: Staffing) => 0.05 * Math.exp(-0.05 * power(c, 'fin'));
 export const hrDiscount = (c: Staffing) => soft(0.3, 0.06, power(c, 'hr'));
 
@@ -152,17 +156,24 @@ export const trainCost = (c: Staffing, d: DeptId) => Math.round(DEPTS[d].train *
 export const floorCost = (floors: number) => Math.round(6000 * 1.75 ** (floors - 1));
 export const floorTimeMs = (c: Pick<Staffing, 'floors' | 'team'>) => Math.min(24, 0.25 * 2 ** (c.floors - 1)) * HOUR * cut(skillSum(c.team, 'build'));
 
-/** 每小時營收；cycle 是產業景氣倍率（1＝持平）。 */
-export const revenue = (c: Staffing, cycle = 1) => {
-  const { n, lv } = c.dept.sales, crew = n * WAGES[c.wage]!.output + stars(c, 'sales') + 1; // 薪資水準只影響一般員工；人才照合約、老闆不領薪
-  return crew * (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + CFG.rdBoost * power(c, 'rd')) * (1 + skillSum(c.team, 'revenue')) * cycle;
-};
+/** 人才直接帶進營收的戰力：業務部全算，其他部門打折。 */
+const seller = (m: Member) => { const { dept, rarity } = talentById.get(m.id)!; return talentPower(m) * (dept === 'sales' ? 1 : dept === 'rd' ? CFG.helpRd : CFG.help[rarity]); };
+/** 每個部門每小時帶進多少營收，加起來就是總營收；cycle 是產業景氣倍率（1＝持平）。 */
+export function earnings(c: Staffing, cycle = 1): Record<DeptId, number> {
+  const { n, lv } = c.dept.sales, each = (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + skillSum(c.team, 'revenue')) * cycle;
+  const by = Object.fromEntries(DEPT_IDS.map((d) => [d, c.team.reduce((sum, m) => sum + (talentById.get(m.id)!.dept === d ? seller(m) : 0), 0) * each])) as Record<DeptId, number>;
+  by.sales += (n * WAGES[c.wage]!.output + 1) * each; // 薪資水準只影響一般員工；人才照合約、老闆不領薪
+  by.rd += DEPT_IDS.reduce((sum, d) => sum + by[d], 0) * CFG.rdBoost * power(c, 'rd'); // 研發放大全公司帶進來的營收
+  return by;
+}
+/** 每小時營收。 */
+export const revenue = (c: Staffing, cycle = 1) => { const by = earnings(c, cycle); return DEPT_IDS.reduce((sum, d) => sum + by[d], 0); };
 /** 一名一般員工每小時的薪水；部門等級越高、薪資水準越好就越貴。 */
 export const personPay = (c: Staffing, d: DeptId) => (1 + CFG.trainPay * (c.dept[d].lv - 1)) * WAGES[c.wage]!.pay;
 /** 一位人才每小時的薪水：固定金額，被挖角競價後會變貴。 */
 export const talentPay = (m: Member) => m.pay ?? basePay(m.id);
-/** 有「薪水支出減少」技能的人才讓總薪水打幾折。 */
-export const payCut = (c: Staffing) => cut(skillSum(c.team, 'pay'));
+/** 財務部和有「薪水支出減少」技能的人才，讓總薪水打幾折。 */
+export const payCut = (c: Staffing) => cut(finDiscount(c) + skillSum(c.team, 'pay'));
 /** 全公司每小時薪水支出。 */
 export const payroll = (c: Staffing) => (DEPT_IDS.reduce((n, d) => n + c.dept[d].n * personPay(c, d), 0) + c.people.reduce((n, p) => n + (p.up ?? 0), 0) + c.team.reduce((n, m) => n + talentPay(m), 0)) * payCut(c);
 /** 每小時獲利，最低為 0；morale 是士氣倍率。 */
@@ -197,6 +208,16 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
   const s = slipFor(qty + 2 * prior, float);
   return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
 };
+
+/**
+ * 下單前給玩家看的明細，全部是整數：stock ± fee ± big ＝ total，買進用加的，賣出用減的。
+ * big 是大量交易費，也就是滑價換成的錢；unit 是現在股價，deal 是含滑價的成交單價。
+ */
+export function tradeBill(unit: number, deal: number, side: 'buy' | 'sell', qty: number) {
+  const gross = round2(deal * qty), exact = round2(gross * CFG.fee), paid = side === 'buy' ? gross + exact : gross - exact;
+  const stock = Math.round(unit * qty), total = Math.round(paid), gap = Math.abs(total - stock), big = Math.min(gap, Math.round(Math.abs(deal - unit) * qty));
+  return { stock, big, fee: gap - big, total, paid };
+}
 
 export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * dtMs) / (halfLifeH * HOUR));
 

@@ -1,6 +1,6 @@
 // 前後端共用的資料格式。
 import type { IndustryId, Staffing } from './economy.ts';
-import type { AdId, PartyId } from './arena.ts';
+import type { AdId, Combo, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
 import type { Hours, Leaning } from './career.ts';
@@ -22,6 +22,9 @@ export interface CompanyView {
   open: boolean; // 老闆持股低於一半，可以挑戰經營權
   battle: boolean; // 經營權大戰進行中
   fans: boolean; // 全城聲援中，不能被攻擊
+  trust: number; // 市場信心；太低會收到下市警告
+  warnUntil: number; // 下市警告到什麼時候；0＝沒有
+  wind: { until: number; owe: number } | null; // 下市後的還債期
   crown: boolean;
   floors: number;
   building: boolean;
@@ -40,6 +43,7 @@ export interface CompanyDetail extends CompanyView {
   sale: { price: number; rate: number; talents: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
+  combo: Combo; // 你最近對它用過的手法
   audit: Can & { cost: number; chance: number };
   pact: Can & { state: 'none' | 'asked' | 'invited' | 'allied' };
   fight: Can & { stake: number; fee: number };
@@ -73,8 +77,8 @@ export interface LeaveView { id: number; until: number; level: Leaning; why: str
 /** 公司狀況：要限時處理的麻煩事。late：放著不管的後果；cost：要花多少；chance＜1 代表看機率，bad：沒成功的後果。 */
 export interface TroubleView { title: string; text: string; tip: string; until: number; slack: number; late: Effect[]; ways: { label: string; cost: number; chance: number; why: string; good: Effect[]; bad: Effect[] }[] }
 export interface HandleResult { win: boolean; text: string; effects: Effect[] }
-/** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票。 */
-export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number }
+/** 一條看得懂的結果，例如「營收 +10%，12 小時」。companyId 有值時可以點過去看那檔股票；foe：發生在對手身上，他的損失對你有利。 */
+export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number; foe?: boolean }
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
 export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
 /** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他。 */
@@ -132,13 +136,19 @@ export interface StudioView extends Staffing {
   totalProfit: number;
   factors: Factor[]; // 營收加減的明細
   loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
-  issue: number; // 增資與套現用的公司價值：現價與 24 小時均價取低
-  cashAt: number; // 最早什麼時候可以套現
+  issue: number; // 增資用的公司價值：現價與 24 小時均價取低
+  cashValue: number; // 套現用的公司價值：再跟目前人馬的價值取最低
+  cashAt: number; // 最早什麼時候可以套現；只有剛接手的公司要等
   sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
   pacts: PactView[];
   shieldUntil: number;
   fansUntil: number;
   battle: boolean;
+  trust: number; // 市場信心
+  warnUntil: number; // 下市警告到什麼時候；0＝沒有
+  rally: { cost: number; at: number }; // 記者會費用、最早什麼時候可以再開
+  wind: { until: number; owe: number } | null; // 下市後的還債期
+  relistAt: number; // 最早什麼時候可以重新上市
 }
 export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
 export interface MeView {
@@ -177,6 +187,8 @@ export interface MeView {
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   orders: OrderView[];
 }
+/** 消息的一項影響，例如「股價 −8%」。companyId：影響的是哪一家公司，只有寫出公司名稱時才有。 */
+export interface Impact { text: string; tone: 'up' | 'down'; companyId?: number }
 export interface NewsView {
   id: number;
   t: number;
@@ -187,6 +199,7 @@ export interface NewsView {
   industry: IndustryId | null;
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
   move?: number; // 大事件揭曉時，股價變動幾成
+  impact?: Impact[]; // 這則消息當下造成的影響；舊消息和沒有影響的消息沒有這一項
   name?: string; // 新聞主角的公司名稱；倒閉或下市後名單上就查不到了
 }
 export interface RankingView {
@@ -201,6 +214,18 @@ export interface LedgerView {
   company: string;
   qty: number;
   price: number;
+}
+/** 已實現損益的一筆；分紅是同一家公司一天的合計。 */
+export interface GainView {
+  t: number;
+  kind: 'sell' | 'buyout' | 'bust' | 'dividend';
+  company: string;
+  amount: number; // 實際拿到的錢
+  gain: number | null; // 賺賠；舊紀錄推不出成本時是 null
+  qty: number;
+  price: number; // 成交單價
+  quote: number | null; // 賣出當下的股價；舊紀錄沒有
+  cost: number | null; // 這些股份的買進成本
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }

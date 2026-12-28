@@ -3,6 +3,7 @@ import type { Effect, TroubleView } from '../shared/api.ts';
 import { HOUR, headcount, power, type IndustryId } from '../shared/economy.ts';
 import { TROUBLE } from '../shared/trouble.ts';
 import { fame } from './career.ts';
+import { onPrice, onSales } from './impact.ts';
 import { need, type Company, type Game } from './game.ts';
 
 /** 金額以外的後果。boost：營收變化 [比例, 小時]。 */
@@ -97,9 +98,10 @@ function hurt(g: Game, c: Company, x: Hurt, title: string) {
   g.touchCompany(c);
 }
 /** 出包上新聞：上市公司的股價跟著跌一點。 */
-function scandal(g: Game, c: Company, text: string) {
-  g.event('gossip', 'down', `${c.name}${text}`, c);
-  if (c.status === 'listed') g.meta.drifts.push({ target: 'price', id: c.id, perMs: -TROUBLE.stock / (10 * 60_000), until: g.meta.now + 10 * 60_000 });
+function scandal(g: Game, c: Company, text: string, x: Hurt) {
+  const on = c.status === 'listed';
+  g.event('gossip', 'down', `${c.name}${text}`, c, { impact: [...(x.boost ? [onSales(x.boost[0], { hours: x.boost[1] })] : []), ...(on ? [onPrice(-TROUBLE.stock, { about: true })] : [])] });
+  if (on) g.meta.drifts.push({ target: 'price', id: c.id, perMs: -TROUBLE.stock / (10 * 60_000), until: g.meta.now + 10 * 60_000 });
 }
 
 export function startTrouble(g: Game, c: Company, id?: number) {
@@ -118,7 +120,7 @@ function late(g: Game, c: Company) {
   c.slack++;
   charge(g, c, amount, `${t.title}沒處理，罰款`);
   hurt(g, c, t.hurt, t.title);
-  scandal(g, c, t.late);
+  scandal(g, c, t.late, t.hurt);
   g.notice(c.ownerId!, `「${c.name}」${t.late}，罰 ${amount.toLocaleString('zh-TW')}`, 'down', { tab: 'company', firm: c.id });
 }
 
@@ -141,7 +143,7 @@ export function handle(g: Game, userId: number, choice: unknown, own = false) {
     const amount = Math.round(base * TROUBLE.bet);
     charge(g, c, amount, `${t.title}・${w.label}，罰款`);
     hurt(g, c, t.hurt, t.title);
-    scandal(g, c, w.odds!.lose);
+    scandal(g, c, w.odds!.lose, t.hurt);
     effects.push(fine(amount), ...hurtLines(t.hurt), ...stockLine(c));
   }
   const text = win ? w.done : w.odds!.lose;

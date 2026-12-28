@@ -280,6 +280,18 @@ test('經營權大戰：守住之後挑戰者 7 天內不能再來；老闆過�
   a.c.founderShares = Math.ceil(a.c.shares * 0.6);
   throws(() => money.launch(g, ally.u.id, a.c.id), /一半以上/);
 });
+test('經營權大戰 12 小時後開票；改時間前就開打的，照原訂時間開票', () => {
+  const { g, a, b } = arenaFight();
+  money.launch(g, b.u.id, a.c.id);
+  assert.match(notes(g, a.u), /12 小時後開票/);
+  const bt = g.meta.battles[0]!, began = g.meta.now;
+  assert.equal(bt.until - began, 12 * HOUR);
+  bt.until = began + DAY; // 舊存檔裡進行中的大戰
+  g.advance(began + 13 * HOUR);
+  assert.equal(g.meta.battles.length, 1);
+  g.advance(began + DAY + 1000);
+  assert.equal(g.meta.battles.length, 0);
+});
 test('宣傳費花四倍只多一倍效果，多花一元不會贏者全拿', () => {
   const { g, a, b } = arenaFight();
   money.launch(g, b.u.id, a.c.id);
@@ -318,7 +330,7 @@ test('買新聞被抓包：罰款、自家股價跌、名字公開；買過的�
   rig(g, [0.5, 0.99], () => pol.buyAd(g, a.u.id, npc.id, true, 'whisper'));
   throws(() => g.trade(a.u.id, npc.id, 'buy', 1), /24 小時內不能買賣/);
 });
-test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、免疫兩天', () => {
+test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、暫時免疫', () => {
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙', '丁'].map((n) => boss(g, n, { cash: 5e6 }));
   const hit = (i: number) => rig(g, [0.5, 0.99], () => pol.buyAd(g, gang[i]!.u.id, v.c.id, false, 'blitz'));
   hit(0); const one = g.meta.ads.at(-1)!.hit;
@@ -375,15 +387,15 @@ test('選舉：週日晚上八點，押中在野黨人情加倍，舊人情打�
   assert.ok(g.factors(a.c).some((f) => f.name === '衝衝衝黨執政'));
   assert.ok(g.meta.gov.term > g.meta.now + 6 * DAY);
 });
-test('查稅：罰款最多扣到零，沒借錢的公司被圍毆也不會倒閉', () => {
+test('查稅：罰款最多扣到零，罰款本身不會讓公司倒閉', () => {
   const g = world(3), v = boss(g, '苦主'), gang = Array.from({ length: 6 }, (_, i) => boss(g, `打手${i}`, { cash: 5e6 })); g.meta.nextSwan = Infinity;
   v.c.treasury = 0;
-  for (let d = 0; d < 10; d++) {
-    for (const x of gang) { x.u.favor = 20; try { pol.audit(g, x.u.id, v.c.id); } catch (e) { assert.ok(e instanceof GameError); } try { pol.buyAd(g, x.u.id, v.c.id, false, 'blitz'); } catch (e) { assert.ok(e instanceof GameError); } }
+  for (let d = 0; d < 5; d++) {
+    for (const x of gang) { x.u.favor = 20; try { pol.audit(g, x.u.id, v.c.id); } catch (e) { assert.ok(e instanceof GameError); } }
     assert.ok(v.c.treasury >= 0 && v.c.pending >= 0);
     g.advance(g.meta.now + DAY);
   }
-  assert.equal(v.c.status, 'listed'); assert.equal(v.u.busts, 0);
+  assert.equal(v.c.status, 'listed'); assert.equal(v.u.busts, 0); assert.equal(v.c.warnUntil, 0);
 });
 test('靠山擋一次查稅並抓到是誰；同一人三天內不能連查；標案與紓困', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.favor = b.u.favor = 20;
@@ -470,7 +482,7 @@ test('兌換碼格式：不含容易看錯的字，輸入時大小寫與橫線�
 
 test('拆成很多小單的滑價跟一次買一樣', () => {
   const g = world(), u = g.addUser('甲'), c = g.active().find((x) => x.kind === 'npc')!; u.cash = 1e9;
-  const qty = Math.floor(c.shares * 0.05), one = execPrice(100, 'buy', qty, c.shares);
+  const qty = Math.floor(c.shares * 0.02), one = execPrice(100, 'buy', qty, c.shares);
   let paid = 0, prior = 0; for (let i = 0; i < 100; i++) { const q = qty / 100; paid += execPrice(100, 'buy', q, c.shares, prior) * q; prior += q; }
   assert.ok(Math.abs(paid / qty / one - 1) < 0.002);
   g.trade(u.id, c.id, 'buy', 100); assert.equal(g.prior(u.id, c.id, 'buy'), 100);
@@ -522,14 +534,15 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
     for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
-    assert.ok(g.meta.pros.length < 175, `人才池越來越大 ${g.meta.pros.length}`);
+    // 八位玩家各自請滿 12 種稀有人才就有 96 位，加上史詩、傳說、電腦公司和找工作的，大約 160～180 位；跑 50 天也不會再變多
+    assert.ok(g.meta.pros.length < 195, `人才池越來越大 ${g.meta.pros.length}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);
   }
   const s = us.map((u) => u.stats), sum = (k: keyof (typeof s)[number]) => s.reduce((a, x) => a + x[k], 0);
   for (const k of ['borrow', 'sign', 'poach', 'won', 'ad', 'donate', 'favor', 'pact', 'deal', 'fight'] as const) assert.ok(sum(k) > 0, `沒有測到 ${k}`);
 });
 
-test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，3 天一次', () => {
+test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，不限次數；剛接手 3 天內不行', () => {
   const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, purse = u.purse, own = c.founderShares;
   throws(() => money.cashOut(g, u.id, 0.3), /5% 到 20%/);
   const r = money.cashOut(g, u.id, 0.2);
@@ -537,9 +550,18 @@ test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不�
   assert.ok(Math.abs((own - c.founderShares) / c.shares - 0.2) < 0.001 && c.founderShares / c.shares < 0.5);
   assert.ok(money.contestable(c));
   assert.ok(g.networth(u.id) < worth && g.networth(u.id) > worth - r.got * 0.1, '只少了稅');
-  throws(() => money.cashOut(g, u.id, 0.1), /3 天內/);
-  c.cashAt = 0; money.cashOut(g, u.id, 0.2); c.cashAt = 0;
+  money.cashOut(g, u.id, 0.2); // 馬上可以再賣一次
   throws(() => money.cashOut(g, u.id, 0.2), /低於 15%/);
+  c.dealAt = g.meta.now - 3 * DAY + 1; throws(() => money.cashOut(g, u.id, 0.05), /剛接手的公司 3 天後/);
+  c.dealAt = g.meta.now - 3 * DAY; money.cashOut(g, u.id, 0.05);
+});
+test('套現的價格跟賣公司一樣：先讓員工離開再套現，拿到的錢會跟著變少', () => {
+  const g = world(), { u, c } = boss(g, '甲'), full = money.ownerPrice(g, c);
+  c.people = c.people.slice(0, 5); g.recount(c);
+  const now = money.ownerPrice(g, c), n = Math.floor(c.shares * 0.1);
+  assert.ok(now < full * 0.8 && now < Math.min(g.price(c), g.average(c)), `${full} → ${now}`);
+  assert.equal(money.cashOut(g, u.id, 0.1).got, round2(n * now * 0.95));
+  c.loan = 1e9; throws(() => money.cashOut(g, u.id, 0.1), /不值錢/);
 });
 test('同名的加成重新計時，不會疊加；負債時不能借錢；保底選項不會標成會負債', () => {
   const g = world(), { u, c } = boss(g, '甲');

@@ -11,6 +11,7 @@ import { GameError, broken, makeRng } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
+import { delist } from '../../server/delist.ts';
 import { announce } from '../../server/mega.ts';
 import { cope, recruit } from '../bot.ts';
 import { TROUBLES, startTrouble } from '../../server/troubles.ts';
@@ -81,10 +82,20 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));
   stage('retired', { owner: a!.id, at: fa!.id, pay: 9, loy: 30, term: 0, quit: 14, level: 1, why: '他說公司的咖啡一直都是溫的', contest: { why: 'quit', until: g.meta.now + 11 * HOUR, offers: [] } });
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
+  // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
+  const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
+  fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));
+  if (process.env.DOOM) { const f = firm('機器大雄'); for (const p of g.meta.pros) if (['million', 'newton'].includes(p.talent) && p.owner !== null) Object.assign(p, { owner: f.ownerId, at: f.id, loy: 60, since: 0, term: g.meta.now + 5 * DAY }); pros.syncAll(g); }
+  if (process.env.DOOM) { g.meta.battles = []; warn(fa); delist(g, fb!); fb!.treasury = Math.round(fb!.wind!.owe * 0.4); b!.cash = 5000; }
   // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
+  // 已實現損益：賺一筆、賠一筆（賣很多，有大量交易費）、一筆舊紀錄推不出成本
+  const held = g.active().filter((f) => f.kind === 'npc' && f.id !== mega.companyId).slice(-3);
+  for (const [i, f] of held.entries()) { const qty = [800, Math.floor(g.float(f) * 0.04), 200][i]!; g.setHolding(a!.id, f.id, qty, Math.round(qty * g.price(f) * [0.8, 1.15, 1][i]!)); attempt(() => g.trade(a!.id, f.id, 'sell', Math.ceil(qty / 2))); if (i === 2) { const r = g.dirty.ledger.at(-1)!; r.cost = null; delete r.quote; } }
+  g.credit(a!.id, 126.4, 'dividend', held[0]!, 400); g.credit(a!.id, 3.27, 'dividend', held[2]!, 100);
+  await store.commit(g, [], true);
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }
 const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;
