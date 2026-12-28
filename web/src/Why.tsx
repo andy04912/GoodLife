@@ -2,6 +2,7 @@
 import type { WhyGroup } from '../../shared/api.ts';
 import { openModal, report } from './Modal.tsx';
 import { int, load, set } from './store.ts';
+import { Facts2 } from './Table.tsx';
 
 export const signed = (n: number) => (Math.round(n) === 0 ? '0' : `${n > 0 ? '+' : '−'}${int(Math.abs(n))}`);
 export function Why({ list, onStock }: { list: WhyGroup[]; onStock?: () => void }) {
@@ -20,6 +21,6 @@ export async function openToday() {
   if (!r) return void report('現在查不到，等一下再試', true);
   void openModal({
     title: `今天總資產 ${signed(r.to - r.from)}`,
-    body: (close) => <>{r.why.length ? <><p className="says">從 0 點的 {int(r.from)} 變成 {int(r.to)}</p><Why list={r.why} onStock={() => close(false)} /></> : <p className="says">今天的細項從明天 0 點開始記錄，明天就看得到。</p>}<div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
+    body: (close) => <>{r.why.length ? <><Facts2 rows={[['0 點總資產', int(r.from)], ['現在總資產', int(r.to)]]} /><Why list={r.why} onStock={() => close(false)} /></> : <p className="says">明天 0 點開始記錄，明天就看得到。</p>}<div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
   });
 }

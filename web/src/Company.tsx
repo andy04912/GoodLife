@@ -9,17 +9,17 @@ import { coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Todos } from './Decide.tsx';
 import { Rescue } from './Doom.tsx';
-import { Safety, Switcher, explain, slotText } from './Firms.tsx';
+import { Safety, Switcher, explain } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { ask, report } from './Modal.tsx';
 import { Bar, Brand } from './Pool.tsx';
 import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
 import { PersonCard, TalentCard } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
-import { ARENA } from '../../shared/arena.ts';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { renameCompany } from './Rename.tsx';
+import { Facts2, Points } from './Table.tsx';
 import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
@@ -39,7 +39,7 @@ export function Founding() {
     <form className="stack founding" onSubmit={submit}>
       {count > 0 && <Switcher />}
       <h2>{count ? `開第 ${count + 1} 間公司` : '開一間公司'}</h2>
-      <p className="hint">{count ? `${slotText(count)}你有現金 ${int(cash)}。` : '一開始只有你和一名員工。開張免費，之後放著也會賺錢，不會因為沒上線就倒閉；不過公司偶爾會出狀況，沒回來處理會被罰錢。'}</p>
+      {count ? <Facts2 rows={[['開辦資金', int(fee)], ['開辦資金會放進', '新公司的公司現金'], ['你的個人現金', int(cash)]]} /> : <Points list={['開張免費', '放著也會自己賺錢', '沒上線不會倒閉', '公司出狀況沒處理，會被罰錢']} />}
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setPicked)}><LogoMark logo={logo} size={64} /><span><b>公司標誌</b><small>選圖案、顏色和外框，之後隨時可以換</small></span><em>設計</em></button>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
@@ -105,11 +105,11 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
 /** 一次只給一個當下最有用的提示。 */
 function Tips({ s, full }: { s: StudioView; full: boolean }) {
   const now = useStore((x) => x.now), me = useStore((x) => x.me!);
-  if (s.moraleUntil > now) return <p className="tip bad">剛減薪，士氣低落，產能打八折。還有 {span(s.moraleUntil - now)}。</p>;
+  if (s.moraleUntil > now) return <div className="tip bad"><b>剛減薪，士氣低落</b><Facts2 rows={[['營收', `−${Math.round((1 - CFG.payCutOutput) * 100)}%`], ['還有', span(s.moraleUntil - now)]]} /></div>;
   const idle = me.mates.filter((p) => p.idle);
   if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set(full ? { tab: 'expand' } : { tab: 'talent', sheet: null, tall: true })}>{full ? '去加蓋' : '去安排'}</button></p>;
   if (full && !s.buildUntil) return null;
-  const next = s.status === 'listed' || s.wind || s.relistAt > now ? null : s.floors < CFG.ipoFloors ? `蓋到 ${CFG.ipoFloors} 層樓就能上市，還差 ${CFG.ipoFloors - s.floors} 層` : `可以上市了！上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能跟其他公司過招`;
+  const next = s.status === 'listed' || s.wind || s.relistAt > now ? null : s.floors < CFG.ipoFloors ? `再蓋 ${CFG.ipoFloors - s.floors} 層樓就能上市` : '可以上市了！';
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;
 }
 
@@ -127,10 +127,11 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
   const next = useMemo(() => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], lv: lv + 1 } } }), [s, d, lv]), more = useMemo(() => studioRate(next, s.cycle) - studioRate(s, s.cycle), [next, s]);
   const upgrade = async () => {
     const gap = gapOf(s, cost);
-    if (!await ask({ title: `${DEPTS[d].name}升到 ${lv + 1} 級？`, text: '整個部門一起變強，新來的人也一樣。', yes: `升級（${int(cost)}）`, lines: [
+    if (!await ask({ title: `${DEPTS[d].name}升到 ${lv + 1} 級？`, yes: `升級（${int(cost)}）`, lines: [
       { text: compare(s, next, d), tone: 'up' },
       ...(n ? [{ text: `一般員工薪水 ${wage(personPay(s, d))} → ${wage(personPay(next, d))}／時`, tone: 'down' as const }] : []),
-      { text: gap ? (s.treasury >= 1 ? `公司現金 −${int(s.treasury)}，不夠的 ${int(gap)} 從個人現金付` : `公司沒有現金，從個人現金付 ${int(gap)}`) : `公司現金 −${int(cost)}`, tone: 'down' },
+      ...(cost > gap ? [{ text: `公司現金 −${int(cost - gap)}`, tone: 'down' as const }] : []),
+      ...(gap ? [{ text: `個人現金 −${int(gap)}`, tone: 'down' as const }] : []),
     ] })) return;
     setBusy(true);
     if (await act('studio/train', { dept: d, own: gap > 0 })) report(`${DEPTS[d].name}升到 ${lv + 1} 級`, false, { list: [{ text: compare(s, get().me!.studio!, d), tone: 'up' }] });
@@ -160,7 +161,8 @@ function WorkHours({ s }: { s: StudioView }) {
       <header><b>工時</b><small>疲勞 {Math.round(s.tired)}／100{s.tired > 70 ? '，大家快撐不住了' : s.tired > 45 ? '，有點累' : ''}</small></header>
       <div className="wages four">{HOURS.map((h, i) => { const k = i as Hours, e = overtime(k, s.tired), inner = <><b>{h.name}</b><small>{e ? `營收 ${e > 0 ? '+' : '−'}${Math.round(Math.abs(e) * 100)}%` : h.boost > 0 ? '太累，沒效果' : '沒有加減'}</small></>; return k === s.hours ? <span key={i} aria-current="true">{inner}</span> : <button key={i} onClick={() => void set2(k)}>{inner}</button>; })}</div>
       <Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} mark={HOURS[s.hours]!.tired} />
-      <small className="hint">{HOURS[s.hours]!.about}。疲勞超過 50，加班越來越沒效果，人才會想離職，公司形象也會變差。</small>
+      <Points list={HOURS[s.hours]!.about.split('，')} />
+      <div><b>疲勞超過 50</b><Points list={['加班越來越沒效果', '人才會想離職', '公司形象變差']} /></div>
     </div>
   );
 }
@@ -177,7 +179,7 @@ function Wages({ s }: { s: StudioView }) {
           return pick === s.wage ? <span key={i} aria-current="true">{gain}</span> : <Confirm key={i} className="" onRun={() => void change(pick)} about={{ title: `薪資改成「${w.name}」？`, yes: pick < s.wage ? '減薪' : '加薪', danger: pick < s.wage, lines: [
             { text: `每小時薪水 ${int(payroll(s))} → ${int(payroll({ ...s, wage: pick }))}`, tone: pick > s.wage ? 'down' : 'up' },
             { text: `每小時淨賺 ${int(studioRate(s, s.cycle, morale))} → ${int(studioRate({ ...s, wage: pick }, s.cycle, 1))}`, tone: studioRate({ ...s, wage: pick }, s.cycle, 1) >= studioRate(s, s.cycle, morale) ? 'up' : 'down' },
-            ...(pick < s.wage ? [{ text: '士氣低落 6 小時，產能打八折', tone: 'down' as const }] : []),
+            ...(pick < s.wage ? [{ text: `營收 −${Math.round((1 - CFG.payCutOutput) * 100)}%（士氣低落，6 小時）`, tone: 'down' as const }] : []),
           ] }}>{gain}</Confirm>;
         })}
       </div>

@@ -60,7 +60,7 @@ export function MegaShow() {
 export function MegaCard({ id, price, qty }: { id: number; price: number; qty: number }) {
   const mega = useStore((s) => (s.mega?.companyId === id ? s.mega : null)), done = useStore((s) => (s.megaDone?.companyId === id ? s.megaDone : null));
   if (!mega) return done && <section className="card"><header><b>大事件揭曉</b><small>{clock(done.at)}</small></header><Facts2 rows={[['結果', done.text], ['跟預告比', done.hit ? '照預告走' : '相反'], ['股價變動', signedPct(done.move)], ['股價', `${done.from.toFixed(2)} → ${done.to.toFixed(2)}`]]} /></section>;
-  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return `股價 ${signedPct(move)}${qty ? `，持股 ${signed(qty * price * move)}` : ''}`; };
+  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return <>股價 {signedPct(move)}{qty > 0 && <small>你的持股 {signed(qty * price * move)}</small>}</>; };
   return (
     <section className="card"><header><b>大事件倒數</b><small><Left at={mega.at} /></small></header>
       <p className="hint">{mega.text}。<b>要不要賭一把？</b></p>

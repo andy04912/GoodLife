@@ -6,7 +6,7 @@ import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/eco
 import { RARITY, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { TalentFace } from './Emblem.tsx';
-import { Facts2 } from './Table.tsx';
+import { Facts2, Points } from './Table.tsx';
 import { TalentCard, netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
 import { act, get, goTab, int, load, set, span, useStore, wage } from './store.ts';
@@ -61,14 +61,15 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
     const r = await act<{ state: 'signed' | 'refused' | 'gone'; left: number }>('talent/sign', { id: p.id, pay });
     setBusy(false);
     if (!r) return close(false);
-    if (r.result.state === 'signed') { close(true); set({ card: null }); void welcome(p, pay); } else if (r.result.state === 'gone') { close(false); void tell('談判破局', [{ text: `${nameOf(p)}不想再跟你談了`, tone: 'down' }], { text: '殺價三次都沒成。等他換過工作，才會再考慮你。' }); } else { setLeft(r.result.left); setSaid(['「這個數字，我很難跟家裡交代。」', '「隔壁公司開得比較高喔。」', '「再加一點，我明天就來上班。」'][r.result.left % 3]!); }
+    if (r.result.state === 'signed') { close(true); set({ card: null }); void welcome(p, pay); } else if (r.result.state === 'gone') { close(false); void tell('談判破局', [{ text: `${nameOf(p)}不想再跟你談了`, tone: 'down' }], { text: '等他換過工作，才會再考慮你。' }); } else { setLeft(r.result.left); setSaid(['「這個數字，我很難跟家裡交代。」', '「隔壁公司開得比較高喔。」', '「再加一點，我明天就來上班。」'][r.result.left % 3]!); }
   };
   return (
     <div className="haggle">
       <TalentCard id={p.talent} star={p.star} />
       <div><p className="quote">{said || `「我的行情是每小時 ${wage(p.ask)}。」`}</p>
-        <p>開價 <b className="offerpay">{wage(pay)}</b>／時（他要的 {rate}%）</p><input type="range" aria-label="開價" min={CAREER.haggle * 100} max={100} value={rate} onChange={(e) => setRate(Number(e.target.value))} />
-        <p className="odds">成功率 <b>{Math.round(chance * 100)}%</b><small>還能談 {left} 次，全部失敗他就不理你了。殺越低，來了之後越不忠心。</small></p></div>
+        <p>開價 <b className="offerpay">{wage(pay)}</b>／時</p><input type="range" aria-label="開價" min={CAREER.haggle * 100} max={100} value={rate} onChange={(e) => setRate(Number(e.target.value))} />
+        <p className="odds">成功率 <b>{Math.round(chance * 100)}%</b></p></div>
+      <Facts2 rows={[['占他要的薪水', `${rate}%`], ['還能談', `${left} 次`], ['全部失敗', '他不再跟你談'], ['殺越低', '來了之後越不忠心']]} />
       <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>先不談</button><button className="cta big" disabled={busy} onClick={() => void go()}>就這個價</button></div>
     </div>
   );
@@ -106,9 +107,9 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
   if (miss.length) return (
     <div className="bidding">
       <Who p={p} />
-      <p className="says">{name}會挑公司。下面的條件<b>全部打勾</b>，才能對他開價。</p>
+      <p className="says">條件<b>全部打勾</b>，才能對他開價。</p>
       <Wants list={wantsOf(p.talent, listing(s))} />
-      <p className="hint">到時候大約要每小時 {wage(b.start)}，再先付簽約金 {int(b.fee(b.start))}。公司越大，他要得越多。</p>
+      <Facts2 rows={[['到時候薪水約', `${wage(b.start)}／時`], ['先付簽約金約', int(b.fee(b.start))]]} />
       <div className="acts one"><button className="cta big" onClick={close}>還差 {miss.length} 項，先去準備</button></div>
     </div>
   );
@@ -126,16 +127,16 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
 export const bidFor = (p: ProView) => openModal({ title: p.contest?.why === 'quit' ? '先預約，等他離職' : p.status === 'hunt' || p.contest?.why === 'hunt' ? '開條件搶人' : '高薪挖角', body: (close) => <Bidding id={p.id} close={() => close(true)} /> });
 
 async function buyOut(p: ProView) {
-  if (!await ask({ title: '強制收買他？', face: <Who p={p} />, danger: true, yes: `付 ${int(p.buyout)}`, text: '替他付清違約金，馬上過來，對方不能留人。', lines: [{ text: `公司現金 −${int(p.buyout)}`, tone: 'down' }, { text: `薪水每小時 ${wage(Math.ceil(p.pay * 15) / 10)}`, tone: 'down' }, { text: '他不是自願來的，忠誠度可能很低，容易再跑掉', tone: 'down' }, { text: '公司形象 −5', tone: 'down' }] })) return;
+  if (!await ask({ title: '強制收買他？', face: <Who p={p} />, danger: true, yes: `付 ${int(p.buyout)}`, lines: [{ text: '馬上過來', tone: 'up' }, { text: '對方不能留人', tone: 'up' }, { text: `公司現金 −${int(p.buyout)}`, tone: 'down' }, { text: `薪水每小時 ${wage(Math.ceil(p.pay * 15) / 10)}`, tone: 'down' }, { text: '忠誠度可能很低，容易再跑掉', tone: 'down' }, { text: '公司形象 −5', tone: 'down' }] })) return;
   const r = await act<{ loy: number; pay: number }>('talent/buyout', { id: p.id });
   if (r) set({ card: null });
-  if (r) await tell(`${nameOf(p)}被你買過來了`, [{ text: `薪水每小時 ${wage(r.result.pay)}`, tone: 'up' }, { text: `忠誠度 ${r.result.loy}（${loyaltyWord(r.result.loy)}）${r.result.loy < CAREER.openAt ? '，最好快點加薪安撫' : ''}`, tone: r.result.loy < CAREER.openAt ? 'down' : 'up' }]);
+  if (r) await tell(`${nameOf(p)}被你買過來了`, [{ text: `薪水每小時 ${wage(r.result.pay)}`, tone: 'up' }, { text: `忠誠度 ${r.result.loy}（${loyaltyWord(r.result.loy)}）`, tone: r.result.loy < CAREER.openAt ? 'down' : 'up' }, ...(r.result.loy < CAREER.openAt ? [{ text: '最好快點加薪安撫', tone: 'down' as const }] : [])]);
 }
 async function stirUp(p: ProView) {
   const me = get().me!;
-  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: `放話讓他對現在的公司失望。忠誠度低於 ${CAREER.openAt}，合約就綁不住他，可以直接高薪挖角。`, lines: [{ text: `出手預算 −${int(p.stir)}（你有 ${int(me.purse)}）`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, { text: `${CAREER.stir.caught * 100}% 機率被抓到，公司形象 −6，全城都會知道`, tone: 'down' }] })) return;
+  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['出手預算', int(me.purse)], ['忠誠度低於', `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `出手預算 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
   const r = await act<{ hit: number; caught: boolean; loy: number; open: boolean }>('talent/stir', { id: p.id });
-  if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...(r.result.open ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6，對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
+  if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...(r.result.open ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
 
 /** 依照狀態，現在能對他做的事。 */
@@ -225,8 +226,8 @@ function explainBrand(s: StudioView) {
     body: (close) => (
       <>
         <ul className="bill">{brandParts(staffing(s)).map((x) => <li key={x.name} className={x.v < 0 ? 'down' : 'up'}><span>{x.name}</span><b>{x.v > 0 ? '+' : '−'}{Math.abs(x.v)}</b></li>)}<li className="sum"><span>平常的水準</span><b>{Math.round(brandGoal(staffing(s)))}</b></li></ul>
-        <p className="hint">現在是 {Math.round(s.brand)}，會慢慢靠近平常的水準。被買壞消息、查稅、強制收買、背刺或挑撥被抓，都會馬上扣形象；好消息和形象廣告會加分。</p>
-        <p className="hint">形象越好，搶人越有利，開價越低，人才越忠心，也越多人主動應徵。現在平均一天 {walkRate(s.brand).toFixed(1)} 人。</p>
+        <Facts2 rows={[['現在', `${Math.round(s.brand)}，慢慢靠近平常的水準`], ['主動應徵', `平均一天 ${walkRate(s.brand).toFixed(1)} 人`], ['會加分', '好消息、形象廣告'], ['會扣分', '壞消息、被查稅、強制收買、背刺、挑撥被抓']]} />
+        <div><b>形象越好</b><Points list={['搶人越有利', '人才開價越低', '人才越忠心', '越多人主動應徵']} /></div>
         <div className="acts one"><button className="cta big" onClick={() => close(true)}>知道了</button></div>
       </>
     ),
@@ -238,7 +239,7 @@ export function Brand({ s }: { s: StudioView }) {
     <section className="card brandcard"><header><b>公司形象</b><button className="link" onClick={() => explainBrand(s)}>怎麼來的</button></header>
       <div className="score"><strong>{Math.round(s.brand)}</strong><span><b>{brandWord(s.brand)}</b><small>{goal > s.brand + 1.5 ? '正在變好' : goal < s.brand - 1.5 ? '正在變差' : '穩定'}・平均一天 {walkRate(s.brand).toFixed(1)} 人主動應徵</small></span></div>
       <Bar v={s.brand} tone={toneOf(s.brand, 40, 62)} mark={goal} />
-      <div className="line"><small>{`形象廣告：形象 +${CAREER.adGain}，一天一次`}</small><Confirm className="chip" disabled={wait > 0 || s.treasury < s.adCost} about={{ title: '打形象廣告？', yes: '刊登', lines: [{ text: `公司現金 −${int(s.adCost)}`, tone: 'down' }, { text: `公司形象 +${CAREER.adGain}，人才比較想來、更多人主動應徵`, tone: 'up' }] }} onRun={() => void act('studio/image').then((r) => r && report('廣告登出去了，形象變好了'))}>{wait > 0 ? `${span(wait)}後` : int(s.adCost)}</Confirm></div>
+      <div className="line"><Points list={[`形象廣告 +${CAREER.adGain}`, '一天一次']} /><Confirm className="chip" disabled={wait > 0 || s.treasury < s.adCost} about={{ title: '打形象廣告？', yes: '刊登', lines: [{ text: `公司現金 −${int(s.adCost)}`, tone: 'down' }, { text: `公司形象 +${CAREER.adGain}`, tone: 'up' }, { text: '更多人主動應徵', tone: 'up' }] }} onRun={() => void act('studio/image').then((r) => r && report('廣告登出去了，形象變好了'))}>{wait > 0 ? `${span(wait)}後` : int(s.adCost)}</Confirm></div>
     </section>
   );
 }
