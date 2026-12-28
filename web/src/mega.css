@@ -27,3 +27,4 @@ html[data-skin=note] .app .megashow strong { font-size: 17px !important; }
   html[data-skin=note] .app:has(.megabar) .hud { top: 114px !important; max-height: none; }
   html[data-skin=note] .app:has(.megabar) .panel { top: calc(var(--hud, 198px) + 8px) !important; }
 }
+p.toggle small { display: block; margin-top: 2px; } p.toggle .link { margin-top: 6px; }
