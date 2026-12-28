@@ -280,6 +280,18 @@ test('經營權大戰：守住之後挑戰者 7 天內不能再來；老闆過�
   a.c.founderShares = Math.ceil(a.c.shares * 0.6);
   throws(() => money.launch(g, ally.u.id, a.c.id), /一半以上/);
 });
+test('經營權大戰 12 小時後開票；改時間前就開打的，照原訂時間開票', () => {
+  const { g, a, b } = arenaFight();
+  money.launch(g, b.u.id, a.c.id);
+  assert.match(notes(g, a.u), /12 小時後開票/);
+  const bt = g.meta.battles[0]!, began = g.meta.now;
+  assert.equal(bt.until - began, 12 * HOUR);
+  bt.until = began + DAY; // 舊存檔裡進行中的大戰
+  g.advance(began + 13 * HOUR);
+  assert.equal(g.meta.battles.length, 1);
+  g.advance(began + DAY + 1000);
+  assert.equal(g.meta.battles.length, 0);
+});
 test('宣傳費花四倍只多一倍效果，多花一元不會贏者全拿', () => {
   const { g, a, b } = arenaFight();
   money.launch(g, b.u.id, a.c.id);

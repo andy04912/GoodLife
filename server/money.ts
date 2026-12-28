@@ -1,6 +1,6 @@
 // 銀行、買賣公司、經營權大戰與集團。
 import { BANK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
-import { CFG, DAY, round2 } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
@@ -251,7 +251,7 @@ export function launch(g: Game, userId: number, companyId: unknown) {
   const b: Battle = { id: ++g.meta.serial, companyId: c.id, attacker: userId, until: g.meta.now + DEAL.battleMs, spend: { atk: { [userId]: fee }, def: {} }, votes: {} };
   g.meta.battles.push(b);
   g.count(userId, 'fight');
-  g.notice(c.ownerId!, `${u.name}要搶走「${c.name}」的經營權！24 小時後開票，快去拉票或出宣傳費`, 'down', { tab: 'power' });
+  g.notice(c.ownerId!, `${u.name}要搶走「${c.name}」的經營權！${DEAL.battleMs / HOUR} 小時後開票，快去拉票或出宣傳費`, 'down', { tab: 'power' });
   for (const [uid, m] of g.holdings) if (uid !== userId && uid !== c.ownerId && m.has(c.id)) g.notice(uid, `「${c.name}」爆發經營權大戰，你是股東，可以投票決定誰當老闆`, null, { tab: 'power' });
   g.event('battle', 'down', `經營權大戰開打！${u.name}挑戰「${c.name}」的老闆${g.user(c.ownerId!).name}`, c);
   g.touchCompany(c);

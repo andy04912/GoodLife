@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
 import { ADS, AD_IDS, DEAL, GOV, PACT, type AdId } from '../../shared/arena.ts';
+import { HOUR } from '../../shared/economy.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { act, favor, int, manage, set, useStore } from './store.ts';
 import { Icon } from './ui.tsx';
@@ -55,7 +56,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
     if (c.pact.state === 'invited') { if (await act('pact/reply', { companyId: c.id, yes: true })) report('結盟成功！'); return; }
     if (await ask({ title: `跟「${c.name}」結盟？`, yes: '送出邀請', lines: [{ text: `雙方營收 +${PACT.bonus * 100}%`, tone: 'up' }, { text: '對方買你的股票，每 1% 股份你的營收再 +1%，反過來也一樣（最多 +10%）', tone: 'up' }, { text: '結盟期間不能互相買壞消息、查稅或搶經營權', tone: 'down' }] }) && await act('pact/propose', { at: home?.id, companyId: c.id })) report('邀請送出了');
   };
-  const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: '24 小時後開票，票多的人當老闆。', lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，人才一起過來，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { report('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
+  const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: `${DEAL.battleMs / HOUR} 小時後開票，票多的人當老闆。`, lines: [{ text: `你有 ${(c.fight.stake * 100).toFixed(1)}% 的票，其他股東可以選邊站`, tone: 'up' }, { text: '散戶看宣傳費，雙方出多少開票才公開', tone: 'up' }, { text: `贏了就是新老闆，人才一起過來，還能加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了 7 天內不能再挑戰，宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { report('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
   const buy = async () => {
     const { price, rate, talents } = c.sale!;
     if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: `員工、大樓、公司現金${talents ? `和 ${talents} 位人才` : ''}都一起過來，現在每小時賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
@@ -71,7 +72,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
         {!mine && <Move icon="press" name="買壞消息" note={`股價最多 −${Math.round(c.media.down.room * 100)}%`} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
         {rival && <><Move icon="gov" name="檢舉查稅" note={`成功率 ${Math.round(c.audit.chance * 100)}%，${c.audit.cost} 點人情`} why={c.audit.ok ? undefined : c.audit.why} tone="evil" onRun={() => void run(audit())} />
           <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
-          <Move icon="fight" name="搶經營權" note="24 小時後開票" why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}
+          <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}
       </div>
     </section>
   );
