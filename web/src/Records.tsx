@@ -7,7 +7,7 @@ import { LogoMark } from './Logo.tsx';
 import { openHelp } from './Guide.tsx';
 import { InstallButton } from './Install.tsx';
 import { renameUser } from './Rename.tsx';
-import { Effects, NewsText, Today } from './News.tsx';
+import { Effects, NewsText } from './News.tsx';
 import { PushToggle } from './push.tsx';
 import { canNote, setNote } from './skin.ts';
 import { ago, big, int, load, logout, manage, set, setLow, useStore, type Tab } from './store.ts';
@@ -70,7 +70,7 @@ function News() {
   return (
     <ul className="feed">
       {news.length === 0 && <li className="hint">今天風平浪靜。</li>}
-      {news.map((n) => { const inner = <><em className={n.kind}>{LABEL[n.kind]}</em><span><NewsText n={n} /><small>{ago(n.t, now)}<Today of={n} /><Effects of={n} /></small></span></>; return <li key={n.id}>{n.companyId ? <button onClick={() => set({ sheet: n.companyId })}>{inner}</button> : <div>{inner}</div>}</li>; })}
+      {news.map((n) => { const inner = <><em className={n.kind}>{LABEL[n.kind]}</em><span><NewsText n={n} /><small>{ago(n.t, now)}<Effects of={n} /></small></span></>; return <li key={n.id}>{n.companyId ? <button onClick={() => set({ sheet: n.companyId })}>{inner}</button> : <div>{inner}</div>}</li>; })}
     </ul>
   );
 }

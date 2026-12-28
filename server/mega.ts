@@ -57,7 +57,7 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   g.dirty.companies.add(c.id);
   const to = g.price(c), story = MEGAS[m.up ? 'up' : 'down'].find((x) => x.say.replace('{c}', m.name) === m.text), line = story ? story[hit ? 'hit' : 'flip'] : '結果出爐';
   meta.megaDone = { ...m, text: line, hit, move, from, to };
-  g.event('mega', move > 0 ? 'up' : 'down', `大事件揭曉：${line}。「${c.name}」股價 ${signedPct(move)}，${hit ? '照預告走' : '跟預告相反'}`, c, null, undefined, move);
+  g.event('mega', move > 0 ? 'up' : 'down', `大事件揭曉：${line}。「${c.name}」股價 ${signedPct(move)}，${hit ? '照預告走' : '跟預告相反'}`, c, { move });
   for (const [uid, held] of g.holdings) {
     const h = held.get(c.id), diff = h ? Math.round(h.qty * (to - from)) : 0;
     // 在線的人會看到橫幅，不用再跳一次提示；只留紀錄，離線報告會列出來
