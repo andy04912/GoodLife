@@ -7,6 +7,7 @@ import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
 import { Gains } from './Gains.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LogoMark } from './Logo.tsx';
+import { Facts2 } from './Table.tsx';
 import { openToday } from './Why.tsx';
 import { act, change, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, set, tone, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
@@ -55,7 +56,7 @@ export function Assets() {
         <dl className="tiles"><div><dt>已實現</dt><dd><Gain v={me.realized} plain /></dd></div><div><dt>未實現</dt><dd><Diff v={paper} /></dd></div><div><dt>領到分紅</dt><dd><Diff v={me.dividends} /></dd></div></dl>
         <h4>公司</h4>
         {me.studios.length ? <><Statement t={{ put: sum((t) => t.put), income: sum((t) => t.income), spent: sum((t) => t.spent), raised: sum((t) => t.raised), mine: sum((t) => t.mine) }} />
-          <p className="hint">投入是你放進公司的個人現金。收入是公司做生意賺的錢。支出是薪水、請人、升級、加蓋等花費。每次收成的三成會分給老闆和股東。</p></> : <p className="hint">還沒有公司。</p>}
+          <Facts2 rows={[['投入', '你放進公司的個人現金'], ['收入', '公司做生意賺的錢'], ['支出', '薪水、請人、升級、加蓋'], ['分給你', '收成的三成，照持股分']]} /></> : <p className="hint">還沒有公司。</p>}
       </section>
       <Gains />
     </div>

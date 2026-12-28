@@ -1,10 +1,11 @@
 // 招募員工：選部門、看清楚多賺多少，公司現金不夠就用個人現金補。
 import { useMemo, useState } from 'react';
 import type { StudioView } from '../../shared/api.ts';
-import { DEPTS, DEPT_IDS, headcount, hireCost, finDiscount, hrDiscount, marketBoost, personPay, seats, studioRate, type DeptId } from '../../shared/economy.ts';
+import { CFG, DEPTS, DEPT_IDS, headcount, hireCost, finDiscount, hrDiscount, marketBoost, personPay, seats, studioRate, type DeptId } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { PersonFace } from './Emblem.tsx';
 import { ask, openModal, report } from './Modal.tsx';
+import { Facts2 } from './Table.tsx';
 import { act, get, goTab, int, span, useStore, wage } from './store.ts';
 import { Icon } from './ui.tsx';
 
@@ -14,7 +15,7 @@ export const gapOf = (s: StudioView, cost: number) => Math.max(0, Math.ceil(cost
 export async function fund(s: StudioView, cost: number, what: string): Promise<{ own?: true } | null> {
   const gap = gapOf(s, cost);
   if (!gap) return {};
-  const ok = await ask({ title: `用個人現金補 ${int(gap)}？`, text: `${what}要 ${int(cost)}，公司現金只有 ${int(s.treasury)}。`, yes: '補上', lines: [{ text: `個人現金 −${int(gap)}`, tone: 'down' }, { text: `${what}${s.status === 'listed' ? '，補的錢依市價換成你的新股' : ''}`, tone: 'up' }] });
+  const ok = await ask({ title: `用個人現金補 ${int(gap)}？`, text: <Facts2 rows={[[what, int(cost)], ['公司現金', int(s.treasury)]]} />, yes: '補上', lines: [{ text: `個人現金 −${int(gap)}`, tone: 'down' }, ...(s.status === 'listed' ? [{ text: '補的錢依市價換成你的新股', tone: 'up' as const }] : [])] });
   return ok ? { own: true } : null;
 }
 
@@ -62,10 +63,10 @@ function Hire({ first, close }: { first?: DeptId; close: () => void }) {
         </button>
       ))}</div>
       {full ? (
-        <><p className="hint">座位滿了（{used}／{room}）。{s.buildUntil > now ? `${s.floors + 1} 樓再 ${span(s.buildUntil - now)}蓋好，就有新座位。` : '加蓋一層樓，多 6 個座位。'}</p>
+        <><Facts2 rows={[['座位', `${used}／${room}，滿了`], s.buildUntil > now ? [`${s.floors + 1} 樓蓋好還要`, span(s.buildUntil - now)] : ['加蓋一層樓', `座位 +${CFG.seatsPerFloor}`]]} />
           <div className="acts"><button className="cta big ghost" onClick={close}>關閉</button><button className="cta big" onClick={() => { close(); goTab('expand'); }}>{s.buildUntil > now ? '看施工進度' : '去加蓋'}</button></div></>
       ) : (
-        <><p className="hint">{gap === 0 ? `用公司現金付，付完剩 ${int(s.treasury - cost)}` : gap > cash ? `公司現金加你的現金還差 ${int(gap - cash)}` : s.treasury > 0 ? `公司現金有 ${int(s.treasury)}，不足的 ${int(gap)} 從你的個人現金付` : `公司還沒有資金，${int(gap)} 從你的個人現金付`}・座位 {used}／{room}</p>
+        <><Facts2 rows={[['座位', `${used}／${room}`], ['公司現金付', cost > gap && int(cost - gap)], ['個人現金付', gap > 0 && gap <= cash && int(gap)], ['付完公司現金剩', gap === 0 && int(s.treasury - cost)], ['還差', gap > cash && int(gap - cash)]]} />
           <div className="acts"><button className="cta big ghost" onClick={close}>{came ? '完成' : '取消'}</button><button className="cta big" disabled={busy || gap > cash} onClick={() => void hire()}>請一位（{int(cost)}）</button></div></>
       )}
     </div>

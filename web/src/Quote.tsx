@@ -10,8 +10,8 @@ import { Flags } from './Power.tsx';
 import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
-import { act, big, change, dividendOf, int, load, set, tone, useStore, yieldText } from './store.ts';
 import { Facts2 } from './Table.tsx';
+import { act, big, change, dividendOf, int, load, set, tone, useStore, yieldText } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
@@ -28,8 +28,8 @@ export function Quote({ id }: { id: number }) {
       {back}
       <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></h2>
         <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${groupTitle(c.group)}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
-      {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
-      {c.status === 'private' ? (detail && c.wind ? <><Doomed c={{ ...detail, wind: c.wind }} /><Strike c={detail} done={refresh} /></> : <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p>) : (
+      {crisis && <div className="tip bad"><b>這家公司可能倒閉</b><Facts2 rows={[['揭曉', '幾小時內'], ['倒閉', '股票歸零'], ['撐過去', '股價大反彈']]} /></div>}
+      {c.status === 'private' ? (detail && c.wind ? <><Doomed c={{ ...detail, wind: c.wind }} /><Strike c={detail} done={refresh} /></> : <Facts2 rows={[['狀態', '還沒上市'], ['大樓', `${c.floors} 層`], ['員工', `${c.staff} 人`]]} />) : (
         <>
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <MegaCard id={id} price={price} qty={mine?.qty ?? 0} />
