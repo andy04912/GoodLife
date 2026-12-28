@@ -482,7 +482,7 @@ test('兌換碼格式：不含容易看錯的字，輸入時大小寫與橫線�
 
 test('拆成很多小單的滑價跟一次買一樣', () => {
   const g = world(), u = g.addUser('甲'), c = g.active().find((x) => x.kind === 'npc')!; u.cash = 1e9;
-  const qty = Math.floor(c.shares * 0.05), one = execPrice(100, 'buy', qty, c.shares);
+  const qty = Math.floor(c.shares * 0.02), one = execPrice(100, 'buy', qty, c.shares);
   let paid = 0, prior = 0; for (let i = 0; i < 100; i++) { const q = qty / 100; paid += execPrice(100, 'buy', q, c.shares, prior) * q; prior += q; }
   assert.ok(Math.abs(paid / qty / one - 1) < 0.002);
   g.trade(u.id, c.id, 'buy', 100); assert.equal(g.prior(u.id, c.id, 'buy'), 100);

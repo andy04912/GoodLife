@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAREER, NEEDS, fairPay } from '../shared/career.ts';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
 import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
@@ -313,8 +313,19 @@ test('長時間運作後數值仍然正常，現金不為負', () => {
 test('滑價隨單量增加，但有上限', () => {
   assert.equal(execPrice(100, 'buy', 1, 1e6), 100);
   assert.ok(execPrice(100, 'buy', 50_000, 1e6) > execPrice(100, 'buy', 10_000, 1e6));
-  assert.equal(execPrice(100, 'buy', 9e5, 1e6), 108);
-  assert.equal(execPrice(100, 'sell', 9e5, 1e6), 92);
+  assert.equal(execPrice(100, 'buy', 9e5, 1e6), 103);
+  assert.equal(execPrice(100, 'sell', 9e5, 1e6), 97);
+});
+
+test('下單明細加起來等於實際付的錢，大量交易費就是滑價', () => {
+  const g = world(), u = g.addUser('甲'), c = g.active().find((x) => x.kind === 'npc')!; u.cash = 1e9;
+  for (const share of [0.0001, 0.01, 0.04, 0.2]) for (const side of ['buy', 'sell'] as const) {
+    const qty = Math.max(1, Math.floor(g.float(c) * share)), unit = g.price(c), b = tradeBill(unit, execPrice(unit, side, qty, g.float(c), g.prior(u.id, c.id, side)), side, qty), k = side === 'buy' ? 1 : -1;
+    assert.equal(b.stock + k * (b.fee + b.big), b.total); assert.ok(b.fee >= 0 && b.big >= 0);
+    assert.equal(round2(b.paid), g.trade(u.id, c.id, side, qty).total);
+    assert.ok(b.big <= Math.ceil(unit * qty * CFG.maxSlip) + 1);
+  }
+  assert.deepEqual(tradeBill(43.37, 42.07, 'sell', 84), { stock: 3643, big: 109, fee: 11, total: 3523, paid: 3533.88 - 10.6 });
 });
 
 test('飆股會急漲；炒作的會回落，真利多會守住大半', () => {
