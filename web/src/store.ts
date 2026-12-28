@@ -53,8 +53,9 @@ export function setLow(low: boolean) {
 }
 
 let state: State = {
+  mega: null, megaDone: null,
   phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, mega: null, megaDone: null, preview: null, replay: null, low: recall('low') === '1', note: false,
+  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, preview: null, replay: null, low: recall('low') === '1', note: false,
 };
 const listeners = new Set<() => void>();
 export const get = () => state;
