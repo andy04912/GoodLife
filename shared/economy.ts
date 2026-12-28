@@ -11,7 +11,7 @@ export const CFG = {
   payout: 0.3, // 獲利發給股東的比例，其餘留在公司
   fee: 0.003,
   slip: 0.6, // 滑價＝slip × 成交股數／流通股數
-  maxSlip: 0.08,
+  maxSlip: 0.03, // 使用者 2026-12-29：8% 太重，最多扣 3%
   holdCap: 0.4, // 單一玩家最多持有流通股的比例
   peDays: 14, // 合理市值＝日獲利 × peDays
   salesRate: 34, // 每位業務每小時帶來的營收
@@ -208,6 +208,16 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
   const s = slipFor(qty + 2 * prior, float);
   return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
 };
+
+/**
+ * 下單前給玩家看的明細，全部是整數：stock ± fee ± big ＝ total，買進用加的，賣出用減的。
+ * big 是大量交易費，也就是滑價換成的錢；unit 是現在股價，deal 是含滑價的成交單價。
+ */
+export function tradeBill(unit: number, deal: number, side: 'buy' | 'sell', qty: number) {
+  const gross = round2(deal * qty), exact = round2(gross * CFG.fee), paid = side === 'buy' ? gross + exact : gross - exact;
+  const stock = Math.round(unit * qty), total = Math.round(paid), gap = Math.abs(total - stock), big = Math.min(gap, Math.round(Math.abs(deal - unit) * qty));
+  return { stock, big, fee: gap - big, total, paid };
+}
 
 export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * dtMs) / (halfLifeH * HOUR));
 
