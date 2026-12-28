@@ -13,10 +13,10 @@ import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate,
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
 import { createPush, type Post } from './push.ts';
-import { buyPass, cleanCode, finish, insure, sprint } from './shop.ts';
+import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
 import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
-import { GameError, broken, type Company, type Game, type LedgerRow, type User } from './game.ts';
+import { GameError, broken, nameKey, type Company, type Game, type LedgerRow, type User } from './game.ts';
 import { whyChanged, type Snap } from './why.ts';
 import type { Store } from './store.ts';
 
@@ -47,7 +47,6 @@ const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self
 const derive = promisify(scrypt) as (p: string, s: string, n: number) => Promise<Buffer>;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const sameText = (a: string, b: string) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
-const nameKey = (s: string) => s.normalize('NFKC').toLowerCase();
 
 export function createApp(game: Game, store: Store, opts: AppOptions) {
   const streams = new Map<ServerResponse, number>();
@@ -301,6 +300,16 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return row.user_id as number;
   }
 
+  /** 註冊與改名共用的暱稱檢查。 */
+  function cleanName(raw: unknown) {
+    const name = typeof raw === 'string' ? raw.trim() : '';
+    if (!/^[\p{L}\p{N}_\-. ]{2,10}$/u.test(name)) throw new GameError('暱稱要 2 到 10 個字，不能有特殊符號');
+    return name;
+  }
+  function needFree(name: string, self?: number) {
+    if ([...game.users.values()].some((u) => u.id !== self && nameKey(u.name) === nameKey(name))) throw new GameError('這個暱稱有人用了');
+  }
+
   async function register(req: IncomingMessage, res: ServerResponse, b: any) {
     const key = `reg:${clientIp(req)}`;
     guard(key, 30);
@@ -308,12 +317,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       fail(key);
       throw new GameError('邀請碼不對', 403);
     }
-    const name = typeof b.name === 'string' ? b.name.trim() : '';
-    if (!/^[\p{L}\p{N}_\-. ]{2,10}$/u.test(name)) throw new GameError('暱稱要 2 到 10 個字，不能有特殊符號');
+    const name = cleanName(b.name);
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 200) throw new GameError('密碼至少 8 個字');
     const salt = randomBytes(16).toString('hex'), hash = (await derive(b.password, salt, 32)).toString('hex');
     // 檢查與新增之間沒有 await，不會有兩個人同時搶到同一個名字
-    if ([...game.users.values()].some((u) => nameKey(u.name) === nameKey(name))) throw new GameError('這個暱稱有人用了');
+    needFree(name);
     const u = game.addUser(name), s = sessionFor(u.id);
     await store.commit(game, [
       { sql: 'INSERT INTO users (id, name_key, salt, hash, data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, nameKey(name), salt, hash, JSON.stringify(u)] },
@@ -343,11 +351,18 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return meView(row.id);
   }
 
+  /** 改玩家名稱：暱稱就是登入帳號，扣鑽、換名字、換帳號寫在同一筆交易。 */
+  async function rename(userId: number, raw: unknown) {
+    const name = cleanName(raw);
+    needFree(name, userId);
+    return act(userId, () => renameUser(game, userId, name), [{ sql: 'UPDATE users SET name_key = $2 WHERE id = $1', params: [userId, nameKey(name)] }]);
+  }
+
   // ───────── 路由 ─────────
 
-  const act = async (userId: number, fn: () => unknown) => {
+  const act = async (userId: number, fn: () => unknown, extra: Statement[] = []) => {
     const result = fn();
-    await store.commit(game);
+    await store.commit(game, extra);
     notify();
     return { result: result ?? null, me: meView(userId) };
   };
@@ -355,6 +370,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const actions: Record<string, (uid: number, b: any) => unknown> = {
     'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? '', b.logo),
     'studio/logo': (u, b) => void game.setLogo(u, b.logo),
+    'studio/rename': (u, b) => renameCompany(game, u, b.name),
     'studio/collect': (u) => game.collect(u),
     'studio/collect-all': (u) => game.collectAll(u),
     'studio/inject': (u, b) => game.inject(u, b.amount),
@@ -437,6 +453,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         res.setHeader('Set-Cookie', cookie('', 0));
         return {};
       }
+      if (path === 'user/rename') return rename(uid, b.name);
       if (path === 'shop/redeem') return redeem(uid, b.code);
       if (Object.hasOwn(actions, path)) return act(uid, () => game.at(b.at, () => actions[path]!(uid, b))); // at：對哪一間公司做
       throw new GameError('沒有這個功能', 404);
@@ -456,7 +473,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'worth': return worthHistory(uid, query.get('range') ?? '');
       case 'ranking': return {
         now: game.ranking(),
-        past: await store.db.query('SELECT week, rank, name, growth, networth FROM weeks WHERE rank <= 3 ORDER BY week DESC, rank LIMIT 24'),
+        past: (await store.db.query('SELECT week, rank, user_id, name, growth, networth FROM weeks WHERE rank <= 3 ORDER BY week DESC, rank LIMIT 24')).map(({ user_id, ...r }) => ({ ...r, name: game.users.get(user_id)?.name ?? r.name })), // 改過名的顯示現在的名字
         lord: game.meta.lord && { userId: game.meta.lord.id, name: game.users.get(game.meta.lord.id)?.name ?? '', since: game.meta.lord.since },
       };
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);

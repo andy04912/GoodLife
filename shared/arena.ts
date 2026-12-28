@@ -126,7 +126,7 @@ export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity
 // ───────── 鑽石 ─────────
 
 /** 鑽石價。 */
-export const GEMS = { pass: 300, sprint: 30, finish: 20, insure: 80, donate: 30 };
+export const GEMS = { pass: 300, sprint: 30, finish: 20, insure: 80, donate: 30, rename: 10 };
 /** 每天最多用幾次。 */
 export const GEM_DAILY = { ad: 1, donate: 1, sprint: 2, finish: 3, insure: 1, pass: 1 } as const;
 export const SHOP = { passMs: 30 * DAY, passBonus: 0.2, passHours: 6, sprintPct: 0.3, sprintHours: 4, gems: 5 };

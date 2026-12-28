@@ -18,6 +18,7 @@ import { PersonFace, TalentFace } from './Emblem.tsx';
 import { ARENA } from '../../shared/arena.ts';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
+import { renameCompany } from './Rename.tsx';
 import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
@@ -86,7 +87,7 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
   const now = useStore((x) => x.now), heat = useStore((x) => x.heat?.[s.industry] ?? 0), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
   return (
     <section className="overview">
-      <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) report('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><b>{s.name}</b><small>{INDUSTRIES[s.industry].name}・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
+      <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) report('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><button className="link myname" aria-label="改公司名稱" onClick={() => renameCompany(s)}>{s.name}<i aria-hidden="true">✎</i></button><small>{INDUSTRIES[s.industry].name}・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd className="minus">−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd>{net >= 0 ? '+' : '−'}{int(Math.abs(net))}</dd></div></dl>
       <div className="vitals"><button onClick={() => jump('.brandcard')}><small>公司形象</small><b><span className={s.brand < 40 ? 'fail' : ''}>{Math.round(s.brand)}</span><em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => jump('.hourscard')}><small>員工疲勞</small><b><span className={s.tired > 65 ? 'fail' : ''}>{Math.round(s.tired)}</span><em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button></div>
