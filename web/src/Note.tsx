@@ -41,28 +41,38 @@ function Frame({ memo, onMemo, where, count }: { memo: boolean; onMemo: () => vo
   );
 }
 
+/** 開著會議紀錄時重新整理（遊戲更新時會自己發生），回來還是會議紀錄。 */
+const wasOpen = () => { try { return sessionStorage.getItem('memo-open') === '1'; } catch { return false; } };
+const keepOpen = (on: boolean) => { try { sessionStorage.setItem('memo-open', on ? '1' : '0'); } catch { /* 記不住就算了 */ } };
+
 export function NoteSkin() {
-  const [memo, setMemo] = useState(false), [text, setText] = useState(() => recall('memo') ?? sample()), box = useRef<HTMLDialogElement>(null), online = useStore((s) => s.online);
+  const [memo, setMemo] = useState(wasOpen), [text, setText] = useState(() => recall('memo') ?? sample()), box = useRef<HTMLDialogElement>(null), online = useStore((s) => s.online);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.repeat) return;
+      if (e.key !== 'Escape' || e.isComposing) return;
       e.preventDefault(); e.stopImmediatePropagation(); // 不要讓遊戲的視窗也跟著關掉，回來時才會停在原本的地方
-      setMemo((x) => !x);
+      if (!e.repeat) setMemo((x) => !x); // 按住不放也不會跳回來
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle('memo', memo);
-    if (memo) { box.current!.showModal(); box.current!.querySelector('textarea')!.focus(); }
-    return () => document.documentElement.classList.remove('memo');
+    keepOpen(memo);
+    if (!memo) return;
+    const d = box.current!, input = d.querySelector('textarea')!;
+    d.showModal(); input.focus();
+    // 這時遊戲又跳出視窗的話，會議紀錄要搶回最上層，不然不能打字
+    const watch = new MutationObserver((list) => { if (!list.some((m) => m.target !== d && (m.target as HTMLDialogElement).open)) return; const at = input.selectionStart; d.close(); d.showModal(); input.focus(); input.setSelectionRange(at, at); });
+    watch.observe(document.getElementById('root')!, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => { watch.disconnect(); document.documentElement.classList.remove('memo'); };
   }, [memo]);
   const flip = () => setMemo((x) => !x), lines = text.split('\n').length;
   return (
     <>
       <div className="np"><Frame memo={false} onMemo={flip} where={online ? '第 1 行，第 1 欄' : '連線中斷，重新連接中…'} count={1284} /></div>
       {memo && createPortal(
-        <dialog ref={box} className="np np-memo" aria-label="會議紀錄" onCancel={(e) => { e.preventDefault(); setMemo(false); }}>
+        <dialog ref={box} className="np np-memo" aria-label="會議紀錄" onCancel={(e) => e.preventDefault()}>
           <Frame memo onMemo={flip} where={`第 ${lines} 行，第 1 欄`} count={text.length} />
           <textarea aria-label="會議紀錄內容" spellCheck={false} value={text} onChange={(e) => { setText(e.target.value); remember('memo', e.target.value); }} />
         </dialog>, document.body)}

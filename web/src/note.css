@@ -35,9 +35,9 @@ body{background:#fff!important;font-weight:400!important}
 .app :is(.cta,.chip,.link,.seg button,.wages>button,.ranges button),dialog :is(.cta,.chip,.link){border:0!important;padding:1px 4px!important;min-height:25px!important;height:auto!important;width:auto!important;font-size:14.5px!important;color:var(--go)!important;white-space:nowrap}.app :is(.cta,.chip,.link) *,dialog .cta *{color:inherit!important;font-size:inherit!important;display:inline!important}
 :is(.cta,.chip,.link,.ranges button)::before{content:'['}:is(.cta,.chip,.link,.ranges button)::after{content:']'}
 .app :is(.cta,.chip,.link):hover{text-decoration:underline}.app :is(.cta,.chip):disabled{color:#999!important}
-.seg{padding:0!important;justify-content:start}.seg button{flex:none!important;padding-right:16px!important}.app .seg [aria-pressed=true],.app .wages [aria-current]{color:#1a1a1a!important;text-decoration:underline;text-underline-offset:4px}
+.seg{padding:0!important;justify-content:start}.seg button{flex:none!important;padding-right:16px!important}.app .seg [aria-pressed=true],.app .ranges [aria-pressed=true],.app .wages [aria-current]{color:#1a1a1a!important;text-decoration:underline;text-underline-offset:4px}
 .alarm{padding:2px 0!important;margin:0!important;color:#b3423a!important}.alarm::before{content:'! '}
-.harvest{position:static!important;margin:0!important}
+.app .harvest{position:sticky!important;bottom:-30px!important;margin:0 0 -30px!important;padding:8px 0!important;background:#fff!important}
 .info{grid-template-columns:minmax(0,1fr) auto!important}
 dialog.modal{background:#fff!important;border:1px solid #bbb!important;box-shadow:0 12px 40px rgb(0 0 0/.22)!important;border-radius:8px!important}dialog::backdrop{background:rgb(0 0 0/.08)!important;backdrop-filter:none!important}dialog .acts{justify-content:start}
 .app .legend>span{display:block!important}.app .legend b{font-size:15px!important}
@@ -91,4 +91,20 @@ dialog .acts,.away .endbar{background:#fff!important;border-top:1px solid #e4e4e
 /* 教學固定在左下，用虛線框出要按的地方 */
 .app .ring{border:1px dashed #0b57a4!important}
 .app .coach{transform:none!important;left:22px!important;right:auto!important;top:auto!important;bottom:44px!important;width:330px!important}
+/* 能按但沒有方括號的，也要看得出來 */
+.app :is(.move b,.chips button span,.combo button,.quick button,.purse .more2,.whybtn,.hirebig b,.firms .add,.firms .add *,.betatip em,.card.mine em,.more3,.sidehead b,.todos li b,.stocks b,.moves b){color:var(--go)!important}
+.app .hud :is(.gembtn,.gembtn *,.helpbtn){color:var(--go)!important}
+.app .chips button small{color:#6a6a6a!important}
+.app .firms [aria-pressed=true]>span{text-decoration:underline;text-underline-offset:4px}
+.plot .area{fill:none!important}
+.app:has(.blackswan) .toasts{bottom:240px!important}
+:focus-visible{outline:1px dotted #1a1a1a!important;outline-offset:2px}.np-memo textarea:focus-visible{outline:0!important}
+/* 視窗很窄（貼半邊螢幕）：摘要移到上面，頁籤留在面板頂端 */
+@media (max-width:960px){
+  .app .hud{left:16px!important;right:16px!important;top:86px!important;width:auto!important;display:block!important}.app .hud .purse{display:flex!important;gap:4px 18px!important;flex-wrap:wrap;align-items:baseline;border:0!important;padding:0 0 4px!important}.purse::after{display:none!important}.hud .strip .gembtn{margin:0!important}.hud .strip .helpbtn{position:static!important}
+  .app .panel:not(.auth){left:0!important;top:calc(var(--hud,170px) + 8px)!important;border-left:0!important;border-top:1px solid #e5e5e5!important}.app .grip{display:none!important}
+  .app .panel nav{order:0!important;background:none!important}.app .panel nav button{display:block!important}.app .auth{top:79px!important;right:auto!important;bottom:28px!important}
+  .app .body{padding:10px 16px 30px!important}
+  .app .harvest{position:static!important;margin:0!important}
+}
 }

@@ -10,7 +10,7 @@ import { Facts2 } from './Table.tsx';
 /** 網址後面的 #invite=邀請碼。放在 # 後面，不會傳到伺服器或留在紀錄裡。 */
 export let invited = new URLSearchParams(location.hash.slice(1)).get('invite') ?? '';
 /** 登入後就忘掉，登出時才會回到登入畫面。 */
-export const forgetInvite = () => { if (!invited) return; invited = ''; history.replaceState(null, '', location.pathname); };
+export const forgetInvite = () => { if (!invited) return; invited = ''; const hash = new URLSearchParams(location.hash.slice(1)); hash.delete('invite'); const rest = hash.toString(); history.replaceState(null, '', location.pathname + (rest && `#${rest}`)); };
 
 const dateOf = (t: number) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 const ending = () => (BETA.ends === null ? '還沒決定，會先公告' : dateOf(BETA.ends));

@@ -1,5 +1,5 @@
 // 讓遊戲可以安裝到主畫面。遊戲本身一定要連線，所以只快取不會變的檔案；資料與即時推播完全不經過這裡。
-const CACHE = 'good-life-__BUILD__', SHELL = ['/offline.html', '/offline.js', '/logo.svg'];
+const CACHE = 'good-life-__BUILD__', SHELL = ['/offline.html', '/offline.js', '/logo.svg', '/skin.js', '/note.svg'];
 addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => skipWaiting())));
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => clients.claim())));
 addEventListener('fetch', (e) => {

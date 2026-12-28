@@ -43,6 +43,8 @@ interface State {
 /** 只記在這台裝置的偏好；無痕模式讀不到時當作沒有。 */
 export function recall(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 export function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* 記不住就算了 */ } }
+/** 分頁標題；記事本外觀不能出現遊戲名稱。 */
+export const pageTitle = () => (state.note ? '工作紀錄.txt' : '股得人生 Good Life');
 export function setLow(low: boolean) {
   remember('low', low ? '1' : '0');
   set({ low });
@@ -234,11 +236,11 @@ function onNews(n: NewsView) {
     if (n.kind === 'bust' && state.me?.holdings.some((h) => h.companyId === n.companyId)) toast(`${n.text}。你的持股歸零了`, true);
     if (n.kind === 'surge' || n.kind === 'crisis') toast(n.text, false, n.companyId ?? undefined);
     // 分頁在背景時，用標題提醒重大消息
-    if (document.hidden && (n.kind === 'surge' || n.kind === 'swan')) document.title = `${n.tone === 'up' ? '▲' : '▼'} ${n.text}`;
+    if (document.hidden && !state.note && (n.kind === 'surge' || n.kind === 'swan')) document.title = `${n.tone === 'up' ? '▲' : '▼'} ${n.text}`;
     for (const l of newsListeners) l(n);
 }
 setInterval(() => { if (state.phase === 'ready' && !document.hidden) void refreshMe(); }, 30_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = '股得人生 Good Life'; if (!document.hidden && state.phase === 'ready') { void refreshMe(); if (Date.now() - lastTick > 5000) connect(); } }); // 手機把遊戲凍結在背景時連線會默默斷掉，切回來就重新接上
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = pageTitle(); if (!document.hidden && state.phase === 'ready') { void refreshMe(); if (Date.now() - lastTick > 5000) connect(); } }); // 手機把遊戲凍結在背景時連線會默默斷掉，切回來就重新接上
 
 // ───────── 由即時股價推算的數字 ─────────
 
