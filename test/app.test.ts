@@ -105,7 +105,10 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   const soon = (await c.get('market')).data;
   assert.deepEqual(Object.keys(soon.mega).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']);
   assert.equal(soon.megaDone, null); assert.equal('nextMega' in soon, false);
-  game.meta.mega = null;
+  // 結果只在跑馬燈留 10 分鐘
+  const { now } = game.meta, after = async (minutes: number) => { game.meta.megaDone = { ...game.meta.mega!, at: now - minutes * 60_000, hit: true, move: 0.1, from: 1, to: 1.1 }; return (await c.get('market')).data.megaDone; };
+  assert.ok(await after(9.9)); assert.equal(await after(10), null);
+  game.meta.megaDone = null; game.meta.mega = null;
 });
 
 test('四種時間範圍都有走勢資料', async () => {
