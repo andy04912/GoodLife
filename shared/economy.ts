@@ -116,7 +116,7 @@ export type StockStyle = 'steady' | 'middle' | 'wild';
 export const styleOf = (i: IndustryId): StockStyle => (INDUSTRIES[i].vol < 0.05 ? 'steady' : INDUSTRIES[i].vol < 0.07 ? 'middle' : 'wild');
 export const INDUSTRY_IDS = Object.keys(INDUSTRIES) as IndustryId[];
 
-/** 開第二間公司時的相關產業加成（尚未開放）。 */
+/** 相關產業：成立集團後，這兩種公司互相加成比較多。 */
 export const SYNERGY: { pair: [IndustryId, IndustryId]; bonus: number; why: string }[] = [
   { pair: ['food', 'farm'], bonus: 0.12, why: '自己種、自己煮、自己誇好吃' },
   { pair: ['tech', 'bio'], bonus: 0.12, why: '運算加速新藥研發' },

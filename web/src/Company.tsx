@@ -5,6 +5,7 @@ import {
   CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
 } from '../../shared/economy.ts';
+import { GROUP, groupMax, groupParts, synergyOf } from '../../shared/arena.ts';
 import { coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Todos } from './Decide.tsx';
@@ -23,9 +24,26 @@ import { Facts2, Points } from './Table.tsx';
 import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
 import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
+const plus = (x: number) => `+${Math.round(x * 1000) / 10}%`;
+/** 選好產業後，逐間列出新公司會拿到多少加成。 */
+function Synergy({ industry }: { industry: IndustryId }) {
+  const firms = useStore((s) => s.me!.studios), group = useStore((s) => s.me!.group), parts = groupParts(industry, firms);
+  return (
+    <div className="says">開{INDUSTRIES[industry].name}，新公司的營收加成
+      <Facts2 rows={[
+        ...firms.map((c, i): [string, string] => [`跟「${c.name}」`, parts[i] ? plus(parts[i]) : `同產業只算 ${GROUP.sameMax} 間`]),
+        ['合計最多', firms.length > 1 && plus(groupMax(industry, firms))],
+        ['什麼時候有', group ? '開張就有' : `成立集團後（${int(GROUP.cost)}）`],
+        ['原本的公司', '新公司變大，才會跟著加'],
+      ]} />
+    </div>
+  );
+}
+
 export function Founding() {
-  const heat = useStore((s) => s.heat)!, count = useStore((s) => s.me!.studios.length), fee = useStore((s) => s.me!.slotFee ?? 0), cash = useStore((s) => s.me!.cash);
-  const [industry, setIndustry] = useState<IndustryId>('food'), [name, setName] = useState(''), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Logo | null>(null), logo = picked ?? defaultLogo('', industry, 0);
+  const heat = useStore((s) => s.heat)!, count = useStore((s) => s.me!.studios.length), fee = useStore((s) => s.me!.slotFee ?? 0), cash = useStore((s) => s.me!.cash), firms = useStore((s) => s.me!.studios), group = useStore((s) => s.me!.group);
+  const gain = (id: IndustryId) => groupMax(id, firms), order = firms.length ? [...INDUSTRY_IDS].sort((a, b) => gain(b) - gain(a)) : INDUSTRY_IDS, best = gain(order[0]!); // 加成高的排前面
+  const [industry, setIndustry] = useState<IndustryId>(firms.length ? order[0]! : 'food'), [name, setName] = useState(''), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Logo | null>(null), logo = picked ?? defaultLogo('', industry, 0);
   useEffect(() => { set({ preview: { name: name.trim(), industry, logo } }); return () => set({ preview: null }); }, [name, industry, picked]);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -44,10 +62,12 @@ export function Founding() {
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
       <fieldset><legend>選一個產業，開張後不能換</legend>
-        <div className="industries">{INDUSTRY_IDS.map((id) => (
-          <label key={id}><input type="radio" name="industry" checked={industry === id} onChange={() => setIndustry(id)} /><b>{INDUSTRIES[id].name}</b><small>{INDUSTRIES[id].trait}</small><small className="now"><HeatBar z={heat[id]} />{HEAT[heatLevel(heat[id])]}</small></label>
+        {count > 0 && <p className="hint">{group ? '＋% 是新公司最多能拿到的營收加成' : '＋% 是成立集團後，新公司最多能拿到的營收加成'}</p>}
+        <div className="industries">{order.map((id) => (
+          <label key={id}><input type="radio" name="industry" checked={industry === id} onChange={() => setIndustry(id)} /><b>{INDUSTRIES[id].name}</b>{count > 0 && <span className="addon"><em>{plus(gain(id))}</em>{gain(id) === best && <i>推薦</i>}</span>}{firms.filter((c) => c.industry !== id && synergyOf(id, c.industry) > GROUP.other).map((c) => <small key={c.id} className="pal">搭「{c.name}」</small>)}<small>{INDUSTRIES[id].trait}</small><small className="now"><HeatBar z={heat[id]} />{HEAT[heatLevel(heat[id])]}</small></label>
         ))}</div>
       </fieldset>
+      {count > 0 && <Synergy industry={industry} />}
       <button className="cta big" disabled={busy || cash < fee}>{cash < fee ? `還差 ${int(fee - cash)}` : count ? `投入 ${int(fee)}，開張` : '開張'}</button>
     </form>
   );

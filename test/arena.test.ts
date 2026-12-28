@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SLOTS, adCost, dogBonus, favorOf, openingCash } from '../shared/arena.ts';
+import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
@@ -137,6 +137,17 @@ test('兩間公司都有貓主任，離線兩天各自自動收成，伺服器�
   g.advance(g.meta.now + 2 * DAY);
   assert.ok(c.totalProfit > 0 && d.totalProfit > 0);
   assert.equal(g.studiosOf(u.id).filter((x) => x.offer).length <= 1 && !d.offer, true, '只有第一間會遇到突發事件');
+});
+
+test('開新公司前看到的加成，跟成立集團後真的拿到的一樣', () => {
+  const g = world(), { u, c } = boss(g, '甲');
+  assert.equal(c.industry, 'food');
+  assert.deepEqual([groupMax('farm', [c]), groupMax('energy', [c]), groupMax('food', [c]), groupMax('bio', [c])], [0.12, 0.08, 0.06, 0.03]);
+  assert.deepEqual(groupParts('food', [c, c, c]), [0.06, 0.06, 0], '同產業只算兩間');
+  assert.equal(groupMax('farm', [c, c, { industry: 'ship' }]), GROUP.cap, '有上限');
+  const d = g.found(u.id, '第二間', 'energy');
+  money.setGroup(g, u.id, '甲集團', c.logo);
+  assert.equal(money.groupBonus(g, d), groupMax('energy', [c]));
 });
 
 test('集團綜效：要成立集團才有，規模太小的子公司沒有用', () => {
