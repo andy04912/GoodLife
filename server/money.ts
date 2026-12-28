@@ -120,8 +120,10 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
 
 /** 用現在這批人馬估的價值；賣掉前先把人才叫回家，估價會立刻跟著掉。 */
 const present = (g: Game, c: Company) => Math.max(0, g.fairValue({ ...c, ema: Math.min(c.ema, g.steady(c)) }));
-/** 老闆全部股份的成交價：現價、24 小時均價與目前人馬的價值取最低。不能自己喊價，免得用高價或低價送錢。 */
-export const salePrice = (g: Game, c: Company) => round2(c.founderShares * Math.min(g.price(c), g.average(c), present(g, c) / c.shares));
+/** 老闆的股份每股賣多少：現價、24 小時均價與目前人馬的價值取最低。賣公司和套現都用這個。 */
+export const ownerPrice = (g: Game, c: Company) => Math.min(g.price(c), g.average(c), present(g, c) / c.shares);
+/** 老闆全部股份的成交價。不能自己喊價，免得用高價或低價送錢。 */
+export const salePrice = (g: Game, c: Company) => round2(c.founderShares * ownerPrice(g, c));
 function needSellable(g: Game, c: Company) {
   need(c.status === 'listed', '上市的公司才能賣');
   need(g.meta.now - c.listedAt >= DEAL.listedMs, '上市滿 7 天才能賣');
@@ -208,12 +210,13 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
   need(!c.debtUntil && !c.callUntil, '負債或被催收中不能套現');
   need(!c.forSale && !g.meta.battles.some((b) => b.companyId === c.id), '掛牌出售或經營權大戰期間不能套現');
   need(g.meta.now - c.dealAt >= DEAL.lockMs, '剛接手的公司 3 天後才能套現');
-  const n = Math.floor(c.shares * pct), price = Math.min(g.price(c), g.average(c));
+  const n = Math.floor(c.shares * pct), price = ownerPrice(g, c);
+  need(price > 0, '公司現在不值錢，沒有人要買');
   need((c.founderShares - n) / c.shares >= CFG.founderFloor, `賣完持股會低於 ${CFG.founderFloor * 100}%`);
   const got = round2(n * price * (1 - CASHOUT.tax));
   c.founderShares -= n;
   c.tally.mine += got;
-  g.credit(userId, got, 'sold', c, n, price);
+  g.credit(userId, got, 'sold', c, n, round2(price));
   g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${Math.round(pct * 100)}% 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
   g.touchCompany(c);
   return { got, ownership: c.founderShares / c.shares };

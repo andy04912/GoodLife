@@ -542,6 +542,14 @@ test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不�
   c.dealAt = g.meta.now - 3 * DAY + 1; throws(() => money.cashOut(g, u.id, 0.05), /剛接手的公司 3 天後/);
   c.dealAt = g.meta.now - 3 * DAY; money.cashOut(g, u.id, 0.05);
 });
+test('套現的價格跟賣公司一樣：先讓員工離開再套現，拿到的錢會跟著變少', () => {
+  const g = world(), { u, c } = boss(g, '甲'), full = money.ownerPrice(g, c);
+  c.people = c.people.slice(0, 5); g.recount(c);
+  const now = money.ownerPrice(g, c), n = Math.floor(c.shares * 0.1);
+  assert.ok(now < full * 0.8 && now < Math.min(g.price(c), g.average(c)), `${full} → ${now}`);
+  assert.equal(money.cashOut(g, u.id, 0.1).got, round2(n * now * 0.95));
+  c.loan = 1e9; throws(() => money.cashOut(g, u.id, 0.1), /不值錢/);
+});
 test('同名的加成重新計時，不會疊加；負債時不能借錢；保底選項不會標成會負債', () => {
   const g = world(), { u, c } = boss(g, '甲');
   g.addBuff(c, '搶到對手的客人', 0.1, 12); g.addBuff(c, '搶到對手的客人', 0.1, 12);

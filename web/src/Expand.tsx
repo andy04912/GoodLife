@@ -60,7 +60,7 @@ export function Expand() {
 
 /** 老闆套現：賣自己的股份換個人現金，才有本錢買別人的公司。 */
 function CashOut({ s }: { s: StudioView }) {
-  const now = useStore((x) => x.now), [want, setPct] = useState(10), wait = s.cashAt - now, most = Math.min(CASHOUT.max * 100, Math.floor((s.ownership - CFG.founderFloor) * 100 + 1e-6)), pct = Math.min(want, most), got = s.issue * (pct / 100) * (1 - CASHOUT.tax), left = s.ownership - pct / 100, low = left < 0.5;
+  const now = useStore((x) => x.now), [want, setPct] = useState(10), wait = s.cashAt - now, most = Math.min(CASHOUT.max * 100, Math.floor((s.ownership - CFG.founderFloor) * 100 + 1e-6)), pct = Math.min(want, most), got = s.cashValue * (pct / 100) * (1 - CASHOUT.tax), left = s.ownership - pct / 100, low = left < 0.5;
   const sell = async () => {
     if (!await ask({ title: `賣掉 ${pct}% 股份套現？`, danger: low, yes: '套現', lines: [{ text: `個人現金約 +${int(got)}（已扣 5% 稅）`, tone: 'up' }, { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(left * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, { text: '之後的分紅會變少，全城都會知道', tone: 'down' }] })) return;
     const r = await act<{ got: number }>('studio/cashout', { pct: pct / 100 });
