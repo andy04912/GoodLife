@@ -20,7 +20,6 @@ const wait = (ms) => p.waitForTimeout(ms), tab = (n) => p.click(`.panel nav butt
 const until = async (f, what) => { for (let i = 0; i < 40; i++) { if (f(await me())) return; await wait(200); } throw new Error(`等不到：${what}`); }, same = (a, x, what) => { if (a !== x) throw new Error(`${what}：${a} ≠ ${x}`); };
 const yes = () => p.click('.modal .acts .cta:last-child'), ok = async () => { await p.click('.modal .acts.one .cta'); await p.waitForSelector('.modal', { state: 'detached' }); }, amount = async (n) => { await p.fill('.amount input', String(n)); await p.click('.amount .acts .cta:last-child'); };
 const ok2 = async () => { await p.locator('.modal').last().locator('.acts .cta').last().click(); await p.locator('.modal').last().locator('.acts .ghost').click(); await p.waitForSelector('.modal', { state: 'detached' }); };
-// 自製下拉選單：點開、選一項
 const visit = async (name) => { await tab(5); await tab(3); await p.locator(`.stocks button:has-text("${name}")`).first().click(); await p.waitForSelector('.strike'); };
 const login = async (name, keep = false) => { await p.waitForSelector('.auth'); await p.fill('[name=name]', name); await p.fill('[name=password]', 'password-1'); await p.click('.auth .cta'); await p.waitForSelector('.panel nav'); await wait(800); if (!keep && await p.locator('.away').count()) await p.click('.away .endbar .cta'); };
 // 結果小視窗會蓋住畫面：聽到什麼先記下來，再按「好」
