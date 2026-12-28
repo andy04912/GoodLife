@@ -28,9 +28,9 @@ function track(el: HTMLElement, t: Track): () => void {
   return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', up); el.removeEventListener('touchcancel', stop); };
 }
 
-/** 這些地方自己要用到左右滑：拉桿、輸入框、走勢圖、可以橫向捲動的清單。 */
+/** 這些地方自己要用到左右滑：拉桿、輸入框、走勢圖、下拉選單、可以橫向捲動的清單。 */
 function busy(from: EventTarget | null, root: HTMLElement) {
-  for (let e = from instanceof Element ? from : null; e && e !== root; e = e.parentElement) if (e.matches('input, select, textarea, .plot') || (e.scrollWidth > e.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(e).overflowX))) return true;
+  for (let e = from instanceof Element ? from : null; e && e !== root; e = e.parentElement) if (e.matches('input, textarea, .plot, .picklist') || (e.scrollWidth > e.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(e).overflowX))) return true;
   return false;
 }
 const narrow = () => innerWidth <= 960;
