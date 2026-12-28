@@ -155,7 +155,7 @@ function ready(g: Game, userId: number, p: Pro) {
   const u = g.user(userId), c = g.ownStudio(userId);
   need(p.owner !== userId, '他已經是你的人了');
   need(!holds(g, userId, p.talent), `你已經有一位${nameOf(p)}了`);
-  need(!g.shielded(u), '保護期間不能找別人的員工');
+  need(p.owner === null || !g.shielded(u), '保護期間不能挖其他玩家的員工'); // 找工作的人、電腦公司的人都可以找，不然新人一個都請不到
   need(p.rest <= g.meta.now, '他想先休息，還不找工作');
   need(!p.eye || p.eye.user === userId, '他正在跟別家公司談');
   return { u, c };

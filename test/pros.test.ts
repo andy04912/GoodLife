@@ -1,7 +1,6 @@
 // 人才池：六種狀態、直接談、公開搶人、挖角、強制收買、挑撥、離職、升星。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ARENA } from '../shared/arena.ts';
 import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, signingOf, starOf, wantsOf } from '../shared/career.ts';
 import { DAY, HOUR, INDUSTRY_IDS, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
@@ -14,7 +13,7 @@ const throws = (fn: () => unknown, msg: RegExp) => assert.throws(fn, (e) => e in
 const world = (seed = 1) => { const g = new Game(makeRng(seed)); g.seed(Date.UTC(2026, 11, 23, 4), 2 * HOUR); return g; };
 function boss(g: Game, name: string, floors = 8) {
   const u = g.addUser(name), c = g.found(u.id, `${name}公司`, 'food');
-  c.floors = floors;
+  c.floors = floors; u.createdAt -= 30 * DAY; // 不在新人保護期
   for (let i = 0; i < 20; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
   g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; c.brand = 90; c.nextTrouble = Infinity; u.purse = u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
   return { u, c };
@@ -105,9 +104,8 @@ test('挖角：條件比現在好才會走，原老闆可以加薪留人，也�
   assert.equal(x.owner, c.u.id); assert.ok(x.pay <= pros.guardLimit(g, x) * 1.01);
 });
 
-test('有合約、剛到職、鎖定、保護期、已經有同一位：都不能挖', (t) => {
-  const old = ARENA.rookieMs; ARENA.rookieMs = 3 * DAY; t.after(() => { ARENA.rookieMs = old; });
-  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), n = boss(g, '新手'); for (const x of [a, b]) x.u.createdAt -= 30 * DAY;
+test('有合約、剛到職、鎖定、保護期、已經有同一位：都不能挖', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), n = boss(g, '新手'); n.u.createdAt = g.meta.now;
   const p = stage(g, 'million', a.c); throws(() => pros.offer(g, b.u.id, p.id, 500), /還有合約/); throws(() => pros.offer(g, a.u.id, p.id, 500), /已經是你的人/);
   Object.assign(p, { term: 0, since: g.meta.now }); throws(() => pros.offer(g, b.u.id, p.id, 500), /剛到職/); p.since = 0;
   pros.toggleLock(g, a.u.id, p.id); throws(() => pros.offer(g, b.u.id, p.id, 500), /鎖定/); throws(() => pros.buyout(g, b.u.id, p.id), /鎖定/); pros.toggleLock(g, a.u.id, p.id);
@@ -176,4 +174,13 @@ test('新公司一定找得到划算的人，照推薦簽下來會賺更多', ()
     const g = world(seed), u = g.addUser('新手'), c = g.found(u.id, '小店', INDUSTRY_IDS[seed % 8]!); g.hire(u.id, 'sales', true); g.advance(g.meta.now + 60_000);
     const ids = pros.bestPicks(g, u, c).map((p) => p.id), before = g.rate(c); assert.ok(ids.length > 0, `種子 ${seed}`); pros.signMany(g, u.id, ids); assert.ok(g.rate(c) > before);
   }
+});
+
+test('新人保護期：找工作的人和電腦公司的人都請得到，只有其他玩家的人不能挖', () => {
+  const g = world(), a = boss(g, '甲'), n = boss(g, '新手'); n.u.createdAt = g.meta.now; assert.ok(g.shielded(n.u));
+  const free = stage(g, 'phone'); pros.sign(g, n.u.id, free.id, pros.askFor(g, n.u, free)); assert.equal(free.owner, n.u.id, '直接簽得到');
+  const star = stage(g, 'engineer'); pros.offer(g, n.u.id, star.id, pros.fairFor(g, n.u, star) * 1.5); assert.equal(star.contest!.offers.length, 1, '可以公開搶');
+  const npc = g.active().find((c) => c.kind === 'npc')!, theirs = stage(g, 'connector'); Object.assign(theirs, { at: npc.id, owner: null, term: 0, since: 0 }); pros.offer(g, n.u.id, theirs.id, 100); assert.equal(theirs.contest!.offers.length, 1, '電腦公司的人可以挖');
+  const held = stage(g, 'million', a.c, { term: 0 }); for (const f of [() => pros.offer(g, n.u.id, held.id, 500), () => pros.buyout(g, n.u.id, held.id), () => pros.stir(g, n.u.id, held.id)]) throws(f, /保護期間不能挖其他玩家的員工/);
+  Object.assign(held, { quit: 30, contest: { why: 'quit', until: g.meta.now + HOUR, offers: [] } }); throws(() => pros.offer(g, n.u.id, held.id, 500), /保護期間不能挖其他玩家的員工/);
 });

@@ -297,7 +297,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   async function register(req: IncomingMessage, res: ServerResponse, b: any) {
     const key = `reg:${clientIp(req)}`;
-    guard(key);
+    guard(key, 30);
     if (typeof b.invite !== 'string' || !sameText(b.invite.trim(), opts.inviteCode)) {
       fail(key);
       throw new GameError('邀請碼不對', 403);
@@ -319,16 +319,18 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
 
   async function login(req: IncomingMessage, res: ServerResponse, b: any) {
     if (typeof b.name !== 'string' || typeof b.password !== 'string' || b.password.length > 200) throw new GameError('請輸入暱稱和密碼');
-    const id = nameKey(b.name.trim()), keys = [`ip:${clientIp(req)}`, `name:${id}`];
+    const id = nameKey(b.name.trim()), ip = clientIp(req), keys = [`ip:${ip}:${id}`, `name:${id}`, `ip:${ip}`];
+    // 同一個辦公室的人共用一個 IP：一個人打錯密碼，不能讓其他人也登不進來
     guard(keys[0]!);
     guard(keys[1]!, 60);
+    guard(keys[2]!, 60);
     const row = (await store.db.query('SELECT id, salt, hash FROM users WHERE name_key = $1', [id]))[0];
     const hash = await derive(b.password, row?.salt ?? 'x', 32);
     if (!row || !timingSafeEqual(hash, Buffer.from(row.hash, 'hex'))) {
       keys.forEach(fail);
       throw new GameError('暱稱或密碼不對', 401);
     }
-    keys.forEach((k) => failures.delete(k));
+    keys.slice(0, 2).forEach((k) => failures.delete(k));
     const s = sessionFor(row.id);
     await store.db.query(s.statement.sql, s.statement.params);
     res.setHeader('Set-Cookie', s.cookie);

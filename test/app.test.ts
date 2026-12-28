@@ -180,6 +180,12 @@ test('連續輸錯密碼會被暫時鎖住', async () => {
   assert.equal(last, 429);
 });
 
+test('同一個辦公室共用 IP：一個人打錯密碼，不會害別人也登不進來', async () => {
+  await join('同事甲');
+  for (let i = 0; i < 12; i++) await client().post('login', { name: '打錯的人', password: 'x' });
+  assert.equal((await client().post('login', { name: '同事甲', password: 'password-1' })).status, 200);
+});
+
 test('公司紀錄只看得到自己的；市場清單與自己的公司都帶標誌', async () => {
   const a = await join('紀錄甲'), b = await join('紀錄乙');
   await a.post('studio/found', { name: '紀錄公司', industry: 'food', logo: { i: 'cat', c: 3, s: 1 } });
@@ -252,7 +258,7 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.query(`UPDATE users SET data = jsonb_set(data, '{stats}', (data->'stats') - 'poach' - 'ad')`);
   for (const k of ['loan', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs', 'tally', 'brand', 'tired', 'hours', 'brandAt', 'trouble', 'nextTrouble', 'troubled', 'slack', 'due', 'leaving']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
   await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
-  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'pros' - 'gov' - 'ads' - 'pacts' - 'battles' - 'claims' - 'audits' - 'serial')`);
+  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'pros' - 'gov' - 'ads' - 'pacts' - 'battles' - 'claims' - 'audits' - 'serial') WHERE key = 'game'`);
   const g2 = await new Store(d2).load(Date.now(), makeRng(4)), u2 = g2.user(u.id);
   assert.equal(u2.stats.poach, 0); assert.equal(u2.safeUntil, 0);
   g2.advance(Date.now() + 6 * HOUR);
@@ -263,3 +269,19 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.close();
 });
 
+test('換季：帳號與進度全部清空重來，舊資料留在 season_1；重開機或退回舊版都不會再清一次', async () => {
+  const d = await openEmbedded(), now = Date.now(), s = new Store(d), g = await s.load(now, makeRng(3), 1), u = g.addUser('封測玩家');
+  g.found(u.id, '封測公司', 'food'); g.trade(u.id, 1, 'buy', 5);
+  await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }, { sql: `INSERT INTO sessions VALUES ('t', $1, $2)`, params: [u.id, now + DAY] }], true);
+  await d.query(`DELETE FROM meta WHERE key = 'season'`); // 正式站現在的存檔還沒有記季數
+  assert.equal((await new Store(d).load(now, makeRng(4), 1)).users.size, 1, '季數沒變就不清');
+  const n = async (table: string) => (await d.query(`SELECT count(*)::int AS n FROM ${table}`))[0]!.n as number;
+  const s2 = new Store(d), g2 = await s2.load(now, makeRng(5), 2);
+  assert.equal(g2.users.size, 0); assert.equal([...g2.companies.values()].filter((c) => c.kind === 'studio').length, 0); assert.equal(g2.active().length, 20);
+  for (const t of ['users', 'sessions', 'holdings', 'ledger']) { assert.equal(await n(t), 0, t); assert.ok(await n(`season_1.${t}`) > 0, `season_1.${t}`); }
+  const u2 = g2.addUser('封測玩家');
+  await s2.commit(g2, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u2.id, 'x', 's', 'h', JSON.stringify(u2)] }], true);
+  assert.equal((await new Store(d).load(now, makeRng(6), 2)).users.size, 1, '重開機不會再清');
+  assert.equal((await new Store(d).load(now, makeRng(6), 1)).users.size, 1, '退回舊版不會再清');
+  await d.close();
+});

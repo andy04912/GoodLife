@@ -10,6 +10,7 @@ import { Market } from './Market.tsx';
 import { Assets, MixBar } from './Assets.tsx';
 import { BossFace, Diff } from './Emblem.tsx';
 import { Bank } from './Bank.tsx';
+import { BetaAlarm, BetaNews, BetaNote, forgetInvite, invited } from './Beta.tsx';
 import { Coach, openHelp } from './Guide.tsx';
 import { Power } from './Power.tsx';
 import { Gem, openShop } from './Shop.tsx';
@@ -47,6 +48,7 @@ function Hud() {
       </button>
       <FirmStrip />
       <Side />
+      <BetaAlarm />
       {swan && <p className="alarm">黑天鵝・{swan}</p>}
       {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}，剩 {span(s.trouble.until - now)}</button>)}
       {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}，剩 {span((s.debtUntil || s.loan.callUntil) - now)}</button>)}
@@ -125,20 +127,21 @@ function Panel() {
 }
 
 function Auth() {
-  const [mode, setMode] = useState<'login' | 'register'>('login'), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>(invited ? 'register' : 'login'), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     setError('');
-    await sign(mode, Object.fromEntries(new FormData(e.currentTarget))).catch((x: Error) => { setError(x.message); setBusy(false); });
+    await sign(mode, Object.fromEntries(new FormData(e.currentTarget))).then(forgetInvite).catch((x: Error) => { setError(x.message); setBusy(false); });
   };
   return (
     <form className="panel auth" onSubmit={submit}>
       <div className="brandmark"><img src="/logo.svg" alt="" /><h1>股得人生<small>GOOD LIFE</small></h1></div>
       <p className="intro">股票的人生，就是 Good Life。開公司、請人、蓋樓，再讓別人投資你。</p>
+      <BetaNote />
       <label>暱稱<input name="name" autoComplete="username" required minLength={2} maxLength={10} /></label>
       <label>密碼<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? 1 : 8} /></label>
-      {mode === 'register' && <label>邀請碼<input name="invite" required autoComplete="off" /></label>}
+      {mode === 'register' && <label>邀請碼<input name="invite" required autoComplete="off" defaultValue={invited} /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="cta big" disabled={busy}>{mode === 'login' ? '登入' : '建立帳號'}</button>
       <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>{mode === 'login' ? '第一次來？用邀請碼建立帳號' : '已經有帳號，直接登入'}</button>
@@ -185,7 +188,7 @@ export function App() {
       <div className="shade" />
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}
-      {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /></>}
+      {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /></>}
       <Alerts />
       <Modals />
       <Toasts />

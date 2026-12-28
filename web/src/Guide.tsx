@@ -4,7 +4,9 @@ import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
 import { ARENA, LISTED } from '../../shared/arena.ts';
 import { CAREER, NEEDS } from '../../shared/career.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
-import { CFG } from '../../shared/economy.ts';
+import { CFG, DAY } from '../../shared/economy.ts';
+import { BETA } from '../../shared/beta.ts';
+import { openBeta } from './Beta.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { act, get, inCompany, livePending, set, useStore, type Me, type Tab } from './store.ts';
 
@@ -130,13 +132,14 @@ const TOPICS: [string, ReactNode][] = [
   ['收成和離線', <>公司賺的錢會先累積，按<b>收成</b>才入帳：七成進公司，三成分給老闆和股東。離線也會累積，但有時數上限，滿了就停。</>],
   ['股票怎麼挑', <><b>存股</b>：餐飲、能源，股價變動小、分紅多，買了放著領。<b>衝價差</b>：生技、娛樂，股價變動大、分紅少，也比較容易倒閉，靠低買高賣賺。其他產業在中間。股市頁按<b>分紅多</b>就會照每天配息排好。</>],
   ['數字的顏色', <><b className="plus">紅色</b>是增加：漲、賺到、變多。<b className="minus">綠色</b>是減少：跌、付出、變少。分數不及格也會標紅色。其他數字是一般顏色。</>],
-  ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
+  ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。新帳號前 {ARENA.rookieMs / DAY} 天有<b>保護期</b>，不會被攻擊，也不能出手。</>],
   ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢，賺的可能不夠罰。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
 ];
 export const openHelp = () => void openModal({
   title: '玩法說明', wide: true,
   body: (close) => (
     <>
+      {BETA.on && <button className="tip betatip" onClick={openBeta}>刪檔封測中，結束後會清空<em>看說明</em></button>}
       <div className="topics">{TOPICS.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary><p>{x}</p></details>)}</div>
       <div className="acts"><button className="cta big ghost" onClick={() => close(true)}>關閉</button><button className="cta big" onClick={() => { close(true); if (!get().me?.studio) report('先開一間公司，教學會帶著你走'); else set({ replay: 1 }); }}>重看教學</button></div>
     </>
