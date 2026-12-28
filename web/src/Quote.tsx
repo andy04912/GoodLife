@@ -6,6 +6,7 @@ import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Flags } from './Power.tsx';
+import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { act, big, change, dividendOf, int, load, set, tone, useStore } from './store.ts';
@@ -29,6 +30,7 @@ export function Quote({ id }: { id: number }) {
       {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
         <>
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
+          <MegaCard id={id} price={price} qty={mine?.qty ?? 0} />
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>

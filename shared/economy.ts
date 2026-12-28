@@ -58,6 +58,20 @@ export const CFG = {
   minuteKeepMs: 3 * DAY,
 } as const;
 
+/** 全服大事件：全城同時看到預告和倒數，時間到才由伺服器抽結果。要調整頻率與幅度只改這裡。 */
+export const MEGA = {
+  hours: [12.5, 20.5], // 每天幾點揭曉（台北時間，12.5＝12:30）
+  leadMs: 2 * HOUR, // 提前多久預告
+  sizes: [0.1, 0.15, 0.2], // 預告的漲跌幅，每次抽一個
+  upShare: 0.7, // 預告「漲」的比例；不能放空，預告跌的時候只能賭它反著走
+  hit: 0.6, // 照預告走的機率
+  flip: 1.5, // 反著走時，幅度是預告的幾倍。hit ＝ (1 − hit) × flip 時長期不賺不賠，兩個要一起改
+  showMs: 15 * 60_000, // 揭曉後，結果在跑馬燈上留多久
+  swanGapMs: 0.5 * HOUR, // 黑天鵝撞期時，延到揭曉後至少多久
+} as const;
+/** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */
+export const megaMove = (up: boolean, size: number, hit: boolean) => (up ? 1 : -1) * (hit ? size : -size * MEGA.flip);
+
 export type IndustryId = 'tech' | 'bio' | 'food' | 'show' | 'ship' | 'energy' | 'farm' | 'sport';
 
 export type DeptId = 'sales' | 'rd' | 'mkt' | 'fin' | 'hr';
@@ -197,6 +211,12 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
 export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * dtMs) / (halfLifeH * HOUR));
 
 export const dayIndex = (t: number) => Math.floor((t + TAIPEI) / DAY);
+/** 帶正負號的百分比：+15%、−22.5%。 */
+export const signedPct = (x: number) => `${x >= 0 ? '+' : '−'}${Number((Math.abs(x) * 100).toFixed(1))}%`;
+/** 某個時間之後，下一次大事件的揭曉時間。 */
+export function nextMegaAt(after: number) {
+  for (let d = dayIndex(after); ; d++) for (const h of MEGA.hours) { const t = d * DAY - TAIPEI + h * HOUR; if (t > after) return t; }
+}
 /** 台北時間的週次。1970-01-01 是週四，加 3 對齊週一。 */
 export const weekIndex = (t: number) => Math.floor((dayIndex(t) + 3) / 7);
 export const weekStart = (w: number) => (w * 7 - 3) * DAY - TAIPEI;

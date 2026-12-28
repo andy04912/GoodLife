@@ -32,7 +32,7 @@ function tidy(name: string, key: WhyGroup['key'], total: number, lines: WhyLine[
 }
 
 const CASH: Partial<Record<LedgerRow['kind'], string>> = { dividend: '股票分紅', collect: '公司收成，分給你的', bonus: '月卡多給的分紅', buy: '買進股票', sell: '賣出股票', inject: '投進公司', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', fee: '手續費', comeback: '東山再起金', buyout: '下市收購' };
-export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway>, rows: Pick<LedgerRow, 'kind' | 'amount'>[], news: { companyId: number | null; text: string }[]): WhyGroup[] {
+export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway>, rows: Pick<LedgerRow, 'kind' | 'amount'>[], news: { companyId: number | null; text: string; move?: number }[]): WhyGroup[] {
   const now = snap(g, u.id), out: WhyGroup[] = [];
   // 個人現金：看帳本
   const sums = new Map<string, number>();
@@ -41,8 +41,8 @@ export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway
   // 股票：每一檔漲跌多少
   const ids = new Set([...Object.keys(from.held), ...Object.keys(now.held)].map(Number)), moves: WhyLine[] = [];
   for (const id of ids) {
-    const [q0, p0] = from.held[id] ?? [0, 0], [q1, p1] = now.held[id] ?? [0, 0], c = g.companies.get(id), name = c?.name ?? '股票', dead = c?.status === 'retired' && q0 > 0 && !q1;
-    moves.push({ text: name, companyId: id, amount: q1 * p1 - q0 * p0, note: dead ? '倒閉或下市了' : !q0 ? '新買的' : !q1 ? '賣掉了' : q0 !== q1 ? `股價 ${pct(p1 / p0 - 1)}，股數也有變` : `股價 ${pct(p1 / p0 - 1)}` });
+    const [q0, p0] = from.held[id] ?? [0, 0], [q1, p1] = now.held[id] ?? [0, 0], c = g.companies.get(id), name = c?.name ?? '股票', bang = news.reduce((x, e) => (e.companyId === id && e.move !== undefined ? x * (1 + e.move) : x), 1) - 1, mega = bang ? `，其中大事件 ${pct(bang)}` : '', dead = c?.status === 'retired' && q0 > 0 && !q1;
+    moves.push({ text: name, companyId: id, amount: q1 * p1 - q0 * p0, note: dead ? '倒閉或下市了' : !q0 ? '新買的' : !q1 ? '賣掉了' : `股價 ${pct(p1 / p0 - 1)}${mega}${q0 !== q1 ? '，股數也有變' : ''}` });
   }
   const big = moves.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)), few = big.slice(0, 4), more = big.slice(4);
   if (more.length) few.push({ text: `另外 ${more.length} 檔`, amount: more.reduce((n, x) => n + x.amount, 0) });

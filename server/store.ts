@@ -107,6 +107,7 @@ export class Store {
     if (bad) { const e = new Error(`數值壞掉，停止寫入：${bad}`); this.onFatal(e); return Promise.reject(e); }
     const d = game.dirty;
     game.dirty = newDirty();
+    game.urgent = false;
     const out: Statement[] = [];
     const add = (sql: string, ...params: unknown[]) => out.push({ sql, params });
 

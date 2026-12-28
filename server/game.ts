@@ -13,7 +13,8 @@ import { ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, L
 import { payDue, troubleStep } from './troubles.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
-import type { Buff, Effect, Factor } from '../shared/api.ts';
+import type { Buff, Effect, Factor, MegaDone, MegaView } from '../shared/api.ts';
+import { megaStep, settleMega, swanWait } from './mega.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
@@ -151,13 +152,14 @@ export interface Order {
 export interface GameEvent {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
   industry: IndustryId | null;
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>; // 對各產業的影響方向
   name?: string; // 主角公司當時的名稱
+  move?: number; // 大事件揭曉時，股價變動幾成
 }
 export interface LedgerRow {
   userId: number;
@@ -187,6 +189,9 @@ export interface Meta {
   index: { v: number; open: number }; // 大盤指數與今日開盤
   crises: { id: number; until: number; dies: boolean }[]; // 財務危機中的電腦公司
   nextCrisis: number;
+  mega: MegaView | null; // 倒數中的大事件；結果還沒抽，所以這裡沒有祕密
+  megaDone: MegaDone | null; // 上一次的結果
+  nextMega: number; // 下一次預告的時間；0＝還沒排
   lines: string[]; // 最近用過的新聞句子
   told: number[]; // 最近講過的趣聞，避免太快重複
   serial: number; // 挖角、新聞與大戰的流水號
@@ -267,11 +272,12 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, lines: [], told: [],
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, lines: [], told: [],
     serial: 0, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
+  urgent = false; // 剛預告或揭曉大事件：要馬上存檔，重開機才不會重抽
   listVersion = 1; // 公司清單或外觀有變時加一，通知前端重抓
   rng: Rng;
   /** 即時通知；由 HTTP 層接上推播。 */
@@ -964,7 +970,7 @@ export class Game {
   spawnCrisis() {
     const { rng, meta } = this, now = meta.now;
     meta.nextCrisis = now + (CFG.crisisMinDays + (CFG.crisisMaxDays - CFG.crisisMinDays) * rng.uniform()) * DAY;
-    const pool = this.active().filter((c) => c.kind === 'npc' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
+    const pool = this.active().filter((c) => c.kind === 'npc' && c.id !== meta.mega?.companyId && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
     const c = this.lively(pool, 1.5), span = (40 + 60 * rng.uniform()) * MINUTE;
     meta.drifts.push({ target: 'price', id: c.id, perMs: (-0.45 - 0.3 * rng.uniform()) / span, until: now + span });
@@ -1044,8 +1050,8 @@ export class Game {
     const npcs = listed.filter((c) => c.kind === 'npc');
     if (listed.length <= CFG.marketSize || npcs.length <= CFG.minNpc) return;
     const value = (c: Company) => this.heldTotal(c.id) * this.price(c);
-    // 危機中、一天內被買過新聞或剛由創投接手的不換；換掉玩家持股市值最少的，同樣都沒人持有時換掉市值最小的
-    const fair = npcs.filter((c) => !this.meta.crises.some((x) => x.id === c.id) && !this.meta.ads.some((a) => a.target === c.id && this.meta.now - a.t < DAY) && this.meta.now - c.dealAt > 7 * DAY);
+    // 大事件倒數中、危機中、一天內被買過新聞或剛由創投接手的不換；換掉玩家持股市值最少的，同樣都沒人持有時換掉市值最小的
+    const fair = npcs.filter((c) => c.id !== this.meta.mega?.companyId && !this.meta.crises.some((x) => x.id === c.id) && !this.meta.ads.some((a) => a.target === c.id && this.meta.now - a.t < DAY) && this.meta.now - c.dealAt > 7 * DAY);
     if (!fair.length) return;
     const out = fair.sort((a, b) => value(a) - value(b) || a.shares * this.price(a) - b.shares * this.price(b))[0]!;
     for (const o of [...this.orders.values()]) if (o.companyId === out.id) this.dropOrder(o);
@@ -1243,6 +1249,9 @@ export class Game {
       meta.drifts = meta.drifts.filter((d) => d.until > now);
     }
 
+    const bang = settleMega(this);
+    if (bang) moved.set(bang.id, (moved.get(bang.id) ?? 0) + bang.move);
+
     const market = CFG.marketVol * root * rng.normal();
     const sector = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, INDUSTRIES[i].vol * 0.5 * root * rng.normal()]));
     const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt);
@@ -1312,7 +1321,8 @@ export class Game {
     prosStep(this, prev);
     battleStep(this);
     politicsStep(this);
-    if (now >= meta.nextSwan) this.spawnSwan();
+    megaStep(this);
+    if (now >= meta.nextSwan) { const wait = swanWait(this); if (wait) meta.nextSwan = wait; else this.spawnSwan(); }
     if (now >= meta.nextCrisis) this.spawnCrisis();
     if (meta.crises.length) this.settleCrises();
     if (meta.queue.length) {
@@ -1406,8 +1416,8 @@ export class Game {
 
   // ───────── 新聞 ─────────
 
-  event(kind: GameEvent['kind'], tone: GameEvent['tone'], text: string, c: Company | null = null, industry: IndustryId | null = null, effects?: GameEvent['effects']) {
-    const e: GameEvent = { id: this.nextId.event++, t: this.meta.now, kind, tone, text, companyId: c?.id ?? null, industry: industry ?? c?.industry ?? null, ...(effects && { effects }), ...(c && { name: c.name }) };
+  event(kind: GameEvent['kind'], tone: GameEvent['tone'], text: string, c: Company | null = null, industry: IndustryId | null = null, effects?: GameEvent['effects'], move?: number) {
+    const e: GameEvent = { id: this.nextId.event++, t: this.meta.now, kind, tone, text, companyId: c?.id ?? null, industry: industry ?? c?.industry ?? null, ...(effects && { effects }), ...(c && { name: c.name }), ...(move !== undefined && { move }) };
     this.dirty.events.push(e);
     this.onEvent(e);
   }
@@ -1422,14 +1432,14 @@ export class Game {
 
   /** 飆股：短時間急漲。少數有真利多，多數是炒作，衝高後會摔下來。 */
   /** 挑一家公司出事：平常變動越大的越容易被挑到，穩定的很少。 */
-  private lively(pool: Company[], power: number) {
+  lively(pool: Company[], power: number) {
     const w = pool.map((c) => (INDUSTRIES[c.industry].vol / 0.055) ** power);
     let r = this.rng.uniform() * w.reduce((n, x) => n + x, 0);
     return pool[Math.max(0, w.findIndex((x) => (r -= x) <= 0))]!;
   }
   spawnSurge() {
     const { rng, meta } = this, now = meta.now;
-    const pool = this.active().filter((c) => c.status === 'listed' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
+    const pool = this.active().filter((c) => c.status === 'listed' && c.id !== meta.mega?.companyId && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
     const c = this.lively(pool, 1.5), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
     const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string) =>

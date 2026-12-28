@@ -1,6 +1,7 @@
 import '@fontsource-variable/chiron-goround-tc/index.css';
 import './styles.css';
 import './note.css';
+import './mega.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { registerWorker } from './Install.tsx';

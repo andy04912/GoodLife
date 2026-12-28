@@ -34,11 +34,11 @@ export function Market() {
 }
 
 function Row({ c }: { c: CompanyView }) {
-  const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), sparks = useSparks();
+  const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), mega = useStore((s) => s.mega?.companyId === c.id), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), sparks = useSparks();
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
       <Emblem c={c} />
-      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner ? `・${c.owner}` : `・每天配 ${(yieldOf(c, price) * 100).toFixed(1)}%`}{held && <i className="held">持有</i>}</small>{!c.owner && styleOf(c.industry) === 'steady' && <i className="flag steady">{STYLES.steady.name}</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
+      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner ? `・${c.owner}` : `・每天配 ${(yieldOf(c, price) * 100).toFixed(1)}%`}{held && <i className="held">持有</i>}</small>{!c.owner && styleOf(c.industry) === 'steady' && <i className="flag steady">{STYLES.steady.name}</i>}{mega && <i className="flag">大事件</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
       <Spark data={sparks[c.id]} now={price} />
       <span className="px"><span className={`quote ${tone(change(c, price))}`}><Tick v={price} /></span><Delta x={change(c, price)} /></span>
     </button></li>
