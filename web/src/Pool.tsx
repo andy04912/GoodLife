@@ -7,6 +7,7 @@ import { RARITY, skillValue, talentById, type Member, type SkillKind } from '../
 import { ProName } from './Crew.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { TalentFace } from './Emblem.tsx';
+import { Select } from './Select.tsx';
 import { Facts2, Table } from './Table.tsx';
 import { TalentCard, hiring } from './Talent.tsx';
 import { signed } from './Why.tsx';
@@ -168,8 +169,8 @@ export function Pool() {
   return (
     <section className="card tablecard poolcard"><header><b>人才池</b><small>全城 {others.length} 位</small></header>
       <div className="filters">
-        <label><span>狀態</span><select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>{(['all', ...ORDER] as const).map((k) => <option key={k} value={k}>{k === 'all' ? '全部' : STATUS[k].name}（{k === 'all' ? others.length : others.filter((p) => p.status === k).length}）</option>)}</select></label>
-        <label><span>部門</span><select value={dept ?? ''} onChange={(e) => setDept((e.target.value || null) as DeptId | null)}><option value="">全部</option>{DEPT_IDS.map((d) => <option key={d} value={d}>{DEPTS[d].name}</option>)}</select></label>
+        <Select label="狀態" value={status} onChange={setStatus} options={(['all', ...ORDER] as const).map((k) => ({ value: k, name: k === 'all' ? '全部' : STATUS[k].name, count: k === 'all' ? others.length : others.filter((p) => p.status === k).length }))} />
+        <Select label="部門" value={dept ?? ''} onChange={(v) => setDept(v || null)} options={[{ value: '', name: '全部' }, ...DEPT_IDS.map((d) => ({ value: d, name: DEPTS[d].name }))]} />
       </div>
       {!pool.length ? <p className="hint">載入中…</p> : !list.length ? <p className="hint">現在沒有這種狀態的人。</p> : <Table key={`${status}${dept}`} rows={list} id={(p) => p.id} label={(p) => `看${nameOf(p)}的資料`} onRow={(p) => set({ card: { pro: p.id } })} guide={(p) => (p.id === first ? 'sign' : undefined)} cols={[
         { key: 'name', name: '人才', wide: true, by: (p) => RARITY[talentById.get(p.talent)!.rarity].power * 10 + p.star, cell: (p) => <ProName p={p} state={<span className="cellstate"><i className={`lamp ${p.status}`} />{p.walk ? '主動來應徵' : STATUS[p.status].name}</span>} sub={`${DEPTS[talentById.get(p.talent)!.dept].name.replace('部', '')}・${skillShort({ id: p.talent, star: p.star })}`} /> },
