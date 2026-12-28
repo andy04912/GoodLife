@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { ARENA, BANK, CASHOUT, DEAL, GOV, type AdId } from '../shared/arena.ts';
+import { ARENA, BANK, DEAL, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
@@ -114,7 +114,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), ratio: debtRatio(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt, fall: s.loan > 0 ? Math.max(0, 1 - s.loan / BANK.callAt / Math.max(1, collateral(game, s))) : 0 },
-    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashAt: s.status === 'listed' ? Math.max(s.cashAt + CASHOUT.restMs, s.dealAt + DEAL.lockMs) : 0,
+    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
     sale: { on: s.forSale, price: s.status === 'listed' ? salePrice(game, s) : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
     pacts: pactsOf(game, s).map(({ p, other }) => ({ id: other.id, name: other.name, logo: other.logo, boss: other.ownerId ? game.user(other.ownerId).name : '', ok: p.ok, mine: p.by === s.id, share: other.ownerId ? game.holding(other.ownerId, s.id).qty / Math.max(1, s.shares) : 0 })),
   });

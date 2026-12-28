@@ -207,12 +207,11 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
   need(typeof pct === 'number' && pct >= CASHOUT.min && pct <= CASHOUT.max, `一次可以賣 ${CASHOUT.min * 100}% 到 ${CASHOUT.max * 100}% 的股份`);
   need(!c.debtUntil && !c.callUntil, '負債或被催收中不能套現');
   need(!c.forSale && !g.meta.battles.some((b) => b.companyId === c.id), '掛牌出售或經營權大戰期間不能套現');
-  need(g.meta.now - c.cashAt >= CASHOUT.restMs && g.meta.now - c.dealAt >= DEAL.lockMs, '3 天內只能套現一次');
+  need(g.meta.now - c.dealAt >= DEAL.lockMs, '剛接手的公司 3 天後才能套現');
   const n = Math.floor(c.shares * pct), price = Math.min(g.price(c), g.average(c));
   need((c.founderShares - n) / c.shares >= CFG.founderFloor, `賣完持股會低於 ${CFG.founderFloor * 100}%`);
   const got = round2(n * price * (1 - CASHOUT.tax));
   c.founderShares -= n;
-  c.cashAt = g.meta.now;
   c.tally.mine += got;
   g.credit(userId, got, 'sold', c, n, price);
   g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${Math.round(pct * 100)}% 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);

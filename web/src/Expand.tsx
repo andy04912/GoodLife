@@ -60,7 +60,7 @@ export function Expand() {
 
 /** 老闆套現：賣自己的股份換個人現金，才有本錢買別人的公司。 */
 function CashOut({ s }: { s: StudioView }) {
-  const now = useStore((x) => x.now), [pct, setPct] = useState(10), wait = s.cashAt - now, got = s.issue * (pct / 100) * (1 - CASHOUT.tax), left = s.ownership - pct / 100, low = left < 0.5;
+  const now = useStore((x) => x.now), [want, setPct] = useState(10), wait = s.cashAt - now, most = Math.min(CASHOUT.max * 100, Math.floor((s.ownership - CFG.founderFloor) * 100 + 1e-6)), pct = Math.min(want, most), got = s.issue * (pct / 100) * (1 - CASHOUT.tax), left = s.ownership - pct / 100, low = left < 0.5;
   const sell = async () => {
     if (!await ask({ title: `賣掉 ${pct}% 股份套現？`, danger: low, yes: '套現', lines: [{ text: `個人現金約 +${int(got)}（已扣 5% 稅）`, tone: 'up' }, { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(left * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, { text: '之後的分紅會變少，全城都會知道', tone: 'down' }] })) return;
     const r = await act<{ got: number }>('studio/cashout', { pct: pct / 100 });
@@ -68,9 +68,9 @@ function CashOut({ s }: { s: StudioView }) {
   };
   return (
     <section className="card"><header><b>老闆套現</b><small>你持股 {(s.ownership * 100).toFixed(1)}%</small></header>
-      {wait > 0 ? <p className="hint">{span(wait)}後才能再套現。</p> : <><p className="hint">公司現金不能拿出來用。想有個人現金去買股票、買公司，可以賣一點自己的股份。</p>
-        <label>賣出 {pct}% 股份<input type="range" min={CASHOUT.min * 100} max={CASHOUT.max * 100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
-        <div className="line"><p>約拿到 <b>{int(got)}</b><br />持股剩 <b className={low ? 'up' : ''}>{(left * 100).toFixed(1)}%</b></p><button className="cta" disabled={left < CFG.founderFloor} onClick={() => void sell()}>套現</button></div></>}
+      {wait > 0 ? <p className="hint">剛接手的公司 3 天後才能套現，還要 {span(wait)}。</p> : most < CASHOUT.min * 100 ? <p className="hint">老闆至少要留 {CFG.founderFloor * 100}% 股份，不能再賣了。</p> : <><p className="hint">公司現金不能拿出來用。想有個人現金去買股票、買公司，可以賣一點自己的股份。</p>
+        <label>賣出 {pct}% 股份<input type="range" min={CASHOUT.min * 100} max={most} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
+        <div className="line"><p>約拿到 <b>{int(got)}</b><br />持股剩 <b className={low ? 'up' : ''}>{(left * 100).toFixed(1)}%</b></p><button className="cta" onClick={() => void sell()}>套現</button></div></>}
     </section>
   );
 }
