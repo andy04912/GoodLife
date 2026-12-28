@@ -387,10 +387,10 @@ test('選舉：週日晚上八點，押中在野黨人情加倍，舊人情打�
   assert.ok(g.factors(a.c).some((f) => f.name === '衝衝衝黨執政'));
   assert.ok(g.meta.gov.term > g.meta.now + 6 * DAY);
 });
-test('查稅：罰款最多扣到零，光靠查稅不會讓公司下市', () => {
+test('查稅：罰款最多扣到零，罰款本身不會讓公司倒閉', () => {
   const g = world(3), v = boss(g, '苦主'), gang = Array.from({ length: 6 }, (_, i) => boss(g, `打手${i}`, { cash: 5e6 })); g.meta.nextSwan = Infinity;
   v.c.treasury = 0;
-  for (let d = 0; d < 10; d++) {
+  for (let d = 0; d < 5; d++) {
     for (const x of gang) { x.u.favor = 20; try { pol.audit(g, x.u.id, v.c.id); } catch (e) { assert.ok(e instanceof GameError); } }
     assert.ok(v.c.treasury >= 0 && v.c.pending >= 0);
     g.advance(g.meta.now + DAY);

@@ -1,5 +1,5 @@
 // 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
-import { BANK, copiesOf } from '../shared/arena.ts';
+import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
 import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
@@ -302,6 +302,7 @@ export function stir(g: Game, userId: number, id: unknown) {
   p.loy = Math.max(0, p.loy - hit);
   p.stirs.push(g.meta.now);
   if (caught) { fame(g, home, FAME.stir); g.event('expose', 'down', `${u.name}私下對「${at.name}」的員工放話，被人錄音了`, home); }
+  if (p.owner !== null && at.ownerId === p.owner) poached(g, at, userId, DOOM.stir, 'stir');
   if (p.owner !== null) g.notice(p.owner, caught ? `${u.name}在挑撥你的${name}，忠誠度掉到 ${Math.round(p.loy)}` : `有人在跟你的${name}說閒話，忠誠度掉到 ${Math.round(p.loy)}`, 'down', { tab: 'talent' });
   g.onUserChange(userId);
   return { hit, caught, loy: Math.round(p.loy), open: !isBound(g, p) };

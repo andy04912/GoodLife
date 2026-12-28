@@ -423,3 +423,6 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 /* 市場信心、下市警告與還債 */
 .rescue .cta { flex: none; } .rescue.danger { background: rgb(200 50 40 / .34); box-shadow: inset 0 0 0 1.5px rgb(255 140 120 / .55); } .rescue .line b { font: 700 20px var(--num); } .doomed { display: grid; gap: 7px; margin-bottom: 10px; } .doomed small { font-size: 13.5px; }
 .rescue .cta.two { min-width: 92px; padding: 6px 12px; } @media (max-width: 960px) { .rescue.danger { order: -5; } }
+/* 搭配手法 */
+.combos { display: grid; gap: 7px; margin-bottom: 10px; } .combos small { font-size: 13.5px; } .combos ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .combos li { padding: 5px 4px; border-radius: 10px; text-align: center; font-size: 13.5px; color: var(--mute); background: rgb(255 255 255 / .06); } .combos li.on { color: #2a1700; font-weight: 700; background: linear-gradient(var(--warm-1), var(--warm-2)); } .crewpick { display: flex; flex-wrap: wrap; gap: 8px; }
+.crewof { margin: 12px 0 0; }

@@ -105,15 +105,27 @@ export const DOOM = {
   full: 100,
   warn: 30, safe: 50, warnMs: DAY, // 低於 warn 收到下市警告；warnMs 內沒回到 safe 就下市
   heal: 5, // 每天自己恢復多少
-  perDay: 25, // 同一個人一天最多打掉多少；一個人要連續打好幾天
-  audit: 12, poach: 6, // 查稅成功、挖走人才各掉多少；壞消息是股價跌幾 % 就掉幾點
-  rally: 15, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
+  comboMs: 3 * DAY, combo: 0.25, // 幾天內對同一家用過的手法算在一起；每多一種，威力加多少
+  perDay: 18, perWay: 6, allDay: 32, // 同一個人一天最多打掉多少、每多一種手法上限加多少；所有人加起來一天最多打掉多少
+  ad: { whisper: 3, front: 6, blitz: 9 }, audit: 15, poach: 12, stir: 5, // 壞消息、查稅成功、挖走人才、挑撥各掉多少；重複買同一招不打折，才能一直打到倒
+  rally: 10, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
   fresh: 60, // 換老闆後至少有多少信心
   windMs: 2 * DAY, owe: 1.2, oweMin: 0.2, // 下市後多久要還清；要還的錢＝公司價值 × 外面的股份（至少兩成）× 1.2
   relistMs: 3 * DAY, // 下市後多久才能重新上市
   prize: 0.2, prizeMs: DAY, // 打倒公司的人營收最多加多少、多久
   memoryMs: 7 * DAY, // 幾天內出過手的才算有出力
 };
+/** 打掉對手市場信心的手法。 */
+export const WAYS = { ad: '壞消息', audit: '查稅', stir: '挑撥', poach: '挖角' } as const;
+export type Way = keyof typeof WAYS;
+/** 出手的人最近的紀錄：用過哪些手法、自己今天打掉多少、所有人今天打掉多少。 */
+export interface Combo { used: Way[]; mine: number; all: number }
+export const comboPower = (n: number) => 1 + DOOM.combo * Math.max(0, n - 1);
+/** 再用一招會打掉多少。搭配越多種，威力越大、每天的上限也越高；所有人加起來也有上限，再多人都不會一個晚上就打倒一間公司。 */
+export function blowOf({ used, mine, all }: Combo, way: Way, points: number) {
+  const n = new Set([...used, way]).size;
+  return Math.max(0, Math.min(points * comboPower(n), DOOM.perDay + DOOM.perWay * (n - 1) - mine, DOOM.allDay - all));
+}
 export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);
 
 export type PartyId = 'chill' | 'grind';
