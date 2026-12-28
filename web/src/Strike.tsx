@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
 import { ADS, AD_IDS, DEAL, GOV, PACT, type AdId } from '../../shared/arena.ts';
+import { tint } from './jsx/paint.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { act, favor, int, manage, set, useStore } from './store.ts';
 import { Icon } from './ui.tsx';
@@ -23,7 +24,7 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
     <div className="adform">
       <div className="plans" role="radiogroup" aria-label="新聞方案">{AD_IDS.map((id) => <button key={id} role="radio" aria-checked={plan === id} onClick={() => setPlan(id)}><b>{ADS[id].name}</b><strong className={up ? 'up' : 'down'}>{up ? '+' : '−'}{range(q.plans[id].hit)}</strong><small>被抓 {Math.round(ADS[id].caught * 100)}%</small></button>)}</div>
       <ul className="effects small">
-        <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{`「${c.name}」股價約 ${up ? '+' : '−'}${range(p.hit)}，撐一天${ADS[plan].buff > 0 && c.kind === 'studio' ? `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天` : ''}`}</span></li>
+        <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`「${c.name}」股價約 ${up ? '+' : '−'}${range(p.hit)}，撐一天${ADS[plan].buff > 0 && c.kind === 'studio' ? `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天` : ''}`, { foe: !up })}</span></li>
         {!up && c.kind === 'studio' && <li className="plus"><i aria-hidden="true">＋</i><span>{'自己最大的公司搶到客人，營收 +10%，12 小時'}</span></li>}
         {q.team > 1 && <li><i aria-hidden="true">✓</i><span>有人也在買同方向的新聞，效果 ×{q.team.toFixed(2)}</span></li>}
         <li className="minus"><i aria-hidden="true">!</i><span>{'被抓包：再罰一倍，自己最大的公司股價約 −8%，全城公告'}</span></li>
@@ -46,7 +47,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const me = useStore((s) => s.me)!, mine = c.ownerId === me.id, rival = c.kind === 'studio' && !mine, home = me.studios.find((s) => s.status === 'listed');
   const run = async (p: Promise<unknown>) => { await p; done(); };
   const audit = async () => {
-    if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: `成功率 ${Math.round(c.audit.chance * 100)}%。`, lines: [{ text: `罰 ${GOV.auditHours} 小時的淨賺，最多扣到公司現金歸零`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}% 12 小時、股價約 −${GOV.auditHit * 100}%`, tone: 'up' }, { text: '如果它有靠山，檢舉會被擋下，對方也會知道是你', tone: 'down' }] })) return;
+    if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: `成功率 ${Math.round(c.audit.chance * 100)}%。`, lines: [{ text: `罰 ${GOV.auditHours} 小時的淨賺，最多扣到公司現金歸零`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}% 12 小時、股價約 −${GOV.auditHit * 100}%`, tone: 'up', foe: true }, { text: '如果它有靠山，檢舉會被擋下，對方也會知道是你', tone: 'down' }] })) return;
     const r = await act<{ result: 'blocked' | 'clean' | 'fined'; effects: Effect[] }>('gov/audit', { companyId: c.id });
     if (r) await tell({ blocked: '踢到鐵板', clean: '什麼都沒查到', fined: '查到了！' }[r.result.result], r.result.effects, { tone: r.result.result === 'fined' ? 'gold' : 'danger', onPick: see });
   };

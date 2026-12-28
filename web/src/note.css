@@ -20,7 +20,7 @@ body{background:var(--night)!important;font-weight:400!important}
 .app :is(b,strong,h1,h2,h3,button,span,em,dd,th,td),dialog :is(b,strong,h1,h2,h3,button,span,em,dd,th,td){font-weight:400!important}
 .app :is(h1,h3,strong,.part b,.card header b),dialog :is(h2,strong){font-weight:700!important}
 .app *{color:var(--text)!important}.app :is(small,dt,.hint,label,legend,th,.note,.motto),dialog :is(small,dt,.hint){color:var(--mute)!important}
-.app :is(n-p,.plus,.up,.up *,.fail),dialog :is(n-p,.plus,.up,.fail){color:var(--up)!important}.app :is(n-m,.minus,.down,.down *),dialog :is(n-m,.minus,.down){color:var(--down)!important}
+.app :is(n-p,.plus,.up,.up *),dialog :is(n-p,.plus,.up){color:var(--up)!important}.app :is(n-m,.minus,.down,.down *,.fail),dialog :is(n-m,.minus,.down,.fail){color:var(--down)!important}
 /* 遊戲感的東西全部收掉 */
 .stage3d,.shade,.fx,.pins,.pops,.dock,.coin,.face1,.logo,.mylogo,.badge,.portrait,.crew,.mix,.flow,.spark,.meter,.seal,.heat,.emblem,.applogo,.key,.legend i,.card3,.brand,.parthead i,.pic{display:none!important}
 /* 視窗外框 */

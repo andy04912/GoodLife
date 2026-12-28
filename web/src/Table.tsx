@@ -1,5 +1,6 @@
 // 共用表格：標題點一下就排序，整列可以點開看詳細。
 import { useState, type ReactNode } from 'react';
+import { tint } from './jsx/paint.ts';
 
 export interface Col<T> { key: string; name: string; cell: (x: T) => ReactNode; by?: (x: T) => number; wide?: boolean }
 /** first：預設的排序；page：一次先顯示幾列。 */
@@ -15,4 +16,4 @@ export function Table<T>({ cols, rows, id, label, onRow, page = 12, guide }: { c
   );
 }
 /** 名稱與內容一行一項的對照表；內容是空的就不列。 */
-export const Facts2 = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="kv">{rows.filter(([, v]) => v !== null && v !== undefined && v !== false && v !== '').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+export const Facts2 = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="kv">{rows.filter(([, v]) => v !== null && v !== undefined && v !== false && v !== '').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{tint(v, { label: k })}</dd></div>)}</dl>;

@@ -6,6 +6,7 @@ import { DEPTS, headcount, personPay, seats } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { calm } from './effects.ts';
 import { PersonFace, TalentFace } from './Emblem.tsx';
+import { tint } from './jsx/paint.ts';
 import { openModal, report } from './Modal.tsx';
 import { Who, bidFor, gainOf, haggle, letGo, signAt } from './Pool.tsx';
 import { act, get, goTab, int, manage, set, span, suspense, useStore, wage } from './store.ts';
@@ -30,7 +31,7 @@ export function parts(text: string): [string, string, string] {
   return m && m[1] ? [m[1], m[2]!, m[3]!.replace(/^[，、。 ]+/, '')] : [text, '', ''];
 }
 const Fate = ({ kind, title, list }: { kind: 'sure' | 'win' | 'lose' | 'miss'; title: ReactNode; list: Line[] }) => (
-  <section className={`fate ${kind}`}><h4>{title}</h4><ul>{list.map((x, i) => { const [name, value, note] = parts(x.text); return <li key={i}><span>{name}</span>{value && <b>{value}</b>}{note && <small>{note}</small>}</li>; })}</ul></section>
+  <section className={`fate ${kind}`}><h4>{title}</h4><ul>{list.map((x, i) => { const [name, value, note] = parts(x.text); return <li key={i}><span>{name}</span>{value && <b>{tint(value, { label: name })}</b>}{note && <small>{note}</small>}</li>; })}</ul></section>
 );
 export function Decision({ text, face, choices, miss, tip, until, close }: { until: number; text?: ReactNode; face?: ReactNode; choices: Choice[]; miss?: { title: string; list: Line[] }; tip?: string; close: () => void }) {
   const [pick, setPick] = useState<number | null>(null), [busy, setBusy] = useState(false), now = useStore((x) => x.now), c = pick === null ? null : choices[pick]!;
@@ -141,7 +142,6 @@ function WaitBox({ id, close }: { id: number; close: () => void }) {
       <Who p={p} />
       <p className="says">{full ? '座位滿了，要先加蓋才能請他來上班。' : '他已經是你的人，但是還沒開始上班。'}</p>
       <p className="timeleft">還有 {span(p.idle - now)}可以決定</p>
-      <Fate kind="miss" title="時間到沒處理" list={[{ text: '人才 −1' }]} />
       <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className="cta big" disabled={full || busy} onClick={() => void start()}>請他來上班</button></div>
     </div>
   );

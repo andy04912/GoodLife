@@ -1,5 +1,5 @@
 // 買新聞、政府與結盟。
-import type { AdQuote } from '../shared/api.ts';
+import type { AdQuote, Effect } from '../shared/api.ts';
 import { ADS, AD_IDS, DOG_MIN, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
@@ -71,8 +71,8 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
   push(g, c, up ? Math.log(1 + hit) : Math.log(1 - hit), 0);
   fame(g, c, up ? FAME.adUp : FAME.adDown);
   g.event('ad', up ? 'up' : 'down', g.fresh(AD_LINES[up ? 'up' : 'down']).replace('{c}', c.name), c);
-  const effects: { text: string; tone: 'up' | 'down'; companyId?: number }[] = [{ text: `「${c.name}」股價約 ${up ? '+' : '−'}${pct}，20 分鐘內發酵`, tone: up ? 'up' : 'down', companyId: c.id }];
-  if (ad.buff && c.kind === 'studio') { g.addBuff(c, up ? '上了頭版的好消息' : '上了頭版的壞消息', up ? ad.buff : -ad.buff, MEDIA.buffMs / HOUR); effects.push({ text: `「${c.name}」營收 ${up ? '+' : '−'}${ad.buff * 100}%，12 小時`, tone: up ? 'up' : 'down' }); }
+  const effects: Effect[] = [{ text: `「${c.name}」股價約 ${up ? '+' : '−'}${pct}，20 分鐘內發酵`, tone: up ? 'up' : 'down', companyId: c.id }];
+  if (ad.buff && c.kind === 'studio') { g.addBuff(c, up ? '上了頭版的好消息' : '上了頭版的壞消息', up ? ad.buff : -ad.buff, MEDIA.buffMs / HOUR); effects.push({ text: `「${c.name}」營收 ${up ? '+' : '−'}${ad.buff * 100}%，12 小時`, tone: 'up', foe: !up }); }
   if (!up && c.kind === 'studio') {
     g.addBuff(home, '搶到對手的客人', MEDIA.steal, MEDIA.buffMs / HOUR);
     effects.push({ text: `「${home.name}」搶到客人，營收 +${MEDIA.steal * 100}%，12 小時`, tone: 'up' });
@@ -212,7 +212,7 @@ export function audit(g: Game, userId: number, companyId: unknown) {
   g.event('gov', 'down', `國稅局突襲「${c.name}」，搬走三大箱帳冊和一盆仙人掌`, c);
   g.notice(owner, `「${c.name}」被人檢舉查稅：罰款 ${fine.toLocaleString('zh-TW')}，營收 −${GOV.auditBuff * 100}% 12 小時`, 'down', { tab: 'power' });
   struck(g, c);
-  return { result: 'fined' as const, effects: [{ text: `「${c.name}」被罰 ${fine.toLocaleString('zh-TW')}`, tone: 'up' as const }, { text: `營收 −${GOV.auditBuff * 100}%，12 小時`, tone: 'up' as const }, { text: `股價約 −${GOV.auditHit * 100}%`, tone: 'up' as const, companyId: c.id }] };
+  return { result: 'fined' as const, effects: [{ text: `「${c.name}」被罰 ${fine.toLocaleString('zh-TW')}`, tone: 'up' as const }, { text: `營收 −${GOV.auditBuff * 100}%，12 小時`, tone: 'up' as const, foe: true }, { text: `股價約 −${GOV.auditHit * 100}%`, tone: 'up' as const, companyId: c.id }] };
 }
 export function shield(g: Game, userId: number) {
   const c = g.ownStudio(userId);
