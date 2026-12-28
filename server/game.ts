@@ -234,6 +234,11 @@ export const int = (v: unknown, message: string, max = 1e9): number => {
   return v;
 };
 
+/** 比對名字用：全形半形、大小寫不同都算同一個。登入帳號也用這個，改了舊玩家會登不進來。 */
+export const nameKey = (s: string) => s.normalize('NFKC').toLowerCase();
+/** 公司名稱沒有限制字元，比對時再去掉空白和看不見的字，免得有人做出看起來一模一樣的名字。 */
+const looks = (s: string) => nameKey(s).replace(/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
+
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
   for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'brand', 'tired', 'due'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
@@ -529,13 +534,21 @@ export class Game {
 
   // ───────── 工作室 ─────────
 
+  /** 開公司與改名共用的名稱檢查；self 是正在改名的公司。 */
+  companyName(raw: unknown, self?: Company) {
+    need(typeof raw === 'string', '請輸入公司名稱');
+    const name = raw.trim(), key = looks(name);
+    need([...name].length >= 2 && [...name].length <= 8 && key, '名稱要 2 到 8 個字');
+    need(!this.active().some((c) => c !== self && looks(c.name) === key), '已經有同名的公司');
+    return name;
+  }
+
   found(userId: number, rawName: unknown, industry: unknown, rawMotto: unknown = '', logo: unknown = undefined) {
     const u = this.user(userId);
-    need(typeof rawName === 'string' && typeof rawMotto === 'string', '請輸入公司名稱');
-    const name = rawName.trim(), motto = rawMotto.trim();
-    need([...name].length >= 2 && [...name].length <= 8, '名稱要 2 到 8 個字');
+    const name = this.companyName(rawName);
+    need(typeof rawMotto === 'string', '標語格式不對');
+    const motto = rawMotto.trim();
     need([...motto].length <= 30, '標語最多 30 個字');
-    need(!this.active().some((c) => c.name === name), '已經有同名的公司');
     need(typeof industry === 'string' && Object.hasOwn(INDUSTRIES, industry), '請選擇產業');
     need(logo === undefined || validLogo(logo), '沒有這個標誌');
     const fee = needSlot(this, u);
