@@ -17,6 +17,7 @@ import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
 import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
+import { gainsOf } from './gains.ts';
 import { GameError, broken, nameKey, type Company, type Game, type LedgerRow, type User } from './game.ts';
 import { whyChanged, type Snap } from './why.ts';
 import type { Store } from './store.ts';
@@ -486,6 +487,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'pool': return game.meta.pros.map((p) => proView(game, game.user(uid), p));
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));
+      case 'gains': return gainsOf(store.db, game, uid);
       case 'logs': return (await store.db.query('SELECT data FROM logs WHERE user_id = $1 ORDER BY id DESC LIMIT 120', [uid])).map((r) => r.data);
       default: throw new GameError('沒有這個功能', 404);
     }

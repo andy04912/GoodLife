@@ -84,7 +84,7 @@ function Logs() {
 }
 
 const KIND: Record<LedgerView['kind'], string> = { buy: '買進', sell: '賣出', dividend: '分紅', collect: '公司收入', inject: '投進公司', buyout: '下市收購', expire: '掛單到期', bust: '倒閉歸零', comeback: '東山再起金', fee: '手續費', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', bonus: '月卡分紅' };
-export const LedgerList = ({ rows, now }: { rows: LedgerView[]; now: number }) => <ul className="rows">{rows.map((r, i) => <li key={i}><span>{KIND[r.kind]}　{r.company}<small>{r.qty > 0 && `${int(r.qty)} 股・`}{ago(r.t, now)}</small></span><span className={`px ${r.amount > 0 ? 'plus' : r.amount < 0 ? 'minus' : ''}`}>{r.amount > 0 ? '+' : r.amount < 0 ? '−' : ''}{Math.abs(r.amount) < 10 ? Math.abs(r.amount).toFixed(2) : int(Math.abs(r.amount))}</span></li>)}</ul>;
+const LedgerList = ({ rows, now }: { rows: LedgerView[]; now: number }) => <ul className="rows">{rows.map((r, i) => <li key={i}><span>{KIND[r.kind]}　{r.company}<small>{r.qty > 0 && `${int(r.qty)} 股・`}{ago(r.t, now)}</small></span><span className={`px ${r.amount > 0 ? 'plus' : r.amount < 0 ? 'minus' : ''}`}>{r.amount > 0 ? '+' : r.amount < 0 ? '−' : ''}{Math.abs(r.amount) < 10 ? Math.abs(r.amount).toFixed(2) : int(Math.abs(r.amount))}</span></li>)}</ul>;
 function Ledger() {
   const rows = usePoll<LedgerView[]>('ledger'), now = useMinute();
   if (!rows) return <p className="hint">載入中…</p>;
