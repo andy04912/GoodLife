@@ -5,6 +5,7 @@ import { CFG, INDUSTRIES, execPrice, payoutOf, round2 } from '../../shared/econo
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
+import { Doomed } from './Doom.tsx';
 import { Flags } from './Power.tsx';
 import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
@@ -27,7 +28,7 @@ export function Quote({ id }: { id: number }) {
       <div className="title"><Emblem c={c} size={62} /><div><h2>{c.name}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></h2>
         <p className="hint">{INDUSTRIES[c.industry].name}業・景氣{HEAT[heatLevel(heat)]}{c.owner && `・老闆 ${c.owner}`}{c.group && `・${groupTitle(c.group)}`}</p>{c.motto && <p className="motto">{c.motto}</p>}</div></div>
       {crisis && <p className="tip bad">這家公司可能倒閉，股票會直接歸零；撐過去就會大反彈。幾小時內揭曉。</p>}
-      {c.status === 'private' ? <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p> : (
+      {c.status === 'private' ? (detail && c.wind ? <><Doomed c={{ ...detail, wind: c.wind }} /><Strike c={detail} done={refresh} /></> : <p>還沒上市。大樓 {c.floors} 層，員工 {c.staff} 人。</p>) : (
         <>
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <MegaCard id={id} price={price} qty={mine?.qty ?? 0} />

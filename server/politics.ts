@@ -67,7 +67,7 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
     if (!c.wind) push(g, c, (up ? -1 : 1) * hit * (MEDIA.rebound - 1));
     push(g, home, Math.log(1 - MEDIA.shame));
     fame(g, home, FAME.caught);
-    g.event('expose', 'down', `${u.name}花錢買「${c.name}」的${up ? '好' : '壞'}消息被抓包，全城都在笑`, home, { impact: [onPrice(-MEDIA.shame, { of: home, about: true }), ...(c === home ? [] : [onPrice(grow((up ? -1 : 1) * hit * (MEDIA.rebound - 1)), { of: c, about: true })])] });
+    g.event('expose', 'down', `${u.name}花錢買「${c.name}」的${up ? '好' : '壞'}消息被抓包，全城都在笑`, home, { impact: [onPrice(-MEDIA.shame, { of: home, about: true }), ...(c === home || c.wind ? [] : [onPrice(grow((up ? -1 : 1) * hit * (MEDIA.rebound - 1)), { of: c, about: true })])] });
     if (c.ownerId && !own) g.notice(c.ownerId, `${u.name}想買「${c.name}」的${up ? '好' : '壞'}消息，被抓包了`, up ? null : 'up', { sheet: c.id });
     return { caught: true, cost: gem ? 0 : cost, effects: [{ text: `被抓包！罰款 ${fine.toLocaleString('zh-TW')}`, tone: 'down' as const }, { text: `「${home.name}」股價約 −${Math.round(MEDIA.shame * 100)}%`, tone: 'down' as const, companyId: home.id }, ...(c.wind ? [] : [{ text: `「${c.name}」反而${up ? '小跌' : '小漲'}`, tone: up ? 'down' as const : 'up' as const, companyId: c.id }])] };
   }
@@ -214,7 +214,7 @@ export function audit(g: Game, userId: number, companyId: unknown) {
   g.addBuff(c, '被國稅局查帳', -GOV.auditBuff, GOV.buffMs / HOUR);
   if (!c.wind) push(g, c, Math.log(1 - GOV.auditHit));
   fame(g, c, FAME.audit);
-  g.event('gov', 'down', `國稅局突襲「${c.name}」，搬走三大箱帳冊和一盆仙人掌`, c, { impact: [onPrice(-GOV.auditHit, { about: true }), onSales(-GOV.auditBuff, { hours: GOV.buffMs / HOUR })] });
+  g.event('gov', 'down', `國稅局突襲「${c.name}」，搬走三大箱帳冊和一盆仙人掌`, c, { impact: [...(c.wind ? [] : [onPrice(-GOV.auditHit, { about: true })]), onSales(-GOV.auditBuff, { hours: GOV.buffMs / HOUR })] });
   g.notice(owner, `「${c.name}」被人檢舉查稅：罰款 ${fine.toLocaleString('zh-TW')}，營收 −${GOV.auditBuff * 100}% 12 小時`, 'down', { tab: 'power' });
   const blow = hurt(g, c, userId, DOOM.audit), gone = Boolean(c.wind);
   struck(g, c);

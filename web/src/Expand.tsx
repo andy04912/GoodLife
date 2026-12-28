@@ -42,12 +42,13 @@ export function Expand() {
       <section className="card">
         <header><b>{listed ? '增資' : '上市'}</b><small>{listed ? `你持股 ${(s.ownership * 100).toFixed(1)}%` : `估值 ${int(s.value)}`}</small></header>
         {!listed && s.floors < CFG.ipoFloors ? <p>大樓蓋到 {CFG.ipoFloors} 層就能上市，讓大家投資你，營收還會多 {LISTED.sign * 100}%。還差 {CFG.ipoFloors - s.floors} 層。</p>
+          : s.wind ? <p>先還清股東的錢，才能重新上市。</p> : !listed && s.relistAt > now ? <p>{span(s.relistAt - now)}後才能重新上市。</p>
           : listed && wait > 0 ? <p>{span(wait)}後才能再次增資。</p> : (
             <>
               <p className="hint">發行新股換資金，錢只進公司。持股還有一半以上，沒人能搶你的經營權；低於一半，營收多 {LISTED.open * 100}%，但別人可以來搶。</p>
               <label>釋出 {pct}% 股份<input type="range" min={(listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100} max={(listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
               <div className="line"><p>約募得 <b>{int(money)}</b><br />持股剩 <b className={low ? 'up' : ''}>{(s.ownership * (1 - p) * 100).toFixed(1)}%</b></p>
-                <Confirm disabled={busy} about={{ title: listed ? `增資 ${pct}%？` : `讓「${s.name}」上市？`, text: listed ? undefined : '上市後就不能再變回私人公司。', yes: listed ? '發行新股' : '敲鐘', lines: [{ text: `公司現金約 +${int(money)}`, tone: 'up' }, ...(listed ? [] : [{ text: `上市招牌：營收 +${LISTED.sign * 100}%`, tone: 'up' as const }]), ...(low ? [{ text: `開放經營權：營收再 +${LISTED.open * 100}%`, tone: 'up' as const }] : []), { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(s.ownership * (1 - p) * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, ...(listed ? [] : [{ text: '進入商戰：一天後別人可以買你的壞消息、查你的稅', tone: 'down' as const }]), { text: '之後的分紅照持股比例分給股東', tone: 'down' }] }} onRun={() => void run(async () => { if (await act(listed ? 'studio/raise' : 'studio/ipo', { pct: p })) report(listed ? '增資完成' : '敲鐘上市！'); })}>{listed ? '增資發行' : '敲鐘上市'}</Confirm></div>
+                <Confirm disabled={busy} about={{ title: listed ? `增資 ${pct}%？` : `讓「${s.name}」上市？`, yes: listed ? '發行新股' : '敲鐘', lines: [{ text: `公司現金約 +${int(money)}`, tone: 'up' }, ...(listed ? [] : [{ text: `上市招牌：營收 +${LISTED.sign * 100}%`, tone: 'up' as const }]), ...(low ? [{ text: `開放經營權：營收再 +${LISTED.open * 100}%`, tone: 'up' as const }] : []), { text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(s.ownership * (1 - p) * 100).toFixed(1)}%${low ? '，別人可以來搶經營權' : ''}`, tone: 'down' }, ...(listed ? [] : [{ text: '進入商戰：別人可以買你的壞消息、查你的稅，打到你下市', tone: 'down' as const }]), { text: '之後的分紅照持股比例分給股東', tone: 'down' }] }} onRun={() => void run(async () => { if (await act(listed ? 'studio/raise' : 'studio/ipo', { pct: p })) report(listed ? '增資完成' : '敲鐘上市！'); })}>{listed ? '增資發行' : '敲鐘上市'}</Confirm></div>
             </>
           )}
       </section>

@@ -420,3 +420,6 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 .betatip { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 10px; text-align: left; } .betatip em { flex: none; font-style: normal; font-weight: 700; color: var(--warm); }
 @media (max-height: 740px) { .auth { gap: 8px; padding: 16px 20px calc(16px + var(--home)); } .auth .intro { display: none; } .auth h1 { font-size: 30px; } .auth h1 small { font-size: 16px; } .brandmark img { width: 56px; } .betanote { padding: 8px 13px; font-size: 14px; } }
 @media (max-width: 380px) { .prohead h2 { font-size: 18px; white-space: nowrap; } }
+/* 市場信心、下市警告與還債 */
+.rescue .cta { flex: none; } .rescue.danger { background: rgb(200 50 40 / .34); box-shadow: inset 0 0 0 1.5px rgb(255 140 120 / .55); } .rescue .line b { font: 700 20px var(--num); } .doomed { display: grid; gap: 7px; margin-bottom: 10px; } .doomed small { font-size: 13.5px; }
+.rescue .cta.two { min-width: 92px; padding: 6px 12px; } @media (max-width: 960px) { .rescue.danger { order: -5; } }

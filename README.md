@@ -13,6 +13,7 @@ npm ci
 npm run dev        # http://127.0.0.1:5173 ，邀請碼 goodlife-dev，資料存在 data/pg（內嵌資料庫）
 npm test           # 規則、API 與資料庫測試
 npm run typecheck
+node scripts/siege.ts 6   # 模擬幾個人圍攻一家公司，多久會下市、倒閉
 npm run balance    # 模擬各種打法四週後的淨資產，改數值後一定要跑
 ```
 

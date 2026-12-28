@@ -22,6 +22,9 @@ export interface CompanyView {
   open: boolean; // 老闆持股低於一半，可以挑戰經營權
   battle: boolean; // 經營權大戰進行中
   fans: boolean; // 全城聲援中，不能被攻擊
+  trust: number; // 市場信心；太低會收到下市警告
+  warnUntil: number; // 下市警告到什麼時候；0＝沒有
+  wind: { until: number; owe: number } | null; // 下市後的還債期
   crown: boolean;
   floors: number;
   building: boolean;
@@ -140,6 +143,11 @@ export interface StudioView extends Staffing {
   shieldUntil: number;
   fansUntil: number;
   battle: boolean;
+  trust: number; // 市場信心
+  warnUntil: number; // 下市警告到什麼時候；0＝沒有
+  rally: { cost: number; at: number }; // 記者會費用、最早什麼時候可以再開
+  wind: { until: number; owe: number } | null; // 下市後的還債期
+  relistAt: number; // 最早什麼時候可以重新上市
 }
 export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
 export interface MeView {

@@ -28,7 +28,7 @@ export function Market() {
       <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多'], ['pay', '分紅多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
       {mode === 'pay' && <p className="hint">照每天配多少排序。股價變動小的配得多，變動大的配得少。</p>}
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
-      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.floors} 層樓</small></span></button></li>)}</ul></>}
+      {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.wind ? '下市還債中' : `${c.floors} 層樓`}</small></span></button></li>)}</ul></>}
     </div>
   );
 }

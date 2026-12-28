@@ -1,7 +1,7 @@
 // 新手教學：光圈指著現在該按的地方，做完自動換下一步。另外有「玩法說明」。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
-import { ARENA, LISTED } from '../../shared/arena.ts';
+import { ARENA, DOOM, LISTED } from '../../shared/arena.ts';
 import { CAREER, NEEDS } from '../../shared/career.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
 import { MEGA, CFG } from '../../shared/economy.ts';
@@ -135,7 +135,8 @@ const TOPICS: [string, ReactNode][] = [
   ['大事件', <>每隔兩三個小時就有一次，時間不固定。揭曉前 {MEGA.leadMs / 60_000} 分鐘，跑馬燈會預告是哪一檔、會漲還是會跌，<b>要不要賭一把</b>由你決定：很有機率照預告走，些微機率反過來，而且幅度是 {MEGA.flip} 倍。到<b>紀錄</b>頁最下面打開<b>大事件通知</b>，沒開遊戲也收得到。</>],
   ['數字的顏色', <><b className="plus">紅色</b>對你有利：賺到、省到、變好。<b className="minus">綠色</b>對你不利：付出、賠錢、變差、分數不及格。股價照台股，漲紅跌綠。其他數字是一般顏色。</>],
   ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
-  ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢，賺的可能不夠罰。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],
+  ['把對手打到倒閉', <>壞消息、查稅、挖走人才，都會打掉對手的<b>市場信心</b>，一個人一天最多打掉 {DOOM.perDay}，找人一起打才快。低於 {DOOM.warn} 會收到<b>下市警告</b>，{DOOM.warnMs / 3_600_000} 小時內沒回到 {DOOM.safe} 就<b>下市</b>。下市後 {DOOM.windMs / 3_600_000} 小時內還不出股東的錢，就<b>倒閉</b>。有出力的人營收最多 +{DOOM.prize * 100}%，{DOOM.prizeMs / 3_600_000} 小時，它的人才大家都能搶。</>],
+  ['怎樣會倒閉', <>沒人打你，只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢。會倒的情況有三種：借錢還不出來；突發抉擇全押賭輸，公司現金變負數又沒補上；上市後被打到下市，又還不出股東的錢。市場信心變低時，到<b>公司</b>頁開記者會，或買自己的好消息。</>],
 ];
 export const openHelp = () => void openModal({
   title: '玩法說明', wide: true,

@@ -216,6 +216,7 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
   need(c.status === 'listed', '上市後才能賣老闆的股份');
   need(typeof pct === 'number' && pct >= CASHOUT.min && pct <= CASHOUT.max, `一次可以賣 ${CASHOUT.min * 100}% 到 ${CASHOUT.max * 100}% 的股份`);
   need(!c.debtUntil && !c.callUntil, '負債或被催收中不能套現');
+  need(!c.warnUntil, '收到下市警告時不能套現');
   need(!c.forSale && !g.meta.battles.some((b) => b.companyId === c.id), '掛牌出售或經營權大戰期間不能套現');
   need(g.meta.now - c.dealAt >= DEAL.lockMs, '剛接手的公司 3 天後才能套現');
   const n = Math.floor(c.shares * pct), price = ownerPrice(g, c);

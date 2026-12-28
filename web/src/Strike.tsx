@@ -1,8 +1,9 @@
 // 對別家公司出手：買新聞、查稅、結盟、挑戰經營權、買下公司。
 import { useState } from 'react';
 import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
-import { ADS, AD_IDS, DEAL, GOV, PACT, type AdId } from '../../shared/arena.ts';
+import { ADS, AD_IDS, DEAL, DOOM, GOV, PACT, type AdId } from '../../shared/arena.ts';
 import { HOUR } from '../../shared/economy.ts';
+import { Doomed } from './Doom.tsx';
 import { tint } from './jsx/paint.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { act, favor, int, manage, set, useStore } from './store.ts';
@@ -21,15 +22,17 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
     await tell(r.result.caught ? '被抓包了！' : '新聞登出來了', r.result.effects, { tone: r.result.caught ? 'danger' : 'gold', onPick: see, text: r.result.caught ? '全城都知道是你買的。' : '沒有人知道是你買的。' });
   };
   const range = (h: [number, number]) => (Math.round(h[0] * 1000) === Math.round(h[1] * 1000) ? `${(h[0] * 100).toFixed(1)}%` : `${(h[0] * 100).toFixed(1)}～${(h[1] * 100).toFixed(1)}%`);
+  const points = (h: [number, number]) => { const [a, b] = h.map((x) => Math.round(x * 100)); return a === b ? `${a}` : `${a}～${b}`; };
   return (
     <div className="adform">
-      <div className="plans" role="radiogroup" aria-label="新聞方案">{AD_IDS.map((id) => <button key={id} role="radio" aria-checked={plan === id} onClick={() => setPlan(id)}><b>{ADS[id].name}</b><strong className={up ? 'up' : 'down'}>{up ? '+' : '−'}{range(q.plans[id].hit)}</strong><small>被抓 {Math.round(ADS[id].caught * 100)}%</small></button>)}</div>
+      <div className="plans" role="radiogroup" aria-label="新聞方案">{AD_IDS.map((id) => <button key={id} role="radio" aria-checked={plan === id} onClick={() => setPlan(id)}><b>{ADS[id].name}</b><strong className={up ? 'up' : 'down'}>{c.wind ? tint(`+${range(q.plans[id].hit)}`, { label: '要還的錢', foe: true }) : <>{up ? '+' : '−'}{range(q.plans[id].hit)}</>}</strong><small>被抓 {Math.round(ADS[id].caught * 100)}%</small></button>)}</div>
       <ul className="effects small">
-        <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`「${c.name}」股價約 ${up ? '+' : '−'}${range(p.hit)}，撐一天${ADS[plan].buff > 0 && c.kind === 'studio' ? `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天` : ''}`, { foe: !up })}</span></li>
+        <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`「${c.name}」${c.wind ? `要還的錢 +${range(p.hit)}` : `股價約 ${up ? '+' : '−'}${range(p.hit)}，撐一天`}${ADS[plan].buff > 0 && c.kind === 'studio' ? `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天` : ''}`, { foe: !up })}</span></li>
+        {c.kind === 'studio' && !c.wind && (up ? c.trust < DOOM.full : true) && <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`市場信心 ${up ? '+' : '−'}${points(p.hit)}`, { foe: !up })}</span></li>}
         {!up && c.kind === 'studio' && <li className="plus"><i aria-hidden="true">＋</i><span>{'自己最大的公司搶到客人，營收 +10%，12 小時'}</span></li>}
         {q.team > 1 && <li><i aria-hidden="true">✓</i><span>有人也在買同方向的新聞，效果 ×{q.team.toFixed(2)}</span></li>}
         <li className="minus"><i aria-hidden="true">!</i><span>{'被抓包：再罰一倍，自己最大的公司股價約 −8%，全城公告'}</span></li>
-        <li><i aria-hidden="true">!</i><span>買完 24 小時內，你不能買賣這檔股票</span></li>
+        {!c.wind && <li><i aria-hidden="true">!</i><span>買完 24 小時內，你不能買賣這檔股票</span></li>}
       </ul>
       <p className="hint">出手預算 {int(me.purse)}，現金 {int(me.cash)}（要準備兩倍費用，被抓時才付得出罰款）。</p>
       <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < p.gems} onClick={() => void buy(true)}>{p.gems} 鑽<small>{used ? '今天用過了' : `你有 ${me.gems} 鑽`}</small></button><button className={up ? 'cta big' : 'cta big risk'} disabled={busy || me.purse < p.cost || me.cash < p.cost * 2} onClick={() => void buy(false)}>花 {int(p.cost)}<small>用現金</small></button></div>
@@ -48,7 +51,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const me = useStore((s) => s.me)!, mine = c.ownerId === me.id, rival = c.kind === 'studio' && !mine, home = me.studios.find((s) => s.status === 'listed');
   const run = async (p: Promise<unknown>) => { await p; done(); };
   const audit = async () => {
-    if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: `成功率 ${Math.round(c.audit.chance * 100)}%。`, lines: [{ text: `罰 ${GOV.auditHours} 小時的淨賺，最多扣到公司現金歸零`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}% 12 小時、股價約 −${GOV.auditHit * 100}%`, tone: 'up', foe: true }, { text: '如果它有靠山，檢舉會被擋下，對方也會知道是你', tone: 'down' }] })) return;
+    if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: `成功率 ${Math.round(c.audit.chance * 100)}%。`, lines: [{ text: `罰 ${GOV.auditHours} 小時的淨賺，最多扣到公司現金歸零`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}% 12 小時${c.wind ? '' : `、股價約 −${GOV.auditHit * 100}%`}`, tone: 'up', foe: true }, { text: c.wind ? `它要還的錢 +${DOOM.audit}%` : `它的市場信心 −${DOOM.audit}`, tone: 'up', foe: true }, { text: '如果它有靠山，檢舉會被擋下，對方也會知道是你', tone: 'down' }] })) return;
     const r = await act<{ result: 'blocked' | 'clean' | 'fined'; effects: Effect[] }>('gov/audit', { companyId: c.id });
     if (r) await tell({ blocked: '踢到鐵板', clean: '什麼都沒查到', fined: '查到了！' }[r.result.result], r.result.effects, { tone: r.result.result === 'fined' ? 'gold' : 'danger', onPick: see });
   };
@@ -63,17 +66,18 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
     if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: `取得老闆全部股份，公司變成你的`, tone: 'up' }, { text: `員工、大樓、公司現金${talents ? `和 ${talents} 位人才` : ''}都一起過來，現在每小時賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
     if (await act('deal/buy', { companyId: c.id })) { report(`「${c.name}」是你的了`); manage(c.id); set({ tab: 'company', sheet: null }); }
   };
-  if (c.status !== 'listed' || !c.media) return null;
+  if (!c.media || (mine && c.wind)) return null;
   const names = { none: '結盟', asked: '等對方答應', invited: '答應結盟', allied: '背刺盟友' };
   return (
     <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>出手預算 {int(me.purse)}・人情 {favor(me.favor)}</small></header>
       {c.sale !== null && !mine && <button className="cta big deal2" onClick={() => void run(buy())}>買下這間公司<small>{int(c.sale.price)}</small></button>}
+      {rival && !c.wind && <Doomed c={c} />}
       <div className="moves">
-        <Move icon="mkt" name="買好消息" note={`股價最多 +${Math.round(c.media.up.room * 100)}%`} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />
-        {!mine && <Move icon="press" name="買壞消息" note={`股價最多 −${Math.round(c.media.down.room * 100)}%`} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
+        {!c.wind && <Move icon="mkt" name="買好消息" note={`股價最多 +${Math.round(c.media.up.room * 100)}%`} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />}
+        {!mine && <Move icon="press" name="買壞消息" note={c.wind ? '讓它欠更多' : `股價最多 −${Math.round(c.media.down.room * 100)}%`} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
         {rival && <><Move icon="gov" name="檢舉查稅" note={`成功率 ${Math.round(c.audit.chance * 100)}%，${c.audit.cost} 點人情`} why={c.audit.ok ? undefined : c.audit.why} tone="evil" onRun={() => void run(audit())} />
-          <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
-          <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}
+          {!c.wind && <>          <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
+          <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}</>}
       </div>
     </section>
   );

@@ -8,6 +8,7 @@ import {
 import { coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Todos } from './Decide.tsx';
+import { Rescue } from './Doom.tsx';
 import { Safety, Switcher, explain, slotText } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { ask, report } from './Modal.tsx';
@@ -54,12 +55,15 @@ export function Founding() {
 
 export function CompanyTab() {
   const s = useStore((x) => x.me!.studio)!;
-  const used = headcount(s), room = seats(s.floors), calmDown = !s.debtUntil && !s.loan.owed && !s.battle; // 沒事的時候，安全提示放下面
+  const used = headcount(s), room = seats(s.floors), calmDown = !s.debtUntil && !s.loan.owed && !s.battle && !s.warnUntil && !s.wind; // 沒事的時候，安全提示放下面
+  const danger = Boolean(s.wind) || s.warnUntil > 0; // 快下市或快倒閉時，自救的按鈕放最上面
   return (
     <div className="stack">
       <CompanyNav />
+      {danger && <Rescue s={s} />}
       <Todos firm />
       <Overview s={s} used={used} room={room} />
+      {!danger && <Rescue s={s} />}
       {!calmDown && <Safety s={s} />}
       <HireButton />
       <Tips s={s} full={used >= room} />
@@ -105,7 +109,7 @@ function Tips({ s, full }: { s: StudioView; full: boolean }) {
   const idle = me.mates.filter((p) => p.idle);
   if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set(full ? { tab: 'expand' } : { tab: 'talent', sheet: null, tall: true })}>{full ? '去加蓋' : '去安排'}</button></p>;
   if (full && !s.buildUntil) return null;
-  const next = s.status === 'listed' ? null : s.floors < CFG.ipoFloors ? `蓋到 ${CFG.ipoFloors} 層樓就能上市，還差 ${CFG.ipoFloors - s.floors} 層` : `可以上市了！上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能跟其他公司過招`;
+  const next = s.status === 'listed' || s.wind || s.relistAt > now ? null : s.floors < CFG.ipoFloors ? `蓋到 ${CFG.ipoFloors} 層樓就能上市，還差 ${CFG.ipoFloors - s.floors} 層` : `可以上市了！上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能跟其他公司過招`;
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;
 }
 

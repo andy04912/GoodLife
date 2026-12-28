@@ -10,7 +10,7 @@ import { Fragment, jsx } from 'react/jsx-runtime';
 export interface Piece { text: string; tone: 'plus' | 'minus' | null; up?: boolean }
 /** label：數字和名稱分開放時，名稱寫在這裡；foe：這是對手身上發生的事。 */
 export interface Hint { label?: string; foe?: boolean }
-const PRICE = /股價[^，、。；（]*$/, COST = /((?<![消免])費用?|薪水|支出|罰款|利息|欠款|加蓋|加蓋時間) ?$/, WEAR = /疲勞 ?$/;
+const PRICE = /股價[^，、。；（]*$/, COST = /((?<![消免])費用?|薪水|支出|罰款|利息|欠款|要還的錢|加蓋|加蓋時間) ?$/, WEAR = /疲勞 ?$/;
 /** 這個增減對玩家有沒有利。before：數字前面的字。 */
 function good(before: string, up: boolean, percent: boolean, foe?: boolean) {
   if (PRICE.test(before)) return up;

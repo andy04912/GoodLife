@@ -24,7 +24,7 @@ export function Power() {
 }
 
 function War({ a }: { a: ArenaView }) {
-  const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), now = useNow(), rivals = companies.filter((c) => c.kind === 'studio' && c.ownerId !== me.id && c.status === 'listed');
+  const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), now = useNow(), rivals = companies.filter((c) => c.kind === 'studio' && c.ownerId !== me.id && (c.status === 'listed' || c.wind));
   const trace = async (at: number) => { if (!await ask({ title: '請徵信社？', yes: `花 ${int(MEDIA.detective)}`, text: `${MEDIA.reveal * 100}% 機率查出是誰買的壞消息。` })) return; const r = await act<{ found: string | null }>('media/trace', { at }); if (r) report(r.result.found ? `查到了，是${r.result.found}！` : '這次沒查到，可以再試一次', !r.result.found); };
   return (
     <>
@@ -40,9 +40,9 @@ function War({ a }: { a: ArenaView }) {
 }
 function Target({ c }: { c: CompanyView }) {
   const price = useStore((s) => s.prices[c.id] ?? c.price);
-  return <li><button onClick={() => set({ sheet: c.id })}><Emblem c={c} /><span className="who2"><b>{c.name}</b><small>{c.owner}{c.group && `・${groupTitle(c.group)}`}</small><Flags c={c} /></span><span className="px">{big(price * c.shares)}<Delta x={change(c, price)} /></span></button></li>;
+  return <li><button onClick={() => set({ sheet: c.id })}><Emblem c={c} /><span className="who2"><b>{c.name}</b><small>{c.owner}{c.group && `・${groupTitle(c.group)}`}</small><Flags c={c} /></span><span className="px">{c.wind ? <><small>還欠</small>{big(c.wind.owe)}</> : <>{big(price * c.shares)}<Delta x={change(c, price)} /></>}</span></button></li>;
 }
-export const Flags = ({ c }: { c: { open: boolean; battle: boolean; fans: boolean; forSale: boolean } }) => <>{c.battle && <i className="flag">大戰中</i>}{c.forSale && <i className="flag gold">出售中</i>}{c.fans && <i className="flag blue">全城聲援</i>}{c.open && !c.battle && <i className="flag dark">可搶經營權</i>}</>;
+export const Flags = ({ c }: { c: { open: boolean; battle: boolean; fans: boolean; forSale: boolean; warnUntil: number; wind: object | null } }) => <>{c.wind && <i className="flag dark">還債中，快倒了</i>}{c.warnUntil > 0 && <i className="flag">下市警告</i>}{c.battle && <i className="flag">大戰中</i>}{c.forSale && <i className="flag gold">出售中</i>}{c.fans && <i className="flag blue">全城聲援</i>}{c.open && !c.battle && <i className="flag dark">可搶經營權</i>}</>;
 
 function Battle({ b }: { b: ArenaView['battles'][number] }) {
   const now = useNow(), { stake } = b, side = b.role === 'atk' ? 'atk' : b.role === 'def' ? 'def' : b.vote, pct = (x: number) => `${(x * 100).toFixed(1)}%`, idle = Math.max(0, 1 - stake.atk - stake.def - stake.retail);
