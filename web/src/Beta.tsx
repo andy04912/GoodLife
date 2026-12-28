@@ -1,6 +1,5 @@
 // 刪檔封測的公告，還有邀請連結帶來的邀請碼。
 import { useEffect } from 'react';
-import { ARENA } from '../../shared/arena.ts';
 import { BETA } from '../../shared/beta.ts';
 import { DAY } from '../../shared/economy.ts';
 import { openModal } from './Modal.tsx';
@@ -25,7 +24,6 @@ export const openBeta = () => void openModal({
       <Facts2 rows={[
         ['結束時間', ending()],
         ['結束後', '帳號和進度全部清空'],
-        ['新人保護', `註冊後 ${ARENA.rookieMs / DAY} 天內不會被攻擊`],
         ['忘記密碼', '沒辦法找回，要重新註冊'],
         ['遇到問題', '截圖傳給邀請你的人'],
       ]} />

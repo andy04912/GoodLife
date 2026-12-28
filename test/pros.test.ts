@@ -1,6 +1,7 @@
 // 人才池：六種狀態、直接談、公開搶人、挖角、強制收買、挑撥、離職、升星。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ARENA } from '../shared/arena.ts';
 import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, signingOf, starOf, wantsOf } from '../shared/career.ts';
 import { DAY, HOUR, INDUSTRY_IDS, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
@@ -104,7 +105,8 @@ test('挖角：條件比現在好才會走，原老闆可以加薪留人，也�
   assert.equal(x.owner, c.u.id); assert.ok(x.pay <= pros.guardLimit(g, x) * 1.01);
 });
 
-test('有合約、剛到職、鎖定、保護期、已經有同一位：都不能挖', () => {
+test('有合約、剛到職、鎖定、保護期、已經有同一位：都不能挖', (t) => {
+  const old = ARENA.rookieMs; ARENA.rookieMs = 3 * DAY; t.after(() => { ARENA.rookieMs = old; });
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), n = boss(g, '新手'); n.u.createdAt = g.meta.now;
   const p = stage(g, 'million', a.c); throws(() => pros.offer(g, b.u.id, p.id, 500), /還有合約/); throws(() => pros.offer(g, a.u.id, p.id, 500), /已經是你的人/);
   Object.assign(p, { term: 0, since: g.meta.now }); throws(() => pros.offer(g, b.u.id, p.id, 500), /剛到職/); p.since = 0;
@@ -176,7 +178,8 @@ test('新公司一定找得到划算的人，照推薦簽下來會賺更多', ()
   }
 });
 
-test('新人保護期：找工作的人和電腦公司的人都請得到，只有其他玩家的人不能挖', () => {
+test('保護期：找工作的人和電腦公司的人都請得到，只有其他玩家的人不能挖', (t) => {
+  const old = ARENA.rookieMs; ARENA.rookieMs = 3 * DAY; t.after(() => { ARENA.rookieMs = old; });
   const g = world(), a = boss(g, '甲'), n = boss(g, '新手'); n.u.createdAt = g.meta.now; assert.ok(g.shielded(n.u));
   const free = stage(g, 'phone'); pros.sign(g, n.u.id, free.id, pros.askFor(g, n.u, free)); assert.equal(free.owner, n.u.id, '直接簽得到');
   const star = stage(g, 'engineer'); pros.offer(g, n.u.id, star.id, pros.fairFor(g, n.u, star) * 1.5); assert.equal(star.contest!.offers.length, 1, '可以公開搶');

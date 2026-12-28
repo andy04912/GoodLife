@@ -61,6 +61,8 @@ PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機�
 
 邀請連結：`https://網址/#invite=邀請碼`，點開就會帶入邀請碼。放在 `#` 後面，所以不會傳到伺服器。用 LINE 傳的話寫成 `https://網址/?openExternalBrowser=1#invite=邀請碼`，會直接用手機的瀏覽器打開，才能加入主畫面。邀請碼不要寫進這個 repo。
 
+連結最後加 `&skin=note`，電腦打開就是記事本外觀（`web/src/note.css`、`Note.tsx`、`skin.ts`）；按 `Esc` 換成會議紀錄。改畫面後跑 `scripts/play/note.mjs` 檢查。
+
 ## 標誌與安裝到主畫面
 
 - 標誌是「一綠一紅兩根 K 棒，前面一條往上的走勢線」，原稿在 `design/logo/`。改了原稿後跑 `scripts/icons.mjs` 重新產生 `web/public/icons/`。分頁小圖示 `web/public/icon.svg` 是簡化加粗版（走勢線只剩三折），登入頁用沒有底色的 `web/public/logo.svg`。
