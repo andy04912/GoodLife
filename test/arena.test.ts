@@ -47,6 +47,13 @@ function rig<T>(g: Game, values: number[], fn: () => T): T {
 }
 const notes = (g: Game, u: User) => g.dirty.logs.filter((l) => l.userId === u.id).map((l) => l.text).join('\n');
 
+test('剛上市保護 12 小時：期間不能打人也不會被打，時間到就可以', () => {
+  assert.equal(ARENA.listedMs, 12 * HOUR);
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙');
+  b.c.listedAt = g.meta.now - 12 * HOUR + 1; throws(() => g.needFight(a.u, b.c), /剛上市，12 小時內不能打/); throws(() => g.needFighter(b.u), /上市滿 12 小時/);
+  b.c.listedAt = g.meta.now - 12 * HOUR; g.needFight(a.u, b.c); g.needFighter(b.u);
+});
+
 // ───────── 銀行 ─────────
 
 test('借款不改變總資產；計息、還款、上限', () => {

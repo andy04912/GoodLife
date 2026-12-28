@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Candle2, CompanyView } from '../../shared/api.ts';
-import { INDUSTRIES, INDUSTRY_IDS, STYLES, styleOf, type IndustryId } from '../../shared/economy.ts';
+import { INDUSTRIES, INDUSTRY_IDS, type IndustryId } from '../../shared/economy.ts';
 import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
-import { change, int, liveParts, load, set, tone, useSparks, useStore, yieldOf } from './store.ts';
+import { change, int, liveParts, load, set, tone, useSparks, useStore, yieldOf, yieldText } from './store.ts';
 import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
@@ -26,7 +26,7 @@ export function Market() {
         {INDUSTRY_IDS.map((id) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? null : id)}><b>{INDUSTRIES[id].name}</b><HeatBar z={heat[id]} /><small>{HEAT[heatLevel(heat[id])]}</small></button>)}
       </div>
       <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多'], ['pay', '分紅多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
-      {mode === 'pay' && <p className="hint">標示「存股」的餐飲與能源，股價變動小、分紅多，適合長期放著領。變動大的產業分紅少，靠低買高賣賺。</p>}
+      {mode === 'pay' && <p className="hint">照每天配多少排序。股價變動小的配得多，變動大的配得少。</p>}
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
       {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.floors} 層樓</small></span></button></li>)}</ul></>}
     </div>
@@ -38,7 +38,7 @@ function Row({ c }: { c: CompanyView }) {
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
       <Emblem c={c} />
-      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner ? `・${c.owner}` : `・每天配 ${(yieldOf(c, price) * 100).toFixed(1)}%`}{held && <i className="held">持有</i>}</small>{!c.owner && styleOf(c.industry) === 'steady' && <i className="flag steady">{STYLES.steady.name}</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
+      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small><small>每天配 {yieldText(c, price)}</small>{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
       <Spark data={sparks[c.id]} now={price} />
       <span className="px"><span className={`quote ${tone(change(c, price))}`}><Tick v={price} /></span><Delta x={change(c, price)} /></span>
     </button></li>

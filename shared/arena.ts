@@ -5,7 +5,7 @@ import { DAY, HOUR, SYNERGY, revenue, type IndustryId, type Staffing } from './e
 export const ARENA = {
   rookieMs: 0, // 新帳號多久內不會被攻擊、也不能攻擊；0＝沒有新手保護（2026-12-28 決定）
   rebirthMs: 3 * DAY, // 倒閉後的保護期
-  listedMs: DAY, // 上市後的保護期
+  listedMs: 12 * HOUR, // 上市後的保護期
 };
 
 /** 銀行。比例都是欠款占公司價值。 */
