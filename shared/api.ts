@@ -1,6 +1,6 @@
 // 前後端共用的資料格式。
 import type { IndustryId, Staffing } from './economy.ts';
-import type { AdId, PartyId } from './arena.ts';
+import type { AdId, Combo, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
 import type { Hours, Leaning } from './career.ts';
@@ -43,6 +43,7 @@ export interface CompanyDetail extends CompanyView {
   sale: { price: number; rate: number; talents: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
+  combo: Combo; // 你最近對它用過的手法
   audit: Can & { cost: number; chance: number };
   pact: Can & { state: 'none' | 'asked' | 'invited' | 'allied' };
   fight: Can & { stake: number; fee: number };

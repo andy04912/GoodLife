@@ -12,7 +12,7 @@ import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShar
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
-import { rally, rallyCost, settleWind } from './delist.ts';
+import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
 import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
@@ -155,6 +155,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
       banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: c.team.length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
+      combo: comboFor(game, c, viewer),
       audit: { ...can(() => { checkAudit(game, u, c); if (u.favor < favorCost(game, u, GOV.audit)) throw new GameError(`人情不夠，需要 ${favorCost(game, u, GOV.audit)} 點`); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
       pact: { ...can(() => { if (!rival) throw new GameError('只能跟其他玩家的上市公司結盟'); if (!home) throw new GameError('你要先有一間上市公司'); checkPact(game, home, c); }), state: !pact ? 'none' : pact.ok ? 'allied' : game.company(pact.by).ownerId === viewer ? 'asked' : 'invited' },
       fight: { ...can(() => needLaunch(game, u, c)), stake: c.status === 'listed' ? game.holding(viewer, id).qty / c.shares : 0, fee: billing(game, c) },
