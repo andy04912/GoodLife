@@ -12,7 +12,6 @@ import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { Facts2 } from './Table.tsx';
 import { act, big, change, dividendOf, int, load, set, tone, useStore, yieldText } from './store.ts';
-import { Facts2 } from './Table.tsx';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {

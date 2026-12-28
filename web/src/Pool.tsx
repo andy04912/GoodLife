@@ -226,7 +226,7 @@ function explainBrand(s: StudioView) {
     body: (close) => (
       <>
         <ul className="bill">{brandParts(staffing(s)).map((x) => <li key={x.name} className={x.v < 0 ? 'down' : 'up'}><span>{x.name}</span><b>{x.v > 0 ? '+' : '−'}{Math.abs(x.v)}</b></li>)}<li className="sum"><span>平常的水準</span><b>{Math.round(brandGoal(staffing(s)))}</b></li></ul>
-        <Facts2 rows={[['現在', `${Math.round(s.brand)}，慢慢靠近平常的水準`], ['主動應徵', `平均一天 ${walkRate(s.brand).toFixed(1)} 人`], ['會加分', '好消息、形象廣告'], ['會扣分', '壞消息、被查稅、強制收買、背刺、挑撥被抓']]} />
+        <Facts2 rows={[['現在', `${Math.round(s.brand)}`], ['主動應徵', `平均一天 ${walkRate(s.brand).toFixed(1)} 人`], ['會加分', '好消息、形象廣告'], ['會扣分', '壞消息、被查稅、強制收買、背刺、挑撥被抓']]} />
         <div><b>形象越好</b><Points list={['搶人越有利', '人才開價越低', '人才越忠心', '越多人主動應徵']} /></div>
         <div className="acts one"><button className="cta big" onClick={() => close(true)}>知道了</button></div>
       </>

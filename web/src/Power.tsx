@@ -100,7 +100,7 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
       <section className="card"><header><b>用人情辦事</b><small>你有 {favor(me.favor)} 點</small></header>
         {!s ? <p className="hint">先開一間公司。</p> : <div className="moves">
           <Favor name="找靠山" note={s.shieldUntil > now ? `靠山還在，剩 ${span(s.shieldUntil - now)}` : '兩天內擋一次查稅'} n={cost(GOV.shield)} off={s.shieldUntil > now || s.status !== 'listed'} have={me.favor} onRun={() => void use('gov/shield', `幫「${s.name}」找靠山？`, GOV.shield, ['擋下一次查稅（48 小時內）', '你會知道是誰檢舉的'], '有靠山了')} />
-          <Favor name="政府標案" note={`營收 +${GOV.contractPct * 100}%（12 小時）`} n={cost(GOV.contract)} off={s.factors.some((f) => f.name === '政府標案')} have={me.favor} onRun={() => void use('gov/contract', `讓「${s.name}」接標案？`, GOV.contract, [`營收 +${GOV.contractPct * 100}%（12 小時）`], '標案到手')} />
+          <Favor name="政府標案" note={[`營收 +${GOV.contractPct * 100}%`, '持續 12 小時']} n={cost(GOV.contract)} off={s.factors.some((f) => f.name === '政府標案')} have={me.favor} onRun={() => void use('gov/contract', `讓「${s.name}」接標案？`, GOV.contract, [`營收 +${GOV.contractPct * 100}%（12 小時）`], '標案到手')} />
           <Favor name="檢舉查稅" note="到對手的頁面使用" n={cost(GOV.audit)} off have={me.favor} onRun={() => {}} />
         </div>}
       </section>
@@ -108,4 +108,4 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
     </>
   );
 }
-const Favor = ({ name, note, n, off, have, onRun }: { name: string; note: string; n: number; off: boolean; have: number; onRun: () => void }) => <button className="move good" disabled={off || have < n} onClick={onRun}><span className="badge2"><b>{n}</b></span><span><b>{name}</b><small>{note}</small></span></button>;
+const Favor = ({ name, note, n, off, have, onRun }: { name: string; note: string | string[]; n: number; off: boolean; have: number; onRun: () => void }) => <button className="move good" disabled={off || have < n} onClick={onRun}><span className="badge2"><b>{n}</b></span><span><b>{name}</b>{[note].flat().map((t) => <small key={t}>{t}</small>)}</span></button>;

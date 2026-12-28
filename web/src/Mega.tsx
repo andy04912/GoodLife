@@ -5,7 +5,7 @@ import { megaMove, megaPitch, signedPct } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
 import { PushOffer } from './push.tsx';
 import { clock, int, set, useStore } from './store.ts';
-import { Facts2 } from './Table.tsx';
+import { Facts2, Points } from './Table.tsx';
 
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${int(Math.round(Math.abs(n)))}`;
 /** 倒數：1:05:09。 */
@@ -65,7 +65,7 @@ export function MegaCard({ id, price, qty }: { id: number; price: number; qty: n
     <section className="card"><header><b>大事件倒數</b><small><Left at={mega.at} /></small></header>
       <p className="hint">{mega.text}。<b>要不要賭一把？</b></p>
       <Facts2 rows={[['揭曉時間', clock(mega.at)], [mega.up ? '很有機率成功' : '很有機率下跌', line(true)], [mega.up ? '些微機率失敗' : '些微機率反彈', line(false)]]} />
-      <p className="hint">時間到才抽結果，股價一次到位。揭曉前隨時可以買賣，手續費和大量交易費照算。</p>
+      <Points list={['時間到才抽結果，股價一次到位', '揭曉前隨時可以買賣', '手續費和大量交易費照算']} />
       <PushOffer />
     </section>
   );
