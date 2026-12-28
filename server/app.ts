@@ -12,6 +12,7 @@ import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShar
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
+import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, sprint } from './shop.ts';
 import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
@@ -24,6 +25,7 @@ export interface AppOptions {
   production?: boolean;
   origin?: string; // 正式網址；沒設定時用 Host 標頭比對
   staticDir?: string;
+  post?: Post; // 測試用：代替真的送出推播
 }
 
 const SESSION_MS = 30 * DAY;
@@ -52,6 +54,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const unread = new Map<number, number>(); // 離線報告還沒拿走的人；等到這個時間為止，先不要更新他最後在線的紀錄
   const changed = new Set<number>();
   const failures = new Map<string, { n: number; until: number }>();
+  const push = createPush(store.db, opts.origin, opts.post), pushMega = push.watch(game);
 
   game.onEvent = (e) => broadcast('news', e);
   game.onGoal = (id, name, reward) => { for (const [res, uid] of streams) if (uid === id) send(res, 'goal', { name, reward }); };
@@ -86,6 +89,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
     broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
     notify();
+    void pushMega();
   }
   function notify() {
     if (!changed.size) return;
@@ -214,7 +218,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     unread.delete(userId);
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
-    const major = `('swan','bust','crown','talent','battle','deal','gov','surge','mega')`;
+    // 大事件一天有十次左右，會把其他消息擠掉；跟自己持股有關的在 mine 裡
+    const major = `('swan','bust','crown','talent','battle','deal','gov','surge')`;
     const mine = (await store.db.query(`SELECT data FROM logs WHERE user_id = $1 AND t > $2 AND data ? 'go' ORDER BY id DESC LIMIT 6`, [userId, since])).map((r) => r.data);
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {
@@ -424,7 +429,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       if (path === 'register') return register(req, res, b);
       if (path === 'login') return login(req, res, b);
       const uid = await currentUser(req);
+      if (path === 'push/on') return push.on(uid, b);
+      if (path === 'push/off') return push.off(uid, b.endpoint);
       if (path === 'logout') {
+        await push.off(uid, b.endpoint); // 登出後這台裝置就不再收到通知
         await store.db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(tokenOf(req)!)]);
         res.setHeader('Set-Cookie', cookie('', 0));
         return {};
@@ -452,6 +460,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         lord: game.meta.lord && { userId: game.meta.lord.id, name: game.users.get(game.meta.lord.id)?.name ?? '', since: game.meta.lord.since },
       };
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
+      case 'push': return { key: await push.publicKey() };
       case 'pool': return game.meta.pros.map((p) => proView(game, game.user(uid), p));
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));

@@ -1,34 +1,43 @@
-// 全服大事件：先預告、全城一起倒數，時間到才揭曉。數值在 shared/economy.ts 的 MEGA。
-// 結果在揭曉的那一刻才抽，之前記憶體、資料庫、API 裡都沒有答案，所以沒有東西可以外洩。
-import { HOUR, MEGA, megaMove, nextMegaAt, signedPct } from '../shared/economy.ts';
+// 全服大事件：先預告、全城一起倒數，時間到才揭曉。
+// 結果在揭曉的那一刻才抽，之前記憶體、資料庫、API 裡都沒有答案，所以沒有東西可以外洩。下一次的時間也只留在伺服器。
+import { HOUR, MEGA, megaMove, megaPitch, signedPct } from '../shared/economy.ts';
 import { MEGAS } from './content.ts';
 import type { Game } from './game.ts';
 
-/** 一次黑天鵝從凶兆到跌完最久多久。 */
-const SWAN_SPAN = 2 * HOUR;
+const MINUTE = 60_000;
+/** 要調整頻率、幅度與機率只改這裡。玩家的畫面不寫機率，所以不放在 shared。 */
+export const ODDS = {
+  gapMs: [2 * HOUR, 3 * HOUR], // 兩次揭曉相隔多久，每次隨機
+  sizes: [0.06, 0.08, 0.1], // 預告的漲跌幅，每次抽一個
+  upShare: 0.7, // 預告「漲」的比例；不能放空，預告跌的時候只能賭它反著走
+  hit: 0.6, // 照預告走的機率。hit ＝ (1 − hit) × MEGA.flip 時長期不賺不賠，兩個要一起改
+  rest: 5, // 最近幾次點名過的公司不再點
+} as const;
+
+const between = (g: Game, [a, b]: readonly [number, number]) => a + (b - a) * g.rng.uniform();
 
 /** 時間到了就預告下一次。 */
 export function megaStep(g: Game) {
   const { meta } = g, now = meta.now;
   if (!g.users.size || meta.mega) return; // 還沒有玩家（開服暖機）就不辦
-  if (!meta.nextMega) meta.nextMega = nextMegaAt(now + MEGA.leadMs) - MEGA.leadMs;
+  if (!meta.nextMega) meta.nextMega = now + HOUR * g.rng.uniform();
   if (now < meta.nextMega) return;
-  const at = meta.nextMega + MEGA.leadMs;
-  meta.nextMega = nextMegaAt(Math.max(at, now + MEGA.leadMs)) - MEGA.leadMs;
-  if (at > now) announce(g, at);
+  const at = Math.max(meta.nextMega, now - 5 * MINUTE) + MEGA.leadMs;
+  if (announce(g, at)) meta.nextMega = at + between(g, ODDS.gapMs) - MEGA.leadMs; // 沒有股票可以點名就下一秒再試
 }
 
 /** 預告：只挑電腦公司，玩家的公司不會被點名；正在飆漲、危機、黑天鵝或被買新聞的股票也不挑。 */
 export function announce(g: Game, at: number) {
-  const { meta, rng } = g, pool = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id) && !meta.drifts.some((d) => d.target === 'price' && d.id === c.id));
+  const { meta, rng } = g, pool = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id) && !meta.drifts.some((d) => d.target === 'price' && d.id === c.id && (d.from ?? 0) < at));
   if (!pool.length) return null;
-  const c = g.lively(pool, 1), up = rng.uniform() < MEGA.upShare, size = g.pick([...MEGA.sizes]), text = g.fresh(MEGAS[up ? 'up' : 'down'].map((x) => x.say)).replace('{c}', c.name);
+  const fresh = pool.filter((c) => !meta.megaPast.includes(c.id)), c = g.lively(fresh.length ? fresh : pool, 1), up = rng.uniform() < ODDS.upShare, size = g.pick([...ODDS.sizes]), text = g.fresh(MEGAS[up ? 'up' : 'down'].map((x) => x.say)).replace('{c}', c.name);
   meta.mega = { id: ++meta.serial, companyId: c.id, name: c.name, up, size, at, text };
-  g.event('mega', up ? 'up' : 'down', `大事件預告：${text}。股價預計 ${signedPct(megaMove(up, size, true))}，${clock(at)} 揭曉`, c);
+  meta.megaPast = [...meta.megaPast, c.id].slice(-ODDS.rest);
+  g.event('mega', up ? 'up' : 'down', `大事件預告：${text}。要不要賭一把？${megaPitch(up, size)}，${clock(at)} 揭曉`, c);
   g.urgent = true;
   return meta.mega;
 }
-const clock = (t: number) => new Date(t).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
+export const clock = (t: number) => new Date(t).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /**
  * 揭曉：這一刻才抽結果，股價一次到位。慢慢漲的話，看到結果再買就穩賺。
@@ -42,7 +51,7 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   g.urgent = true;
   const c = g.companies.get(m.companyId);
   if (c?.status !== 'listed') { g.event('mega', null, `大事件取消：「${m.name}」已經不在市場上`); return null; }
-  const hit = g.rng.uniform() < MEGA.hit, move = megaMove(m.up, m.size, hit), log = Math.log(1 + move), from = g.price(c);
+  const hit = g.rng.uniform() < ODDS.hit, move = megaMove(m.up, m.size, hit), log = Math.log(1 + move), from = g.price(c);
   c.lp += log;
   c.fund *= 1 + move;
   g.dirty.companies.add(c.id);
@@ -57,15 +66,15 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   return { id: c.id, move: log };
 }
 
-/** 黑天鵝會跟大事件撞期的話，回傳要延到什麼時候；沒有撞期回傳 0。 */
-export function swanWait(g: Game) {
-  const { mega, nextMega, now } = g.meta;
-  if (!mega && (!nextMega || now + SWAN_SPAN < nextMega)) return 0;
-  return (mega?.at ?? nextMega + MEGA.leadMs) + MEGA.swanGapMs + 3 * HOUR * g.rng.uniform();
+/** 黑天鵝的崩跌（從 start 起 span 毫秒）跟倒數撞期時，延到揭曉之後。凶兆可以跟倒數同時出現。 */
+export function swanStart(g: Game, start: number, span: number) {
+  const { mega, nextMega } = g.meta, ends = [mega?.at ?? 0, nextMega ? nextMega + MEGA.leadMs : 0];
+  for (const at of ends) if (start < at && start + span > at - MEGA.leadMs) start = at + (2 + 13 * g.rng.uniform()) * MINUTE;
+  return start;
 }
 
-/** 停機超過五分鐘才開回來：停機期間該預告的那一次沒有人看得到，直接跳過，不補辦。已經預告過的照常揭曉。 */
+/** 停機超過五分鐘才開回來：停機期間該預告的那一次沒有人看得到，不補辦，重新抽時間。已經預告過的照常揭曉。 */
 export function skipMissed(g: Game, now: number) {
   const { meta } = g;
-  if (now - meta.now > 5 * 60_000 && meta.nextMega && meta.nextMega < now) meta.nextMega = nextMegaAt(now + MEGA.leadMs) - MEGA.leadMs;
+  if (now - meta.now > 5 * MINUTE && meta.nextMega < now) meta.nextMega = now + HOUR * g.rng.uniform();
 }

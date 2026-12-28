@@ -24,6 +24,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS logs_user ON logs (user_id, id DESC)`,
   `CREATE TABLE IF NOT EXISTS gem_ledger (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, amount integer NOT NULL, why text NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS codes (code_hash text PRIMARY KEY, gems integer NOT NULL, note text NOT NULL DEFAULT '', created_at bigint NOT NULL, used_by integer REFERENCES users(id), used_at bigint)`,
+  `CREATE TABLE IF NOT EXISTS push (endpoint text PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE, p256dh text NOT NULL, auth text NOT NULL, note boolean NOT NULL, t bigint NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL)`,
 ];
 

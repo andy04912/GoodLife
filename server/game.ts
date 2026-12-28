@@ -14,7 +14,7 @@ import { payDue, troubleStep } from './troubles.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
 import type { Buff, Effect, Factor, MegaDone, MegaView } from '../shared/api.ts';
-import { megaStep, settleMega, swanWait } from './mega.ts';
+import { megaStep, settleMega, swanStart } from './mega.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
@@ -191,7 +191,8 @@ export interface Meta {
   nextCrisis: number;
   mega: MegaView | null; // 倒數中的大事件；結果還沒抽，所以這裡沒有祕密
   megaDone: MegaDone | null; // 上一次的結果
-  nextMega: number; // 下一次預告的時間；0＝還沒排
+  nextMega: number; // 下一次預告的時間；0＝還沒排。不能傳給前端
+  megaPast: number[]; // 最近點名過的公司
   lines: string[]; // 最近用過的新聞句子
   told: number[]; // 最近講過的趣聞，避免太快重複
   serial: number; // 挖角、新聞與大戰的流水號
@@ -272,7 +273,7 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, lines: [], told: [],
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
     serial: 0, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
@@ -1322,7 +1323,7 @@ export class Game {
     battleStep(this);
     politicsStep(this);
     megaStep(this);
-    if (now >= meta.nextSwan) { const wait = swanWait(this); if (wait) meta.nextSwan = wait; else this.spawnSwan(); }
+    if (now >= meta.nextSwan) this.spawnSwan();
     if (now >= meta.nextCrisis) this.spawnCrisis();
     if (meta.crises.length) this.settleCrises();
     if (meta.queue.length) {
@@ -1462,7 +1463,7 @@ export class Game {
   /** 黑天鵝：全市場重挫，之後一兩天慢慢回穩。 */
   spawnSwan() {
     const { rng, meta, pick } = this, now = meta.now, s = pick(SWANS);
-    const warned = rng.uniform() < 0.6, start = now + (warned ? (40 + 50 * rng.uniform()) * MINUTE : 0), span = (10 + 15 * rng.uniform()) * MINUTE;
+    const warned = rng.uniform() < 0.6, planned = now + (warned ? (40 + 50 * rng.uniform()) * MINUTE : 0), span = (10 + 15 * rng.uniform()) * MINUTE, start = swanStart(this, planned, span);
     if (warned) this.event('rumor', 'down', s.omen);
     for (const c of this.active()) {
       if (c.status !== 'listed') continue;

@@ -1,12 +1,13 @@
 // 全服大事件：最上面的跑馬燈與倒數、揭曉時的橫幅、個股頁的說明。樣式在 mega.css。
 import { useEffect, useRef, useState } from 'react';
 import type { MegaDone } from '../../shared/api.ts';
-import { MEGA, megaMove, signedPct } from '../../shared/economy.ts';
+import { megaMove, megaPitch, signedPct } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
+import { PushOffer } from './push.tsx';
 import { clock, int, set, useStore } from './store.ts';
 import { Facts2 } from './Table.tsx';
 
-const signed = (n: number) => `${n >= 0 ? '+' : '−'}${int(Math.round(Math.abs(n)))}`, share = (x: number) => `${Math.round(x * 100)}%`;
+const signed = (n: number) => `${n >= 0 ? '+' : '−'}${int(Math.round(Math.abs(n)))}`;
 /** 倒數：1:05:09。 */
 function countdown(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000)), two = (n: number) => String(n).padStart(2, '0');
@@ -21,9 +22,9 @@ function Left({ at }: { at: number }) {
 export function MegaBar() {
   const mega = useStore((s) => s.mega), done = useStore((s) => s.megaDone), note = useStore((s) => s.note), x = mega ?? done;
   if (!x) return null;
-  const go = () => set({ sheet: x.companyId, tab: 'market', tall: true }), hit = signedPct(megaMove(x.up, x.size, true)), flip = signedPct(megaMove(x.up, x.size, false)), result = done && !mega ? `「${done.name}」股價 ${signedPct(done.move)}，${done.hit ? '照預告走' : '跟預告相反'}` : '';
-  if (note) return <button className="megabar" onClick={go}>{result ? `公告：${result}` : <>公告：「{x.name}」預計 {hit}，{share(1 - MEGA.hit)} 機率變成 {flip}，{clock(x.at)} 公布，剩 <Left at={x.at} /></>}</button>;
-  const text = result ? `${x.text}！${result}` : `${x.text}！股價預計 ${hit}。${share(MEGA.hit)} 機率照預告走，${share(1 - MEGA.hit)} 機率反過來 ${flip}。${clock(x.at)} 全城一起揭曉`;
+  const go = () => set({ sheet: x.companyId, tab: 'market', tall: true }), pitch = megaPitch(x.up, x.size), result = done && !mega ? `「${done.name}」股價 ${signedPct(done.move)}，${done.hit ? '照預告走' : '跟預告相反'}` : '';
+  if (note) return <button className="megabar" onClick={go}>{result ? `公告：${result}` : <>公告：「{x.name}」{pitch}，{clock(x.at)} 公布，剩 <Left at={x.at} /></>}</button>;
+  const text = result ? `${x.text}！${result}` : `${x.text}！要不要賭一把？${pitch}。${clock(x.at)} 全城一起揭曉`;
   return (
     <button className="megabar" onClick={go} aria-label={`大事件${result ? '揭曉' : '預告'}：${text}`}>
       <b className="megatag">{result ? '揭曉' : '大事件'}</b>
@@ -62,9 +63,10 @@ export function MegaCard({ id, price, qty }: { id: number; price: number; qty: n
   const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return `股價 ${signedPct(move)}${qty ? `，持股 ${signed(qty * price * move)}` : ''}`; };
   return (
     <section className="card"><header><b>大事件倒數</b><small><Left at={mega.at} /></small></header>
-      <p className="hint">{mega.text}。</p>
-      <Facts2 rows={[['揭曉時間', clock(mega.at)], [`${share(MEGA.hit)} 照預告`, line(true)], [`${share(1 - MEGA.hit)} 相反`, line(false)]]} />
+      <p className="hint">{mega.text}。<b>要不要賭一把？</b></p>
+      <Facts2 rows={[['揭曉時間', clock(mega.at)], [mega.up ? '很有機率成功' : '很有機率下跌', line(true)], [mega.up ? '些微機率失敗' : '些微機率反彈', line(false)]]} />
       <p className="hint">時間到才抽結果，股價一次到位。揭曉前隨時可以買賣，手續費和滑價照算。</p>
+      <PushOffer />
     </section>
   );
 }

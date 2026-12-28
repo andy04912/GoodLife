@@ -134,7 +134,7 @@ test('挑撥：忠誠度掉到夠低，合約就綁不住；一天最多兩次�
 
 test('離職：太累或薪水低會提；慰留、預約、沒人要就休息一天', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.guard = false; const p = stage(g, 'million', a.c, { pay: 0.5, loy: 12, term: 0 });
-  for (let i = 0; i < 90 && !p.quit; i++) g.advance(g.meta.now + HOUR); assert.ok(p.quit > 0.5); assert.equal(pros.statusOf(g, p), 'quit'); assert.match(notes(g, a.u), /想離職/);
+  for (let i = 0; i < 90 && !p.quit; i++) g.advance(g.meta.now + HOUR); assert.ok(p.quit > 0.5); assert.equal(pros.statusOf(g, p), 'quit'); assert.match(notes(g, a.u), /想離職/); p.level = 0; // 程度是抽的；心意已決留不住的情況在下一個測試
   pros.offer(g, b.u.id, p.id, pros.fairFor(g, b.u, p) * 1.2); const ask = p.quit; pros.stay(g, a.u.id, p.id); assert.equal(p.pay, ask); assert.ok(p.loy >= 55 && !p.contest); assert.match(notes(g, b.u), /慰留/); assert.ok(b.c.treasury >= 1e6 - 1);
   const again = () => { b.u.guard = false; Object.assign(p, { quit: 30, level: 0, contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } }); };
   again(); pros.offer(g, b.u.id, p.id, pros.fairFor(g, b.u, p) * 1.2); quiet(g, CAREER.quitMs + 60_000); assert.equal(p.owner, b.u.id, '預約的人優先');

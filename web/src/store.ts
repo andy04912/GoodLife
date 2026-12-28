@@ -102,6 +102,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data;
 }
 export const load = <T>(path: string) => call<T>('GET', path);
+export const post = <T>(path: string, body: object) => call<T>('POST', path, body);
 
 let toastId = 0;
 export function toast(text: string, bad = false, go?: Toast['go']) {
@@ -151,8 +152,10 @@ export async function start() {
 export async function sign(kind: 'login' | 'register', body: object) {
   await enter(await call<MeView>('POST', kind, body));
 }
+/** 登入完成後要做的事，以及登出時要一起交給伺服器的資料；由 push.tsx 登記。 */
+export const session = { ready: () => {}, leaving: async (): Promise<object> => ({}) };
 export async function logout() {
-  await call('POST', 'logout', {}).catch(() => {});
+  await call('POST', 'logout', await session.leaving()).catch(() => {});
   leave();
 }
 function leave() {
@@ -166,6 +169,7 @@ async function enter(me: MeView) {
   applyMarket(market);
   set({ me: withStudio(me), news, phase: 'ready', tab: 'company' });
   connect();
+  session.ready();
 }
 function applyMarket(m: MarketView) {
   set({
