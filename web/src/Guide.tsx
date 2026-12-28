@@ -142,7 +142,7 @@ export const openHelp = () => void openModal({
   body: (close) => (
     <>
       {BETA.on && <button className="tip betatip" onClick={openBeta}>刪檔封測中，結束後會清空<em>看說明</em></button>}
-      {canNote() && <button className="tip betatip" onClick={() => { const on = !get().note; close(true); setNote(on); if (on) void tell('已經換成記事本', [{ text: '按 Esc：馬上變成會議紀錄', tone: 'up' }, { text: '再按 Esc：回到剛剛的畫面', tone: 'up' }, { text: '按 F11：全螢幕，看不到網址', tone: 'up' }]); }}>{get().note ? '現在是記事本外觀' : '上班不方便？換成記事本外觀'}<em>{get().note ? '換回原本的' : '換外觀'}</em></button>}
+      {canNote() && <button className="tip betatip" onClick={() => { const on = !get().note; close(true); setNote(on); if (on) void tell('已經換成記事本', [{ text: '按 Esc：馬上變成會議紀錄', tone: 'up' }, { text: '再按 Esc：回到剛剛的畫面', tone: 'up' }, { text: '按 F11：全螢幕，看不到網址', tone: 'up' }, { text: '上方「檢視」：換深色或淺色', tone: 'up' }]); }}>{get().note ? '現在是記事本外觀' : '上班不方便？換成記事本外觀'}<em>{get().note ? '換回原本的' : '換外觀'}</em></button>}
       <div className="topics">{TOPICS.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary><p>{x}</p></details>)}</div>
       <div className="acts"><button className="cta big ghost" onClick={() => close(true)}>關閉</button><button className="cta big" onClick={() => { close(true); if (!get().me?.studio) report('先開一間公司，教學會帶著你走'); else set({ replay: 1 }); }}>重看教學</button></div>
     </>

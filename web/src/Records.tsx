@@ -58,7 +58,7 @@ export function Log() {
       <div className="card"><header><b>{name}</b><span className="links"><InstallButton /><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
         <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label>
         <PushToggle />
-        {(note || canNote()) && <label className="toggle"><input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} />記事本外觀<small>白底黑字，旁邊的人看不出在玩遊戲；按 Esc 變成會議紀錄</small></label>}</div>
+        {(note || canNote()) && <label className="toggle"><input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} />記事本外觀<small>看起來像文字檔，旁邊的人看不出在玩遊戲；按 Esc 變成會議紀錄，深淺在上方「檢視」</small></label>}</div>
     </div>
   );
 }
