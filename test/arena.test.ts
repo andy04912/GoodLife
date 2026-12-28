@@ -541,7 +541,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
   for (const k of ['borrow', 'sign', 'poach', 'won', 'ad', 'donate', 'favor', 'pact', 'deal', 'fight'] as const) assert.ok(sum(k) > 0, `沒有測到 ${k}`);
 });
 
-test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，3 天一次', () => {
+test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，不限次數；剛接手 3 天內不行', () => {
   const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, purse = u.purse, own = c.founderShares;
   throws(() => money.cashOut(g, u.id, 0.3), /5% 到 20%/);
   const r = money.cashOut(g, u.id, 0.2);
@@ -549,9 +549,18 @@ test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不�
   assert.ok(Math.abs((own - c.founderShares) / c.shares - 0.2) < 0.001 && c.founderShares / c.shares < 0.5);
   assert.ok(money.contestable(c));
   assert.ok(g.networth(u.id) < worth && g.networth(u.id) > worth - r.got * 0.1, '只少了稅');
-  throws(() => money.cashOut(g, u.id, 0.1), /3 天內/);
-  c.cashAt = 0; money.cashOut(g, u.id, 0.2); c.cashAt = 0;
+  money.cashOut(g, u.id, 0.2); // 馬上可以再賣一次
   throws(() => money.cashOut(g, u.id, 0.2), /低於 15%/);
+  c.dealAt = g.meta.now - 3 * DAY + 1; throws(() => money.cashOut(g, u.id, 0.05), /剛接手的公司 3 天後/);
+  c.dealAt = g.meta.now - 3 * DAY; money.cashOut(g, u.id, 0.05);
+});
+test('套現的價格跟賣公司一樣：先讓員工離開再套現，拿到的錢會跟著變少', () => {
+  const g = world(), { u, c } = boss(g, '甲'), full = money.ownerPrice(g, c);
+  c.people = c.people.slice(0, 5); g.recount(c);
+  const now = money.ownerPrice(g, c), n = Math.floor(c.shares * 0.1);
+  assert.ok(now < full * 0.8 && now < Math.min(g.price(c), g.average(c)), `${full} → ${now}`);
+  assert.equal(money.cashOut(g, u.id, 0.1).got, round2(n * now * 0.95));
+  c.loan = 1e9; throws(() => money.cashOut(g, u.id, 0.1), /不值錢/);
 });
 test('同名的加成重新計時，不會疊加；負債時不能借錢；保底選項不會標成會負債', () => {
   const g = world(), { u, c } = boss(g, '甲');

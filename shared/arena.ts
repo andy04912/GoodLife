@@ -55,7 +55,7 @@ export function boostOf(list: Factor[]) {
 export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same : SYNERGY.find((x) => x.pair.includes(a) && x.pair.includes(b))?.bonus ?? GROUP.other);
 
 /** 老闆套現：把自己的股份賣給市場，換成個人現金。 */
-export const CASHOUT = { min: 0.05, max: 0.2, tax: 0.05, restMs: 3 * DAY };
+export const CASHOUT = { min: 0.05, max: 0.2, tax: 0.05 };
 
 /** 買賣公司與經營權。 */
 export const DEAL = {
