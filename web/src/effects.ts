@@ -1,5 +1,5 @@
-// 金幣與煙火效果。使用者要求減少動態時全部停用。
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 金幣與煙火效果。使用者要求減少動態、或用記事本外觀時全部停用。
+export const calm = () => document.documentElement.dataset.skin === 'note' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** 金幣從一個元素飛到另一個元素。 */
 export function coins(from: Element, to: Element | null, count = 16) {

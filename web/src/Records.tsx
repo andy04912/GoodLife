@@ -7,6 +7,7 @@ import { LogoMark } from './Logo.tsx';
 import { openHelp } from './Guide.tsx';
 import { InstallButton } from './Install.tsx';
 import { Effects, NewsText, Today } from './News.tsx';
+import { canNote, setNote } from './skin.ts';
 import { ago, big, int, load, logout, manage, set, setLow, useStore, type Tab } from './store.ts';
 import { BossFace } from './Emblem.tsx';
 import { Delta } from './ui.tsx';
@@ -48,13 +49,14 @@ export function Ranking() {
 }
 
 export function Log() {
-  const [view, setView] = useState<'news' | 'logs' | 'ledger'>('news'), low = useStore((s) => s.low), name = useStore((s) => s.me!.name);
+  const [view, setView] = useState<'news' | 'logs' | 'ledger'>('news'), low = useStore((s) => s.low), note = useStore((s) => s.note), name = useStore((s) => s.me!.name);
   return (
     <div className="stack">
       <div className="seg"><button aria-pressed={view === 'news'} onClick={() => setView('news')}>城市快報</button><button aria-pressed={view === 'logs'} onClick={() => setView('logs')}>公司紀錄</button><button aria-pressed={view === 'ledger'} onClick={() => setView('ledger')}>個人帳本</button></div>
       <div key={view} className="stack">{view === 'news' ? <News /> : view === 'logs' ? <Logs /> : <Ledger />}</div>
       <div className="card"><header><b>{name}</b><span className="links"><InstallButton /><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
-        <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label></div>
+        <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質，手機發燙時可以開</small></label>
+        {(note || canNote()) && <label className="toggle"><input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} />記事本外觀<small>白底黑字，旁邊的人看不出在玩遊戲；按 Esc 變成會議紀錄</small></label>}</div>
     </div>
   );
 }

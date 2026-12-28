@@ -20,6 +20,8 @@ import { Log, Ranking } from './Records.tsx';
 import { Effects, NewsText } from './News.tsx';
 import { jumpTrouble } from './Decide.tsx';
 import { Modals } from './Modal.tsx';
+import { NoteSkin } from './Note.tsx';
+import { canNote, setNote } from './skin.ts';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side } from './Side.tsx';
 import { Quote } from './Quote.tsx';
@@ -30,14 +32,14 @@ import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
 
 function Hud() {
-  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan);
+  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), note = useStore((s) => s.note);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
   const box = useRef<HTMLElement>(null);
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
   useEffect(() => { const o = new ResizeObserver(() => document.documentElement.style.setProperty('--hud', `${Math.round(box.current!.getBoundingClientRect().bottom)}px`)); o.observe(box.current!); return () => o.disconnect(); }, []);
   return (
     <header className="hud" ref={box}>
-      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? '股得人生'}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button></div>
+      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button></div>
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
         <span className="top"><small>總資產</small><em className="more2">看明細</em></span>
         <strong><Rolling value={total} /></strong>
@@ -127,7 +129,7 @@ function Panel() {
 }
 
 function Auth() {
-  const [mode, setMode] = useState<'login' | 'register'>(invited ? 'register' : 'login'), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>(invited ? 'register' : 'login'), [error, setError] = useState(''), [busy, setBusy] = useState(false), note = useStore((s) => s.note);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
@@ -146,6 +148,7 @@ function Auth() {
       <button className="cta big" disabled={busy}>{mode === 'login' ? '登入' : '建立帳號'}</button>
       <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>{mode === 'login' ? '第一次來？用邀請碼建立帳號' : '已經有帳號，直接登入'}</button>
       <InstallButton />
+      {canNote() && <button type="button" className="link" onClick={() => setNote(!note)}>{note ? '換回原本的外觀' : '換成記事本外觀'}</button>}
     </form>
   );
 }
@@ -181,11 +184,10 @@ function Toasts() {
 }
 
 export function App() {
-  const phase = useStore((s) => s.phase), swan = useStore((s) => s.swan !== null);
+  const phase = useStore((s) => s.phase), swan = useStore((s) => s.swan !== null), note = useStore((s) => s.note);
   return (
     <div className={swan ? 'app crisis' : 'app'}>
-      <Scene />
-      <div className="shade" />
+      {note ? <NoteSkin /> : <><Scene /><div className="shade" /></>}
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}
       {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /></>}
