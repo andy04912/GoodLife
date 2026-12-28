@@ -270,10 +270,11 @@ export function liveParts(s: State) {
 }
 /** 股票的未實現損益：現在的市值減掉買進成本。只有股票才分已實現與未實現。 */
 export const livePaper = (s: State) => liveParts(s).stocks - (s.me?.holdings.reduce((n, h) => n + h.cost, 0) ?? 0);
-/** 一股一天大約領多少分紅：照昨天公布的獲利，三成分給股東。 */
+/** 一股一天大約領多少分紅：照昨天公布的獲利，乘上分給股東的比例。 */
 export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares' | 'kind' | 'industry'>) => (c.shares ? (c.report * payoutOf(c)) / c.shares : 0);
-/** 每天殖利率：照現價買，每天大約領回幾成。 */
+/** 每天配多少：照現價買，每天大約領回幾成。 */
 export const yieldOf = (c: Parameters<typeof dividendOf>[0], price: number | undefined) => (price ? dividendOf(c) / price : 0);
+export const yieldText = (c: Parameters<typeof dividendOf>[0], price: number | undefined) => `${(yieldOf(c, price) * 100).toFixed(1)}%`;
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
 
 /** 權謀頁資料；自己的狀態變了或每 15 秒重抓一次。 */

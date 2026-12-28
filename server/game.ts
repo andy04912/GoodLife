@@ -417,13 +417,13 @@ export class Game {
   vip = (userId: number | null) => (this.users.get(userId ?? 0)?.passUntil ?? 0) > this.meta.now;
   needFighter(u: User) {
     need(!this.shielded(u), `保護期還有 ${Math.ceil((Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) - this.meta.now) / HOUR)} 小時，這段時間不會被攻擊，也不能出手`);
-    need(this.studiosOf(u.id).some((c) => c.status === 'listed' && this.meta.now - c.listedAt >= ARENA.listedMs), '要有一間上市滿一天的公司才能出手');
+    need(this.studiosOf(u.id).some((c) => c.status === 'listed' && this.meta.now - c.listedAt >= ARENA.listedMs), `要有一間上市滿 ${ARENA.listedMs / HOUR} 小時的公司才能出手`);
   }
   needFight(u: User, c: Company) {
     this.needFighter(u);
     need(c.status === 'listed', '還沒上市的公司不能打');
     need(!c.ownerId || !this.shielded(this.user(c.ownerId)), `「${c.name}」的老闆還在保護期`);
-    need(this.meta.now - c.listedAt >= ARENA.listedMs, `「${c.name}」剛上市，24 小時內不能打`);
+    need(this.meta.now - c.listedAt >= ARENA.listedMs, `「${c.name}」剛上市，${ARENA.listedMs / HOUR} 小時內不能打`);
   }
   /** 用出手預算付費。開局送的錢不能拿來打人或捐獻，開再多帳號也沒用；賠錢不會倒扣，倒閉過的人照樣能反擊。 */
   spendEarned(u: User, amount: number, kind: LedgerRow['kind'], c: Company | null) {
@@ -1467,7 +1467,7 @@ export class Game {
     if (warned) this.event('rumor', 'down', s.omen);
     for (const c of this.active()) {
       if (c.status !== 'listed') continue;
-      const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform()) * (c.kind === 'npc' && styleOf(c.industry) === 'steady' ? 0.5 : 1); // 存股比較抗跌
+      const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform()) * (c.kind === 'npc' && styleOf(c.industry) === 'steady' ? 0.5 : 1); // 變動小的比較抗跌
       meta.drifts.push({ target: 'price', id: c.id, perMs: hit / span, from: start, until: start + span });
     }
     for (const i of INDUSTRY_IDS) meta.drifts.push({ target: 'industry', id: i, perMs: (s.hit[i] * (styleOf(i) === 'steady' ? 0.2 : 0.4)) / span, from: start, until: start + span });

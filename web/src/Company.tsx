@@ -15,6 +15,7 @@ import { Bar, Brand } from './Pool.tsx';
 import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
 import { PersonCard, TalentCard } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
+import { ARENA } from '../../shared/arena.ts';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
@@ -103,7 +104,7 @@ function Tips({ s, full }: { s: StudioView; full: boolean }) {
   const idle = me.mates.filter((p) => p.idle);
   if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set(full ? { tab: 'expand' } : { tab: 'talent', sheet: null, tall: true })}>{full ? '去加蓋' : '去安排'}</button></p>;
   if (full && !s.buildUntil) return null;
-  const next = s.status === 'listed' ? null : s.floors < CFG.ipoFloors ? `蓋到 ${CFG.ipoFloors} 層樓就能上市，還差 ${CFG.ipoFloors - s.floors} 層` : '可以上市了！上市滿一天，就能跟其他公司過招';
+  const next = s.status === 'listed' ? null : s.floors < CFG.ipoFloors ? `蓋到 ${CFG.ipoFloors} 層樓就能上市，還差 ${CFG.ipoFloors - s.floors} 層` : `可以上市了！上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能跟其他公司過招`;
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;
 }
 
