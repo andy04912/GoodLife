@@ -1487,11 +1487,11 @@ export class Game {
     const c = this.lively(pool, 1.5), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
     const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string, impact: Impact[]) =>
       meta.queue.push({ t, kind, tone, text: text.replace('{c}', c.name), companyId: c.id, impact });
-    const seen = now + rise * (0.3 + 0.2 * rng.uniform()), top = peak + (5 + 35 * rng.uniform()) * MINUTE;
+    const top = peak + (5 + 35 * rng.uniform()) * MINUTE, seen = now + (top - now) * (0.1 + 0.6 * rng.uniform()), ran = Math.min(1, (seen - now) / rise); // 快報隨機發（使用者 2026-12-29）：可能剛起漲，也可能已經漲完；範圍調成一看到就買大約不賺不賠
     if (real && c.kind === 'npc') {
       meta.drifts.push({ target: 'price', id: c.id, perMs: size / rise, until: peak, keep: 0.4 }, { target: 'company', id: c.id, perMs: (size * 0.6) / rise, until: peak });
     } else meta.drifts.push({ target: 'price', id: c.id, perMs: size / rise, until: peak });
-    say(seen, 'surge', 'up', this.fresh(SURGE.start), [onPrice(grow((size * (seen - now)) / rise))]); // 只寫發布前已經漲的，不透露還會漲多少
+    say(seen, 'surge', 'up', this.fresh(SURGE.start), [onPrice(grow(size * ran))]); // 只寫發布前已經漲的，不透露還會漲多少
     if (real) say(top, 'company', 'up', this.fresh(SURGE.hold), [onPrice(grow(size)), ...(c.kind === 'npc' ? [onProfit(grow(size * 0.6))] : [])]);
     else {
       const fall = (20 + 50 * rng.uniform()) * MINUTE, drop = -size * (0.8 + 0.35 * rng.uniform());
