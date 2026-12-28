@@ -50,7 +50,7 @@ const join = async (name: string) => {
 
 test('沒登入看不到資料；邀請碼錯誤不能註冊', async () => {
   const c = client();
-  for (const p of ['me', 'market', 'news', 'ranking', 'ledger', 'company?id=1', 'stream']) assert.equal((await c.get(p)).status, 401, p);
+  for (const p of ['me', 'market', 'news', 'ranking', 'ledger', 'gains', 'company?id=1', 'stream']) assert.equal((await c.get(p)).status, 401, p);
   assert.equal((await c.post('register', { name: '小明', password: 'password-1', invite: 'nope' })).status, 403);
   assert.equal((await c.post('trade', { companyId: 1, side: 'buy', qty: 1 })).status, 401);
 });

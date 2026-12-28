@@ -179,6 +179,8 @@ export interface LedgerRow {
   companyId: number | null;
   qty: number;
   price: number;
+  cost?: number | null; // 賣出、收購、倒閉時，這些股份當初買進的成本；null 是舊紀錄推不出來
+  quote?: number; // 賣出當下的股價；和 price 的差距就是大量交易費
 }
 /** 公司紀錄：公司現金的進出，以及發生在玩家身上的事。 */
 export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
@@ -946,7 +948,7 @@ export class Game {
       if (!h) continue;
       this.setHolding(uid, c.id, 0, 0);
       this.user(uid).realized = round2(this.user(uid).realized - h.cost);
-      this.credit(uid, 0, 'bust', c, h.qty, 0);
+      this.credit(uid, 0, 'bust', c, h.qty, 0, { cost: h.cost });
     }
     const listed = c.status === 'listed', beaten = c.wind;
     breakPacts(this, c);
@@ -1103,7 +1105,7 @@ export class Game {
       if (!h) continue;
       this.setHolding(uid, out.id, 0, 0);
       this.user(uid).realized = round2(this.user(uid).realized + h.qty * price - h.cost);
-      this.credit(uid, round2(h.qty * price), 'buyout', out, h.qty, price);
+      this.credit(uid, round2(h.qty * price), 'buyout', out, h.qty, price, { cost: h.cost });
     }
     out.status = 'retired';
     this.live.m.delete(out.id);
@@ -1165,7 +1167,7 @@ export class Game {
     u.realized = round2(u.realized + gain);
     u.purse = round2(u.purse + Math.max(0, gain));
     this.setHolding(userId, c.id, h.qty - qty, round2(h.cost * (1 - qty / h.qty)));
-    this.credit(userId, round2(total), 'sell', c, qty, price);
+    this.credit(userId, round2(total), 'sell', c, qty, price, { cost: round2(round2(total) - gain), quote: this.price(c) });
   }
 
   placeOrder(userId: number, companyId: number, side: unknown, rawQty: unknown, rawLimit: unknown) {
@@ -1242,13 +1244,13 @@ export class Game {
     this.dirty.holdings.add(`${userId}:${companyId}`);
   }
 
-  credit(userId: number, amount: number, kind: LedgerRow['kind'], c: Company | null, qty = 0, price = 0) {
+  credit(userId: number, amount: number, kind: LedgerRow['kind'], c: Company | null, qty = 0, price = 0, extra: Pick<LedgerRow, 'cost' | 'quote'> = {}) {
     const u = this.user(userId);
     u.cash = round2(u.cash + amount);
     if (kind === 'dividend') u.dividends = round2(u.dividends + amount);
     if (amount > 0 && ['collect', 'dividend', 'bonus', 'sold'].includes(kind)) u.purse = round2(u.purse + amount);
     this.dirty.users.add(userId);
-    this.dirty.ledger.push({ userId, t: this.meta.now, kind, amount: round2(amount), companyId: c?.id ?? null, qty, price });
+    this.dirty.ledger.push({ userId, t: this.meta.now, kind, amount: round2(amount), companyId: c?.id ?? null, qty, price, ...extra });
     this.onUserChange(userId);
   }
 
@@ -1487,11 +1489,11 @@ export class Game {
     const c = this.lively(pool, 1.5), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
     const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string, impact: Impact[]) =>
       meta.queue.push({ t, kind, tone, text: text.replace('{c}', c.name), companyId: c.id, impact });
-    const seen = now + rise * (0.3 + 0.2 * rng.uniform()), top = peak + (5 + 35 * rng.uniform()) * MINUTE;
+    const top = peak + (5 + 35 * rng.uniform()) * MINUTE, seen = now + (top - now) * (0.1 + 0.6 * rng.uniform()), ran = Math.min(1, (seen - now) / rise); // 快報隨機發（使用者 2026-12-29）：可能剛起漲，也可能已經漲完；範圍調成一看到就買大約不賺不賠
     if (real && c.kind === 'npc') {
       meta.drifts.push({ target: 'price', id: c.id, perMs: size / rise, until: peak, keep: 0.4 }, { target: 'company', id: c.id, perMs: (size * 0.6) / rise, until: peak });
     } else meta.drifts.push({ target: 'price', id: c.id, perMs: size / rise, until: peak });
-    say(seen, 'surge', 'up', this.fresh(SURGE.start), [onPrice(grow((size * (seen - now)) / rise))]); // 只寫發布前已經漲的，不透露還會漲多少
+    say(seen, 'surge', 'up', this.fresh(SURGE.start), [onPrice(grow(size * ran))]); // 只寫發布前已經漲的，不透露還會漲多少
     if (real) say(top, 'company', 'up', this.fresh(SURGE.hold), [onPrice(grow(size)), ...(c.kind === 'npc' ? [onProfit(grow(size * 0.6))] : [])]);
     else {
       const fall = (20 + 50 * rng.uniform()) * MINUTE, drop = -size * (0.8 + 0.35 * rng.uniform());

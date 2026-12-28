@@ -215,5 +215,17 @@ export interface LedgerView {
   qty: number;
   price: number;
 }
+/** 已實現損益的一筆；分紅是同一家公司一天的合計。 */
+export interface GainView {
+  t: number;
+  kind: 'sell' | 'buyout' | 'bust' | 'dividend';
+  company: string;
+  amount: number; // 實際拿到的錢
+  gain: number | null; // 賺賠；舊紀錄推不出成本時是 null
+  qty: number;
+  price: number; // 成交單價
+  quote: number | null; // 賣出當下的股價；舊紀錄沒有
+  cost: number | null; // 這些股份的買進成本
+}
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
