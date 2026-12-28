@@ -62,7 +62,7 @@ export const CFG = {
 export const MEGA = {
   leadMs: 0.5 * HOUR, // 提前多久預告
   flip: 1.5, // 反著走時，幅度是預告的幾倍；要跟 ODDS.hit 一起改
-  showMs: 15 * 60_000, // 揭曉後，結果在跑馬燈上留多久
+  showMs: 10 * 60_000, // 揭曉後，結果在跑馬燈上留多久
 } as const;
 /** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */
 export const megaMove = (up: boolean, size: number, hit: boolean) => (up ? 1 : -1) * (hit ? size : -size * MEGA.flip);
