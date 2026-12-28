@@ -65,7 +65,7 @@ export const DEAL = {
   lockMs: 3 * DAY, // 成交後多久不能再轉手
   holdMin: 0.15, // 挑戰經營權要持有多少股份
   launchFee: 0.02, // 發動挑戰的宣傳費，占市值
-  battleMs: DAY,
+  battleMs: 12 * HOUR, // 開戰後多久開票；改了只影響之後開打的，進行中的照原訂時間
   takeMs: 2 * DAY, takePremium: 0.1, // 贏家多久內可以加價幾成，買下原老闆的全部股份
   restMs: DAY, // 一場打完後休息多久
   loserMs: 7 * DAY, // 輸掉的挑戰者多久不能再挑戰同一家
