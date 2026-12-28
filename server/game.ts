@@ -9,7 +9,7 @@ import {
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { personInfo, skillSum, talentById } from '../shared/talents.ts';
-import { ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
+import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
@@ -44,6 +44,7 @@ export interface User {
   realized: number; // 賣出、收購與倒閉的累計損益
   dividends: number; // 累計股票分紅
   capital: number; // 本金，總損益＝淨資產 − 本金；開業估值與東山再起金不算賺的
+  aid: number; // 開局資金裡的晚加入補助；不能付給其他玩家，也不能拿來搶經營權
   dayWorth: number; // 今天 00:00 的淨資產
   purse: number; // 出手預算：公司分紅、股票獲利與賣公司拿到的錢，扣掉已經花在新聞、獻金與大戰的
   safeUntil: number; // 倒閉後的保護期
@@ -135,7 +136,7 @@ export interface Company extends Staffing {
 export const userDefaults = () => ({
   safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
-  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
+  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
 export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
 
@@ -337,13 +338,14 @@ export class Game {
   }
 
   addUser(name: string): User {
-    const now = this.meta.now;
+    const now = this.meta.now, cash = openingCash([...this.users.values()].filter((x) => now - x.createdAt >= AID.ageMs && now - x.seen.t < AID.activeMs).map((x) => this.networth(x.id))), aid = cash - CFG.startCash;
     const u: User = {
-      id: this.nextId.user++, name, cash: CFG.startCash, createdAt: now,
-      baseline: CFG.startCash, baselineAt: now, crowns: 0, busts: 0,
-      daily: { day: dayIndex(now), count: newStats(), paid: [], bonus: false }, stats: newStats(), goals: [], ...userDefaults(), seen: { t: now, worth: CFG.startCash },
+      id: this.nextId.user++, name, cash, createdAt: now,
+      baseline: cash, baselineAt: now, crowns: 0, busts: 0,
+      daily: { day: dayIndex(now), count: newStats(), paid: [], bonus: false }, stats: newStats(), goals: [], ...userDefaults(), capital: cash, aid, dayWorth: cash, seen: { t: now, worth: cash },
     };
     this.users.set(u.id, u);
+    if (aid) this.log(u.id, `開局拿到晚加入補助 ${aid.toLocaleString('zh-TW')}`, null, null, 'up');
     this.dirty.users.add(u.id);
     return u;
   }
@@ -526,6 +528,13 @@ export class Game {
     const p = this.worthParts(userId);
     return round2(p.cash + p.stocks + p.company);
   }
+  /** 扣掉晚加入補助後的身家。付錢給其他玩家、搶經營權都只看這個，開小號領補助才沒有用。 */
+  ownWorth = (u: User) => Math.max(0, this.networth(u.id) - u.aid);
+  needOwn(u: User, amount: number) {
+    need(!u.aid || this.ownWorth(u) >= amount, `晚加入補助不能付給其他玩家。扣掉補助，你的身家是 ${Math.floor(this.ownWorth(u)).toLocaleString('zh-TW')}`);
+  }
+  /** 在經營權大戰裡算數的股數。 */
+  ownQty = (userId: number, c: Company) => { const u = this.user(userId), { qty } = this.holding(userId, c.id); return u.aid ? Math.min(qty, Math.floor(this.ownWorth(u) / this.price(c))) : qty; };
   growth(userId: number) {
     const u = this.user(userId);
     return this.networth(userId) / u.baseline - 1;
@@ -953,6 +962,7 @@ export class Game {
       // 看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領
       const gift = round2(CFG.comeback - this.networth(u.id));
       if (gift > 0) { this.grant(u, gift); this.credit(u.id, gift, 'comeback', c); }
+      u.aid = Math.min(u.aid, this.networth(u.id)); // 補助賠光了就不用再扣
       this.onUserChange(u.id);
     }
     if (listed) this.refill();

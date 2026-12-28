@@ -21,7 +21,7 @@ const on = (t: Tab, then: () => HTMLElement | null) => { const s = get(); return
 interface Step { title: string; text: (m: Me) => ReactNode; at: () => HTMLElement | null; go: () => void }
 const STEPS: Record<GuideStep, Step> = {
   found: {
-    title: '先開一間公司', text: () => '取個名字，挑一個喜歡的產業，再按「開張」。開公司免費，之後放著也會自己賺錢。',
+    title: '先開一間公司', text: (m) => <>{m.aid > 0 && !m.studio && !m.busts && <><b>你拿到晚加入補助 {m.aid.toLocaleString('zh-TW')}！</b><br /></>}取個名字，挑一個喜歡的產業，再按「開張」。開公司免費，之後放著也會自己賺錢。</>,
     at: () => on('company', () => { const name = q('.founding input:not([type=radio])') as HTMLInputElement | null; return name && name.value.trim().length < 2 ? name : q('.founding > .cta.big'); }), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   hire: {
