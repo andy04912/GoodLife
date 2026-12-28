@@ -58,6 +58,15 @@ export const CFG = {
   minuteKeepMs: 3 * DAY,
 } as const;
 
+/** 全服大事件裡玩家看得到的數字。機率、間隔與幅度在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。 */
+export const MEGA = {
+  leadMs: 0.5 * HOUR, // 提前多久預告
+  flip: 1.5, // 反著走時，幅度是預告的幾倍；要跟 ODDS.hit 一起改
+  showMs: 15 * 60_000, // 揭曉後，結果在跑馬燈上留多久
+} as const;
+/** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */
+export const megaMove = (up: boolean, size: number, hit: boolean) => (up ? 1 : -1) * (hit ? size : -size * MEGA.flip);
+
 export type IndustryId = 'tech' | 'bio' | 'food' | 'show' | 'ship' | 'energy' | 'farm' | 'sport';
 
 export type DeptId = 'sales' | 'rd' | 'mkt' | 'fin' | 'hr';
@@ -88,25 +97,20 @@ export interface Staffing {
 // amp：景氣起伏；vol：每日股價波動；base：長期獲利倍率（起伏大的略高，補償風險）
 // pay、grow 只用在電腦公司：獲利拿幾成出來分紅、獲利每天成長多少。變動小的多分紅、少成長；變動大的相反
 export const INDUSTRIES: Record<IndustryId, { name: string; amp: number; vol: number; base: number; pay: number; grow: number; trait: string }> = {
-  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, pay: 0.17, grow: -0.001, trait: '起伏偏大，長期略高' },
-  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, pay: 0.07, grow: 0.007, trait: '大起大落，看準景氣才賺' },
-  food: { name: '餐飲', amp: 0.035, vol: 0.018, base: 1.0, pay: 0.38, grow: 0.001, trait: '最穩定，適合長期掛機' },
-  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, pay: 0.1, grow: 0.005, trait: '跟著話題走，波動明顯' },
-  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.26, grow: -0.004, trait: '循環清楚，中等風險' },
-  energy: { name: '能源', amp: 0.055, vol: 0.026, base: 1.01, pay: 0.34, grow: 0.001, trait: '偏穩，偶爾有大行情' },
-  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.26, grow: -0.004, trait: '看天吃飯，也看阿公心情' },
-  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, pay: 0.21, grow: -0.002, trait: '贏球就漲，輸球就跌' },
+  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, pay: 0.23, grow: -0.001, trait: '起伏偏大，長期略高' },
+  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, pay: 0.1, grow: 0.007, trait: '大起大落，看準景氣才賺' },
+  food: { name: '餐飲', amp: 0.035, vol: 0.018, base: 1.0, pay: 0.52, grow: 0.001, trait: '最穩定，適合長期掛機' },
+  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, pay: 0.14, grow: 0.005, trait: '跟著話題走，波動明顯' },
+  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.36, grow: -0.004, trait: '循環清楚，中等風險' },
+  energy: { name: '能源', amp: 0.055, vol: 0.026, base: 1.01, pay: 0.48, grow: 0.001, trait: '偏穩，偶爾有大行情' },
+  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.36, grow: -0.004, trait: '看天吃飯，也看阿公心情' },
+  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, pay: 0.29, grow: -0.002, trait: '贏球就漲，輸球就跌' },
 };
 /** 獲利拿幾成出來分紅：玩家公司固定三成，電腦公司看產業。 */
 export const payoutOf = (c: { kind: 'npc' | 'studio'; industry: IndustryId }) => (c.kind === 'npc' ? INDUSTRIES[c.industry].pay : CFG.payout);
-/** 這檔股票適合怎麼玩。 */
+/** 股價變動分三級，只給程式判斷用；畫面上直接寫每天配多少 %，不貼標籤。 */
 export type StockStyle = 'steady' | 'middle' | 'wild';
 export const styleOf = (i: IndustryId): StockStyle => (INDUSTRIES[i].vol < 0.05 ? 'steady' : INDUSTRIES[i].vol < 0.07 ? 'middle' : 'wild');
-export const STYLES: Record<StockStyle, { name: string; about: string }> = {
-  steady: { name: '存股', about: '股價變動小、分紅多，適合長期放著領' },
-  middle: { name: '均衡', about: '股價和分紅都中等' },
-  wild: { name: '衝價差', about: '股價變動大、分紅少，靠低買高賣賺' },
-};
 export const INDUSTRY_IDS = Object.keys(INDUSTRIES) as IndustryId[];
 
 /** 開第二間公司時的相關產業加成（尚未開放）。 */
@@ -197,6 +201,13 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
 export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * dtMs) / (halfLifeH * HOUR));
 
 export const dayIndex = (t: number) => Math.floor((t + TAIPEI) / DAY);
+/** 帶正負號的百分比：+15%、−22.5%。 */
+export const signedPct = (x: number) => `${x >= 0 ? '+' : '−'}${Number((Math.abs(x) * 100).toFixed(1))}%`;
+/** 大事件的賭局怎麼說。玩家看得到的地方都用這一句，不寫機率是多少。 */
+export const megaPitch = (up: boolean, size: number) => {
+  const hit = signedPct(megaMove(up, size, true)), flip = signedPct(megaMove(up, size, false));
+  return up ? `很有機率成功 ${hit}，些微機率失敗 ${flip}` : `很有機率下跌 ${hit}，些微機率反彈 ${flip}`;
+};
 /** 台北時間的週次。1970-01-01 是週四，加 3 對齊週一。 */
 export const weekIndex = (t: number) => Math.floor((dayIndex(t) + 3) / 7);
 export const weekStart = (w: number) => (w * 7 - 3) * DAY - TAIPEI;

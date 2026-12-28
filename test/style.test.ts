@@ -1,6 +1,6 @@
 // 樣式名稱撞名檢查：同一個 class 在一般樣式裡只能有一處定義版面，不同頁面共用名稱會互相弄壞。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 test('同一個 class 不會在兩個地方各自定義', () => {
@@ -14,4 +14,9 @@ test('同一個 class 不會在兩個地方各自定義', () => {
   for (const m of out.matchAll(/([^{}]+)\{[^{}]*\}/g)) { const k = /^\.([\w-]+)$/.exec(m[1]!.trim()); if (k) seen.set(k[1]!, (seen.get(k[1]!) ?? 0) + 1); }
   assert.ok(seen.size > 100);
   assert.deepEqual([...seen].filter(([, n]) => n > 1).map(([c]) => c), []);
+});
+
+test('下拉選單一律用 Select.tsx，不用瀏覽器原生的', () => {
+  const dir = new URL('../web/src/', import.meta.url), bad = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && /<(select|datalist)[\s>]/.test(readFileSync(new URL(f, dir), 'utf8').replace(/\/\/.*$/gm, '')));
+  assert.deepEqual(bad, []);
 });

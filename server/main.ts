@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { createApp } from './app.ts';
 import { openEmbedded, openPostgres } from './db.ts';
+import { skipMissed } from './mega.ts';
 import { Store } from './store.ts';
 
 const env = process.env;
@@ -24,6 +25,7 @@ store.onFatal = (e) => die('寫入資料庫失敗，停止服務以免資料不�
 const game = await store.load(Date.now());
 const behind = Date.now() - game.meta.now;
 if (behind > 5000) console.log(`補算停機期間 ${Math.round(behind / 1000)} 秒的行情`);
+skipMissed(game, Date.now());
 game.advance(Date.now());
 await store.commit(game, [], true);
 
@@ -34,7 +36,7 @@ const app = createApp(game, store, {
 let ticks = 0;
 const loop = setInterval(() => {
   game.advance(Date.now());
-  if (++ticks % 10 === 0) void store.commit(game, [], true).catch(() => {});
+  if (++ticks % 10 === 0 || game.urgent) void store.commit(game, [], true).catch(() => {});
   app.tick();
 }, 1000);
 

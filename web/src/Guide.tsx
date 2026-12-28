@@ -4,7 +4,7 @@ import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
 import { ARENA, LISTED } from '../../shared/arena.ts';
 import { CAREER, NEEDS } from '../../shared/career.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
-import { CFG } from '../../shared/economy.ts';
+import { MEGA, CFG } from '../../shared/economy.ts';
 import { BETA } from '../../shared/beta.ts';
 import { canNote, setNote } from './skin.ts';
 import { openBeta } from './Beta.tsx';
@@ -21,7 +21,7 @@ const on = (t: Tab, then: () => HTMLElement | null) => { const s = get(); return
 interface Step { title: string; text: (m: Me) => ReactNode; at: () => HTMLElement | null; go: () => void }
 const STEPS: Record<GuideStep, Step> = {
   found: {
-    title: '先開一間公司', text: () => '取個名字，挑一個喜歡的產業，再按「開張」。開公司免費，之後放著也會自己賺錢。',
+    title: '先開一間公司', text: (m) => <>{m.aid > 0 && !m.studio && !m.busts && <><b>你拿到晚加入補助 {m.aid.toLocaleString('zh-TW')}！</b><br /></>}取個名字，挑一個喜歡的產業，再按「開張」。開公司免費，之後放著也會自己賺錢。</>,
     at: () => on('company', () => { const name = q('.founding input:not([type=radio])') as HTMLInputElement | null; return name && name.value.trim().length < 2 ? name : q('.founding > .cta.big'); }), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   hire: {
@@ -29,7 +29,7 @@ const STEPS: Record<GuideStep, Step> = {
     at: () => on('company', () => q('[data-guide=hire]')), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   team: {
-    title: '找第一位人才', text: () => '人才比一般員工強很多，還有特殊能力。點一下這位看他的資料，喜歡就按「簽約」。',
+    title: '找第一位人才', text: () => '人才比一般員工強很多，還有特殊能力。按「簽約」他就來上班；想先看資料，點他的名字。',
     at: () => on('talent', () => q('[data-guide=sign]') ?? q('.poolcard')), go: () => set({ tab: 'talent', sheet: null, tall: true }),
   },
   collect: {
@@ -115,7 +115,7 @@ export function Coach() {
 const graduate = (reward: number) => tell('教學完成！', [
   ...(reward ? [{ text: `鑽石 +${reward}`, tone: 'up' as const }] : []),
   { text: `蓋到 ${CFG.ipoFloors} 層樓就能上市，營收 +${LISTED.sign * 100}%`, tone: 'up' as const },
-  { text: '上市滿一天，就能買新聞、檢舉查稅、搶別人的公司', tone: 'up' as const },
+  { text: `上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能買新聞、檢舉查稅、搶別人的公司`, tone: 'up' as const },
   { text: '每幾個小時會有突發抉擇，賭贏賺很多', tone: 'up' as const },
   { text: '公司偶爾會出狀況，記得回來處理，不然會被罰錢', tone: 'down' as const },
 ], { tone: 'gold', text: '接下來可以朝這些目標走：' });
@@ -131,7 +131,8 @@ const TOPICS: [string, ReactNode][] = [
   ['留住人才', <>薪水比行情低、工時太長，忠誠度就會掉，低到一個程度會<b>提離職</b>；工時正常，也偶爾有人因為個人因素想走。<b>有點想走、很想走</b>的加薪留得住，<b>心意已決</b>的留不住。員工越累、公司形象越差，越容易一去不回。開著自動留人時，你沒空處理，系統會幫你加薪。</>],
   ['手勢', <><b>左右滑</b>切換分頁；在股票頁<b>往右滑</b>返回。面板上緣<b>往上拉</b>展開、<b>往下拉</b>收起。視窗<b>往下拉</b>就關掉。</>],
   ['收成和離線', <>公司賺的錢會先累積，按<b>收成</b>才入帳：七成進公司，三成分給老闆和股東。離線也會累積，但有時數上限，滿了就停。</>],
-  ['股票怎麼挑', <><b>存股</b>：餐飲、能源，股價變動小、分紅多，買了放著領。<b>衝價差</b>：生技、娛樂，股價變動大、分紅少，也比較容易倒閉，靠低買高賣賺。其他產業在中間。股市頁按<b>分紅多</b>就會照每天配息排好。</>],
+  ['股票怎麼挑', <>每檔都寫著<b>每天配多少 %</b>。餐飲、能源股價變動小、配得多，買了放著領。生技、娛樂股價變動大、配得少，也比較容易倒閉，靠低買高賣賺。其他產業在中間。股市頁按<b>分紅多</b>就會從配最多的排起。</>],
+  ['大事件', <>每隔兩三個小時就有一次，時間不固定。揭曉前 {MEGA.leadMs / 60_000} 分鐘，跑馬燈會預告是哪一檔、會漲還是會跌，<b>要不要賭一把</b>由你決定：很有機率照預告走，些微機率反過來，而且幅度是 {MEGA.flip} 倍。到<b>紀錄</b>頁最下面打開<b>大事件通知</b>，沒開遊戲也收得到。</>],
   ['數字的顏色', <><b className="plus">紅色</b>是增加：漲、賺到、變多。<b className="minus">綠色</b>是減少：跌、付出、變少。分數不及格也會標紅色。其他數字是一般顏色。</>],
   ['上市之後', <>公司蓋到 {CFG.ipoFloors} 層就能上市，別人可以買你的股票。上市滿 {ARENA.listedMs / 3_600_000} 小時，就能用<b>權謀</b>：買新聞影響股價、檢舉查稅、搶經營權；別人也能這樣對你。</>],
   ['怎樣會倒閉', <>只掛機<b>不會</b>倒閉，但狀況沒處理會一直被罰錢，賺的可能不夠罰。會倒的情況是借錢還不出來，或突發抉擇全押賭輸，公司現金變負數又沒在期限內補上。</>],

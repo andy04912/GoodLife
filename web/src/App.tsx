@@ -19,6 +19,7 @@ import { InstallButton } from './Install.tsx';
 import { Log, Ranking } from './Records.tsx';
 import { Effects, NewsText } from './News.tsx';
 import { jumpTrouble } from './Decide.tsx';
+import { MegaBar, MegaShow } from './Mega.tsx';
 import { Modals } from './Modal.tsx';
 import { NoteSkin } from './Note.tsx';
 import { canNote, setNote } from './skin.ts';
@@ -34,9 +35,9 @@ const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['ma
 function Hud() {
   const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), note = useStore((s) => s.note);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
-  const box = useRef<HTMLElement>(null);
+  const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone));
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
-  useEffect(() => { const o = new ResizeObserver(() => document.documentElement.style.setProperty('--hud', `${Math.round(box.current!.getBoundingClientRect().bottom)}px`)); o.observe(box.current!); return () => o.disconnect(); }, []);
+  useEffect(() => { const o = new ResizeObserver(() => document.documentElement.style.setProperty('--hud', `${Math.round(box.current!.getBoundingClientRect().bottom)}px`)); o.observe(box.current!); return () => o.disconnect(); }, [bar]); // 跑馬燈出現時整個往下移，高度沒變也要重量
   return (
     <header className="hud" ref={box}>
       <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button></div>
@@ -190,7 +191,7 @@ export function App() {
       {note ? <NoteSkin /> : <><Scene /><div className="shade" /></>}
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}
-      {phase === 'ready' && <><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /></>}
+      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><MegaShow /></>}
       <Alerts />
       <Modals />
       <Toasts />

@@ -6,6 +6,7 @@ import { DAY, HOUR } from '../shared/economy.ts';
 import { createApp } from '../server/app.ts';
 import { openEmbedded, openPostgres, type Db } from '../server/db.ts';
 import { makeRng } from '../server/game.ts';
+import { announce } from '../server/mega.ts';
 import { Store } from '../server/store.ts';
 
 let db: Db, store: Store, game: Awaited<ReturnType<Store['load']>>, app: ReturnType<typeof createApp>, base: string;
@@ -96,8 +97,15 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   game.spawnSurge();
   game.spawnSwan();
   const again = (await c.get('market')).data;
-  assert.deepEqual([again.hot, again.crises, again.swan], [[], [], null]);
+  assert.deepEqual([again.hot, again.crises, again.swan], [m.hot, m.crises, m.swan]); // 前面的測試推進過時間，可能本來就有已發布的飆股
   assert.equal('nextSwan' in again, false);
+  // 大事件：揭曉前只有預告的內容，也看不到下一次的安排
+  game.meta.drifts = []; game.meta.hot = []; game.meta.megaDone = null; game.meta.mega = null;
+  assert.ok(announce(game, game.meta.now + HOUR));
+  const soon = (await c.get('market')).data;
+  assert.deepEqual(Object.keys(soon.mega).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']);
+  assert.equal(soon.megaDone, null); assert.equal('nextMega' in soon, false);
+  game.meta.mega = null;
 });
 
 test('四種時間範圍都有走勢資料', async () => {
@@ -284,4 +292,46 @@ test('換季：帳號與進度全部清空重來，舊資料留在 season_1；�
   assert.equal((await new Store(d).load(now, makeRng(6), 2)).users.size, 1, '重開機不會再清');
   assert.equal((await new Store(d).load(now, makeRng(6), 1)).users.size, 1, '退回舊版不會再清');
   await d.close();
+});
+
+test('花鑽石改名：各扣 10 鑽、連按只扣一次、失敗不扣；玩家改名後用新名字登入，存檔一致', async () => {
+  const c = await join('改名前'), other = await join('別人家'), me = [...game.users.values()].find((x) => x.name === '改名前')!, id = me.id;
+  await other.post('studio/found', { name: '隔壁商行', industry: 'food' });
+  await c.post('studio/found', { name: '舊招牌', industry: 'food' });
+  const firm = game.studioOf(id)!, npc = game.active().find((x) => x.kind === 'npc')!.name;
+  assert.match((await c.post('studio/rename', { name: '新招牌' })).data.error, /還差 10 鑽/);
+  game.addGems(me, 6, '測試');
+  assert.match((await c.post('user/rename', { name: '改名後' })).data.error, /還差 4 鑽/);
+  game.addGems(me, 29, '測試'); // 共 35 鑽
+  for (const name of ['舊招牌', '隔壁商行', '隔 壁商行', '隔壁\u200b商行', npc, '字', '一二三四五六七八九', '\u200b\u200b', 5, null]) assert.equal((await c.post('studio/rename', { name })).status, 400, String(name));
+  for (const name of ['改名前', '別人家', 'x', '<b>壞</b>', '一二三四五六七八九十一', undefined]) assert.equal((await c.post('user/rename', { name })).status, 400, String(name));
+  assert.deepEqual([me.gems, me.name, firm.name], [35, '改名前', '舊招牌'], '失敗不扣鑽');
+
+  game.meta.queue.push({ t: game.meta.now + HOUR, kind: 'company', tone: 'up', text: '舊招牌賣翻了', companyId: firm.id });
+  const twice = await Promise.all([c.post('studio/rename', { name: ' 新$&牌 ' }), c.post('studio/rename', { name: '新$&牌' })]);
+  assert.deepEqual(twice.map((r) => r.status).sort(), [200, 400]);
+  assert.deepEqual([me.gems, firm.name, game.meta.queue.at(-1)!.text], [25, '新$&牌', '新$&牌賣翻了']);
+  game.meta.queue.pop();
+  await store.commit(game);
+  assert.equal((await other.get('market')).data.companies.find((x: any) => x.id === firm.id).name, '新$&牌');
+  assert.ok((await c.get('news')).data.some((n: any) => n.text.includes('「舊招牌」開張')), '舊新聞保留舊名');
+
+  game.dirty.weeks.push({ week: 1, rank: 1, userId: id, name: '改名前', growth: 1, networth: 1 });
+  const again = await Promise.all([c.post('user/rename', { name: 'NewName' }), c.post('user/rename', { name: 'NewName' })]);
+  assert.deepEqual(again.map((r) => r.status).sort(), [200, 400]);
+  assert.equal((await c.get('me')).data.gems, 15);
+  const rank = (await other.get('ranking')).data;
+  assert.ok(rank.now.some((r: any) => r.name === 'NewName') && rank.past.some((r: any) => r.name === 'NewName'));
+  assert.equal((await other.get('market')).data.companies.find((x: any) => x.id === firm.id).owner, 'NewName');
+  assert.equal((await client().post('login', { name: '改名前', password: 'password-1' })).status, 401);
+  assert.equal((await client().post('login', { name: 'newname', password: 'password-1' })).status, 200);
+  assert.equal((await other.post('user/rename', { name: 'ＮＥＷＮＡＭＥ' })).status, 400);
+  assert.equal((await c.post('user/rename', { name: 'newname' })).status, 200, '只改自己的大小寫');
+  assert.equal(me.gems, 5);
+  await join('改名前'); // 舊名字空出來，別人可以用
+
+  await store.idle();
+  assert.equal(Number((await db.query('SELECT sum(amount) AS n FROM gem_ledger WHERE user_id = $1', [id]))[0]!.n), 5);
+  const back = await new Store(db).load(Date.now(), makeRng(9));
+  assert.deepEqual([back.user(id).name, back.user(id).gems, back.studioOf(id)!.name], ['newname', 5, '新$&牌']);
 });

@@ -56,8 +56,12 @@ export interface ArenaView {
   traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息
   sales: { companyId: number; price: number }[];
 }
-/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝 */
-export interface Mood { hot: number[]; crises: number[]; swan: string | null }
+/** 倒數中的大事件。up、size：預告的方向與幅度；結果要到 at 才抽，之前伺服器也不知道。 */
+export interface MegaView { id: number; companyId: number; name: string; up: boolean; size: number; at: number; text: string }
+/** 剛揭曉的大事件。hit：有沒有照預告走；move：股價實際變動幾成。 */
+export interface MegaDone extends MegaView { hit: boolean; move: number; from: number; to: number }
+/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝、大事件 */
+export interface Mood { hot: number[]; crises: number[]; swan: string | null; mega: MegaView | null; megaDone: MegaDone | null }
 export interface OfferView {
   title: string;
   text: string;
@@ -148,7 +152,8 @@ export interface MeView {
   guide: GuideStep[] | null; // 新手教學完成的步驟；null＝教學結束了
   realized: number;
   dividends: number;
-  capital: number; // 本金：起始資金、開業時的公司估值、東山再起金
+  capital: number; // 本金：開局資金（含晚加入補助）、開業時的公司估值、東山再起金
+  aid: number; // 開局資金裡的晚加入補助；0＝沒有
   dayWorth: number; // 今天 00:00 的淨資產
   baseline: number; // 本週開始的淨資產
   networth: number;
@@ -175,12 +180,13 @@ export interface MeView {
 export interface NewsView {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
   industry: IndustryId | null;
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
+  move?: number; // 大事件揭曉時，股價變動幾成
   name?: string; // 新聞主角的公司名稱；倒閉或下市後名單上就查不到了
 }
 export interface RankingView {

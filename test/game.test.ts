@@ -821,5 +821,6 @@ test('分紅與波動相反：變動小的產業多分紅、少出事；玩家�
   for (let seed = 1; seed <= 4; seed++) { const g = world(4000 + seed), u = g.addUser('存股族'), cs = g.active().filter((c) => c.kind === 'npc'), qty = 10; for (const c of cs) g.setHolding(u.id, c.id, qty, 1);
     for (let d = 0; d < 12; d++) { const p0 = new Map(cs.map((c) => [c.id, g.price(c)])); g.advance(g.meta.now + DAY, 10 * 60_000); for (const c of cs) { const k = styleOf(c.industry); if (c.status === 'listed' && k !== 'middle') move[k].push(Math.abs(g.price(c) / p0.get(c.id)! - 1)); } }
     for (const r of g.dirty.ledger) if (r.kind === 'dividend') { const c = cs.find((x) => x.id === r.companyId)!, k = styleOf(c.industry); if (k !== 'middle') pay[k] += r.amount / (Math.exp(c.mean) * qty); } }
+  for (const i of ['food', 'energy'] as const) assert.ok(INDUSTRIES[i].pay / CFG.peDays > 0.03, `${i} 每天配不到 3%`);
   const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!; assert.ok(mid(move.steady) < mid(move.wild) / 2, `${mid(move.steady)} ${mid(move.wild)}`); assert.ok(pay.steady > pay.wild * 1.5, `${pay.steady} ${pay.wild}`);
 });

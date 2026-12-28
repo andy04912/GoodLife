@@ -11,6 +11,7 @@ import { GameError, broken, makeRng } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
+import { announce } from '../../server/mega.ts';
 import { cope, recruit } from '../bot.ts';
 import { TROUBLES, startTrouble } from '../../server/troubles.ts';
 import { Store } from '../../server/store.ts';
@@ -74,11 +75,16 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   if (!g.meta.pros.some((p) => p.talent === 'talker' && p.owner === null && p.at === null)) g.meta.pros.push({ ...g.meta.pros.find((p) => p.talent === 'curie')!, id: ++g.meta.serial, talent: 'talker', no: {}, stirs: [] });
   for (const p of g.meta.pros) if (p.owner === a!.id && p.talent === 'talker') pros.leave(g, p, false);
   g.meta.pros.find((p) => p.talent === 'talker' && p.owner === null && p.at === null)!.eye = { user: a!.id, until: g.meta.now + 6 * HOUR };
+  stage('gossip', { owner: a!.id, at: null, pay: 4, loy: 60, term: g.meta.now + 5 * DAY, idle: g.meta.now - 19 * HOUR }); // 簽了約，在家等座位
   // 離職：兩名員工想走（一個留得住、一個留不住），一位人才很想走
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));
   stage('retired', { owner: a!.id, at: fa!.id, pay: 9, loy: 30, term: 0, quit: 14, level: 1, why: '他說公司的咖啡一直都是溫的', contest: { why: 'quit', until: g.meta.now + 11 * HOUR, offers: [] } });
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
+  // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
+  g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
+  const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
+  attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }
 const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;

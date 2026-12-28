@@ -15,7 +15,7 @@ const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n
 const list = (x: (string | false)[]) => x.filter(Boolean) as string[];
 
 /** 他實際幫了什麼忙：能帶進營收的寫多賺多少，其他部門寫那個部門的效果。 */
-function helpOf(c: Staffing, id: string, star: number): [string, string] {
+export function helpOf(c: Staffing, id: string, star: number): [string, string] {
   const worth = talentValue(c, id, star), rest = { ...c, team: c.team.filter((m) => m.id !== id) }, to = { ...rest, team: [...rest.team, { id, star }] }, pct = (x: number) => `${(Math.max(0, x) * 100).toFixed(1).replace(/\.0$/, '')}%`;
   if (worth >= 1) return ['幫你多賺／時', `+${int(worth)}`];
   switch (talentById.get(id)!.dept) {

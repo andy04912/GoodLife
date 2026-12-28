@@ -11,3 +11,21 @@ addEventListener('fetch', (e) => {
   // 檔名帶指紋的程式與字型不會變，抓過一次就留著
   if (url.pathname.startsWith('/assets/')) e.respondWith(caches.match(request).then((hit) => hit ?? fetch(request).then((r) => { if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(request, copy))); } return r; })));
 });
+
+// 推播通知。遊戲開在眼前時，跑馬燈已經看得到，就不再跳；Safari 規定收到就一定要顯示，不然會收回權限。
+const quietOk = /Chrome|Firefox/.test(navigator.userAgent), tabs = () => clients.matchAll({ type: 'window', includeUncontrolled: true });
+addEventListener('push', (e) => e.waitUntil((async () => {
+  const n = e.data.json();
+  if (quietOk && (await tabs()).some((c) => c.visibilityState === 'visible')) return;
+  await registration.showNotification(n.title, { body: n.body, tag: 'mega', renotify: true, icon: n.note ? '/icons/note-192.png' : '/icons/icon-192.png', data: { id: n.id } });
+})()));
+addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { id } = e.notification.data;
+  e.waitUntil((async () => {
+    const tab = (await tabs())[0];
+    if (!tab) return clients.openWindow(`/#stock=${id}`);
+    tab.postMessage({ stock: id });
+    return tab.focus().catch(() => {});
+  })());
+});

@@ -6,11 +6,12 @@ html[data-skin=note] {
   --head: #e9eef6; --foot: #f7f7f7; --veil: rgb(0 0 0/.08); --shadow: rgb(0 0 0/.22);
   --up: #a8524a; --down: #44785c; --go: #0b57a4; --alarm: #b3423a;
   --sans: Consolas, 'Microsoft JhengHei', 'PingFang TC', 'Chiron GoRound TC Variable', monospace; --bar: 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Chiron GoRound TC Variable', sans-serif;
+  --thumb: #b5b5b5; --thumb-on: #8c8c8c;
   color-scheme: light; background: var(--night);
 &[data-tone=dark] {
   --night: #272727; --ink: #272727; --text: #e4e4e4; --mute: #a8a8a8; --off: #7c7c7c; --line: #3d3d3d; --edge: #5c5c5c; --soft: #383838; --press: #3a3a3a; --warm-2: #9a9a9a; --blue: #444;
   --head: #1c1c1c; --foot: #202020; --veil: rgb(0 0 0/.35); --shadow: rgb(0 0 0/.55);
-  --up: #e59a90; --down: #86c2a0; --go: #82b8ee; --alarm: #ee8f84;
+  --up: #e59a90; --down: #86c2a0; --go: #82b8ee; --alarm: #ee8f84; --thumb: #5f5f5f; --thumb-on: #858585;
   color-scheme: dark;
 }
 body{background:var(--night)!important;font-weight:400!important}
@@ -39,7 +40,7 @@ body{background:var(--night)!important;font-weight:400!important}
 .hud .purse,.hud .sidecard,.hud .leftbar *{border:0!important}.hud .purse,.hud .sidecard{padding:8px 0!important;border-top:1px solid var(--line)!important}.purse strong{font-size:20px!important}
 .panel{left:390px!important;right:0!important;top:79px!important;bottom:28px!important;width:auto!important;height:auto!important;max-height:none!important;border:0!important;border-left:1px solid var(--line)!important}
 .panel nav{margin:10px 22px 0!important;padding:0 0 8px!important;border-bottom:1px solid var(--line)!important;gap:0!important}.panel nav::before{display:none!important}.panel nav button{flex:none!important;min-height:26px!important;padding:0 18px 0 0!important}.panel nav [aria-current]{text-decoration:underline;text-underline-offset:5px;font-weight:700!important}.panel nav .dot{position:static!important;display:inline!important}.panel nav .dot::after{content:'*';color:var(--alarm)}
-.body{padding:14px 22px 30px!important;max-width:980px;scrollbar-color:var(--edge) transparent!important}
+.body{padding:14px 22px 30px!important;max-width:980px}
 .app :is(.card,.overview,.hero,.tip,.tiles div,.part,.sidecard,.alarm,.harvest,.tablecard){border:0!important}.app :is(.card,.overview,.hero,.tablecard){padding:10px 0!important;border-top:1px solid var(--line)!important}
 .app strong,.trio dd,.tiles dd{font-size:17px!important}.app b,.app dd,.app small,.app button{line-height:1.45!important}
 /* 能按的：方括號 */
@@ -69,7 +70,7 @@ dialog.modal{background:var(--night)!important;border:1px solid var(--edge)!impo
 .splash img,.auth .brandmark,.auth .intro{display:none!important}
 .hud .gembtn{margin-left:auto;margin-right:26px;font-size:13px!important}.gemtag svg{display:none!important}.hud .gembtn::before{content:'鑽石 '}
 .auth{left:0!important;padding:22px!important;border:0!important;transform:none!important;overflow:auto!important}.auth>*{max-width:340px}.auth label{max-width:340px}
-input:not([type=radio],[type=range],[type=checkbox]),select{border:1px solid var(--edge)!important;min-height:30px!important;padding:3px 8px!important;font-size:15px!important}
+input:not([type=radio],[type=range],[type=checkbox]),.app .pickbtn{border:1px solid var(--edge)!important;min-height:30px!important;padding:3px 8px!important;font-size:15px!important}
 .toasts{left:auto!important;right:18px!important;top:auto!important;bottom:40px!important;transform:none!important}.toasts>*{background:var(--night)!important;border:1px solid var(--edge)!important;font-size:14px!important;padding:8px 14px!important}
 .reveal,.detail{background:var(--veil)!important}.reveal .box,.detail .inner{background:var(--night)!important;border:1px solid var(--edge)!important;border-radius:8px!important}.reveal canvas,.pants{display:none!important}
 .blackswan{left:auto!important;right:18px!important;top:auto!important;bottom:40px!important;transform:none!important;width:340px;padding:12px 16px!important;background:var(--night)!important;border:1px solid var(--edge)!important;text-align:left;justify-items:start!important}
@@ -104,6 +105,11 @@ dialog .acts,.away .endbar{background:var(--night)!important;border-top:1px soli
 .app .status::before,.lamp,.stars i{display:none!important}
 .app .switch{width:auto!important;height:auto!important;padding:2px 4px!important;color:var(--go)!important}.app .switch i{display:none!important}.app .switch::before{content:'[ ] 關'}.app .switch[aria-checked=true]::before{content:'[x] 開'}
 .app .cta.two>*:not(:first-child),.app .cta.two .plus{margin-left:8px!important}
+/* 人才池：一列一個人，按鈕靠右 */
+.app .pooldepts{display:flex!important;gap:16px!important}.app .pooldepts button{min-height:25px!important;color:var(--go)!important}.app .pooldepts [aria-pressed=true]{color:var(--text)!important;text-decoration:underline;text-underline-offset:4px}
+.app .poollist li{padding:5px 0!important;max-width:760px}.app .poolwho{display:block!important}.app .poolwho>span:last-child{display:flex!important;flex-wrap:wrap;gap:0 16px!important;align-items:baseline}.app .poolwho b{min-width:11em;color:var(--go)!important}.app .poolgood{min-width:12em}.app .poolwho:hover b{text-decoration:underline}
+.app .poollack{padding:0!important;color:var(--alarm)!important}.app .pooldo{display:flex!important;flex-direction:row-reverse;gap:14px!important;width:auto!important;align-items:baseline}.app .pooldo .cta small{margin-left:6px!important}
+dialog .bidrank{gap:0!important}dialog .bidrank li{min-height:28px!important;padding:0!important}dialog .bidrank .me *{font-weight:700!important}dialog .bidpay{display:flex!important;gap:14px!important}dialog .bidpay b{font-size:20px!important}
 /* 教學固定在左下，用虛線框出要按的地方 */
 .app .ring{border:1px dashed var(--go)!important}.app .ring::after{display:none!important}
 .app .coach{transform:none!important;left:22px!important;right:auto!important;top:auto!important;bottom:44px!important;width:330px!important}
@@ -116,6 +122,9 @@ dialog .acts,.away .endbar{background:var(--night)!important;border-top:1px soli
 input::placeholder{color:var(--mute)!important}
 .app:has(.blackswan) .toasts{bottom:240px!important}
 :is(:focus-visible,.industries label:has(:focus-visible)){outline:1px dotted var(--text)!important;outline-offset:2px}.np-memo textarea:focus-visible{outline:0!important}
+/* 下拉選單：長得和「檢視」的選單一樣 */
+.app .pickbtn::after{content:'▾';width:auto;height:auto;margin:0 0 0 auto;border:0;transform:none;color:var(--mute)}.app .pickbtn b{font-size:15px!important}.app .pickbtn span{color:var(--mute)!important}
+.app .picklist{padding:4px;border:1px solid var(--edge);border-radius:8px!important;background:var(--night)!important;box-shadow:0 8px 24px var(--shadow)!important}.app .picklist [role=option]{min-height:30px;padding:0 12px 0 8px;font-size:14.5px;font-weight:400;cursor:default}.app .picklist [role=option]::before{content:'';width:16px;height:auto;margin:0;border:0;transform:none}.app .picklist [aria-selected=true]::before{content:'✓'}.app .picklist .on{background:var(--soft)!important}
 /* 視窗很窄（貼半邊螢幕）：摘要移到上面，頁籤留在面板頂端 */
 @media (max-width:960px){
   .app .hud{left:16px!important;right:16px!important;top:86px!important;width:auto!important;display:block!important}.app .hud .purse{display:flex!important;gap:4px 18px!important;flex-wrap:wrap;align-items:baseline;border:0!important;padding:0 0 4px!important}.purse::after{display:none!important}.hud .strip .gembtn{margin:0!important}.hud .strip .helpbtn{position:static!important}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SLOTS, adCost, dogBonus, favorOf } from '../shared/arena.ts';
+import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SLOTS, adCost, dogBonus, favorOf, openingCash } from '../shared/arena.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
@@ -46,6 +46,13 @@ function rig<T>(g: Game, values: number[], fn: () => T): T {
   try { return fn(); } finally { g.rng.uniform = old; }
 }
 const notes = (g: Game, u: User) => g.dirty.logs.filter((l) => l.userId === u.id).map((l) => l.text).join('\n');
+
+test('剛上市保護 12 小時：期間不能打人也不會被打，時間到就可以', () => {
+  assert.equal(ARENA.listedMs, 12 * HOUR);
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙');
+  b.c.listedAt = g.meta.now - 12 * HOUR + 1; throws(() => g.needFight(a.u, b.c), /剛上市，12 小時內不能打/); throws(() => g.needFighter(b.u), /上市滿 12 小時/);
+  b.c.listedAt = g.meta.now - 12 * HOUR; g.needFight(a.u, b.c); g.needFighter(b.u);
+});
 
 // ───────── 銀行 ─────────
 
@@ -180,6 +187,33 @@ test('開局送的本金不能拿來買新聞或捐獻；賺到的錢可以，�
   assert.equal(alt.u.purse, r.income, '賠錢不倒扣');
   pol.donate(g, alt.u.id, 'chill', 1000);
   assert.equal(alt.u.purse, round2(r.income - 1000));
+});
+
+test('晚加入補助：照活躍玩家的中位數，有下限和上限；人太少就沒有', () => {
+  assert.equal(openingCash([9e6, 9e6]), CFG.startCash); assert.equal(openingCash([1e5, 2e5, 9e6]), CFG.startCash);
+  assert.equal(openingCash([1e5, 1e6, 9e6]), 300_000); assert.equal(openingCash([1e5, 1e6, 1.2e6, 9e6]), 330_000); assert.equal(openingCash([9e6, 9e6, 9e6]), AID.max);
+  const g = world(), old = ['甲', '乙', '丙'].map((n) => boss(g, n, { cash: 1e6 }).u);
+  for (let i = 0; i < 5; i++) g.addUser(`剛註冊${i}`).cash = 0;
+  for (let i = 0; i < 5; i++) { const x = g.addUser(`棄坑${i}`); x.cash = 0; x.createdAt -= 30 * DAY; x.seen.t -= 4 * DAY; }
+  const u = g.addUser('新人'), start = openingCash(old.map((x) => g.networth(x.id)));
+  assert.ok(start > CFG.startCash); assert.equal(u.cash, start); assert.equal(u.aid, start - CFG.startCash);
+  assert.equal(u.capital, start); assert.equal(g.growth(u.id), 0, '補助不算漲幅'); assert.equal(u.dayWorth, start); assert.equal(u.purse, 0, '不能拿來出手');
+  assert.match(notes(g, u), /晚加入補助/);
+  g.users.delete(old[0]!.id); assert.equal(g.addUser('更晚的人').cash, CFG.startCash, '活躍玩家不到三位');
+});
+test('晚加入補助不能付給其他玩家，也不能拿來搶經營權；補助賠光就不再限制', () => {
+  const g = world(), a = boss(g, '甲', { pct: 0.4 }), alt = g.addUser('人頭');
+  g.at(a.c.id, () => money.setForSale(g, a.u.id, true));
+  const price = money.salePrice(g, a.c); alt.cash = price + 50_000; alt.aid = price;
+  throws(() => money.buyCompany(g, alt.id, a.c.id), /補助不能付給其他玩家/); assert.equal(a.u.sold, 0);
+  const cash = alt.cash; alt.cash = 0; g.setHolding(alt.id, a.c.id, 1000, 0); alt.aid = Math.round(g.networth(alt.id) * 0.6);
+  assert.ok(Math.abs(g.ownQty(alt.id, a.c) - 400) <= 1, '只算補助以外的股份');
+  alt.aid = g.networth(alt.id); g.at(a.c.id, () => money.setForSale(g, a.u.id, false));
+  a.c.founderShares = Math.floor(a.c.shares * 0.4); const b = boss(g, '乙'); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0); b.u.cash = b.u.purse = 1e7;
+  const x = money.launch(g, b.u.id, a.c.id); throws(() => money.vote(g, alt.id, x.id, 'atk'), /補助買的股份不能投票/);
+  const before = money.tally(g, x).atk; b.u.aid = g.networth(b.u.id); assert.ok(money.tally(g, x).atk < before, '計票也不算'); b.u.aid = 0;
+  g.setHolding(alt.id, a.c.id, 0, 0); alt.cash = cash; alt.aid = 0; g.meta.battles = []; g.at(a.c.id, () => money.setForSale(g, a.u.id, true)); money.buyCompany(g, alt.id, a.c.id); assert.equal(a.c.ownerId, alt.id, '賺到的錢可以買');
+  const d = g.addUser('倒閉的人'), e = g.found(d.id, '快倒了', 'food'); d.cash = 0; d.aid = 400_000; g.goBust(e, '{c}倒了'); assert.equal(d.aid, CFG.comeback);
 });
 
 test('賣給創投：立刻拿七五折，公司變電腦經營，股價不會崩', () => {

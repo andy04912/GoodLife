@@ -10,11 +10,11 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); update(e as
 addEventListener('appinstalled', () => { update(null); report('安裝好了，之後從主畫面打開就行'); });
 
 /** 已經是從主畫面打開的。 */
-const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+export const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 /** iPadOS 的 Safari 會自稱是 Mac，用觸控點數分辨。 */
-const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+export const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 
-const teach = () => openModal({
+export const teach = () => openModal({
   title: '安裝到主畫面',
   body: (close) => (
     <>

@@ -1,7 +1,7 @@
 // 權謀頁：經營權大戰、政府、結盟、待查的壞消息與可以出手的對象。
 import { useState } from 'react';
 import type { ArenaView, CompanyView } from '../../shared/api.ts';
-import { DEAL, DOG_MIN, GEMS, GOV, MEDIA, PARTIES, favorOf, groupTitle, type PartyId } from '../../shared/arena.ts';
+import { ARENA, DEAL, DOG_MIN, GEMS, GOV, MEDIA, PARTIES, favorOf, groupTitle, type PartyId } from '../../shared/arena.ts';
 import { Emblem } from './Emblem.tsx';
 import { LogoMark } from './Logo.tsx';
 import { ask, askAmount, openModal, report } from './Modal.tsx';
@@ -16,7 +16,7 @@ export function Power() {
     <div className="stack">
       <section className="warchest"><div><small>出手預算</small><strong>{int(me.purse)}</strong><small>分紅、股票獲利與賣公司的錢</small></div><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
       {me.safeUntil > now && <p className="tip shield"><Icon name="shield" /><span>保護期剩 {span(me.safeUntil - now)}。這段時間沒人能攻擊你，你也不能出手。</span></p>}
-      {!ready && <p className="tip">讓一間公司上市滿一天，就能買新聞、結盟、搶經營權。沒上市的公司不會被攻擊。</p>}
+      {!ready && <p className="tip">讓一間公司上市滿 {ARENA.listedMs / 3_600_000} 小時，就能買新聞、結盟、搶經營權。沒上市的公司不會被攻擊。</p>}
       <div className="seg"><button aria-pressed={view === 'war'} onClick={() => setView('war')}>商戰</button><button aria-pressed={view === 'gov'} onClick={() => setView('gov')}>政府</button></div>
       {!a ? <p className="hint">載入中…</p> : view === 'war' ? <War a={a} /> : <Gov g={a.gov} />}
     </div>
