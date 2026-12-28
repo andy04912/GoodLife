@@ -1,7 +1,7 @@
 // 招募員工：選部門、看清楚多賺多少，公司現金不夠就用個人現金補。
 import { useMemo, useState } from 'react';
 import type { StudioView } from '../../shared/api.ts';
-import { DEPTS, DEPT_IDS, headcount, hireCost, hrDiscount, marketBoost, offlineCapMs, personPay, seats, studioRate, type DeptId } from '../../shared/economy.ts';
+import { DEPTS, DEPT_IDS, headcount, hireCost, finDiscount, hrDiscount, marketBoost, personPay, seats, studioRate, type DeptId } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { PersonFace } from './Emblem.tsx';
 import { ask, openModal, report } from './Modal.tsx';
@@ -21,11 +21,11 @@ export async function fund(s: StudioView, cost: number, what: string): Promise<{
 /** 多請一個人之後的公司。 */
 const plus = (s: StudioView, d: DeptId) => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], n: s.dept[d].n + 1 } } });
 export const hireGain = (s: StudioView, d: DeptId) => studioRate(plus(s, d), s.cycle) - studioRate(s, s.cycle);
-const hours = (s: StudioView) => (offlineCapMs(s) / 3_600_000).toFixed(1), pc = (x: number) => `${Math.round(x * 100)}%`;
+const pc = (x: number) => `${Math.round(x * 100)}%`;
 /** 部門前後差在哪裡，直接寫數字。 */
 export function compare(s: StudioView, to: StudioView, d: DeptId) {
   if (d === 'mkt') return `公司評價加成 ${pc(marketBoost(s))} → ${pc(marketBoost(to))}`;
-  if (d === 'fin') return `離線累積 ${hours(s)} → ${hours(to)} 小時`;
+  if (d === 'fin') return `全公司薪水便宜 ${pc(finDiscount(s))} → ${pc(finDiscount(to))}`;
   if (d === 'hr') return `請人升級便宜 ${pc(hrDiscount(s))} → ${pc(hrDiscount(to))}`;
   const gain = studioRate(to, s.cycle) - studioRate(s, s.cycle);
   return gain >= 0 ? `每小時多賺 ${int(gain)}` : `每小時少賺 ${int(-gain)}`;

@@ -2,8 +2,8 @@
 import { BANK, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
-import { DAY, HOUR, headcount, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
-import { TALENTS, basePay, talentById, type Member, type Rarity } from '../shared/talents.ts';
+import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
+import { TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { fame, leaningOf, present, reason } from './career.ts';
 import { need, type Company, type Game, type User } from './game.ts';
 
@@ -429,6 +429,31 @@ export function adopt(g: Game) {
   for (const c of g.companies.values()) if (c.kind === 'studio' && c.status !== 'retired' && c.ownerId !== null) for (const m of c.team)
     if (!holds(g, c.ownerId, m.id)) { spawn(g, m.id, { xp: CAREER.xp[m.star - 1] ?? 0, owner: c.ownerId, at: c.id, pay: m.pay ?? basePay(m.id), term: g.meta.now + CAREER.termMs, since: g.meta.now }); const u = g.user(c.ownerId); if (!u.met.includes(m.id)) u.met.push(m.id); }
   fillPool(g, true);
+  syncAll(g);
+}
+/** 改版前，這位人才每小時幫公司多賺多少：只有業務部的人直接帶進營收，原本專長是離線的五位和財務部都不會多賺。 */
+function oldValue(c: Company, id: string, star: number) {
+  const idle = ['nightingale', 'actuary', 'night', 'sheet', 'stamp'], rest = c.team.filter((m) => m.id !== id), { n, lv } = c.dept.sales;
+  const profit = (team: Member[]) => {
+    const x = { ...c, team }, crew = n * WAGES[c.wage]!.output + 1 + team.reduce((sum, m) => sum + (talentById.get(m.id)!.dept === 'sales' ? talentPower(m) : 0), 0);
+    const income = crew * (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + CFG.rdBoost * power(x, 'rd')) * (1 + skillSum(team.filter((m) => !idle.includes(m.id)), 'revenue'));
+    return Math.max(0, income - (payroll(x) / payCut(x)) * Math.max(0.3, 1 - skillSum(team, 'pay')));
+  };
+  return Math.max(0, profit([...rest, { id, star, pay: 0 }]) - profit(rest));
+}
+/** 每位人才都直接帶進營收之後，行情跟著變高。既有人才的薪水照行情的漲幅調，才不會一更新就全部嫌薪水低想走；調的錢最多是他多帶進來的六成。只在讀到改版前的存檔時做一次。 */
+export function repay(g: Game) {
+  for (const u of g.users.values()) {
+    const list = prosOf(g, u.id).flatMap((p) => {
+      const c = firmOf(g, p);
+      if (!c) return [];
+      const star = starsOf(p), old = oldValue(c, p.talent, star), now = talentValue(c, p.talent, star), base = fairPay(null, p.talent, star), rate = fairPay(c, p.talent, star) / Math.max(base, old * CAREER.value[rarityOf(p)]);
+      return [{ p, pay: tenth(p.pay + Math.max(0, Math.min(p.pay * (rate - 1), (now - old) * CAREER.guard))) }];
+    }).filter((x) => x.pay > x.p.pay); // 全部算完再一起改，順序才不會影響結果
+    for (const { p, pay } of list) p.pay = pay;
+    if (list.length) g.log(u.id, `人才改版：每位人才現在都直接帶進營收，${list.map(({ p }) => nameOf(p)).join('、')}的薪水跟著行情調高`);
+  }
+  g.meta.earners = true;
   syncAll(g);
 }
 /** 人數不夠時補上：傳說各一位、史詩看玩家人數、稀有隨時有幾位在找工作。 */

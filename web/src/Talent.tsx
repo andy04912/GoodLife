@@ -84,6 +84,9 @@ export function hiring(s: StudioView, joining: Member[], now: number) {
   return { after, pay: payroll(after) - payroll(s), gain: (revenue(after, s.cycle) - revenue(s, s.cycle)) * morale };
 }
 
+/** 有這位人才在，公司每小時多賺多少，已經扣掉他的薪水。 */
+export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiring({ ...s, team: s.team.filter((k) => k.id !== m.id) }, [m], now); return x.gain - x.pay; };
+
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
   const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cost = moveCost(s), poor = s.treasury < cost, face = usePersonFace(s.id, id);
   if (!p) return <div className="prox"><p>他已經離職了。</p><button className="cta big" onClick={close}>關閉</button></div>;
