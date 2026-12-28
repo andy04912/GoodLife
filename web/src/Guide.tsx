@@ -29,7 +29,7 @@ const STEPS: Record<GuideStep, Step> = {
     at: () => on('company', () => q('[data-guide=hire]')), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   team: {
-    title: '找第一位人才', text: () => '人才比一般員工強很多，還有特殊能力。點一下這位看他的資料，喜歡就按「簽約」。',
+    title: '找第一位人才', text: () => '人才比一般員工強很多，還有特殊能力。按「簽約」他就來上班；想先看資料，點他的名字。',
     at: () => on('talent', () => q('[data-guide=sign]') ?? q('.poolcard')), go: () => set({ tab: 'talent', sheet: null, tall: true }),
   },
   collect: {
