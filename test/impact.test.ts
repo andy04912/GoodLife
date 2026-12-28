@@ -37,13 +37,15 @@ test('隨機消息寫的數字，就是它真正推動的幅度；傳聞和虛�
 });
 
 test('飆漲和回落只寫發布前已經發生的，不透露之後還會怎麼走', () => {
+  let early = 0, late = 0;
   for (let seed = 1; seed < 30; seed++) {
     const { g } = world(seed); g.meta.queue = []; g.meta.drifts = [];
     const r = g.spawnSurge()!, moved = (t: number) => Math.expm1(g.meta.drifts.filter((d) => d.target === 'price' && d.id === r.company.id).reduce((n, d) => n + d.perMs * Math.max(0, Math.min(t, d.until) - Math.max(g.meta.now, d.from ?? 0)), 0));
     const [start, end] = g.meta.queue; near(num(start!.impact![0]!.text), moved(start!.t), '飆漲');
-    assert.ok(num(start!.impact![0]!.text) < Math.expm1(r.size) * 0.6);
+    assert.ok(start!.t < r.top, '回落前一定發了'); if (start!.t < r.peak) early++; else late++;
     if (r.real) near(num(end!.impact![0]!.text), moved(end!.t), '守住'); else near(num(end!.impact![0]!.text), (1 + moved(end!.t)) / (1 + moved(r.top)) - 1, '回落');
   }
+  assert.ok(early > 5 && late > 5, `發布時間要隨機：還在漲 ${early} 次、已經漲完 ${late} 次`);
 });
 
 test('財務危機每次都寫同一個範圍，看不出會跌到哪裡、會不會倒', () => {
