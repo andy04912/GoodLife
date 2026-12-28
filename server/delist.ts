@@ -79,7 +79,7 @@ export function delist(g: Game, c: Company) {
     const u = g.user(uid), got = round2(h.qty * price);
     g.setHolding(uid, c.id, 0, 0);
     u.realized = round2(u.realized + got - h.cost);
-    g.credit(uid, got, 'buyout', c, h.qty, price);
+    g.credit(uid, got, 'buyout', c, h.qty, price, { cost: h.cost });
     g.notice(uid, `「${c.name}」下市了，你的 ${h.qty.toLocaleString('zh-TW')} 股換回 ${money(got)}`, null, { tab: 'assets' });
   }
   breakPacts(g, c);

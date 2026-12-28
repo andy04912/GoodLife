@@ -339,7 +339,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   const seller = g.user(x.from);
   seller.realized = round2(seller.realized + cost - h.cost);
   g.setHolding(x.from, c.id, 0, 0);
-  g.credit(x.from, cost, 'buyout', c, h.qty, price);
+  g.credit(x.from, cost, 'buyout', c, h.qty, price, { cost: h.cost });
   g.credit(userId, -cost, 'acquire', c, h.qty, price);
   c.founderShares += h.qty;
   c.tally.put += cost;

@@ -1,14 +1,14 @@
 // 資產頁：總資產＝現金＋股票＋公司，直接說賺還是賠，每一項都能展開看細項。
 import { useEffect, useMemo, useState } from 'react';
-import type { LedgerView, StudioView, WorthPoint } from '../../shared/api.ts';
+import type { StudioView, WorthPoint } from '../../shared/api.ts';
 import { groupTitle } from '../../shared/arena.ts';
 import { CFG } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
+import { Gains } from './Gains.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
-import { LedgerList } from './Records.tsx';
 import { LogoMark } from './Logo.tsx';
 import { openToday } from './Why.tsx';
-import { act, change, dividendOf, get, goTab, int, livePaper, liveParts, liveStake, load, manage, set, tone, useSparks, useStore } from './store.ts';
+import { act, change, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, set, tone, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -57,7 +57,7 @@ export function Assets() {
         {me.studios.length ? <><Statement t={{ put: sum((t) => t.put), income: sum((t) => t.income), spent: sum((t) => t.spent), raised: sum((t) => t.raised), mine: sum((t) => t.mine) }} />
           <p className="hint">投入是你放進公司的個人現金。收入是公司做生意賺的錢。支出是薪水、請人、升級、加蓋等花費。每次收成的三成會分給老闆和股東。</p></> : <p className="hint">還沒有公司。</p>}
       </section>
-      <Recent />
+      <Gains />
     </div>
   );
 }
@@ -106,11 +106,4 @@ function History() {
   }, [range]);
   const pts = useMemo(() => (data?.list ?? []).map((p, i, a) => ({ t: p.t, v: i === a.length - 1 ? total : p.cash + p.stocks + p.company })), [data, total]);
   return <section className="card"><Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={170} format={int} label="總資產走勢" mark={{ v: capital, text: `本金 ${int(capital)}` }} /></section>;
-}
-
-function Recent() {
-  const [rows, setRows] = useState<LedgerView[] | null>(null), cash = useStore((s) => s.me!.cash);
-  useEffect(() => { void load<LedgerView[]>('ledger').then(setRows, () => {}); }, [cash]);
-  if (!rows?.length) return null;
-  return <section className="card"><header><b>最近的錢</b><button className="link" onClick={() => { set({ tab: 'log', sheet: null }); }}>看全部</button></header><LedgerList rows={rows.slice(0, 6)} now={get().now} /></section>;
 }

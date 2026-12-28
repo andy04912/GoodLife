@@ -4,6 +4,7 @@ import { BETA } from '../shared/beta.ts';
 import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
+import { fillCosts } from './gains.ts';
 import { adopt, repay } from './pros.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
@@ -76,6 +77,7 @@ export class Store {
       if (!game.holdings.has(r.user_id)) game.holdings.set(r.user_id, new Map());
       game.holdings.get(r.user_id)!.set(r.company_id, { qty: r.qty, cost: r.cost });
     }
+    await fillCosts(this.db, game);
     // 舊玩家沒有記錄本金：有公司的補上開業時的估值；今天的起點從現在算起
     for (const r of await this.db.query(`SELECT id FROM users WHERE NOT data ? 'capital'`)) {
       const u = game.users.get(r.id)!;

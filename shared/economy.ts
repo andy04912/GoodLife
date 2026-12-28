@@ -4,7 +4,7 @@ import { basePay, skillSum, talentById, talentPower, type Member, type Person } 
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
-const TAIPEI = 8 * HOUR;
+export const TAIPEI = 8 * HOUR;
 
 export const CFG = {
   startCash: 100_000,
