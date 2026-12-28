@@ -61,7 +61,7 @@ PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機�
 
 邀請連結：`https://網址/#invite=邀請碼`，點開就會帶入邀請碼。放在 `#` 後面，所以不會傳到伺服器。用 LINE 傳的話寫成 `https://網址/?openExternalBrowser=1#invite=邀請碼`，會直接用手機的瀏覽器打開，才能加入主畫面。邀請碼不要寫進這個 repo。
 
-連結最後加 `&skin=note`，電腦打開就是記事本外觀（`web/src/note.css`、`Note.tsx`、`skin.ts`）；按 `Esc` 換成會議紀錄。改畫面後跑 `scripts/play/note.mjs` 檢查。
+連結最後加 `&skin=note`，電腦打開就是記事本外觀（`web/src/note.css`、`Note.tsx`、`skin.ts`）；按 `Esc` 換成會議紀錄，深淺在「檢視」選單切換（沒選過就跟著電腦的設定）。改畫面後跑 `scripts/play/note.mjs` 檢查，深色淺色都要跑。
 
 ## 標誌與安裝到主畫面
 

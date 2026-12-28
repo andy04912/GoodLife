@@ -36,7 +36,7 @@ interface State {
   swan: string | null;
   preview: { name: string; industry: IndustryId; logo: Logo } | null; // 開業前的大樓預覽
   low: boolean; // 省電模式
-  note: boolean; // 記事本外觀，見 skin.ts
+  note: boolean; tone: 'light' | 'dark' | 'auto'; // 記事本外觀與它的深淺，見 skin.ts
   replay: number | null; // 重看教學看到第幾步
 }
 
@@ -52,7 +52,7 @@ export function setLow(low: boolean) {
 
 let state: State = {
   phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, preview: null, replay: null, low: recall('low') === '1', note: false,
+  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
 };
 const listeners = new Set<() => void>();
 export const get = () => state;
