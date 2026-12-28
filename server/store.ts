@@ -1,5 +1,6 @@
 // 把遊戲的記憶體狀態寫進資料庫，以及開機時讀回來。
 // 每次寫入都包含所有營運中的公司與時間點，所以資料庫裡永遠是同一瞬間的完整狀態。
+import { BETA } from '../shared/beta.ts';
 import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
@@ -26,6 +27,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL)`,
 ];
 
+const TABLES = SCHEMA.flatMap((s) => s.match(/^CREATE TABLE IF NOT EXISTS (\w+)/)?.[1] ?? []);
+const SEASON = `INSERT INTO meta (key, value) VALUES ('season', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+
 const json = JSON.stringify;
 
 export class Store {
@@ -38,8 +42,20 @@ export class Store {
     this.db = db;
   }
 
-  async load(now: number, rng?: Rng): Promise<Game> {
+  /** 換季：舊資料整批搬到 season_舊季數，再建立全新的資料表。搬移與記下季數在同一個交易裡，不會只做一半，也不會做兩次。 */
+  private async turnSeason(season: number) {
+    const has = async (key: string) => (await this.db.query('SELECT value FROM meta WHERE key = $1', [key]))[0]?.value;
+    const stored = await has('season'), was: number = stored ?? ((await has('game')) ? 1 : season);
+    const note: Statement = { sql: SEASON, params: [json(season)] }, plain = (sql: string): Statement => ({ sql, params: [] });
+    if (was < season) {
+      console.log(`第 ${was} 季結束，資料收進 season_${was}，第 ${season} 季重新開始`);
+      await this.db.batch([plain(`CREATE SCHEMA season_${was}`), ...TABLES.map((t) => plain(`ALTER TABLE ${t} SET SCHEMA season_${was}`)), ...SCHEMA.map(plain), note]);
+    } else if (stored === undefined) await this.db.batch([note]);
+  }
+
+  async load(now: number, rng?: Rng, season = BETA.season): Promise<Game> {
     for (const sql of SCHEMA) await this.db.query(sql);
+    await this.turnSeason(season);
     const game = new Game(rng);
     const meta = (await this.db.query(`SELECT value FROM meta WHERE key = 'game'`))[0]?.value;
     if (!meta) {

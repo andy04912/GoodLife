@@ -49,6 +49,18 @@ npm run balance    # 模擬各種打法四週後的淨資產，改數值後一�
 
 PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機的每日備份靠它找到資料庫。
 
+## 封測與換季（清檔）
+
+設定都在 `shared/beta.ts`：
+
+- `on`：要不要顯示刪檔封測的公告（登入頁、登入後看一次、「？」裡面）。
+- `ends`：封測結束時間。填了之後，每位玩家會再看到一次公告，最後三天在畫面上方倒數。**時間到不會自己清檔**。
+- `season`：第幾季。**加 1 再上線就會清檔**：伺服器啟動時把舊的資料表整批搬到資料庫的 `season_舊季數`，所有帳號、公司、股票與兌換碼重新開始。搬移在同一個交易裡完成；重開機或退回舊版不會再清一次。
+- 要救回舊資料：先停伺服器，刪掉 `public` 裡的新資料表，再把 `season_N` 的資料表 `ALTER TABLE … SET SCHEMA public` 搬回來。
+- 鑽石兌換碼要在換季**之後**產生，不然會一起被收走。
+
+邀請連結：`https://網址/#invite=邀請碼`，點開就會帶入邀請碼。放在 `#` 後面，所以不會傳到伺服器。用 LINE 傳的話寫成 `https://網址/?openExternalBrowser=1#invite=邀請碼`，會直接用手機的瀏覽器打開，才能加入主畫面。邀請碼不要寫進這個 repo。
+
 ## 標誌與安裝到主畫面
 
 - 標誌是「一綠一紅兩根 K 棒，前面一條往上的走勢線」，原稿在 `design/logo/`。改了原稿後跑 `scripts/icons.mjs` 重新產生 `web/public/icons/`。分頁小圖示 `web/public/icon.svg` 是簡化加粗版（走勢線只剩三折），登入頁用沒有底色的 `web/public/logo.svg`。
