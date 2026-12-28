@@ -12,7 +12,8 @@
       a { margin-top: 8px; padding: 14px 34px; border-radius: 18px; font-weight: 800; color: #23150a; text-decoration: none; background: linear-gradient(#ffe3bf, #ffb163); }
       .quiet { display: none; }
       html[data-skin=note] body { place-content: start; background: #fff; color: #444; font-size: 14px; }
-      html[data-skin=note] body > :not(.quiet) { display: none; } html[data-skin=note] .quiet { display: block; color: #444; }
+      html[data-skin=note][data-tone=dark] body { background: #272727; color: #a8a8a8; }
+      html[data-skin=note] body > :not(.quiet) { display: none; } html[data-skin=note] .quiet { display: block; color: inherit; }
     </style>
   </head>
   <body>
