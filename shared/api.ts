@@ -148,7 +148,8 @@ export interface MeView {
   guide: GuideStep[] | null; // 新手教學完成的步驟；null＝教學結束了
   realized: number;
   dividends: number;
-  capital: number; // 本金：起始資金、開業時的公司估值、東山再起金
+  capital: number; // 本金：開局資金（含晚加入補助）、開業時的公司估值、東山再起金
+  aid: number; // 開局資金裡的晚加入補助；0＝沒有
   dayWorth: number; // 今天 00:00 的淨資產
   baseline: number; // 本週開始的淨資產
   networth: number;

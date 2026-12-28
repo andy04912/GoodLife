@@ -1,12 +1,25 @@
 // 對抗玩法的數值與純計算公式，前後端共用。規則說明在 docs/大亂鬥設計.md。
 import type { Factor } from './api.ts';
-import { DAY, HOUR, SYNERGY, revenue, type IndustryId, type Staffing } from './economy.ts';
+import { CFG, DAY, HOUR, SYNERGY, revenue, type IndustryId, type Staffing } from './economy.ts';
 
 export const ARENA = {
   rookieMs: 0, // 新帳號多久內不會被攻擊、也不能攻擊；0＝沒有新手保護（2026-12-28 決定）
   rebirthMs: 3 * DAY, // 倒閉後的保護期
   listedMs: DAY, // 上市後的保護期
 };
+
+/** 晚加入補助：開局資金＝活躍玩家總資產中位數的幾成，最少是 CFG.startCash，最多到 max。 */
+export const AID = {
+  share: 0.3,
+  max: 500_000,
+  players: 3, // 至少要有幾位活躍玩家才算得出中位數；不夠就沒有補助
+  ageMs: 2 * DAY, activeMs: 3 * DAY, // 註冊滿多久、幾天內上線過才列入中位數
+};
+export function openingCash(worths: number[]) {
+  if (worths.length < AID.players) return CFG.startCash;
+  const s = [...worths].sort((a, b) => a - b), k = s.length >> 1, middle = s.length % 2 ? s[k]! : (s[k - 1]! + s[k]!) / 2;
+  return Math.max(CFG.startCash, Math.min(AID.max, Math.floor((middle * AID.share) / 1000) * 1000));
+}
 
 /** 銀行。比例都是欠款占公司價值。 */
 export const BANK = {

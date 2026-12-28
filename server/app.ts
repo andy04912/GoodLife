@@ -119,7 +119,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const u = game.user(userId);
     return {
       id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts,
-      tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
+      tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, aid: u.aid, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
       safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, purse: u.purse, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),

@@ -167,6 +167,7 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
   needSlot(g, u);
   need(!u.deals.some((d) => d.with === seller.id && g.meta.now - d.t < 30 * DAY), '30 天內已經跟同一個人買賣過公司');
   need(u.cash >= price, `需要 ${Math.ceil(price).toLocaleString('zh-TW')}，個人現金不夠`);
+  g.needOwn(u, price);
   g.credit(userId, -price, 'acquire', c);
   g.credit(seller.id, round2(price * (1 - DEAL.tax)), 'sold', c);
   seller.sold++;
@@ -239,6 +240,7 @@ export function needLaunch(g: Game, u: User, c: Company) {
   need((c.losers[userId] ?? 0) <= g.meta.now, '你上次挑戰輸了，7 天後才能再來');
   need(g.studiosOf(userId).length < SLOTS.length, `最多同時經營 ${SLOTS.length} 間公司`);
   need(g.holding(userId, c.id).qty / c.shares >= DEAL.holdMin, `至少要持有 ${DEAL.holdMin * 100}% 的股份`);
+  need(g.ownQty(userId, c) / c.shares >= DEAL.holdMin, '用晚加入補助買的股份，不能拿來搶經營權');
   need(u.cash >= billing(g, c), `需要宣傳費 ${billing(g, c).toLocaleString('zh-TW')}，個人現金不夠`);
 }
 export function launch(g: Game, userId: number, companyId: unknown) {
@@ -262,6 +264,7 @@ export function vote(g: Game, userId: number, battleId: unknown, side: unknown) 
   need(userId !== b.attacker && userId !== c.ownerId, '雙方老闆的票已經自動算進去了');
   need(!g.shielded(g.user(userId)), '保護期間不能投票');
   need(g.holding(userId, c.id).qty > 0, '你沒有這家公司的股票');
+  need(g.ownQty(userId, c) > 0, '用晚加入補助買的股份不能投票');
   b.votes[userId] = side;
 }
 /** 出宣傳費爭取散戶；雙方金額開票才公開。 */
@@ -278,14 +281,14 @@ export function campaign(g: Game, userId: number, battleId: unknown, side: unkno
 const total = (m: Record<number, number>) => Object.values(m).reduce((a, b) => a + b, 0);
 /** 計票：玩家一股一票，散戶依雙方宣傳費的平方根比例分。 */
 export function tally(g: Game, b: Battle) {
-  const c = g.company(b.companyId), side = (s: 'atk' | 'def') => Object.entries(b.votes).reduce((n, [uid, v]) => n + (v === s ? g.holding(Number(uid), c.id).qty : 0), 0);
+  const c = g.company(b.companyId), side = (s: 'atk' | 'def') => Object.entries(b.votes).reduce((n, [uid, v]) => n + (v === s ? g.ownQty(Number(uid), c) : 0), 0);
   const retail = Math.max(0, g.float(c) - g.heldTotal(c.id)), a = total(b.spend.atk), d = total(b.spend.def) + marketCap(g, c) * DEAL.retailBase, share = Math.sqrt(a) / (Math.sqrt(a) + Math.sqrt(d)); // 花四倍的錢只多一倍效果
-  return { atk: g.holding(b.attacker, c.id).qty + side('atk') + retail * share, def: c.founderShares + side('def') + retail * (1 - share), retail, share, spendAtk: a, spendDef: total(b.spend.def) };
+  return { atk: g.ownQty(b.attacker, c) + side('atk') + retail * share, def: c.founderShares + side('def') + retail * (1 - share), retail, share, spendAtk: a, spendDef: total(b.spend.def) };
 }
 /** 公開的持股比例與每一邊還能出多少宣傳費；不透露雙方已經花了多少。 */
 export function battleStakes(g: Game, b: Battle) {
-  const c = g.company(b.companyId), side = (s: 'atk' | 'def') => Object.entries(b.votes).reduce((n, [uid, v]) => n + (v === s ? g.holding(Number(uid), c.id).qty : 0), 0), max = Math.round(marketCap(g, c) * DEAL.campaignCap);
-  return { stake: { atk: (g.holding(b.attacker, c.id).qty + side('atk')) / c.shares, def: (c.founderShares + side('def')) / c.shares, retail: Math.max(0, g.float(c) - g.heldTotal(c.id)) / c.shares }, room: { atk: max, def: max } };
+  const c = g.company(b.companyId), side = (s: 'atk' | 'def') => Object.entries(b.votes).reduce((n, [uid, v]) => n + (v === s ? g.ownQty(Number(uid), c) : 0), 0), max = Math.round(marketCap(g, c) * DEAL.campaignCap);
+  return { stake: { atk: (g.ownQty(b.attacker, c) + side('atk')) / c.shares, def: (c.founderShares + side('def')) / c.shares, retail: Math.max(0, g.float(c) - g.heldTotal(c.id)) / c.shares }, room: { atk: max, def: max } };
 }
 function settle(g: Game, b: Battle) {
   const c = g.companies.get(b.companyId), u = g.user(b.attacker);
@@ -320,6 +323,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   need(h.qty > 0, '對方已經沒有股份了');
   const price = round2(Math.max(g.price(c), g.average(c)) * (1 + DEAL.takePremium)), cost = round2(h.qty * price);
   need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
+  g.needOwn(u, cost);
   if (locked) for (const o of [...g.orders.values()]) if (o.userId === x.from && o.companyId === c.id) g.dropOrder(o);
   const seller = g.user(x.from);
   seller.realized = round2(seller.realized + cost - h.cost);
