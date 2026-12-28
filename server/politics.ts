@@ -75,7 +75,7 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
   fame(g, c, up ? FAME.adUp : FAME.adDown);
   g.event('ad', up ? 'up' : 'down', g.fresh(AD_LINES[up ? 'up' : 'down']).replace('{c}', c.name), c, { impact: c.wind ? [] : [onPrice(up ? hit : -hit, { about: true })] }); // 營收和誰得利都不寫，免得看出是買的
   const effects: Effect[] = c.wind ? [] : [{ text: `「${c.name}」股價約 ${up ? '+' : '−'}${pct}，20 分鐘內發酵`, tone: up ? 'up' : 'down', companyId: c.id }];
-  if (up) restore(g, c, hit * 100); else effects.push(...hurt(g, c, userId, hit * 100));
+  if (up) restore(g, c, hit * 100); else effects.push(...hurt(g, c, userId, DOOM.ad[id], 'ad'));
   if (ad.buff && c.kind === 'studio') { g.addBuff(c, up ? '上了頭版的好消息' : '上了頭版的壞消息', up ? ad.buff : -ad.buff, MEDIA.buffMs / HOUR); effects.push({ text: `「${c.name}」營收 ${up ? '+' : '−'}${ad.buff * 100}%，12 小時`, tone: 'up', foe: !up }); }
   if (!up && c.kind === 'studio') {
     g.addBuff(home, '搶到對手的客人', MEDIA.steal, MEDIA.buffMs / HOUR);
@@ -216,7 +216,7 @@ export function audit(g: Game, userId: number, companyId: unknown) {
   fame(g, c, FAME.audit);
   g.event('gov', 'down', `國稅局突襲「${c.name}」，搬走三大箱帳冊和一盆仙人掌`, c, { impact: [...(c.wind ? [] : [onPrice(-GOV.auditHit, { about: true })]), onSales(-GOV.auditBuff, { hours: GOV.buffMs / HOUR })] });
   g.notice(owner, `「${c.name}」被人檢舉查稅：罰款 ${fine.toLocaleString('zh-TW')}，營收 −${GOV.auditBuff * 100}% 12 小時`, 'down', { tab: 'power' });
-  const blow = hurt(g, c, userId, DOOM.audit), gone = Boolean(c.wind);
+  const blow = hurt(g, c, userId, DOOM.audit, 'audit'), gone = Boolean(c.wind);
   struck(g, c);
   return { result: 'fined' as const, effects: [{ text: `「${c.name}」被罰 ${fine.toLocaleString('zh-TW')}`, tone: 'up' as const }, { text: `營收 −${GOV.auditBuff * 100}%，12 小時`, tone: 'up' as const, foe: true }, ...(gone ? [] : [{ text: `股價約 −${GOV.auditHit * 100}%`, tone: 'up' as const, companyId: c.id }]), ...blow] };
 }

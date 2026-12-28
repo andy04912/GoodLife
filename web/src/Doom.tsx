@@ -1,10 +1,11 @@
 // 市場信心、下市警告與下市後還債：自己的公司直接按按鈕自救，別人的公司看得到還差多少。
 import type { CompanyDetail, StudioView } from '../../shared/api.ts';
-import { DOOM } from '../../shared/arena.ts';
+import { talentById } from '../../shared/talents.ts';
+import { DOOM, WAYS, comboPower, type Way } from '../../shared/arena.ts';
 import { fund, gapOf } from './Hire.tsx';
 import { ask, report } from './Modal.tsx';
-import { Bar } from './Pool.tsx';
-import { act, int, span, useStore } from './store.ts';
+import { Bar, usePool } from './Pool.tsx';
+import { act, int, set, span, useStore } from './store.ts';
 
 /** 剩幾點信心；自己的公司越低越糟，對手的越低越好。mark：這時候要看的那條線。 */
 const Trust = ({ v, warned, foe }: { v: number; warned: boolean; foe?: boolean }) => {
@@ -44,5 +45,21 @@ export function Rescue({ s }: { s: StudioView }) {
 export function Doomed({ c }: { c: CompanyDetail }) {
   const now = useStore((x) => x.now);
   if (c.wind) return <p className="tip bad">已經下市。還差 {int(c.wind.owe)} 沒還股東，{span(c.wind.until - now)}內沒還清就倒閉。</p>;
-  return <div className="doomed"><small>市場信心 {Math.round(c.trust)}</small><Trust v={c.trust} warned={c.warnUntil > 0} foe /><small>{c.warnUntil ? `下市警告中，剩 ${span(c.warnUntil - now)}。沒回到 ${DOOM.safe} 就下市` : `低於 ${DOOM.warn} 會收到下市警告；一個人一天最多打掉 ${DOOM.perDay}`}</small></div>;
+  return <div className="doomed"><small>市場信心 {Math.round(c.trust)}</small><Trust v={c.trust} warned={c.warnUntil > 0} foe /><small>{c.warnUntil ? `下市警告中，剩 ${span(c.warnUntil - now)}。沒回到 ${DOOM.safe} 就下市` : `低於 ${DOOM.warn} 會收到下市警告`}</small></div>;
+}
+
+/** 你用過哪些手法：一招一直打也行，搭配越多種打得越快。 */
+export function Combos({ c }: { c: CompanyDetail }) {
+  const { used } = c.combo, more = Math.round((comboPower(used.length) - 1) * 100);
+  return (
+    <div className="combos"><small>{used.length > 1 ? <>搭配 {used.length} 種手法，威力 <b className="plus">+{more}%</b></> : '搭配不同手法，威力更大'}</small>
+      <ul>{(Object.keys(WAYS) as Way[]).map((w) => <li key={w} className={used.includes(w) ? 'on' : ''}>{used.includes(w) && '✓ '}{WAYS[w]}</li>)}</ul>
+    </div>
+  );
+}
+/** 它的人才：點名字就能挑撥或挖走，放在出手的按鈕下面。 */
+export function Rivals({ c }: { c: CompanyDetail }) {
+  const crew = usePool().filter((p) => p.companyId === c.id && p.boss);
+  if (!crew.length) return null;
+  return <div className="combos crewof"><small>挑撥或挖走它的人才</small><div className="crewpick">{crew.map((p) => <button key={p.id} className="chip" onClick={() => set({ card: { pro: p.id } })}>{talentById.get(p.talent)!.name}</button>)}</div></div>;
 }

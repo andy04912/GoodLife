@@ -1,5 +1,5 @@
 // 市場信心、下市與倒閉：被打到信心見底的公司先收到下市警告，沒救回來就下市，下市後還不出股東的錢就倒閉。
-import { DOOM, trustAfter } from '../shared/arena.ts';
+import { DOOM, blowOf, trustAfter, type Combo, type Way } from '../shared/arena.ts';
 import { DAY, HOUR, round2 } from '../shared/economy.ts';
 import { BUST } from './gambles.ts';
 import { GameError, need, type Company, type Game } from './game.ts';
@@ -7,38 +7,41 @@ import { breakPacts, cap, flagship } from './politics.ts';
 
 /** 下市後的還債期。base：一開始要還多少；value：下市時公司值多少，用來算贏家的好處。 */
 export interface Wind { until: number; base: number; owe: number; value: number }
-export interface Foe { by: number; t: number; n: number } // 誰在什麼時候打掉多少市場信心；還債期間的攻擊也記在這裡
+export interface Foe { by: number; t: number; n: number; way: Way } // 誰在什麼時候用什麼手法打掉多少市場信心；還債期間的攻擊也記在這裡
 
 const money = (n: number) => Math.round(n).toLocaleString('zh-TW');
 export const isTarget = (c: Company) => c.status === 'listed' || Boolean(c.wind);
 
-/** 這個人今天還能打掉多少信心。每人每天有上限，一個人沒辦法一個晚上打倒一間公司。 */
-const roomOf = (g: Game, c: Company, by: number) => Math.max(0, DOOM.perDay - c.foes.reduce((n, f) => n + (f.by === by && g.meta.now - f.t < DAY ? f.n : 0), 0));
+/** 這個人最近對這家公司出手的紀錄。 */
+export function comboFor(g: Game, c: Company, by: number): Combo {
+  const { now } = g.meta, sum = (list: Foe[]) => list.reduce((n, f) => n + f.n, 0), today = c.foes.filter((f) => now - f.t < DAY);
+  return { used: [...new Set(c.foes.filter((f) => f.by === by && now - f.t < DOOM.comboMs).map((f) => f.way))], mine: sum(today.filter((f) => f.by === by)), all: sum(today) };
+}
 /** 攻擊成功：上市公司掉信心；已經下市的公司，股東催得更急，要還的錢變多。回傳寫給出手的人看的結果。 */
-export function hurt(g: Game, c: Company, by: number, points: number) {
+export function hurt(g: Game, c: Company, by: number, points: number, way: Way) {
   if (c.kind !== 'studio' || !c.ownerId || c.ownerId === by || !isTarget(c)) return [];
+  const blow = blowOf(comboFor(g, c, by), way, points), n = c.wind ? blow : Math.min(blow, c.trust);
+  c.foes.push({ by, t: g.meta.now, n, way });
   if (c.wind) {
-    const more = Math.round((c.wind.base * points) / 100);
-    c.foes.push({ by, t: g.meta.now, n: points });
+    const more = Math.round((c.wind.base * n) / 100);
     c.wind.owe += more;
     g.notice(c.ownerId, `有人繼續打「${c.name}」，股東催得更急，要還的錢多了 ${money(more)}`, 'down', { tab: 'company', firm: c.id });
     g.touchCompany(c);
     return [{ text: `「${c.name}」現在要還 ${money(c.wind.owe)}，還不出來就倒閉`, tone: 'up' as const }];
   }
-  const n = Math.min(points, roomOf(g, c, by), c.trust);
-  if (n > 0) { c.foes.push({ by, t: g.meta.now, n }); c.trust -= n; }
+  c.trust -= n;
   if (c.trust < DOOM.warn && !c.warnUntil) {
     c.warnUntil = g.meta.now + DOOM.warnMs;
     g.event('crisis', 'down', `「${c.name}」收到下市警告！${DOOM.warnMs / HOUR} 小時內救不回市場信心，就要下市`, c);
     g.notice(c.ownerId, `「${c.name}」收到下市警告：${DOOM.warnMs / HOUR} 小時內，市場信心要回到 ${DOOM.safe} 以上，不然就會下市`, 'down', { tab: 'company', firm: c.id });
   }
   g.touchCompany(c);
-  return [{ text: `「${c.name}」的市場信心剩 ${Math.round(c.trust)}${c.warnUntil ? '，已經收到下市警告' : `，低於 ${DOOM.warn} 就會收到下市警告`}${n < points && c.trust > 0 ? '（你今天對它的影響到上限了）' : ''}`, tone: 'up' as const }];
+  return [{ text: `「${c.name}」的市場信心剩 ${Math.round(c.trust)}${c.warnUntil ? '，已經收到下市警告' : `，低於 ${DOOM.warn} 就會收到下市警告`}${n < points && c.trust > 0 ? '（今天打到上限了，明天再來）' : ''}`, tone: 'up' as const }];
 }
-/** 人才被挖走，市場信心也會掉；保護期內，或還不能出手的人挖的不算。 */
-export function poached(g: Game, c: Company, by: number) {
+/** 人才被挖走或被挑撥，市場信心也會掉；保護期內，或還不能出手的人做的不算。 */
+export function poached(g: Game, c: Company, by: number, points: number = DOOM.poach, way: Way = 'poach') {
   try { g.needFight(g.user(by), c); } catch (e) { if (e instanceof GameError) return; throw e; }
-  hurt(g, c, by, DOOM.poach);
+  hurt(g, c, by, points, way);
 }
 /** 信心回升；回到安全線以上，警告就解除。 */
 export function restore(g: Game, c: Company, points: number) {
@@ -127,7 +130,7 @@ export function reward(g: Game, c: Company, value: number) {
   for (const by of new Set(c.foes.map((f) => f.by))) {
     const u = g.users.get(by), home = u && flagship(g, u);
     if (!u || !home) continue;
-    const share = c.foes.reduce((n, f) => n + (f.by === by ? f.n : 0), 0) / total, pct = Math.round(DOOM.prize * Math.min(1, value / Math.max(1, cap(g, home))) * Math.min(1, share * 2) * 100) / 100;
+    const share = c.foes.reduce((n, f) => n + (f.by === by ? f.n : 0), 0) / Math.max(1, total), pct = Math.round(DOOM.prize * Math.min(1, value / Math.max(1, cap(g, home))) * Math.min(1, share * 2) * 100) / 100;
     if (pct > 0) g.addBuff(home, '接收倒閉對手的客人', pct, DOOM.prizeMs / HOUR);
     g.notice(by, `「${c.name}」倒閉了，你有出力${pct > 0 ? `：「${home.name}」營收 +${Math.round(pct * 100)}%，${DOOM.prizeMs / HOUR} 小時` : ''}。它的人才休息一天後，大家都能搶`, 'up', { tab: 'talent' });
   }

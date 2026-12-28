@@ -85,6 +85,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
   fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));
+  if (process.env.DOOM) { const f = firm('機器大雄'); for (const p of g.meta.pros) if (['million', 'newton'].includes(p.talent) && p.owner !== null) Object.assign(p, { owner: f.ownerId, at: f.id, loy: 60, since: 0, term: g.meta.now + 5 * DAY }); pros.syncAll(g); }
   if (process.env.DOOM) { g.meta.battles = []; warn(fa); delist(g, fb!); fb!.treasury = Math.round(fb!.wind!.owe * 0.4); b!.cash = 5000; }
   // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
