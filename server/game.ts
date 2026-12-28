@@ -11,9 +11,10 @@ import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { personInfo, skillSum, talentById } from '../shared/talents.ts';
 import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
+import { grow, onIndustry, onMarket, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
-import type { Buff, Effect, Factor, MegaDone, MegaView } from '../shared/api.ts';
+import type { Buff, Effect, Factor, Impact, MegaDone, MegaView } from '../shared/api.ts';
 import { megaStep, settleMega, swanStart } from './mega.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
@@ -25,6 +26,7 @@ import { defaultLogo, validLogo, type Logo } from '../shared/logos.ts';
 import { COMPANY_NEWS, INDUSTRY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from './content.ts';
 
 const MINUTE = 60_000, SAMPLE = 10 * MINUTE; // SAMPLE：多久記錄一次玩家資產
+const CRASH = [-0.45, -0.75] as const, REBOUND = [0.6, 0.95] as const; // 財務危機的重挫與獲救後的反彈（對數），每次在範圍內隨機
 const MEME_SHARE = 0.42, SWAY = [0.35, 0.45] as const; // 新聞對景氣的推力：下限與隨機範圍（以景氣幅度為單位）
 /** 趣聞寫得好笑比較重要，利多利空不必剛好對等；這裡算出每則的平均偏移，在 step 裡抵銷。 */
 const MEME_BIAS = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, MEMES.reduce((n, m) => n + (m.hit[i] ?? 0), 0) / MEMES.length])) as Record<IndustryId, number>;
@@ -161,6 +163,7 @@ export interface GameEvent {
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>; // 對各產業的影響方向
   name?: string; // 主角公司當時的名稱
   move?: number; // 大事件揭曉時，股價變動幾成
+  impact?: Impact[]; // 當下造成的影響，寫法見 impact.ts
 }
 export interface LedgerRow {
   userId: number;
@@ -178,7 +181,7 @@ export interface WorthRow { userId: number; t: number; cash: number; stocks: num
 export interface WeekRow { week: number; rank: number; userId: number; name: string; growth: number; networth: number }
 // target：industry＝景氣、company＝電腦公司獲利、price＝直接推動股價（keep 是算進情緒溢價的比例）
 interface Drift { target: 'industry' | 'company' | 'price'; id: string | number; perMs: number; from?: number; until: number; keep?: number }
-interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone']; text: string; companyId: number | null }
+interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone']; text: string; companyId: number | null; impact?: Impact[] }
 export interface Meta {
   now: number;
   cycles: Record<IndustryId, number>;
@@ -903,9 +906,10 @@ export class Game {
     else this.clearDebt(c);
     const picks = win && pick.picks ? this.risers(c, pick.picks) : [], change = win ? pick.boost : pick.bane;
     if (change) this.addBuff(c, g.title, change[0], change[1]);
+    const hype = c.status === 'listed' ? t.hype * (win ? 1 : -1.2) : 0, impact = [...(change ? [onSales(change[0], { hours: change[1] })] : []), ...(hype ? [onPrice(grow(hype), { about: true })] : [])];
     const text = (win ? pick.win : pick.lose!).replace('{p}', picks.map((p) => `「${p.c.name}」`).join('')), tone = win ? 'up' as const : 'down' as const;
-    if (picks.length) this.meta.queue.push({ t: this.meta.now + 5 * MINUTE, kind: 'gamble', tone, text: `${c.name}${text}`, companyId: picks[0]!.c.id });
-    else if (tier !== 'safe') this.event('gamble', tone, `${c.name}${text}`, c);
+    if (picks.length) this.meta.queue.push({ t: this.meta.now + 5 * MINUTE, kind: 'gamble', tone, text: `${c.name}${text}`, companyId: picks[0]!.c.id, impact: picks.map((p) => onPrice((1 + p.pct) ** (4 / 15) - 1, { of: p.c })) }); // 發布時漲了十五分鐘裡的四分鐘
+    else if (tier !== 'safe') this.event('gamble', tone, `${c.name}${text}`, c, { impact });
     const effects: Effect[] = [
       { text: `公司現金 ${delta >= 0 ? '+' : '−'}${Math.abs(delta).toLocaleString('zh-TW')}`, tone },
       ...picks.map((p) => ({ text: `${p.c.name}未來 15 分鐘約漲 ${Math.round(p.pct * 100)}%`, tone: 'up' as const, companyId: p.c.id })),
@@ -950,7 +954,7 @@ export class Game {
     this.meta.hot = this.meta.hot.filter((h) => h.id !== c.id);
     this.dirty.companies.add(c.id);
     this.listVersion++;
-    this.event('bust', 'down', text.replace('{c}', c.name), c);
+    this.event('bust', 'down', text.replace('{c}', c.name), c, listed ? { impact: [{ text: '股價歸零', tone: 'down' }] } : {});
     if (c.ownerId) {
       this.log(c.ownerId, `${c.name}倒閉了`, c, null, 'down');
       const u = this.user(c.ownerId);
@@ -997,10 +1001,10 @@ export class Game {
     const pool = this.active().filter((c) => c.kind === 'npc' && c.id !== meta.mega?.companyId && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
     const c = this.lively(pool, 1.5), span = (40 + 60 * rng.uniform()) * MINUTE;
-    meta.drifts.push({ target: 'price', id: c.id, perMs: (-0.45 - 0.3 * rng.uniform()) / span, until: now + span });
+    meta.drifts.push({ target: 'price', id: c.id, perMs: (CRASH[0] + (CRASH[1] - CRASH[0]) * rng.uniform()) / span, until: now + span });
     const crisis = { id: c.id, until: now + (3 + 6 * rng.uniform()) * HOUR, dies: rng.uniform() < CFG.crisisDeath };
     meta.crises.push(crisis);
-    this.event('crisis', 'down', this.pick(BUST.crisis).replace('{c}', c.name), c);
+    this.event('crisis', 'down', this.pick(BUST.crisis).replace('{c}', c.name), c, { impact: [priceBetween(...CRASH)] });
     return { company: c, ...crisis };
   }
   private settleCrises() {
@@ -1012,8 +1016,8 @@ export class Game {
       if (!c || c.status !== 'listed') continue;
       if (x.dies) { this.goBust(c, this.pick(BUST.dead)); continue; }
       const span = 12 * MINUTE;
-      meta.drifts.push({ target: 'price', id: c.id, perMs: (0.6 + 0.35 * rng.uniform()) / span, until: meta.now + span });
-      this.event('crisis', 'up', this.pick(BUST.saved).replace('{c}', c.name), c);
+      meta.drifts.push({ target: 'price', id: c.id, perMs: (REBOUND[0] + (REBOUND[1] - REBOUND[0]) * rng.uniform()) / span, until: meta.now + span });
+      this.event('crisis', 'up', this.pick(BUST.saved).replace('{c}', c.name), c, { impact: [priceBetween(...REBOUND)] });
     }
   }
 
@@ -1041,7 +1045,7 @@ export class Game {
     this.dirty.companies.add(c.id);
     this.listVersion++;
     this.log(userId, '上市募得資金', c, raised);
-    this.event('ipo', 'up', `${c.name}敲鐘上市，發行價 ${this.price(c).toFixed(2)}，募得 ${Math.round(raised).toLocaleString('zh-TW')}`, c);
+    this.event('ipo', 'up', `${c.name}敲鐘上市，發行價 ${this.price(c).toFixed(2)}，募得 ${Math.round(raised).toLocaleString('zh-TW')}`, c, { impact: [onSales(LISTED.sign)] });
     this.trimMarket();
     this.onUserChange(userId);
     return { raised, price: this.price(c), issued };
@@ -1064,7 +1068,7 @@ export class Game {
     this.dirty.companies.add(c.id);
     this.listVersion++;
     this.log(userId, '增資募得資金', c, raised);
-    this.event('raise', null, `${c.name}增資發行 ${issued.toLocaleString('zh-TW')} 股，募得 ${Math.round(raised).toLocaleString('zh-TW')}`, c);
+    this.event('raise', null, `${c.name}增資發行 ${issued.toLocaleString('zh-TW')} 股，募得 ${Math.round(raised).toLocaleString('zh-TW')}`, c, { impact: [{ text: `原股東持股比例稀釋 ${Math.round(pct * 100)}%`, tone: 'down' }] });
     this.onUserChange(userId);
     return { raised, price, issued };
   }
@@ -1091,7 +1095,7 @@ export class Game {
     this.live.m.delete(out.id);
     this.live.h.delete(out.id);
     this.dirty.companies.add(out.id);
-    this.event('retire', null, `${out.name}讓出席位下市，持股以 ${price.toFixed(2)} 收購`, out);
+    this.event('retire', null, `${out.name}讓出席位下市，持股以 ${price.toFixed(2)} 收購`, out, { impact: [{ text: `收購價比市價多 ${Math.round(CFG.buyoutPremium * 100)}%`, tone: 'up' }] });
   }
 
   // ───────── 買賣 ─────────
@@ -1292,7 +1296,7 @@ export class Game {
           this.dirty.companies.add(c.id);
           this.listVersion++;
           this.log(c.ownerId!, `${c.floors} 樓完工，多了 ${CFG.seatsPerFloor} 個座位`, c, null, 'up');
-          this.event('floor', 'up', `${c.name}加蓋完工，現在有 ${c.floors} 層樓`, c);
+          this.event('floor', 'up', `${c.name}加蓋完工，現在有 ${c.floors} 層樓`, c, { impact: [{ text: `座位 +${CFG.seatsPerFloor}`, tone: 'up' }] });
           this.onUserChange(c.ownerId!);
         }
         if (c.buffs.length && c.buffs.some((b) => b.until <= now)) { c.buffs = c.buffs.filter((b) => b.until > now); this.onUserChange(c.ownerId!); }
@@ -1354,7 +1358,7 @@ export class Game {
       if (due.length) meta.queue = meta.queue.filter((q) => q.t > now);
       for (const q of due) {
         const c = q.companyId ? this.companies.get(q.companyId) : null;
-        if (c?.status !== 'retired') this.event(q.kind, q.tone, q.text, c ?? null);
+        if (c?.status !== 'retired') this.event(q.kind, q.tone, q.text, c ?? null, { impact: q.impact });
       }
     }
     meta.hot = meta.hot.filter((h) => h.until > now);
@@ -1440,8 +1444,8 @@ export class Game {
 
   // ───────── 新聞 ─────────
 
-  event(kind: GameEvent['kind'], tone: GameEvent['tone'], text: string, c: Company | null = null, industry: IndustryId | null = null, effects?: GameEvent['effects'], move?: number) {
-    const e: GameEvent = { id: this.nextId.event++, t: this.meta.now, kind, tone, text, companyId: c?.id ?? null, industry: industry ?? c?.industry ?? null, ...(effects && { effects }), ...(c && { name: c.name }), ...(move !== undefined && { move }) };
+  event(kind: GameEvent['kind'], tone: GameEvent['tone'], text: string, c: Company | null = null, { industry, effects, move, impact }: Partial<Pick<GameEvent, 'industry' | 'effects' | 'move' | 'impact'>> = {}) {
+    const e: GameEvent = { id: this.nextId.event++, t: this.meta.now, kind, tone, text, companyId: c?.id ?? null, industry: industry ?? c?.industry ?? null, ...(effects && { effects }), ...(c && { name: c.name }), ...(move !== undefined && { move }), ...(impact?.length && { impact }) };
     this.dirty.events.push(e);
     this.onEvent(e);
   }
@@ -1466,18 +1470,18 @@ export class Game {
     const pool = this.active().filter((c) => c.status === 'listed' && c.id !== meta.mega?.companyId && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
     const c = this.lively(pool, 1.5), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
-    const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string) =>
-      meta.queue.push({ t, kind, tone, text: text.replace('{c}', c.name), companyId: c.id });
+    const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string, impact: Impact[]) =>
+      meta.queue.push({ t, kind, tone, text: text.replace('{c}', c.name), companyId: c.id, impact });
     const seen = now + rise * (0.3 + 0.2 * rng.uniform()), top = peak + (5 + 35 * rng.uniform()) * MINUTE;
     if (real && c.kind === 'npc') {
       meta.drifts.push({ target: 'price', id: c.id, perMs: size / rise, until: peak, keep: 0.4 }, { target: 'company', id: c.id, perMs: (size * 0.6) / rise, until: peak });
     } else meta.drifts.push({ target: 'price', id: c.id, perMs: size / rise, until: peak });
-    say(seen, 'surge', 'up', this.fresh(SURGE.start));
-    if (real) say(top, 'company', 'up', this.fresh(SURGE.hold));
+    say(seen, 'surge', 'up', this.fresh(SURGE.start), [onPrice(grow((size * (seen - now)) / rise))]); // 只寫發布前已經漲的，不透露還會漲多少
+    if (real) say(top, 'company', 'up', this.fresh(SURGE.hold), [onPrice(grow(size)), ...(c.kind === 'npc' ? [onProfit(grow(size * 0.6))] : [])]);
     else {
-      const fall = (20 + 50 * rng.uniform()) * MINUTE;
-      meta.drifts.push({ target: 'price', id: c.id, perMs: (-size * (0.8 + 0.35 * rng.uniform())) / fall, from: top, until: top + fall });
-      say(top + fall * 0.25, 'company', 'down', this.fresh(SURGE.fade));
+      const fall = (20 + 50 * rng.uniform()) * MINUTE, drop = -size * (0.8 + 0.35 * rng.uniform());
+      meta.drifts.push({ target: 'price', id: c.id, perMs: drop / fall, from: top, until: top + fall });
+      say(top + fall * 0.25, 'company', 'down', this.fresh(SURGE.fade), [onPrice(grow(drop * 0.25))]); // 發布時跌了四分之一
     }
     meta.hot.push({ id: c.id, from: seen, until: top });
     return { company: c, size, real, peak, top };
@@ -1488,13 +1492,16 @@ export class Game {
     const { rng, meta, pick } = this, now = meta.now, s = pick(SWANS);
     const warned = rng.uniform() < 0.6, planned = now + (warned ? (40 + 50 * rng.uniform()) * MINUTE : 0), span = (10 + 15 * rng.uniform()) * MINUTE, start = swanStart(this, planned, span);
     if (warned) this.event('rumor', 'down', s.omen);
+    let before = 0, after = 0;
     for (const c of this.active()) {
       if (c.status !== 'listed') continue;
       const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform()) * (c.kind === 'npc' && styleOf(c.industry) === 'steady' ? 0.5 : 1); // 變動小的比較抗跌
       meta.drifts.push({ target: 'price', id: c.id, perMs: hit / span, from: start, until: start + span });
+      const value = c.shares * this.price(c);
+      before += value; after += value * Math.exp(hit);
     }
     for (const i of INDUSTRY_IDS) meta.drifts.push({ target: 'industry', id: i, perMs: (s.hit[i] * (styleOf(i) === 'steady' ? 0.2 : 0.4)) / span, from: start, until: start + span });
-    meta.queue.push({ t: start + 20_000, kind: 'swan', tone: 'down', text: `黑天鵝・${s.name}：${s.text}`, companyId: null });
+    meta.queue.push({ t: start + 20_000, kind: 'swan', tone: 'down', text: `黑天鵝・${s.name}：${s.text}`, companyId: null, ...(before && { impact: [onMarket(after / before - 1)] }) });
     meta.queue.push({ t: start + (18 + 10 * rng.uniform()) * HOUR, kind: 'swan', tone: 'up', text: s.calm, companyId: null });
     meta.swan = { name: s.name, from: start + 20_000, until: start + 2 * HOUR };
     meta.nextSwan = start + (CFG.swanMinDays + (CFG.swanMaxDays - CFG.swanMinDays) * rng.uniform()) * DAY;
@@ -1505,33 +1512,42 @@ export class Game {
     const { rng, meta, pick } = this;
     const tone = rng.uniform() < 0.52 ? 'up' : 'down', sign = tone === 'up' ? 1 : -1;
     const roll = rng.uniform(), span = (1 + 2 * rng.uniform()) * HOUR, until = meta.now + span;
-    const sway = (i: IndustryId, k: number) => meta.drifts.push({ target: 'industry', id: i, perMs: (k * INDUSTRIES[i].amp * (SWAY[0] + SWAY[1] * rng.uniform())) / span, until });
+    const sway = (i: IndustryId, k: number) => {
+      const move = k * INDUSTRIES[i].amp * (SWAY[0] + SWAY[1] * rng.uniform());
+      meta.drifts.push({ target: 'industry', id: i, perMs: move / span, until });
+      return onIndustry(INDUSTRIES[i].name, grow(move));
+    };
 
     if (roll < MEME_SHARE) { // 跨產業趣聞
       const fresh = MEMES.map((_, k) => k).filter((k) => !meta.told.includes(k)), k = pick(fresh), m = MEMES[k]!;
       meta.told = [...meta.told, k].slice(-Math.floor(MEMES.length * 0.7));
-      const effects: GameEvent['effects'] = {};
-      for (const [i, v] of Object.entries(m.hit) as [IndustryId, number][]) { sway(i, v); effects[i] = v > 0 ? 'up' : 'down'; }
-      return this.event('meme', null, m.text, null, null, effects);
+      const effects: GameEvent['effects'] = {}, impact: Impact[] = [];
+      for (const [i, v] of Object.entries(m.hit) as [IndustryId, number][]) { impact.push(sway(i, v)); effects[i] = v > 0 ? 'up' : 'down'; }
+      return this.event('meme', null, m.text, null, { effects, impact });
     }
     if (roll < 0.6) {
       const i = pick(INDUSTRY_IDS);
-      sway(i, sign);
-      return this.event('industry', tone, this.fresh(INDUSTRY_NEWS[i][tone]), null, i, { [i]: tone });
+      const impact = [sway(i, sign)];
+      return this.event('industry', tone, this.fresh(INDUSTRY_NEWS[i][tone]), null, { industry: i, effects: { [i]: tone }, impact });
     }
     if (roll < 0.7) { // 同事的公司上新聞，小幅影響股價
       const studios = this.active().filter((c) => c.kind === 'studio');
       if (studios.length) {
         const c = pick(studios);
-        if (c.status === 'listed') meta.drifts.push({ target: 'price', id: c.id, perMs: (sign * (0.03 + 0.04 * rng.uniform())) / span, until });
-        return this.event('gossip', tone, this.fresh(STUDIO_NEWS[tone]).replace('{c}', c.name), c);
+        const move = c.status === 'listed' ? sign * (0.03 + 0.04 * rng.uniform()) : 0;
+        if (move) meta.drifts.push({ target: 'price', id: c.id, perMs: move / span, until });
+        return this.event('gossip', tone, this.fresh(STUDIO_NEWS[tone]).replace('{c}', c.name), c, move ? { impact: [onPrice(grow(move), { about: true })] } : {});
       }
     }
     if (roll > 0.985) return this.event('rumor', 'down', pick(SWANS).omen); // 虛驚一場的凶兆
     const npcs = this.active().filter((c) => c.kind === 'npc');
     if (!npcs.length) return;
     const c = pick(npcs), rumor = roll >= 0.86;
-    if (!rumor || rng.uniform() < 0.5) meta.drifts.push({ target: 'company', id: c.id, perMs: (sign * (0.04 + 0.08 * rng.uniform()) * Math.min(1.5, (INDUSTRIES[c.industry].vol / 0.055) ** 1.5)) / span, until }); // 穩定的公司受消息影響小
-    this.event(rumor ? 'rumor' : 'company', tone, this.fresh((rumor ? RUMORS : COMPANY_NEWS)[tone]).replace('{c}', c.name), c);
+    let move = 0;
+    if (!rumor || rng.uniform() < 0.5) {
+      move = sign * (0.04 + 0.08 * rng.uniform()) * Math.min(1.5, (INDUSTRIES[c.industry].vol / 0.055) ** 1.5); // 穩定的公司受消息影響小
+      meta.drifts.push({ target: 'company', id: c.id, perMs: move / span, until });
+    }
+    this.event(rumor ? 'rumor' : 'company', tone, this.fresh((rumor ? RUMORS : COMPANY_NEWS)[tone]).replace('{c}', c.name), c, rumor ? {} : { impact: [onProfit(grow(move))] }); // 傳聞不寫影響，寫了等於說出真假
   }
 }

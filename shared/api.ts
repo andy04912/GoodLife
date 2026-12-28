@@ -177,6 +177,8 @@ export interface MeView {
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   orders: OrderView[];
 }
+/** 消息的一項影響，例如「股價 −8%」。companyId：影響的是哪一家公司，只有寫出公司名稱時才有。 */
+export interface Impact { text: string; tone: 'up' | 'down'; companyId?: number }
 export interface NewsView {
   id: number;
   t: number;
@@ -187,6 +189,7 @@ export interface NewsView {
   industry: IndustryId | null;
   effects?: Partial<Record<IndustryId, 'up' | 'down'>>;
   move?: number; // 大事件揭曉時，股價變動幾成
+  impact?: Impact[]; // 這則消息當下造成的影響；舊消息和沒有影響的消息沒有這一項
   name?: string; // 新聞主角的公司名稱；倒閉或下市後名單上就查不到了
 }
 export interface RankingView {

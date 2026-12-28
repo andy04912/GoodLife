@@ -2,6 +2,7 @@
 import { BANK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
 import { CFG, DAY, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
+import { onSales } from './impact.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
 import { handPros, syncAll } from './pros.ts';
@@ -100,7 +101,7 @@ export function groupBonus(g: Game, c: Company) {
   return u?.group ? groupPct(c, g.studiosOf(u.id).filter((x) => x !== c)) : 0;
 }
 export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknown) {
-  const u = g.user(userId), name = typeof rawName === 'string' ? rawName.trim() : '';
+  const u = g.user(userId), first = !u.group, name = typeof rawName === 'string' ? rawName.trim() : '';
   need([...name].length >= 2 && [...name].length <= 8, '集團名稱要 2 到 8 個字');
   need(validLogo(logo), '沒有這個標誌');
   need(![...g.users.values()].some((x) => x !== u && x.group?.name === name), '已經有同名的集團');
@@ -108,10 +109,13 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
     need(g.studiosOf(userId).length >= 2, '要有兩間以上的公司才能成立集團');
     need(u.cash >= GROUP.cost, '個人現金不夠');
     g.credit(userId, -GROUP.cost, 'fee', null);
-    g.event('group', 'up', `${u.name}成立「${groupTitle(name)}」，旗下有 ${g.studiosOf(userId).map((c) => c.name).join('、')}`);
   }
   const l = logo as Logo;
   u.group = { name, logo: { i: l.i, c: l.c, s: l.s } };
+  if (first) {
+    const firms = g.studiosOf(userId);
+    g.event('group', 'up', `${u.name}成立「${groupTitle(name)}」，旗下有 ${firms.map((c) => c.name).join('、')}`, null, { impact: firms.flatMap((c) => { const x = groupBonus(g, c); return x ? [onSales(x, { of: c })] : []; }) });
+  }
   g.listVersion++;
   g.dirty.users.add(userId);
 }
