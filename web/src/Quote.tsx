@@ -1,5 +1,5 @@
 // 個股頁：走勢圖、買賣、股東。
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Candle2, CompanyDetail } from '../../shared/api.ts';
 import { CFG, INDUSTRIES, execPrice, payoutOf, round2, slipFor, tradeBill } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
@@ -67,7 +67,8 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
   const max = !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
   const slip = slipFor(q + 2 * c.prior[side], c.float), unit = byLimit ? round2(lim / (buy ? 1 + slip : 1 - slip)) : price; // 掛單要等股價好到付得起大量交易費才會成交
-  const bill = tradeBill(unit, byLimit ? lim : execPrice(price, side, q, c.float, c.prior[side]), side, q), sign = buy ? '+' : '−';
+  const bill = tradeBill(unit, byLimit ? lim : execPrice(price, side, q, c.float, c.prior[side]), side, q), sign = buy ? '+' : '−', ready = q > 0 && unit > 0, go = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, side, byLimit]); // 輸入股數後，試算和按鈕自動捲進畫面
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -88,16 +89,16 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
       <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setByLimit(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setByLimit(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>
       {byLimit && <label>{buy ? '低於或等於' : '高於或等於'}<input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} required /></label>}
       <label>股數（最多 {int(max)}）<span className="combo"><input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} required /><Quick last="最多" onPick={(r) => setQty(String(Math.floor(max * r)))} /></span></label>
-      {q > 0 && unit > 0 ? <Facts2 rows={[
+      {ready ? <Facts2 two rows={[
         [byLimit && bill.big > 0 ? '股價到這裡才成交' : '單價', unit.toFixed(2)],
         ['股票金額', int(bill.stock)],
         ['手續費', bill.fee > 0 && `${sign}${int(bill.fee)}`],
         ['大量交易費', bill.big > 0 && `${sign}${int(bill.big)}`],
         [buy ? '共付' : '實收', int(bill.total)],
-        ['每天分紅約', buy && c.report > 0 && int(dividendOf(c) * q)],
         ['這筆', !buy && cost > 0 && <Gain v={bill.paid - cost * q} plain />],
+        ['每天分紅約', buy && c.report > 0 && int(dividendOf(c) * q)],
       ]} /> : <p className="hint">一小時內{buy ? '買' : '賣'}越多，大量交易費越高，最多 {CFG.maxSlip * 100}%。</p>}
-      <button className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
+      <button ref={go} className={`cta big ${side}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : buy ? '買進' : '賣出'}</button>
     </form>
   );
 }

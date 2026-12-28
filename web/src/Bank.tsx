@@ -21,7 +21,7 @@ export function Bank() {
         <small>{loan.owed > 0 ? '欠款（含利息）' : '目前沒有貸款'}</small><strong>{int(Math.ceil(loan.owed))}</strong>
         <Gauge s={s} />
         {loan.callUntil > now ? <div className="tip bad"><b>銀行催收中</b><Facts2 rows={[['剩', span(loan.callUntil - now)], ['要還到', `公司價值的 ${BANK.safeAt * 100}% 以下`], ['沒還', s.status === 'listed' ? '銀行賣掉你的股份' : '公司倒閉']]} /></div>
-          : loan.owed > 0 ? <Facts2 rows={[['每天利息約', int(loan.owed * loan.rate)], ['公司價值再跌多少會被催收', `${Math.round(loan.fall * 100)}%`]]} /> : <Facts2 rows={[['最多能借', int(loan.left)], ['每天利率', `${(loan.rate * 100).toFixed(1)}%`]]} />}
+          : loan.owed > 0 ? <Facts2 rows={[['每天利息約', int(loan.owed * loan.rate)], ['公司價值再跌多少會被催收', `${Math.round(loan.fall * 100)}%`]]} /> : <Facts2 two rows={[['最多能借', int(loan.left)], ['每天利率', `${(loan.rate * 100).toFixed(1)}%`]]} />}
         <div className="pair even"><button className="cta big" disabled={loan.left < BANK.min || loan.callUntil > now} onClick={() => void borrow()}>借錢<small>還能借 {int(loan.left)}</small></button><button className="cta big ghost" disabled={loan.owed <= 0 || s.treasury < 1} onClick={() => void repay()}>還款<small>公司現金 {int(s.treasury)}</small></button></div>
         {loan.owed > 0 && <label className="toggle"><input type="checkbox" checked={loan.autoPay} onChange={(e) => void act('bank/auto', { on: e.target.checked })} />收成時自動還款<small>公司那份的三成拿去還錢</small></label>}
       </section>

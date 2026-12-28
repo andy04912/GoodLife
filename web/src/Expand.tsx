@@ -34,7 +34,7 @@ export function Expand() {
         {s.buildUntil > now ? (
           <><Facts2 rows={[['施工中', `${s.floors + 1} 樓`], ['還要', span(s.buildUntil - now)]]} /><div className="meter"><i style={{ width: `${Math.min(100, 100 - ((s.buildUntil - now) / floorTimeMs(s)) * 100)}%` }} /></div></>
         ) : (
-          <><Facts2 rows={[['座位', `+${CFG.seatsPerFloor}`], ['工期', span(floorTimeMs(s))], ['公司現金', int(s.treasury)]]} /><button className="cta" data-guide="build" disabled={busy || s.treasury + cash < cost} onClick={() => void run(async () => { const pay = await fund(s, cost, `加蓋 ${s.floors + 1} 樓`); if (pay && await act('studio/build', pay)) report('開工了'); })}>加蓋 {int(cost)}</button></>
+          <><Facts2 two rows={[['座位', `+${CFG.seatsPerFloor}`], ['工期', span(floorTimeMs(s))], ['公司現金', int(s.treasury)]]} /><button className="cta" data-guide="build" disabled={busy || s.treasury + cash < cost} onClick={() => void run(async () => { const pay = await fund(s, cost, `加蓋 ${s.floors + 1} 樓`); if (pay && await act('studio/build', pay)) report('開工了'); })}>加蓋 {int(cost)}</button></>
         )}
       </section>
       <form className="card" onSubmit={inject}>

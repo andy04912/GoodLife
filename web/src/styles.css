@@ -426,3 +426,6 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 /* 搭配手法 */
 .combos { display: grid; gap: 7px; margin-bottom: 10px; } .combos small { font-size: 13.5px; } .combos ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .combos li { padding: 5px 4px; border-radius: 10px; text-align: center; font-size: 13.5px; color: var(--mute); background: rgb(255 255 255 / .06); } .combos li.on { color: #2a1700; font-weight: 700; background: linear-gradient(var(--warm-1), var(--warm-2)); } .crewpick { display: flex; flex-wrap: wrap; gap: 8px; }
 .crewof { margin: 12px 0 0; }
+/* 兩欄並排的條列：省高度，讓下面的按鈕留在畫面內 */
+.kv.two { grid-template-columns: 1fr 1fr; } .kv.two > div { flex-wrap: wrap; gap: 0 8px; padding: 7px 12px; } .kv.two > div:nth-child(2) { border-top: 0; } .kv.two > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.trade .cta.big { scroll-margin-bottom: 14px; }
