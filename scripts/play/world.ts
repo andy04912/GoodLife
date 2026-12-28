@@ -75,6 +75,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   if (!g.meta.pros.some((p) => p.talent === 'talker' && p.owner === null && p.at === null)) g.meta.pros.push({ ...g.meta.pros.find((p) => p.talent === 'curie')!, id: ++g.meta.serial, talent: 'talker', no: {}, stirs: [] });
   for (const p of g.meta.pros) if (p.owner === a!.id && p.talent === 'talker') pros.leave(g, p, false);
   g.meta.pros.find((p) => p.talent === 'talker' && p.owner === null && p.at === null)!.eye = { user: a!.id, until: g.meta.now + 6 * HOUR };
+  stage('gossip', { owner: a!.id, at: null, pay: 4, loy: 60, term: g.meta.now + 5 * DAY, idle: g.meta.now - 19 * HOUR }); // 簽了約，在家等座位
   // 離職：兩名員工想走（一個留得住、一個留不住），一位人才很想走
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));

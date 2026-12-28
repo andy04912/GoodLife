@@ -130,15 +130,21 @@ function WalkBox({ id, close }: { id: number; close: () => void }) {
     { label: '跟他殺價', yes: '去殺價', sure: [{ text: '可能更便宜，也可能談不成' }, { text: `可以談的次數 +${p.left}` }], run: () => { close(); haggle(p, s); } },
   ]} />;
 }
-/** 簽了約但沒有座位，在家等。 */
+/** 簽了約但沒有座位，在家等。只有一件事可以做，所以不用先選，直接按。 */
 function WaitBox({ id, close }: { id: number; close: () => void }) {
-  const p = useStore((x) => x.me!.mates.find((k) => k.id === id && k.idle)), s = useStore((x) => x.me!.studio);
+  const p = useStore((x) => x.me!.mates.find((k) => k.id === id && k.idle)), s = useStore((x) => x.me!.studio), now = useStore((x) => x.now), [busy, setBusy] = useState(false);
   if (!p || !s) return <Gone close={close} />;
   const full = headcount(s) >= seats(s.floors);
-  return <Decision close={close} until={p.idle} face={<Who p={p} />} text="他已經是你的人，但是還沒有座位可以上班。" miss={{ title: '時間到沒處理', list: [{ text: '人才 −1' }] }} choices={[
-    { label: '請他來上班', yes: '來上班', off: full ? '座位滿了' : undefined, sure: [{ text: '空座位 −1' }, { text: '馬上開始幫忙' }], run: async () => { if (await act('studio/assign', { id: p.id })) { close(); void report(`人才「${nameOf(p)}」來上班了`); } } },
-    { label: '先去加蓋', yes: '去加蓋', sure: [{ text: '空座位 +6' }, { text: '要等蓋好，注意時間' }], run: () => { close(); goTab('expand'); } },
-  ]} />;
+  const start = async () => { setBusy(true); try { if (await act('studio/assign', { id: p.id })) { close(); void report(`人才「${nameOf(p)}」來上班了`); } } finally { setBusy(false); } };
+  return (
+    <div className="decide">
+      <Who p={p} />
+      <p className="says">{full ? '座位滿了，要先加蓋才能請他來上班。' : '他已經是你的人，但是還沒開始上班。'}</p>
+      <p className="timeleft">還有 {span(p.idle - now)}可以決定</p>
+      <Fate kind="miss" title="時間到沒處理" list={[{ text: '人才 −1' }]} />
+      <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className="cta big" disabled={full || busy} onClick={() => void start()}>請他來上班</button></div>
+    </div>
+  );
 }
 
 // ───────── 清單 ─────────
