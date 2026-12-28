@@ -1,7 +1,7 @@
 // 已實現損益：真的賺到或賠掉的錢，一行一筆；買賣點進去看細節，分紅直接寫金額。
 import { useEffect, useState } from 'react';
 import type { GainView } from '../../shared/api.ts';
-import { dayIndex } from '../../shared/economy.ts';
+import { dayIndex, tradeBill } from '../../shared/economy.ts';
 import { openModal } from './Modal.tsx';
 import { Facts2 } from './Table.tsx';
 import { ago, get, int, load, useStore } from './store.ts';
@@ -15,7 +15,7 @@ const Money = ({ n }: { n: number }) => <span className={`px ${n > 0 ? 'plus' : 
 const day = (t: number, now: number) => { const d = dayIndex(now) - dayIndex(t); return d < 1 ? '今天' : d === 1 ? '昨天' : `${d} 天前`; };
 
 function open(x: GainView) {
-  const sold = x.kind === 'sell', fee = sold ? x.price * x.qty - x.amount : 0, bulk = x.quote === null ? 0 : (x.quote - x.price) * x.qty, n = net(x);
+  const sold = x.kind === 'sell', bill = tradeBill(x.quote ?? x.price, x.price, 'sell', x.qty), n = net(x); // 和下單前的明細同一套算法
   void openModal({
     title: `${KIND[x.kind]}　${x.company}`,
     body: (close) => <>
@@ -23,8 +23,9 @@ function open(x: GainView) {
         ['股數', `${int(x.qty)} 股`],
         ['買進均價', x.cost === null ? '沒有紀錄' : (x.cost / x.qty).toFixed(2)],
         [sold ? '賣出價' : '收購價', x.kind !== 'bust' && (x.quote ?? x.price).toFixed(2)],
-        ['手續費', fee >= 0.005 && `−${cash(fee)}`],
-        ['大量交易費', bulk >= 0.005 && `−${cash(bulk)}`],
+        ['股票金額', sold && int(bill.stock)],
+        ['手續費', sold && bill.fee > 0 && `−${int(bill.fee)}`],
+        ['大量交易費', sold && bill.big > 0 && `−${int(bill.big)}`],
         ['實收', cash(x.amount)],
         ['買進成本', x.cost !== null && cash(x.cost)],
         [n < 0 ? '賠' : '賺', x.gain !== null && <Money n={n} />],
