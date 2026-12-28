@@ -1,6 +1,5 @@
 // 刪檔封測的公告，還有邀請連結帶來的邀請碼。
 import { useEffect } from 'react';
-import { ARENA } from '../../shared/arena.ts';
 import { BETA } from '../../shared/beta.ts';
 import { DAY } from '../../shared/economy.ts';
 import { openModal } from './Modal.tsx';
@@ -10,7 +9,7 @@ import { Facts2 } from './Table.tsx';
 /** 網址後面的 #invite=邀請碼。放在 # 後面，不會傳到伺服器或留在紀錄裡。 */
 export let invited = new URLSearchParams(location.hash.slice(1)).get('invite') ?? '';
 /** 登入後就忘掉，登出時才會回到登入畫面。 */
-export const forgetInvite = () => { if (!invited) return; invited = ''; history.replaceState(null, '', location.pathname); };
+export const forgetInvite = () => { if (!invited) return; invited = ''; const hash = new URLSearchParams(location.hash.slice(1)); hash.delete('invite'); const rest = hash.toString(); history.replaceState(null, '', location.pathname + (rest && `#${rest}`)); };
 
 const dateOf = (t: number) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 const ending = () => (BETA.ends === null ? '還沒決定，會先公告' : dateOf(BETA.ends));
@@ -25,7 +24,6 @@ export const openBeta = () => void openModal({
       <Facts2 rows={[
         ['結束時間', ending()],
         ['結束後', '帳號和進度全部清空'],
-        ['新人保護', `註冊後 ${ARENA.rookieMs / DAY} 天內不會被攻擊`],
         ['忘記密碼', '沒辦法找回，要重新註冊'],
         ['遇到問題', '截圖傳給邀請你的人'],
       ]} />

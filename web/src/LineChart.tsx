@@ -1,6 +1,6 @@
 // 走勢圖：股價、大盤與資產共用。滑鼠、觸控與左右鍵都能看各時間點。
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clock } from './store.ts';
+import { clock, useStore } from './store.ts';
 
 export type Range = '1h' | '1d' | '1w' | '1m';
 export const stamp = (t: number, r: Range) => (r === '1h' || r === '1d' ? clock(t) : new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', ...(r === '1w' ? { hour: '2-digit', hour12: false } : {}) }));
@@ -20,7 +20,14 @@ function axis(t0: number, t1: number, range: Range, width: number) {
 }
 const short = (v: number, digits: number) => (Math.abs(v) >= 1e8 ? `${(v / 1e8).toFixed(2)}億` : Math.abs(v) >= 1e4 ? `${Number((v / 1e4).toFixed(2))}萬` : v.toFixed(digits));
 
-export function LineChart({ pts, range, stale, mark, height = 196, format, label }: { pts: { t: number; v: number }[]; range: Range; stale?: boolean; mark?: { v: number; text: string } | null; height?: number; format: (v: number) => string; label: string }) {
+type ChartProps = Parameters<typeof Chart>[0];
+/** 記事本外觀先收起來，圖太顯眼。 */
+export function LineChart(p: ChartProps) {
+  const note = useStore((s) => s.note), [open, setOpen] = useState(false);
+  if (!note) return <Chart {...p} />;
+  return <div><button className="link" onClick={() => setOpen(!open)}>{open ? '收起走勢' : '看走勢'}</button>{open && <Chart {...p} />}</div>;
+}
+function Chart({ pts, range, stale, mark, height = 196, format, label }: { pts: { t: number; v: number }[]; range: Range; stale?: boolean; mark?: { v: number; text: string } | null; height?: number; format: (v: number) => string; label: string }) {
   const [hover, setHover] = useState<number | null>(null), [W, setW] = useState(400), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const ro = new ResizeObserver(([e]) => setW(Math.max(220, e!.contentRect.width)));
