@@ -77,6 +77,11 @@ dialog.detail{background:#fff!important;border:1px solid #bbb!important;border-r
 dialog .acts,.away .endbar{background:#fff!important;border-top:1px solid #e4e4e4!important;margin-bottom:0!important}.away .endbar{bottom:-28px!important}
 .cta.big::after{position:static!important;content:']'!important}.cta.two::before{margin-right:0!important}
 .away{z-index:30!important}
+/* 部門裡的員工：卡片改成一格一個名字，點了看資料 */
+.app .deck{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important;gap:2px 16px!important}
+.app .deck .card3{display:flex!important;align-items:baseline;gap:8px;aspect-ratio:auto!important;overflow:visible!important;padding:2px 0!important;text-align:left}.app .deck .card3::after{display:none!important}
+.app .deck .card3 .face,.app .deck .card3:not(:has(.stars)) .rank{display:none!important}.app .deck .card3 :is(.plate,.rank){position:static!important;padding:0!important}.app .deck .card3 .rank{order:1;color:#6a6a6a!important}
+.app .deck .card3 .plate b{font-size:14.5px!important;color:var(--go)!important}.app .deck .card3 .plate b::before{content:'['}.app .deck .card3 .plate b::after{content:']'}.app .deck .card3:hover b{text-decoration:underline}
 /* 選到的那一個 */
 .app .posts button>span:nth-child(2) b::before{content:'( ) ';color:var(--go)}.app .posts [aria-checked=true]>span:nth-child(2) b::before{content:'(•) '}
 .app :is([aria-pressed=true],[aria-current],.industries label:has(:checked)) b{text-decoration:underline;text-underline-offset:4px}
