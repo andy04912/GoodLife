@@ -318,7 +318,7 @@ test('買新聞被抓包：罰款、自家股價跌、名字公開；買過的�
   rig(g, [0.5, 0.99], () => pol.buyAd(g, a.u.id, npc.id, true, 'whisper'));
   throws(() => g.trade(a.u.id, npc.id, 'buy', 1), /24 小時內不能買賣/);
 });
-test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、免疫兩天', () => {
+test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、暫時免疫', () => {
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙', '丁'].map((n) => boss(g, n, { cash: 5e6 }));
   const hit = (i: number) => rig(g, [0.5, 0.99], () => pol.buyAd(g, gang[i]!.u.id, v.c.id, false, 'blitz'));
   hit(0); const one = g.meta.ads.at(-1)!.hit;
@@ -375,15 +375,15 @@ test('選舉：週日晚上八點，押中在野黨人情加倍，舊人情打�
   assert.ok(g.factors(a.c).some((f) => f.name === '衝衝衝黨執政'));
   assert.ok(g.meta.gov.term > g.meta.now + 6 * DAY);
 });
-test('查稅：罰款最多扣到零，沒借錢的公司被圍毆也不會倒閉', () => {
+test('查稅：罰款最多扣到零，光靠查稅不會讓公司下市', () => {
   const g = world(3), v = boss(g, '苦主'), gang = Array.from({ length: 6 }, (_, i) => boss(g, `打手${i}`, { cash: 5e6 })); g.meta.nextSwan = Infinity;
   v.c.treasury = 0;
   for (let d = 0; d < 10; d++) {
-    for (const x of gang) { x.u.favor = 20; try { pol.audit(g, x.u.id, v.c.id); } catch (e) { assert.ok(e instanceof GameError); } try { pol.buyAd(g, x.u.id, v.c.id, false, 'blitz'); } catch (e) { assert.ok(e instanceof GameError); } }
+    for (const x of gang) { x.u.favor = 20; try { pol.audit(g, x.u.id, v.c.id); } catch (e) { assert.ok(e instanceof GameError); } }
     assert.ok(v.c.treasury >= 0 && v.c.pending >= 0);
     g.advance(g.meta.now + DAY);
   }
-  assert.equal(v.c.status, 'listed'); assert.equal(v.u.busts, 0);
+  assert.equal(v.c.status, 'listed'); assert.equal(v.u.busts, 0); assert.equal(v.c.warnUntil, 0);
 });
 test('靠山擋一次查稅並抓到是誰；同一人三天內不能連查；標案與紓困', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.favor = b.u.favor = 20;

@@ -15,7 +15,7 @@ export interface Sway { event: number; market: number; noise: number; value: num
 export const calmSway = (): Sway => ({ event: 0, market: 0, noise: 0, value: 0 });
 
 /** 公司裡實際的錢：現金、花下去還沒反映的升級、待收成，扣掉欠款。 */
-const moneyOf = (c: Company) => c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due;
+const moneyOf = (c: Company) => c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due - (c.wind?.owe ?? 0);
 export function snap(g: Game, userId: number): Snap {
   const p = g.worthParts(userId), held: Snap['held'] = {}, firms: Snap['firms'] = {};
   for (const [id, h] of g.holdings.get(userId) ?? []) held[id] = [h.qty, g.price(g.company(id))];
@@ -55,7 +55,7 @@ export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway
     if (from.rough) { lines.push({ text: `${tag}${a.shares ? `自家股價${b.stake >= a.stake ? '上漲' : '下跌'}` : '公司估值變化'}`, amount: b.stake - a.stake }); continue; }
     if (!a.shares || !b.shares) { // 沒上市：看公司的錢和賺錢能力
       const money = b.money - a.money, rest = b.stake - a.stake - money;
-      lines.push({ text: `${tag}${money >= 0 ? '公司賺到的錢' : '公司花掉的錢'}`, amount: money }, { text: `${tag}${a.shares === b.shares ? '賺錢能力變化，影響估值' : '上市，改看股價'}`, amount: rest, ...(a.shares === b.shares && { note: `每小時淨賺 ${int(a.rate)} → ${int(b.rate)}` }) });
+      lines.push({ text: `${tag}${money >= 0 ? '公司賺到的錢' : '公司花掉的錢'}`, amount: money }, { text: `${tag}${a.shares === b.shares ? '賺錢能力變化，影響估值' : b.shares ? '上市，改看股價' : '下市，改看公司價值'}`, amount: rest, ...(a.shares === b.shares && { note: `每小時淨賺 ${int(a.rate)} → ${int(b.rate)}` }) });
       continue;
     }
     const s0 = b.shares * a.price, s1 = b.shares * b.price, k = sways.get(c.id) ?? calmSway(), whole = k.event + k.market + k.noise + k.value, moved = Math.log(b.price / a.price), w = Math.abs(moved) < 1e-9 ? s0 : (s1 - s0) / moved; // 對數平均：各項乘上去，加起來剛好等於總變動

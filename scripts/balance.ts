@@ -1,10 +1,10 @@
 // 平衡模擬：同一個世界裡放進各種打法，比較 28 天後的淨資產。改數值後一定要跑。
 // 用法：npm run balance [輪數] [天數]
-import { HOUR, INDUSTRIES, INDUSTRY_IDS, floorCost, headcount, hireCost, seats, studioRate, trainCost, type DeptId, type Staffing } from '../shared/economy.ts';
-import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
+import { HOUR, INDUSTRIES, INDUSTRY_IDS } from '../shared/economy.ts';
+import { Game, GameError, makeRng, type User } from '../server/game.ts';
 import * as money from '../server/money.ts';
 import { setHours } from '../server/career.ts';
-import { cope, recruit } from './bot.ts';
+import { cope, grow, recruit } from './bot.ts';
 import * as shop from '../server/shop.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
@@ -14,22 +14,6 @@ const bots: Bot[] = [
   { name: '月卡，6 小時一次', every: 6, pass: true }, { name: '月卡，一天一次', every: 24, pass: true }, { name: '重課，每天買滿', every: 6, pass: true, whale: true },
   { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true }, { name: '輪流爆肝和休息', every: 6, grind: true }, { name: '免費，不處理狀況', every: 6, lazy: true }, { name: '只存股，分紅再買', every: 24, hold: true },
 ];
-const copy = (c: Company): Staffing => ({ floors: c.floors, wage: c.wage, dept: structuredClone(c.dept), people: c.people, team: c.team });
-/** 每次都買「回本最快」的項目，直到錢不夠。 */
-function grow(g: Game, u: User, c: Company) {
-  for (let i = 0; i < 120; i++) {
-    const now = studioRate(c), room = seats(c.floors) - headcount(c), options: { run: () => unknown; gain: number; cost: number }[] = [];
-    for (const d of ['sales', 'rd'] as DeptId[]) {
-      const hired = copy(c), trained = copy(c);
-      hired.dept[d].n++; trained.dept[d].lv++;
-      if (room > 0) options.push({ run: () => g.hire(u.id, d), gain: studioRate(hired) - now, cost: hireCost(c) });
-      options.push({ run: () => g.train(u.id, d), gain: studioRate(trained) - now, cost: trainCost(c, d) });
-    }
-    if (room <= 0 && !c.buildUntil) { const next = copy(c); next.dept.sales.n += 3; next.dept.rd.n += 3; options.push({ run: () => g.build(u.id), gain: studioRate(next) - now, cost: floorCost(c.floors) + 6 * hireCost(c) }); }
-    const best = options.sort((a, b) => b.gain / b.cost - a.gain / a.cost)[0];
-    if (!best || best.gain <= 0 || !attempt(best.run)) break;
-  }
-}
 function play(g: Game, u: User, b: Bot, h: number) {
   g.touch(u.id);
   if (b.hold) { const best = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').sort((x, y) => INDUSTRIES[y.industry].pay - INDUSTRIES[x.industry].pay).slice(0, 5); for (const c of best) attempt(() => g.trade(u.id, c.id, 'buy', Math.floor((u.cash * 0.24) / g.price(c)))); return; }

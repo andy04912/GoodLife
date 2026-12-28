@@ -5,6 +5,7 @@ import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, 
 import { DAY, HOUR, headcount, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
 import { TALENTS, basePay, talentById, type Member, type Rarity } from '../shared/talents.ts';
 import { fame, leaningOf, present, reason } from './career.ts';
+import { poached } from './delist.ts';
 import { need, type Company, type Game, type User } from './game.ts';
 
 /** 一份條件。user 是 null 代表電腦公司；fee 是先付的簽約金，沒被選上會退回；電腦公司的 pay 是行情的幾倍。分數每次重算。 */
@@ -257,9 +258,10 @@ function settle(g: Game, p: Pro, go = false) {
       return sync(g, p.at);
     }
   }
-  const c = g.companies.get(top.o.company)!;
+  const c = g.companies.get(top.o.company)!, from = k.why === 'poach' ? firmOf(g, p) : null;
   for (const o of k.offers) if (o !== top.o) tell(o, `${name}選了「${c.name}」，簽約金退回`, 'down');
   cancel(g, p, top.o);
+  if (boss && from && top.o.user !== null) poached(g, from, top.o.user);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `${name}跳槽到「${c.name}」了`, 'down', { tab: 'talent' }); }
   const pay = top.o.user === null ? fairPay(null, p.talent, starsOf(p)) * Math.max(0.9, top.o.pay) : top.o.pay, working = join(g, p, c, pay, k.why === 'poach' ? CAREER.start.poach : CAREER.start.won);
   if (top.o.user !== null) { g.count(top.o.user, 'won'); g.notice(top.o.user, `搶到人才「${name}」了${working ? '，已經到公司報到' : '。公司座位滿了，他只等你一天'}`, 'up', { tab: 'talent' }); }
@@ -270,7 +272,7 @@ function settle(g: Game, p: Pro, go = false) {
 const buyoutPay = (p: Pro) => tenth(p.pay * 1.5);
 export const buyoutCost = (g: Game, u: User, p: Pro) => buyoutFee(signingOf(p.talent, buyoutPay(p), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now);
 export function buyout(g: Game, userId: number, id: unknown) {
-  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = stuck(g, p), name = nameOf(p);
+  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = stuck(g, p), name = nameOf(p), from = firmOf(g, p);
   need(p.at !== null || p.owner !== null, '他沒有工作，不用收買');
   need(!why, why ?? '');
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能強制收買');
@@ -279,6 +281,7 @@ export function buyout(g: Game, userId: number, id: unknown) {
   need(c.treasury >= cost, `公司現金不夠付違約金 ${money(cost)}`);
   g.fund(c, -cost, `強制收買${name}`);
   cancel(g, p);
+  if (boss && from) poached(g, from, userId);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `「${c.name}」付清違約金，把${name}強制收買走了`, 'down', { tab: 'talent' }); }
   join(g, p, c, pay, loy);
   fame(g, c, FAME.buyout);

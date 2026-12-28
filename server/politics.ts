@@ -1,10 +1,11 @@
 // 買新聞、政府與結盟。
 import type { AdQuote } from '../shared/api.ts';
-import { ADS, AD_IDS, DOG_MIN, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
+import { ADS, AD_IDS, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
 import { DAY, HOUR, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { AD_LINES } from './content.ts';
+import { hurt, restore } from './delist.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
 
 const MINUTE = 60_000;
@@ -16,7 +17,8 @@ export interface Gift { chill: number; grind: number; early: Record<PartyId, num
 export interface Gov { ruling: PartyId; term: number; gifts: Record<number, Gift>; last: { t: number; winner: PartyId; share: number } | null }
 export interface Audit { t: number; target: number; by: number; hit: boolean }
 
-export const cap = (g: Game, c: Company) => c.shares * Math.min(g.price(c), g.average(c));
+/** 公司規模；下市還債中的沒有股價，看公司價值。 */
+export const cap = (g: Game, c: Company) => (c.wind ? c.wind.value : c.shares * Math.min(g.price(c), g.average(c)));
 /** 自己最大的上市公司；攻擊的本錢與被抓包時的代價都看它。 */
 export const flagship = (g: Game, u: User) => g.studiosOf(u.id).filter((c) => c.status === 'listed').sort((a, b) => cap(g, b) - cap(g, a))[0] ?? null;
 const push = (g: Game, c: Company, move: number, keep = 1) => g.meta.drifts.push({ target: 'price', id: c.id, perMs: move / (20 * MINUTE), until: g.meta.now + 20 * MINUTE, keep });
@@ -36,7 +38,7 @@ export const banned = (g: Game, userId: number, companyId: number) => g.meta.ads
 /** 檢查能不能買這則新聞；可以的話回傳出手的公司。 */
 function checkAd(g: Game, u: User, c: Company, up: boolean) {
   const home = flagship(g, u), own = c.ownerId === u.id;
-  need(c.status === 'listed', '上市的公司才上得了新聞');
+  need(c.status === 'listed' || (c.wind && !up), c.wind ? '已經下市，買好消息沒有用' : '上市的公司才上得了新聞');
   if (c.ownerId && !own && !up) g.needFight(u, c); else g.needFighter(u);
   need(home, '先讓一間公司上市，才能買新聞');
   need(up || !own, '不用買自己的壞消息');
@@ -61,22 +63,23 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
   if (caught) {
     const fine = Math.min(u.cash, gem ? Math.round(cost / 2) : cost);
     if (fine > 0) g.credit(userId, -fine, 'fine', c);
-    push(g, c, (up ? -1 : 1) * hit * (MEDIA.rebound - 1));
+    if (!c.wind) push(g, c, (up ? -1 : 1) * hit * (MEDIA.rebound - 1));
     push(g, home, Math.log(1 - MEDIA.shame));
     fame(g, home, FAME.caught);
     g.event('expose', 'down', `${u.name}花錢買「${c.name}」的${up ? '好' : '壞'}消息被抓包，全城都在笑`, home);
     if (c.ownerId && !own) g.notice(c.ownerId, `${u.name}想買「${c.name}」的${up ? '好' : '壞'}消息，被抓包了`, up ? null : 'up', { sheet: c.id });
-    return { caught: true, cost: gem ? 0 : cost, effects: [{ text: `被抓包！罰款 ${fine.toLocaleString('zh-TW')}`, tone: 'down' as const }, { text: `「${home.name}」股價約 −${Math.round(MEDIA.shame * 100)}%`, tone: 'down' as const, companyId: home.id }, { text: `「${c.name}」反而${up ? '小跌' : '小漲'}`, tone: up ? 'down' as const : 'up' as const, companyId: c.id }] };
+    return { caught: true, cost: gem ? 0 : cost, effects: [{ text: `被抓包！罰款 ${fine.toLocaleString('zh-TW')}`, tone: 'down' as const }, { text: `「${home.name}」股價約 −${Math.round(MEDIA.shame * 100)}%`, tone: 'down' as const, companyId: home.id }, ...(c.wind ? [] : [{ text: `「${c.name}」反而${up ? '小跌' : '小漲'}`, tone: up ? 'down' as const : 'up' as const, companyId: c.id }])] };
   }
-  push(g, c, up ? Math.log(1 + hit) : Math.log(1 - hit), 0);
+  if (c.wind) g.meta.ads.at(-1)!.faded = true; else push(g, c, up ? Math.log(1 + hit) : Math.log(1 - hit), 0);
   fame(g, c, up ? FAME.adUp : FAME.adDown);
   g.event('ad', up ? 'up' : 'down', g.fresh(AD_LINES[up ? 'up' : 'down']).replace('{c}', c.name), c);
-  const effects: { text: string; tone: 'up' | 'down'; companyId?: number }[] = [{ text: `「${c.name}」股價約 ${up ? '+' : '−'}${pct}，20 分鐘內發酵`, tone: up ? 'up' : 'down', companyId: c.id }];
+  const effects: { text: string; tone: 'up' | 'down'; companyId?: number }[] = c.wind ? [] : [{ text: `「${c.name}」股價約 ${up ? '+' : '−'}${pct}，20 分鐘內發酵`, tone: up ? 'up' : 'down', companyId: c.id }];
+  if (up) restore(g, c, hit * 100); else effects.push(...hurt(g, c, userId, hit * 100));
   if (ad.buff && c.kind === 'studio') { g.addBuff(c, up ? '上了頭版的好消息' : '上了頭版的壞消息', up ? ad.buff : -ad.buff, MEDIA.buffMs / HOUR); effects.push({ text: `「${c.name}」營收 ${up ? '+' : '−'}${ad.buff * 100}%，12 小時`, tone: up ? 'up' : 'down' }); }
   if (!up && c.kind === 'studio') {
     g.addBuff(home, '搶到對手的客人', MEDIA.steal, MEDIA.buffMs / HOUR);
     effects.push({ text: `「${home.name}」搶到客人，營收 +${MEDIA.steal * 100}%，12 小時`, tone: 'up' });
-    g.notice(c.ownerId!, `有人花錢買「${c.name}」的壞消息，股價約 −${pct}。可以請徵信社查是誰`, 'down', { tab: 'power' });
+    g.notice(c.ownerId!, `有人花錢買「${c.name}」的壞消息${c.wind ? '' : `，股價約 −${pct}，市場信心剩 ${Math.round(c.trust)}`}。可以請徵信社查是誰`, 'down', { tab: 'power' });
     struck(g, c);
   } else if (c.ownerId && !own) g.notice(c.ownerId, `有人幫「${c.name}」買了好消息，股價約 +${pct}`, 'up', { sheet: c.id });
   return { caught: false, cost: gem ? 0 : cost, effects };
@@ -92,15 +95,16 @@ export function quote(g: Game, u: User, c: Company, up: boolean): AdQuote {
   try { checkAd(g, u, c, up); return { ok: true, room, team, plans }; } catch (e) { return { ok: false, why: (e as Error).message, room, team, plans }; }
 }
 
-/** 被打滿上限或一天內被成功攻擊三次，全城開始聲援：免疫兩天，營收增加。 */
+/** 被打滿上限或一天內被成功攻擊三次，全城開始聲援：暫時免疫，營收增加。已經收到下市警告或下市，就沒有人聲援了。 */
 function struck(g: Game, c: Company) {
+  if (c.warnUntil || c.wind) return;
   const hits = [...recent(g, c, false, DAY).map((a) => a.buyer), ...g.meta.audits.filter((a) => a.target === c.id && a.hit && g.meta.now - a.t < DAY).map((a) => a.by)];
   // 要兩個人以上打才算圍毆，免得找一個朋友假裝攻擊來換免疫
   if (c.fansUntil > g.meta.now || ((hits.length < MEDIA.fansHits || new Set(hits).size < 2) && adRoom(g, c, false) > 0.01)) return;
   c.fansUntil = g.meta.now + MEDIA.fansMs;
   g.addBuff(c, '全城聲援', MEDIA.fans, MEDIA.fansMs / HOUR);
-  g.event('pact', 'up', `大家看不下去了！全城開始聲援「${c.name}」，兩天內沒人能再打它`, c);
-  g.notice(c.ownerId!, `全城開始聲援「${c.name}」：兩天內不會再被買壞消息或查稅，營收 +${MEDIA.fans * 100}%`, 'up', { tab: 'power' });
+  g.event('pact', 'up', `大家看不下去了！全城開始聲援「${c.name}」，${MEDIA.fansMs / HOUR} 小時內沒人能再打它`, c);
+  g.notice(c.ownerId!, `全城開始聲援「${c.name}」：${MEDIA.fansMs / HOUR} 小時內不會再被買壞消息或查稅，營收 +${MEDIA.fans * 100}%`, 'up', { tab: 'power' });
 }
 
 export function investigate(g: Game, userId: number) {
@@ -201,18 +205,19 @@ export function audit(g: Game, userId: number, companyId: unknown) {
     g.notice(owner, `有人檢舉「${c.name}」逃稅，國稅局什麼都沒查到`, null, { tab: 'power' });
     return { result: 'clean' as const, effects: [{ text: '國稅局什麼都沒查到', tone: 'down' as const }] };
   }
-  // 先扣公司現金，再扣待收成；最多扣到零，不會讓沒借錢的公司倒閉
+  // 先扣公司現金，再扣待收成；最多扣到零，罰款本身不會讓公司倒閉
   const want = Math.round(Math.min(cap(g, c) * GOV.auditCap, g.steady(c) * GOV.auditHours)), cash = Math.min(want, Math.max(0, Math.floor(c.treasury))), rest = Math.min(want - cash, Math.floor(c.pending)), fine = cash + rest;
   record.hit = true;
   if (cash) g.fund(c, -cash, '國稅局罰款');
   if (rest) { c.pending -= rest; g.log(owner, `國稅局從待收成扣走 ${rest.toLocaleString('zh-TW')}`, c, null, 'down'); }
   g.addBuff(c, '被國稅局查帳', -GOV.auditBuff, GOV.buffMs / HOUR);
-  push(g, c, Math.log(1 - GOV.auditHit));
+  if (!c.wind) push(g, c, Math.log(1 - GOV.auditHit));
   fame(g, c, FAME.audit);
   g.event('gov', 'down', `國稅局突襲「${c.name}」，搬走三大箱帳冊和一盆仙人掌`, c);
   g.notice(owner, `「${c.name}」被人檢舉查稅：罰款 ${fine.toLocaleString('zh-TW')}，營收 −${GOV.auditBuff * 100}% 12 小時`, 'down', { tab: 'power' });
+  const blow = hurt(g, c, userId, DOOM.audit), gone = Boolean(c.wind);
   struck(g, c);
-  return { result: 'fined' as const, effects: [{ text: `「${c.name}」被罰 ${fine.toLocaleString('zh-TW')}`, tone: 'up' as const }, { text: `營收 −${GOV.auditBuff * 100}%，12 小時`, tone: 'up' as const }, { text: `股價約 −${GOV.auditHit * 100}%`, tone: 'up' as const, companyId: c.id }] };
+  return { result: 'fined' as const, effects: [{ text: `「${c.name}」被罰 ${fine.toLocaleString('zh-TW')}`, tone: 'up' as const }, { text: `營收 −${GOV.auditBuff * 100}%，12 小時`, tone: 'up' as const }, ...(gone ? [] : [{ text: `股價約 −${GOV.auditHit * 100}%`, tone: 'up' as const, companyId: c.id }]), ...blow] };
 }
 export function shield(g: Game, userId: number) {
   const c = g.ownStudio(userId);

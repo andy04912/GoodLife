@@ -1,6 +1,6 @@
 // 模擬與試玩用：一般玩家會怎麼找人才。
 import { lowRatio, signingOf, wantsMet } from '../shared/career.ts';
-import { headcount, seats, talentValue } from '../shared/economy.ts';
+import { floorCost, headcount, hireCost, seats, studioRate, talentValue, trainCost, type DeptId, type Staffing } from '../shared/economy.ts';
 import { GameError, type Company, type Game, type User } from '../server/game.ts';
 import * as pros from '../server/pros.ts';
 import { keepPerson } from '../server/career.ts';
@@ -24,4 +24,20 @@ export function cope(g: Game, u: User, c: Company) {
   if (!c.trouble) return;
   const { ways } = TROUBLES[c.trouble.id]!;
   if (!attempt(() => handle(g, u.id, ways.findIndex((w) => w.pay)))) attempt(() => handle(g, u.id, ways.findIndex((w) => !w.pay)));
+}
+const copy = (c: Company): Staffing => ({ floors: c.floors, wage: c.wage, dept: structuredClone(c.dept), people: c.people, team: c.team });
+/** 每次都買「回本最快」的項目，直到錢不夠。 */
+export function grow(g: Game, u: User, c: Company) {
+  for (let i = 0; i < 120; i++) {
+    const now = studioRate(c), room = seats(c.floors) - headcount(c), options: { run: () => unknown; gain: number; cost: number }[] = [];
+    for (const d of ['sales', 'rd'] as DeptId[]) {
+      const hired = copy(c), trained = copy(c);
+      hired.dept[d].n++; trained.dept[d].lv++;
+      if (room > 0) options.push({ run: () => g.hire(u.id, d), gain: studioRate(hired) - now, cost: hireCost(c) });
+      options.push({ run: () => g.train(u.id, d), gain: studioRate(trained) - now, cost: trainCost(c, d) });
+    }
+    if (room <= 0 && !c.buildUntil) { const next = copy(c); next.dept.sales.n += 3; next.dept.rd.n += 3; options.push({ run: () => g.build(u.id), gain: studioRate(next) - now, cost: floorCost(c.floors) + 6 * hireCost(c) }); }
+    const best = options.sort((a, b) => b.gain / b.cost - a.gain / a.cost)[0];
+    if (!best || best.gain <= 0 || !attempt(best.run)) break;
+  }
 }

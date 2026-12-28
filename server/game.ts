@@ -9,13 +9,14 @@ import {
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { personInfo, skillSum, talentById } from '../shared/talents.ts';
-import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
+import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
 import type { Buff, Effect, Factor, MegaDone, MegaView } from '../shared/api.ts';
 import { megaStep, settleMega, swanStart } from './mega.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
+import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './delist.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
 import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
@@ -118,6 +119,12 @@ export interface Company extends Staffing {
   losers: Record<number, number>; // 輸掉的挑戰者多久以後才能再來
   shieldUntil: number; // 政府靠山
   fansUntil: number; // 全城聲援（免疫攻擊）
+  trust: number; // 市場信心 0～100；只有被攻擊才會掉，見 delist.ts
+  warnUntil: number; // 下市警告的期限；0＝沒有警告
+  rallyAt: number; // 上次開記者會的時間
+  foes: Foe[]; // 最近是誰打的
+  wind: Wind | null; // 被打到下市，正在還股東的錢
+  relistAt: number; // 下市後最早什麼時候可以重新上市
   autoUsed: boolean; // 這次離線已經自動收成過
   brand: number; // 公司形象 0～100，影響人才的開價、忠誠度與主動應徵
   tired: number; // 員工疲勞 0～100
@@ -138,7 +145,7 @@ export const userDefaults = () => ({
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, cashAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -248,7 +255,8 @@ const looks = (s: string) => nameKey(s).replace(/[\s\p{Cc}\p{Cf}\p{Default_Ignor
 
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
-  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'brand', 'tired', 'due'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.wind && !Number.isFinite(c.wind.owe)) return `${c.name}.wind`;
   for (const c of g.companies.values()) for (const [k, v] of Object.entries(c.tally)) if (!Number.isFinite(v)) return `${c.name}.tally.${k}`;
   for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
   for (const p of g.meta.pros) for (const k of ['xp', 'pay', 'loy', 'mood'] as const) if (!Number.isFinite(p[k])) return `人才 ${p.talent}.${k}`;
@@ -428,7 +436,7 @@ export class Game {
   }
   needFight(u: User, c: Company) {
     this.needFighter(u);
-    need(c.status === 'listed', '還沒上市的公司不能打');
+    need(isTarget(c), '還沒上市的公司不能打');
     need(!c.ownerId || !this.shielded(this.user(c.ownerId)), `「${c.name}」的老闆還在保護期`);
     need(this.meta.now - c.listedAt >= ARENA.listedMs, `「${c.name}」剛上市，${ARENA.listedMs / HOUR} 小時內不能打`);
   }
@@ -495,7 +503,7 @@ export class Game {
   fairValue(c: Company) {
     return c.kind === 'npc'
       ? c.fund * this.cycle(c.industry) * CFG.peDays
-      : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due;
+      : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due - (c.wind?.owe ?? 0);
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
@@ -618,6 +626,7 @@ export class Game {
     this.clearDebt(c);
     this.log(userId, auto ? '自動收成' : '收成', c, profit - pool);
     payDue(this, c);
+    if (c.wind) payWind(this, c, profit - pool);
     if (c.loan > 0 && c.autoPay && c.treasury > 0) payLoan(this, c, Math.min(c.treasury, (profit - pool) * BANK.autoPay), '收成自動還款');
     this.credit(userId, income, 'collect', c);
     if (this.vip(userId)) this.credit(userId, round2(income * SHOP.passBonus), 'bonus', c);
@@ -935,7 +944,7 @@ export class Game {
       this.user(uid).realized = round2(this.user(uid).realized - h.cost);
       this.credit(uid, 0, 'bust', c, h.qty, 0);
     }
-    const listed = c.status === 'listed';
+    const listed = c.status === 'listed', beaten = c.wind;
     breakPacts(this, c);
     scatter(this, c); // 人才各自離開，先休息一天再找工作
     this.meta.battles = this.meta.battles.filter((b) => b.companyId !== c.id);
@@ -943,7 +952,7 @@ export class Game {
     c.team = [];
     c.loan = c.callUntil = c.due = 0;
     c.status = 'retired';
-    c.offer = c.trouble = null;
+    c.offer = c.trouble = c.wind = null;
     c.debtUntil = 0;
     this.live.m.delete(c.id);
     this.live.h.delete(c.id);
@@ -965,11 +974,12 @@ export class Game {
       u.aid = Math.min(u.aid, this.networth(u.id)); // 補助賠光了就不用再扣
       this.onUserChange(u.id);
     }
+    if (beaten) reward(this, c, beaten.value);
     if (listed) this.refill();
   }
 
   /** 電腦公司不夠時補上新的：市場至少 20 家，而且電腦公司至少 8 家。 */
-  private refill() {
+  refill() {
     const on = this.active().filter((c) => c.status === 'listed'), npcs = on.filter((c) => c.kind === 'npc').length;
     if (on.length < CFG.marketSize || npcs < CFG.minNpc) this.spawnNpc();
   }
@@ -1022,6 +1032,8 @@ export class Game {
     const c = this.ownStudio(userId);
     need(!c.debtUntil, '公司還在負債，先把錢補上');
     need(c.status === 'private', '已經上市了');
+    need(!c.wind, '先還清股東的錢，才能重新上市');
+    need(c.relistAt <= this.meta.now, `被打到下市後 ${DOOM.relistMs / DAY} 天才能重新上市`);
     need(c.floors >= CFG.ipoFloors, `大樓要蓋到 ${CFG.ipoFloors} 層才能上市`);
     need(typeof pct === 'number' && pct >= CFG.ipoMinPct && pct <= CFG.ipoMaxPct, `釋股比例要在 ${CFG.ipoMinPct * 100}% 到 ${CFG.ipoMaxPct * 100}% 之間`);
     const value = this.fairValue(c);
@@ -1037,6 +1049,8 @@ export class Game {
     c.dayOpen = this.price(c);
     c.report = c.ema * 24;
     c.status = 'listed';
+    c.trust = DOOM.full;
+    c.foes = [];
     c.listedAt = c.lastRaise = this.meta.now;
     this.dirty.companies.add(c.id);
     this.listVersion++;
@@ -1345,6 +1359,7 @@ export class Game {
     prosStep(this, prev);
     battleStep(this);
     politicsStep(this);
+    delistStep(this, dt);
     megaStep(this);
     if (now >= meta.nextSwan) this.spawnSwan();
     if (now >= meta.nextCrisis) this.spawnCrisis();

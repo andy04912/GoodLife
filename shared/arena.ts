@@ -93,12 +93,28 @@ export const MEDIA = {
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
   detective: 1000, reveal: 0.6,
-  fans: 0.05, fansMs: 2 * DAY, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
+  fans: 0.05, fansMs: 12 * HOUR, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
 };
 /** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
 export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));
 /** 以小博大：打比自己大的公司更有效，打小的比較弱。 */
 export const upset = (mine: number, target: number) => Math.min(1.5, Math.max(0.7, (target / Math.max(1, mine)) ** 0.2));
+
+/** 市場信心、下市與倒閉。只有被攻擊才會掉信心；每個數字都可以單獨調整。 */
+export const DOOM = {
+  full: 100,
+  warn: 30, safe: 50, warnMs: DAY, // 低於 warn 收到下市警告；warnMs 內沒回到 safe 就下市
+  heal: 5, // 每天自己恢復多少
+  perDay: 25, // 同一個人一天最多打掉多少；一個人要連續打好幾天
+  audit: 12, poach: 6, // 查稅成功、挖走人才各掉多少；壞消息是股價跌幾 % 就掉幾點
+  rally: 15, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
+  fresh: 60, // 換老闆後至少有多少信心
+  windMs: 2 * DAY, owe: 1.2, oweMin: 0.2, // 下市後多久要還清；要還的錢＝公司價值 × 外面的股份（至少兩成）× 1.2
+  relistMs: 3 * DAY, // 下市後多久才能重新上市
+  prize: 0.2, prizeMs: DAY, // 打倒公司的人營收最多加多少、多久
+  memoryMs: 7 * DAY, // 幾天內出過手的才算有出力
+};
+export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);
 
 export type PartyId = 'chill' | 'grind';
 export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: string[] }> = {

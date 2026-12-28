@@ -4,6 +4,7 @@ import { CFG, DAY, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
+import { freshStart } from './delist.ts';
 import { handPros, syncAll } from './pros.ts';
 
 export interface Battle {
@@ -21,12 +22,13 @@ const kind = (c: Company) => (c.status === 'listed' ? 'listed' as const : 'priva
 export const collateral = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.average(c) : g.fairValue(c)) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
 /** 負債、催收中或剛接手的公司借不到錢。 */
-export const creditLeft = (g: Game, c: Company) => c.debtUntil || c.callUntil || g.meta.now - c.dealAt < BANK.newOwnerMs ? 0 : Math.max(0, Math.floor(collateral(g, c) * BANK.limit[kind(c)] - c.loan));
+export const creditLeft = (g: Game, c: Company) => c.debtUntil || c.callUntil || c.wind || g.meta.now - c.dealAt < BANK.newOwnerMs ? 0 : Math.max(0, Math.floor(collateral(g, c) * BANK.limit[kind(c)] - c.loan));
 export const loanRate = (g: Game, c: Company) => BANK.daily[kind(c)] * (g.meta.gov.ruling === 'chill' ? GOV.loan : 1);
 
 export function borrow(g: Game, userId: number, rawAmount: unknown) {
   const c = g.ownStudio(userId), amount = int(rawAmount, '請輸入借款金額');
   need(!c.debtUntil && !c.callUntil, '公司正在負債或被催收，不能再借');
+  need(!c.wind, '正在還股東的錢，銀行不借');
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能借錢');
   need(amount >= BANK.min, `最少借 ${BANK.min.toLocaleString('zh-TW')}`);
   need(amount <= creditLeft(g, c), `最多還能借 ${creditLeft(g, c).toLocaleString('zh-TW')}`);
@@ -58,6 +60,7 @@ export function pay(g: Game, c: Company, amount: number, why: string) {
 export function bankStep(g: Game, c: Company, dt: number) {
   if (!c.loan) { c.callUntil = 0; return; }
   if (g.meta.now - c.bailoutAt > GOV.bailoutMs) { const interest = (c.loan * loanRate(g, c) * dt) / DAY; c.loan += interest; c.tally.spent += interest; } // 紓困期間不計息
+  if (c.wind) return; // 先還股東的錢，這段時間銀行不催收
   const ratio = debtRatio(g, c);
   if (!c.callUntil) {
     if (ratio > BANK.callAt) { c.callUntil = g.meta.now + BANK.callMs; g.notice(c.ownerId!, `銀行催收「${c.name}」：欠款已經是公司價值的 ${Math.round(ratio * 100)}%，一天內要還到 ${BANK.safeAt * 100}% 以下`, 'down', { tab: 'bank' }); g.onUserChange(c.ownerId!); }
@@ -144,6 +147,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
   c.offer = null;
   c.forSale = false;
   c.dealAt = g.meta.now;
+  freshStart(c);
   breakPacts(g, c);
   if (buyer) { // 新老闆原本買的股票併進老闆股份
     const h = g.holding(buyer.id, c.id);
