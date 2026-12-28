@@ -27,8 +27,8 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
     <div className="adform">
       <div className="plans" role="radiogroup" aria-label="新聞方案">{AD_IDS.map((id) => <button key={id} role="radio" aria-checked={plan === id} onClick={() => setPlan(id)}><b>{ADS[id].name}</b><strong className={up ? 'up' : 'down'}>{c.wind ? tint(`+${range(q.plans[id].hit)}`, { label: '要還的錢', foe: true }) : <>{up ? '+' : '−'}{range(q.plans[id].hit)}</>}</strong><small>被抓 {Math.round(ADS[id].caught * 100)}%</small></button>)}</div>
       <ul className="effects small">
-        <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`「${c.name}」${c.wind ? `要還的錢 +${range(p.hit)}` : `股價約 ${up ? '+' : '−'}${range(p.hit)}，撐一天`}${ADS[plan].buff > 0 && c.kind === 'studio' ? `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天` : ''}`, { foe: !up })}</span></li>
-        {c.kind === 'studio' && !c.wind && (up ? c.trust < DOOM.full : true) && <li className={up ? 'plus' : 'minus'}><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`市場信心 ${up ? '+' : '−'}${points(p.hit)}`, { foe: !up })}</span></li>}
+        <li className={up || c.wind ? 'plus' : 'minus'}><i aria-hidden="true">{up || c.wind ? '＋' : '－'}</i><span>{tint(`「${c.name}」${c.wind ? `要還的錢 +${range(p.hit)}` : `股價約 ${up ? '+' : '−'}${range(p.hit)}，撐一天`}${ADS[plan].buff > 0 && c.kind === 'studio' ? `，營收 ${up ? '+' : '−'}${ADS[plan].buff * 100}% 半天` : ''}`, { foe: !up })}</span></li>
+        {c.kind === 'studio' && !c.wind && (up ? c.trust < DOOM.full : true) && <li className="plus"><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`市場信心 ${up ? '+' : '−'}${points(p.hit)}`, { foe: !up })}</span></li>}
         {!up && c.kind === 'studio' && <li className="plus"><i aria-hidden="true">＋</i><span>{'自己最大的公司搶到客人，營收 +10%，12 小時'}</span></li>}
         {q.team > 1 && <li><i aria-hidden="true">✓</i><span>有人也在買同方向的新聞，效果 ×{q.team.toFixed(2)}</span></li>}
         <li className="minus"><i aria-hidden="true">!</i><span>{'被抓包：再罰一倍，自己最大的公司股價約 −8%，全城公告'}</span></li>
