@@ -6,9 +6,8 @@ import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/eco
 import { RARITY, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { TalentFace } from './Emblem.tsx';
-import { helpOf } from './Pro.tsx';
 import { Facts2 } from './Table.tsx';
-import { TalentCard, hiring } from './Talent.tsx';
+import { TalentCard, netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
 import { act, get, goTab, int, load, set, span, useStore, wage } from './store.ts';
 import { Confirm } from './ui.tsx';
@@ -43,8 +42,8 @@ export function stateRows(p: ProView, now: number): [string, ReactNode][] {
   ];
 }
 /** 專長的短寫法，表格放得下。 */
-const SHORT: Record<SkillKind, [string, string]> = { revenue: ['營收', '+'], train: ['升級費', '−'], hire: ['招募費', '−'], offline: ['離線', '+'], market: ['評價', '+'], luck: ['抉擇', '+'], build: ['加蓋', '−'], pay: ['薪水', '−'], auto: ['自動收成', ''] };
-export const skillShort = (m: Member) => { const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), [name, sign] = SHORT[kind]; return kind === 'auto' ? name : kind === 'offline' ? `${name} +${v.toFixed(1)} 小時` : `${name} ${sign}${Math.round(v * 100)}%`; };
+const SHORT: Record<SkillKind, [string, string]> = { revenue: ['全公司營收', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], build: ['加蓋時間', '−'], pay: ['全公司薪水', '−'], auto: ['自動收成', ''] };
+export const skillShort = (m: Member) => { const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), [name, sign] = SHORT[kind]; return kind === 'auto' ? name : `${name} ${sign}${Math.round(v * 100)}%`; };
 
 // ───────── 動作 ─────────
 
@@ -53,7 +52,7 @@ const welcome = (p: ProView, pay: number) => report(`${nameOf(p)}簽約了！`, 
 export const signAt = async (p: ProView) => { const r = await act('talent/sign', { id: p.id, pay: p.ask }); if (r) { set({ card: null }); void welcome(p, p.ask); } return r !== null; };
 export const haggle = (p: ProView, s: StudioView) => void openModal({ title: '談薪水', body: (close) => <Haggle p={p} s={s} close={close} /> });
 /** 請他來之後，扣掉薪水每小時還多賺多少。 */
-export const gainOf = (p: ProView, s: StudioView, now: number, pay: number) => { const x = hiring(s, [asMember(p, pay)], now); return x.gain - x.pay; };
+export const gainOf = (p: ProView, s: StudioView, now: number, pay: number) => netOf(s, asMember(p, pay), now);
 
 function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolean) => void }) {
   const [rate, setRate] = useState(85), [busy, setBusy] = useState(false), [left, setLeft] = useState(p.left), [said, setSaid] = useState(''), pay = Math.round(p.ask * rate) / 100, chance = dealChance(pay, p.ask, s.brand);
@@ -179,11 +178,11 @@ const doing = ({ p, way, place }: Row) => (way === 'sign' ? '簽約' : way === '
 const lacks = (p: ProView, s: StudioView, now: number) => (p.why ? [p.why] : p.status === 'rest' ? [`休息中，剩 ${span(p.rest - now)}`] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).map((w) => (w.key === 'listed' ? '公司要上市' : `${w.text}（現在 ${w.now}）`)));
 
 function PoolRow({ row, s, now }: { row: Row; s: StudioView; now: number }) {
-  const { p, way, pay, fee, short, net, place } = row, t = talentById.get(p.talent)!, [help, much] = helpOf(s, p.talent, p.star), money = help.includes('多賺'), k = p.contest;
+  const { p, way, pay, fee, short, net, place } = row, t = talentById.get(p.talent)!, k = p.contest;
   const note = p.walk ? `主動來應徵・剩 ${span(p.walk - now)}` : k?.offers.length ? `${k.offers.length} 家在搶・剩 ${span(k.until - now)}` : k ? `剩 ${span(k.until - now)}決定` : p.company ? `在${p.company}` : null;
   return (
     <li className={t.rarity}>
-      <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i></b><span className="poolgood">{money ? '每小時多賺' : help} <strong>{money ? signed(net) : much}</strong></span>{way === 'no' ? lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>) : note && <small>{note}</small>}</span></button>
+      <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i></b><span className="poolgood">每小時多賺 <strong>{signed(net)}</strong></span><small>專長：{skillShort({ id: p.talent, star: p.star })}</small>{way === 'no' ? lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>) : note && <small>{note}</small>}</span></button>
       {way !== 'no' && <span className="pooldo"><button className={way === 'buy' ? 'cta ghost' : 'cta'} data-guide={way === 'sign' ? 'sign' : undefined} disabled={short} onClick={() => void (way === 'sign' ? signAt(p) : way === 'buy' ? buyOut(p) : bidFor(p))}>{doing(row)}{place > 0 ? <small>你排第 {place}</small> : fee > 0 && <small>先付 {int(fee)}</small>}</button><small>{short ? '公司現金不夠' : `薪水 ${wage(pay)}／時`}</small></span>}
     </li>
   );

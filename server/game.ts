@@ -2,7 +2,7 @@
 // 每個動作先檢查完所有條件才開始改狀態，所以丟出錯誤時狀態一定沒變。
 import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
-  dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, offlineCapMs, payroll, revenue, round2, seats,
+  dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
   type DeptId, type IndustryId, type Staffing, type Wage, payoutOf, styleOf,
 } from '../shared/economy.ts';
@@ -206,6 +206,7 @@ export interface Meta {
   lines: string[]; // 最近用過的新聞句子
   told: number[]; // 最近講過的趣聞，避免太快重複
   serial: number; // 挖角、新聞與大戰的流水號
+  earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
   pros: Pro[]; // 城市裡所有的人才
   battles: Battle[];
   claims: Claim[];
@@ -290,7 +291,7 @@ export class Game {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
-    serial: 0, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
+    serial: 0, earners: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
@@ -424,7 +425,7 @@ export class Game {
   /** 估值用的獲利：只算長期存在的加成，免得短短幾小時的加成被當成永久獲利。 */
   steady = (c: Company) => studioRate(c, this.cycle(c.industry) * (1 + Math.min(BOOST_CAP.lasting, this.factors(c).reduce((n, f) => n + (f.lasting ? f.pct : 0), 0))));
   rate = (c: Company) => studioRate(c, this.cycle(c.industry) * this.boost(c), this.morale(c));
-  offlineCap = (c: Company) => offlineCapMs(c) + (this.meta.gov.ruling === 'chill' ? GOV.offline : 0) + (this.vip(c.ownerId) ? SHOP.passHours * HOUR : 0);
+  offlineCap = (c: Company) => CFG.offlineH * HOUR + (this.meta.gov.ruling === 'chill' ? GOV.offline : 0) + (this.vip(c.ownerId) ? SHOP.passHours * HOUR : 0);
 
   // ───────── 對抗玩法共用 ─────────
 

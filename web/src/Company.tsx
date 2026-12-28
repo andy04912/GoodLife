@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { StudioView } from '../../shared/api.ts';
 import {
-  CFG, DEPTS, DEPT_IDS, INDUSTRIES, INDUSTRY_IDS, WAGES, headcount, hrDiscount, marketBoost, offlineCapMs, payroll, personPay, power, revenue,
+  CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
 } from '../../shared/economy.ts';
 import { coins } from './effects.ts';
@@ -109,21 +109,16 @@ function Tips({ s, full }: { s: StudioView; full: boolean }) {
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;
 }
 
-const BRIEF: Record<DeptId, string> = { sales: '帶進營收', rd: '放大營收', mkt: '提高公司評價', fin: '離線累積更久', hr: '請人升級更便宜' };
-/** 這個部門現在幫了什麼忙。 */
-const effect = (s: StudioView, d: DeptId) => {
-  const p = power(s, d);
-  switch (d) {
-    case 'sales': return `營收 ${int(revenue(s, s.cycle))}／時`;
-    case 'rd': return `營收 +${Math.round(CFG.rdBoost * p * 100)}%`;
-    case 'mkt': return `公司評價 +${Math.round(marketBoost(s) * 100)}%`;
-    case 'fin': return `離線累積 ${(offlineCapMs(s) / 3_600_000).toFixed(1)} 小時`;
-    case 'hr': return `請人升級便宜 ${Math.round(hrDiscount(s) * 100)}%`;
-  }
+const BRIEF: Record<DeptId, string> = { sales: '帶進營收', rd: '放大營收', mkt: '提高公司評價', fin: '每小時少付薪水', hr: '請人升級更便宜' };
+/** 這個部門現在幫了什麼忙。五個部門帶進的錢加起來，剛好是上面的每小時營收。 */
+const effect = (s: StudioView, d: DeptId, morale: number) => {
+  const money = earnings(s, s.cycle)[d] * morale, pc = (x: number) => `${Math.round(x * 100)}%`;
+  const more = d === 'mkt' ? `公司評價 +${pc(marketBoost(s))}` : d === 'fin' ? `全公司薪水便宜 ${pc(finDiscount(s))}` : d === 'hr' ? `請人升級便宜 ${pc(hrDiscount(s))}` : '';
+  return [money >= 1 || !more ? `每小時帶進 ${int(money)}` : '', more].filter(Boolean);
 };
 
 function Dept({ s, d }: { s: StudioView; d: DeptId }) {
-  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash);
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), morale = useStore((x) => (s.moraleUntil > x.now ? CFG.payCutOutput : 1));
   const { n, lv } = s.dept[d], cost = trainCost(s, d), stars = s.team.filter((m) => talentById.get(m.id)!.dept === d), size = n + stars.length;
   const next = useMemo(() => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], lv: lv + 1 } } }), [s, d, lv]), more = useMemo(() => studioRate(next, s.cycle) - studioRate(s, s.cycle), [next, s]);
   const upgrade = async () => {
@@ -141,7 +136,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
     <li>
       <button className="info" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`badge ${d}`}><Icon name={d} /></span>
-        <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em><small>{size || d === 'sales' ? effect(s, d) : BRIEF[d]}</small></span>
+        <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em>{(size || d === 'sales' ? effect(s, d, morale) : [BRIEF[d]]).map((x) => <small key={x}>{x}</small>)}</span>
         <span className="crew">{stars.slice(0, 3).map((m) => <TalentFace key={m.id} id={m.id} />)}{s.people.filter((p) => p.d === d).slice(0, Math.max(0, 3 - stars.length)).map((p) => <PersonFace key={p.id} companyId={s.id} id={p.id} />)}</span>
       </button>
       {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
@@ -189,7 +184,7 @@ function Wages({ s }: { s: StudioView }) {
 function Harvest({ s }: { s: StudioView }) {
   const pending = useStore((x) => Math.floor(livePending(x))), now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length > 1), waiting = useStore((x) => x.me!.studios.some((k) => k.pending >= 1));
   const [busy, setBusy] = useState(false), btn = useRef<HTMLButtonElement>(null);
-  const left = s.fullAt - now, fill = Math.min(1, Math.max(0, 1 - left / offlineCapMs(s)));
+  const left = s.fullAt - now, fill = Math.min(1, Math.max(0, 1 - left / (CFG.offlineH * HOUR)));
   const collect = async () => {
     setBusy(true);
     const r = await act<{ profit: number; treasury: number; income: number }>(many ? 'studio/collect-all' : 'studio/collect');

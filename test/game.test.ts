@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CAREER, NEEDS, fairPay } from '../shared/career.ts';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
-import { TALENTS, personInfo, talentById } from '../shared/talents.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
+import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
@@ -796,10 +797,33 @@ test('推薦人才只挑會讓公司多賺的：小公司不會被推薦賠本�
     assert.ok(picked.length <= free);
     for (const m of picked) { team = [...team, m as Company['team'][number]]; const next = studioRate({ ...c, team }); assert.ok(next > rate, `${m.id} 要多賺`); rate = next; }
   }
-  // 財務和人資人才不會多賺錢，不主動推薦
-  assert.deepEqual(worthHiring(c, all.filter((m) => talentById.get(m.id)!.dept === 'hr' && talentById.get(m.id)!.skill.kind === 'hire'), 4), []);
+  // 已經請到比多賺的還貴，就不推薦
+  assert.deepEqual(worthHiring(c, all.map((m) => ({ ...m, pay: 1000 })), 4), []);
   // 不會重複，也不會改到傳進來的清單
   const many = worthHiring({ ...c, floors: 10 }, all, 20); assert.equal(new Set(many.map((m) => m.id)).size, many.length); assert.equal(all.length, TALENTS.length);
+});
+
+test('每位人才都直接讓公司每小時多賺，扣掉薪水還是賺；五個部門帶進的錢加起來就是營收', () => {
+  const firm = (floors: number, sales: number, rd: number, lv: number): Staffing => { const c = newStaffing(); c.floors = floors; c.dept.sales = { n: sales, lv }; c.dept.rd = { n: rd, lv }; return c; };
+  for (const c of [firm(1, 1, 0, 1), firm(3, 9, 3, 2), firm(8, 24, 10, 5)]) for (const t of TALENTS) {
+    if (NEEDS[t.rarity] && c.floors < NEEDS[t.rarity]!.floors) continue; // 請不到的不用算
+    for (const star of [1, 5]) {
+      const top = t.rarity === 'R' ? CAREER.mood[1]! * 1.25 : 1, pay = fairPay(c, t.id, star) * top, full = { ...c, team: [{ id: t.id, star, pay }] }; // 稀有的算最貴的開價：形象 0、最貪心
+      assert.ok(studioRate(full) > studioRate(c), `${t.name} ${star} 星在 ${c.floors} 層的公司沒有多賺`);
+      const by = earnings(full, 1.1); assert.ok(Math.abs(DEPT_IDS.reduce((n, d) => n + by[d], 0) - revenue(full, 1.1)) < 1e-6); assert.ok(by[t.dept] > 0);
+    }
+  }
+});
+
+test('改版前的存檔：既有人才的薪水跟著行情調，公司只會賺更多，而且只調一次', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '老店', 'food'), p = (talent: string, pay: number) => ({ id: ++g.meta.serial, talent, xp: 0, owner: u.id, at: c.id, pay, loy: 60, term: 0, since: 0, rest: 0, idle: 0, free: 0, mood: 1, lock: false, quit: 0, contest: null, eye: null, no: {}, stirs: [], study: 0 });
+  c.floors = 8; for (let i = 0; i < 30; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
+  c.dept.sales.lv = c.dept.rd.lv = 5; g.meta.pros = [p('actuary', 10), p('operator', 12), p('million', 60), p('wuzetian', 80)]; pros.syncAll(g);
+  const old = { ...c, team: c.team.filter((m) => m.id === 'million') }, was = new Map(g.meta.pros.map((x) => [x.talent, x.pay]));
+  pros.repay(g); const pay = (id: string) => g.meta.pros.find((x) => x.talent === id)!.pay;
+  assert.ok(pay('actuary') > was.get('actuary')! && pay('operator') > was.get('operator')!); assert.ok(pay('million') < 60 * 1.2, '業務部的人本來就算在內');
+  assert.ok(studioRate(c) > studioRate(old)); for (const m of c.team) { assert.equal(m.pay, pay(m.id)); assert.ok(studioRate(c) > studioRate({ ...c, team: c.team.filter((x) => x !== m) }), `${m.id} 還是要多賺`); }
+  assert.equal(g.meta.earners, true); assert.ok(g.dirty.logs.some((l) => l.text.startsWith('人才改版')));
 });
 
 test('公司收支累計對得起來：投入＋收入＋募資－支出－分給老闆的錢＝公司現金＋待收成', () => {

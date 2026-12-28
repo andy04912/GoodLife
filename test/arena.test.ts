@@ -534,7 +534,8 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
     for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
-    assert.ok(g.meta.pros.length < 175, `人才池越來越大 ${g.meta.pros.length}`);
+    // 八位玩家各自請滿 12 種稀有人才就有 96 位，加上史詩、傳說、電腦公司和找工作的，大約 160～180 位；跑 50 天也不會再變多
+    assert.ok(g.meta.pros.length < 195, `人才池越來越大 ${g.meta.pros.length}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);
   }
   const s = us.map((u) => u.stats), sum = (k: keyof (typeof s)[number]) => s.reduce((a, x) => a + x[k], 0);

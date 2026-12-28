@@ -2,11 +2,13 @@
 import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, LEAVE, fairPay, loyaltyGoal, loyaltyWord } from '../../shared/career.ts';
-import { DEPTS, headcount, hrDiscount, marketBoost, offlineCapMs, seats, talentValue, type DeptId, type Staffing } from '../../shared/economy.ts';
+import { DEPTS, headcount, seats, type DeptId } from '../../shared/economy.ts';
 import { RARITY, STAR, might, skillText, talentById, type Member } from '../../shared/talents.ts';
 import { ask, askAmount, report, tell } from './Modal.tsx';
 import { Bar, Moves, Status, letGo, stateRows } from './Pool.tsx';
 import { Facts2 } from './Table.tsx';
+import { netOf } from './Talent.tsx';
+import { signed } from './Why.tsx';
 import { useTalentFace } from './portrait.ts';
 import { act, int, span, useStore, wage } from './store.ts';
 import { Icon } from './ui.tsx';
@@ -14,23 +16,12 @@ import { Icon } from './ui.tsx';
 const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n} 星`}>{'★'.repeat(n)}<i>{'★'.repeat(STAR.max - n)}</i></span>;
 const list = (x: (string | false)[]) => x.filter(Boolean) as string[];
 
-/** 他實際幫了什麼忙：能帶進營收的寫多賺多少，其他部門寫那個部門的效果。 */
-export function helpOf(c: Staffing, id: string, star: number): [string, string] {
-  const worth = talentValue(c, id, star), rest = { ...c, team: c.team.filter((m) => m.id !== id) }, to = { ...rest, team: [...rest.team, { id, star }] }, pct = (x: number) => `${(Math.max(0, x) * 100).toFixed(1).replace(/\.0$/, '')}%`;
-  if (worth >= 1) return ['幫你多賺／時', `+${int(worth)}`];
-  switch (talentById.get(id)!.dept) {
-    case 'mkt': return ['公司評價', `+${pct(marketBoost(to) - marketBoost(rest))}`];
-    case 'fin': return ['離線多累積', `${((offlineCapMs(to) - offlineCapMs(rest)) / 3_600_000).toFixed(1)} 小時`];
-    case 'hr': return ['請人升級便宜', pct(hrDiscount(to) - hrDiscount(rest))];
-    default: return ['幫你多賺／時', int(worth)];
-  }
-}
-const STRONG: Record<DeptId, string> = { sales: '在業務部，戰力越高，帶進的營收越多', rd: '在研發部，戰力越高，全部業務的營收放大越多', mkt: '在行銷部，戰力越高，公司評價越高', fin: '在財務部，戰力越高，離線能累積越久', hr: '在人資部，戰力越高，請人和升級越便宜' };
+const STRONG: Record<DeptId, string> = { sales: '在業務部，戰力越高，帶進的營收越多', rd: '在研發部，戰力越高，全公司的營收放大越多', mkt: '在行銷部，戰力越高，帶進的營收越多，公司評價也越高', fin: '在財務部，戰力越高，帶進的營收越多，全公司薪水也越省', hr: '在人資部，戰力越高，帶進的營收越多，請人和升級也越便宜' };
 /** 三個重點數字；戰力點下去有說明。 */
 function Facts({ p, c, pay, label }: { p: ProView; c: StudioView | null; pay: number; label: string }) {
-  const t = talentById.get(p.talent)!, m: Member = { id: p.talent, star: p.star }, n = might(m), help = c ? helpOf(c, p.talent, p.star) : null;
+  const t = talentById.get(p.talent)!, m: Member = { id: p.talent, star: p.star }, n = might(m), net = useStore((x) => (c ? netOf(c, { ...m, pay }, x.now) : null));
   const explain = () => void tell('戰力是什麼？', [{ text: STRONG[t.dept], tone: 'up' }, ...(p.star < STAR.max ? [{ text: `升到 ${p.star + 1} 星，戰力變成 ${might({ ...m, star: p.star + 1 })}`, tone: 'up' as const }] : [])], { text: `就是他一個人能做多少事。一般員工是 100，${t.name}是 ${n}，等於 ${(n / 100).toFixed(1)} 個員工一起做。` });
-  return <dl className="profacts"><div><dt>{label}</dt><dd>{wage(pay)}</dd></div>{help && <div><dt>{help[0]}</dt><dd>{help[1]}</dd></div>}<button type="button" onClick={explain}><span>戰力<i>?</i></span><b>{n}</b></button></dl>;
+  return <dl className="profacts"><div><dt>{label}</dt><dd>{wage(pay)}</dd></div>{net !== null && <div><dt>每小時多賺</dt><dd>{signed(net)}</dd></div>}<button type="button" onClick={explain}><span>戰力<i>?</i></span><b>{n}</b></button></dl>;
 }
 
 /** 保護：別的公司動不了他；名額有限，要選最重要的人。 */
