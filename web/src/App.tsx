@@ -11,7 +11,7 @@ import { Assets, MixBar } from './Assets.tsx';
 import { BossFace, Diff } from './Emblem.tsx';
 import { Bank } from './Bank.tsx';
 import { BetaNews, BetaNote, forgetInvite, invited } from './Beta.tsx';
-import { Coach, openHelp } from './Guide.tsx';
+import { Coach } from './Guide.tsx';
 import { Power } from './Power.tsx';
 import { Gem, openShop } from './Shop.tsx';
 import { Bust, Reveal } from './Offer.tsx';
@@ -25,6 +25,7 @@ import { NoteSkin } from './Note.tsx';
 import { canNote, setNote } from './skin.ts';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side, useFit } from './Side.tsx';
+import { GearButton } from './Settings.tsx';
 import { Quote } from './Quote.tsx';
 import { panelGestures } from './gestures.ts';
 import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
@@ -41,7 +42,7 @@ function Hud() {
   useFit(box, bar);
   return (
     <header className="hud" ref={box}>
-      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button></div>
+      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><GearButton /></div>
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
         <span className="top"><small>總資產</small><em className="more2">看明細</em></span>
         <strong><Rolling value={total} /></strong>

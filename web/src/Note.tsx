@@ -2,7 +2,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ask } from './Modal.tsx';
-import { setNote, setTone, type Tone } from './skin.ts';
+import { TONES } from './Settings.tsx';
+import { setNote, setTone } from './skin.ts';
 import { recall, remember, useStore } from './store.ts';
 
 const day = (n: number) => { const d = new Date(Date.now() + n * 86_400_000); return `${d.getMonth() + 1}/${d.getDate()}`; };
@@ -29,10 +30,9 @@ const sample = () => `${day(0)} 例會
 `;
 
 const full = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-const TONES: [Tone, string][] = [['light', '淺色'], ['dark', '深色'], ['auto', '使用系統設定']];
 function Frame({ memo, onMemo, where, count }: { memo: boolean; onMemo: () => void; where: string; count: number }) {
   const view = useId(), tone = useStore((s) => s.tone);
-  const back = async () => { if (await ask({ title: '換回原本的外觀？', text: '之後可以在「紀錄」頁或「？」再換成記事本。', yes: '換回原本的' })) setNote(false); };
+  const back = async () => { if (await ask({ title: '換回原本的外觀？', text: '之後可以在「設定」再換成記事本。', yes: '換回原本的' })) setNote(false); };
   return (
     <>
       <div className="np-title"><img src="/note.svg" alt="" /><span className="np-tab">工作紀錄.txt<i aria-hidden="true">✕</i></span><button className="np-plus" onClick={onMemo} aria-label="切換會議紀錄">＋</button>

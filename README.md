@@ -50,6 +50,8 @@ node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與
 
 ## 部署
 
+**每次上線都要在 `web/src/releases.ts` 最上面加一筆更新紀錄**：`date` 寫台北的上線日期，`list` 一行一件事，寫玩家看得懂的白話。玩家在齒輪「設定」看得到。第幾版＝總共上線過幾次，會自己算。好幾個 PR 一起上線算同一版，寫在同一筆；拿掉某一項就刪掉那一行；拖到隔天才上線要改日期。
+
 `deploy/k3s/goodlife.yaml` 是 VPS Master 的設定。合併到 `main` 後，CI 會測試、建置映像、用正式機的資源上限實際啟動並重啟一次，再推到私有 GHCR。
 
 PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機的每日備份靠它找到資料庫。
@@ -63,7 +65,7 @@ PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機�
 
 邀請連結：`https://網址/#invite=邀請碼`，點開就會帶入邀請碼。放在 `#` 後面，所以不會傳到伺服器。用 LINE 傳的話寫成 `https://網址/?openExternalBrowser=1#invite=邀請碼`，會直接用手機的瀏覽器打開，才能加入主畫面。邀請碼不要寫進這個 repo。
 
-連結最後加 `&skin=note`，電腦打開就是記事本外觀（`web/src/note.css`、`Note.tsx`、`skin.ts`）；按 `Esc` 換成會議紀錄，深淺在「檢視」選單切換（沒選過就跟著電腦的設定）。改畫面後跑 `scripts/play/note.mjs` 檢查，深色淺色都要跑。
+連結最後加 `&skin=note`，電腦打開就是記事本外觀（`web/src/note.css`、`Note.tsx`、`skin.ts`）；按 `Esc` 換成會議紀錄，深淺在「設定」或「檢視」選單切換（沒選過就跟著電腦的設定）。改畫面後跑 `scripts/play/note.mjs` 檢查，深色淺色都要跑。
 
 ## 標誌與安裝到主畫面
 
