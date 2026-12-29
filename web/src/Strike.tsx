@@ -35,8 +35,8 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
         {q.team > 1 && <li><i aria-hidden="true">✓</i><span>有人一起買，效果 ×{q.team.toFixed(2)}</span></li>}
         {!c.wind && <li><i aria-hidden="true">!</i><span>買完 24 小時內，你不能買賣這檔股票</span></li>}
       </ul>
-      <Facts2 rows={[['被抓包', `罰款 −${int(p.cost)}`], ['被抓包，自己最大的公司', '股價約 −8%'], ['出手預算', int(me.purse)], ['現金（要有費用的兩倍）', int(me.cash)]]} />
-      <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < p.gems} onClick={() => void buy(true)}>{p.gems} 鑽<small>{used ? '今天用過了' : `你有 ${me.gems} 鑽`}</small></button><button className={up ? 'cta big' : 'cta big risk'} disabled={busy || me.purse < p.cost || me.cash < p.cost * 2} onClick={() => void buy(false)}>花 {int(p.cost)}<small>用現金</small></button></div>
+      <Facts2 rows={[['被抓包', `罰款 −${int(p.cost)}`], ['被抓包，自己最大的公司', '股價約 −8%'], ['現金（要有費用的兩倍）', int(me.cash)]]} />
+      <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < p.gems} onClick={() => void buy(true)}>{p.gems} 鑽<small>{used ? '今天用過了' : `你有 ${me.gems} 鑽`}</small></button><button className={up ? 'cta big' : 'cta big risk'} disabled={busy || me.cash < p.cost * 2} onClick={() => void buy(false)}>花 {int(p.cost)}<small>用現金</small></button></div>
       <button className="link" onClick={() => close(false)}>先不要</button>
     </div>
   );
@@ -71,7 +71,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const names = { none: '結盟', asked: '等對方答應', invited: '答應結盟', allied: '背刺盟友' };
   return (
     <>
-    <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>出手預算 {int(me.purse)}・人情 {favor(me.favor)}</small></header>
+    <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>人情 {favor(me.favor)}</small></header>
       {c.sale !== null && !mine && <button className="cta big deal2" onClick={() => void run(buy())}>買下這間公司<small>{int(c.sale.price)}</small></button>}
       {rival && !c.wind && <Doomed c={c} />}
       {rival && <Combos c={c} />}

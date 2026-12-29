@@ -19,7 +19,7 @@ export interface Gov { ruling: PartyId; term: number; gifts: Record<number, Gift
 export interface Audit { t: number; target: number; by: number; hit: boolean }
 
 /** 公司規模；下市還債中的沒有股價，看公司價值。 */
-export const cap = (g: Game, c: Company) => (c.wind ? c.wind.value : c.shares * Math.min(g.price(c), g.average(c)));
+export const cap = (g: Game, c: Company) => (c.wind ? c.wind.value : c.shares * Math.min(g.calmPrice(c), g.calmAverage(c)));
 /** 自己最大的上市公司；攻擊的本錢與被抓包時的代價都看它。 */
 export const flagship = (g: Game, u: User) => g.studiosOf(u.id).filter((c) => c.status === 'listed').sort((a, b) => cap(g, b) - cap(g, a))[0] ?? null;
 const push = (g: Game, c: Company, move: number, keep = 1) => g.meta.drifts.push({ target: 'price', id: c.id, perMs: move / (20 * MINUTE), until: g.meta.now + 20 * MINUTE, keep });
@@ -55,7 +55,7 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
   const id = plan as AdId, ad = ADS[id], home = checkAd(g, u, c, up), own = c.ownerId === userId, room = adRoom(g, c, up);
   need(room >= ad.hit[0] / 2, '今天剩下的版面放不下這個方案，換小一點的');
   const cost = adCost(id, cap(g, home), cap(g, c));
-  if (gem) g.payGems(u, 'ad', gemAd(id, cost)); else { need(u.cash >= cost * 2, `要準備兩倍現金 ${(cost * 2).toLocaleString('zh-TW')}，被抓包時一半是罰款`); g.spendEarned(u, cost, 'ad', c); }
+  if (gem) g.payGems(u, 'ad', gemAd(id, cost)); else { need(u.cash >= cost * 2, `要準備兩倍現金 ${(cost * 2).toLocaleString('zh-TW')}，被抓包時一半是罰款`); g.pay(u, cost, 'ad', c); }
   const again = recent(g, c, up, MEDIA.capMs).filter((a) => a.buyer === userId).length, force = c.kind === 'npc' || own ? 1 : upset(cap(g, home), cap(g, c));
   const hit = Math.min(room, (ad.hit[0] + (ad.hit[1] - ad.hit[0]) * g.rng.uniform()) * teamwork(g, c, up, userId) * MEDIA.repeat ** again * force * (gem && up ? 1.25 : 1)), caught = g.rng.uniform() < ad.caught;
   g.meta.ads.push({ id: ++g.meta.serial, t: g.meta.now, buyer: userId, target: c.id, up, hit, caught, known: caught });
@@ -129,10 +129,11 @@ export const newGov = (t: number): Gov => ({ ruling: 'chill', term: nextElection
 const giftOf = (g: Game, id: number) => (g.meta.gov.gifts[id] ??= { chill: 0, grind: 0, early: { chill: 0, grind: 0 } });
 /** 躺著賺黨目前的民調。 */
 export const poll = (g: Game) => {
-  const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + 20_000); }, 0);
+  const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + GOV.swayHalf); }, 0);
   return Math.min(0.9, Math.max(0.1, 0.5 + lean));
 };
-export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.min(u.purse, Math.max(5000, g.networth(u.id) * GOV.weekly) - (x ? x.chill + x.grind : 0)))); };
+/** 這週還能捐多少；現金夠不夠付款時才看。 */
+export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.max(5000, g.networth(u.id) * GOV.weekly) - (x ? x.chill + x.grind : 0))); };
 
 export function donate(g: Game, userId: number, party: unknown, rawAmount: unknown, gem = false) {
   const u = g.user(userId), { gov } = g.meta;
@@ -142,8 +143,8 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   if (gem) g.payGems(u, 'donate', GEMS.donate);
   else {
     need(amount >= GOV.donateMin, `最少捐 ${GOV.donateMin.toLocaleString('zh-TW')}`);
-    need(amount <= donateRoom(g, u), `這週最多還能捐 ${donateRoom(g, u).toLocaleString('zh-TW')}（每週最多總資產的一成，而且只能用出手預算）`);
-    g.spendEarned(u, amount, 'donate', null);
+    need(amount <= donateRoom(g, u), `這週最多還能捐 ${donateRoom(g, u).toLocaleString('zh-TW')}（每週最多總資產的一成）`);
+    g.pay(u, amount, 'donate', null);
   }
   const x = giftOf(g, userId), worth = g.networth(userId), before = favorOf(x[party], worth);
   x[party] += amount;
@@ -155,7 +156,7 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   return { gain: round2(gain) };
 }
 function elect(g: Game) {
-  const { gov } = g.meta, share = Math.min(0.95, Math.max(0.05, poll(g) + (g.rng.uniform() - 0.5) * 0.2)), winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
+  const { gov } = g.meta, share = Math.min(0.95, Math.max(0.05, poll(g) + (g.rng.uniform() - 0.5) * 2 * GOV.swing)), winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
   for (const u of g.users.values()) if (u.favor) { u.favor = round2(u.favor * GOV.keep); g.dirty.users.add(u.id); }
   if (flip) for (const [id, x] of Object.entries(gov.gifts)) if (x[winner] > 0) {
     const u = g.user(Number(id)), worth = g.networth(u.id), early = favorOf(x.early[winner], worth), gain = round2(early * GOV.underdogWin + favorOf(x[winner], worth) - early);
@@ -168,7 +169,7 @@ function elect(g: Game) {
   gov.ruling = winner;
   gov.gifts = {};
   gov.term = nextElection(g.meta.now + HOUR);
-  g.event('gov', 'up', `${PARTIES[winner].name}以 ${pct}% ${flip ? '拿下政權' : '繼續執政'}：${PARTIES[winner].perks.join('、')}`);
+  g.event('gov', 'up', `${PARTIES[winner].name}以 ${pct}% ${flip ? '拿下政權' : '繼續執政'}：${PARTIES[winner].perks.map((x) => x.join(' ')).join('、')}`);
   for (const id of g.users.keys()) g.onUserChange(id);
 }
 /** 花掉人情；黑馬少花一點。 */

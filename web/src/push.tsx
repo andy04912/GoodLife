@@ -46,7 +46,8 @@ async function turnOff() {
   await sub.unsubscribe().catch(() => {});
 }
 
-const open = (id: number) => { if (get().companies.some((c) => c.id === id)) set({ sheet: id, tab: 'market', tall: true }); };
+/** id 是哪一檔股票；0 是全部股票一起漲跌，打開股市頁。 */
+const open = (id: number) => { if (id === 0) set({ sheet: null, tab: 'market', tall: true }); else if (get().companies.some((c) => c.id === id)) set({ sheet: id, tab: 'market', tall: true }); };
 /** 從通知打開遊戲時，網址會帶著是哪一檔股票；看完就拿掉。 */
 function openLinked() {
   const hash = new URLSearchParams(location.hash.slice(1)), id = Number(hash.get('stock'));
@@ -60,7 +61,7 @@ export function startPush() {
   session.ready = () => { update(); refresh(); openLinked(); };
   session.leaving = async () => (mode === 'on' ? { endpoint: (await current().catch(() => null))?.endpoint } : {});
   if (!works) return;
-  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.stock && get().phase === 'ready') open(e.data.stock); });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (typeof e.data?.stock === 'number' && get().phase === 'ready') open(e.data.stock); });
   document.addEventListener('visibilitychange', update); // 玩家可能剛去瀏覽器設定改了權限
 }
 /** 換外觀時要告訴伺服器：記事本外觀的通知不能提到遊戲。 */
@@ -72,7 +73,7 @@ export function PushToggle() {
   if (m === 'none') return null;
   if (m === 'install') return <p className="toggle">{name}<small>iPhone 要先把遊戲加到主畫面，再從主畫面打開，才能開通知 <button type="button" className="link" onClick={() => void teach()}>教我怎麼加</button></small></p>;
   if (m === 'denied') return <p className="toggle">{name}<small>瀏覽器擋住了通知，請到瀏覽器的網站設定，把通知改成允許</small></p>;
-  return <label className="toggle"><input type="checkbox" checked={m === 'on'} onChange={(e) => void (e.target.checked ? turnOn() : turnOff())} />{name}{(note ? ['有新公告時通知這台裝置'] : ['有預告就通知，沒開遊戲也收得到', '你有持股時，結果也會通知']).map((t) => <small key={t}>{t}</small>)}<small>晚上 11 點到早上 8 點不吵你</small></label>;
+  return <label className="toggle"><input type="checkbox" checked={m === 'on'} onChange={(e) => void (e.target.checked ? turnOn() : turnOff())} />{name}{(note ? ['有新公告時通知這台裝置'] : ['有預告就通知，沒開遊戲也收得到', '你有持股時，結果也會通知', '黑天鵝和牛市也會通知']).map((t) => <small key={t}>{t}</small>)}<small>晚上 11 點到早上 8 點不吵你</small></label>;
 }
 /** 個股頁的邀請：還沒開通知的人才看得到。 */
 export function PushOffer() {

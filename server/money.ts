@@ -6,6 +6,7 @@ import { onSales } from './impact.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
 import { freshStart } from './delist.ts';
+import { addBuy } from './gains.ts';
 import { handPros, syncAll } from './pros.ts';
 
 export interface Battle {
@@ -19,19 +20,28 @@ export interface Claim { companyId: number; buyer: number; from: number; until: 
 // ───────── 銀行 ─────────
 
 const kind = (c: Company) => (c.status === 'listed' ? 'listed' as const : 'private' as const);
-/** 抵押品價值：上市看 24 小時均價，沒上市看估值；都已經扣掉欠款。離線不打折，睡一覺不會被催收。 */
-export const collateral = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.average(c) : g.fairValue(c)) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
+/** 借款額度看的公司價值：上市看 24 小時平均市值（不算黑天鵝與牛市），沒上市看估值。銀行頁會直接列出來，不要再加別的東西。 */
+export const creditBase = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.calmAverage(c) : g.fairValue(c));
+/** 催收看的公司價值：再把離線折價加回來，睡一覺不會被催收。只用在催收，不影響能借多少。 */
+export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
-/** 負債、催收中或剛接手的公司借不到錢。 */
-export const creditLeft = (g: Game, c: Company) => c.debtUntil || c.callUntil || c.wind || g.meta.now - c.dealAt < BANK.newOwnerMs ? 0 : Math.max(0, Math.floor(collateral(g, c) * BANK.limit[kind(c)] - c.loan));
+/** 為什麼現在不能借；可以借就是 null。 */
+export const creditStop = (g: Game, c: Company) => c.debtUntil || c.callUntil ? '公司正在負債或被催收，不能再借' : c.wind ? '正在還股東的錢，銀行不借' : g.meta.now - c.dealAt < BANK.newOwnerMs ? '剛接手的公司 7 天內不能借錢' : null;
+/** 總共最多借多少，包含已經欠的。 */
+export const creditCap = (g: Game, c: Company) => Math.floor(creditBase(g, c) * BANK.limit[kind(c)]);
+/** 還能借多少＝最多能借 − 已經欠的。已經超過的人不用馬上還，只是不能再借。 */
+export const creditLeft = (g: Game, c: Company) => creditStop(g, c) ? 0 : Math.max(0, creditCap(g, c) - Math.ceil(c.loan));
+/** 欠到多少會被催收、催收後要還到多少以下。 */
+export const callLine = (g: Game, c: Company) => Math.floor(collateral(g, c) * BANK.callAt);
+export const safeLine = (g: Game, c: Company) => Math.floor(collateral(g, c) * BANK.safeAt);
 export const loanRate = (g: Game, c: Company) => BANK.daily[kind(c)] * (g.meta.gov.ruling === 'chill' ? GOV.loan : 1);
 
 export function borrow(g: Game, userId: number, rawAmount: unknown) {
   const c = g.ownStudio(userId), amount = int(rawAmount, '請輸入借款金額');
-  need(!c.debtUntil && !c.callUntil, '公司正在負債或被催收，不能再借');
-  need(!c.wind, '正在還股東的錢，銀行不借');
-  need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能借錢');
+  const stop = creditStop(g, c);
+  need(!stop, stop ?? '');
   need(amount >= BANK.min, `最少借 ${BANK.min.toLocaleString('zh-TW')}`);
+  need(c.loan <= creditCap(g, c), `欠款超過額度，還到 ${creditCap(g, c).toLocaleString('zh-TW')} 以下才能再借`);
   need(amount <= creditLeft(g, c), `最多還能借 ${creditLeft(g, c).toLocaleString('zh-TW')}`);
   if (!c.loan) c.repaid = 0; // 上一筆還清了，重新算
   c.loan = round2(c.loan + amount);
@@ -67,7 +77,7 @@ export function bankStep(g: Game, c: Company, dt: number) {
   if (c.wind) return; // 先還股東的錢，這段時間銀行不催收
   const ratio = debtRatio(g, c);
   if (!c.callUntil) {
-    if (ratio > BANK.callAt) { c.callUntil = g.meta.now + BANK.callMs; g.notice(c.ownerId!, `銀行催收「${c.name}」：欠款已經是公司價值的 ${Math.round(ratio * 100)}%，一天內要還到 ${BANK.safeAt * 100}% 以下`, 'down', { tab: 'bank' }); g.onUserChange(c.ownerId!); }
+    if (ratio > BANK.callAt) { c.callUntil = g.meta.now + BANK.callMs; g.notice(c.ownerId!, `銀行催收「${c.name}」：欠款超過催收線，一天內要還到 ${safeLine(g, c).toLocaleString('zh-TW')} 以下`, 'down', { tab: 'bank' }); g.onUserChange(c.ownerId!); }
     return;
   }
   if (ratio <= BANK.safeAt) { c.callUntil = 0; g.notice(c.ownerId!, `「${c.name}」的價值回升，銀行停止催收`, 'up', { tab: 'bank' }); return; }
@@ -76,8 +86,8 @@ export function bankStep(g: Game, c: Company, dt: number) {
   g.sweep(c);
   if (c.treasury > 0) pay(g, c, Math.min(c.treasury, c.loan), '銀行扣款抵債');
   if (debtRatio(g, c) <= BANK.callAt) return;
-  if (c.status === 'listed') { // 斷頭：賣老闆的股份抵債
-    const price = g.price(c) * BANK.seize, most = Math.max(0, c.founderShares - Math.ceil(c.shares * BANK.seizeKeep));
+  if (c.status === 'listed') { // 斷頭：賣老闆的股份抵債；剛好遇到黑天鵝時照平常的股價賣
+    const price = Math.max(g.price(c), g.calmPrice(c)) * BANK.seize, most = Math.max(0, c.founderShares - Math.ceil(c.shares * BANK.seizeKeep));
     const want = Math.ceil((c.loan - collateral(g, c) * BANK.safeAt) / price), n = Math.min(most, Math.max(0, want));
     if (n > 0) {
       c.founderShares -= n;
@@ -239,7 +249,7 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
 
 // ───────── 經營權大戰 ─────────
 
-const marketCap = (g: Game, c: Company) => c.shares * g.price(c);
+const marketCap = (g: Game, c: Company) => c.shares * g.calmPrice(c); // 黑天鵝時不會變便宜，免得有人趁機搶公司
 export const contestable = (c: Company) => c.status === 'listed' && c.kind === 'studio' && c.founderShares / c.shares < 0.5;
 
 /** 發動挑戰要付的宣傳費。 */
@@ -257,14 +267,14 @@ export function needLaunch(g: Game, u: User, c: Company) {
   need((c.losers[userId] ?? 0) <= g.meta.now, '你上次挑戰輸了，7 天後才能再來');
   need(g.studiosOf(userId).length < SLOTS.length, `最多同時經營 ${SLOTS.length} 間公司`);
   need(g.holding(userId, c.id).qty / c.shares >= DEAL.holdMin, `至少要持有 ${DEAL.holdMin * 100}% 的股份`);
-  need(g.ownQty(userId, c) / c.shares >= DEAL.holdMin, '用晚加入補助買的股份，不能拿來搶經營權');
+  need(g.ownQty(userId, c) / c.shares >= DEAL.holdMin, '用補助金買的股份，不能拿來搶經營權');
   need(u.cash >= billing(g, c), `需要宣傳費 ${billing(g, c).toLocaleString('zh-TW')}，個人現金不夠`);
 }
 export function launch(g: Game, userId: number, companyId: unknown) {
   const u = g.user(userId), c = g.company(int(companyId, '找不到這家公司'));
   needLaunch(g, u, c);
   const fee = billing(g, c);
-  g.spendEarned(u, fee, 'battle', c);
+  g.pay(u, fee, 'battle', c);
   const b: Battle = { id: ++g.meta.serial, companyId: c.id, attacker: userId, until: g.meta.now + DEAL.battleMs, spend: { atk: { [userId]: fee }, def: {} }, votes: {} };
   g.meta.battles.push(b);
   g.count(userId, 'fight');
@@ -281,7 +291,7 @@ export function vote(g: Game, userId: number, battleId: unknown, side: unknown) 
   need(userId !== b.attacker && userId !== c.ownerId, '雙方老闆的票已經自動算進去了');
   need(!g.shielded(g.user(userId)), '保護期間不能投票');
   need(g.holding(userId, c.id).qty > 0, '你沒有這家公司的股票');
-  need(g.ownQty(userId, c) > 0, '用晚加入補助買的股份不能投票');
+  need(g.ownQty(userId, c) > 0, '用補助金買的股份不能投票');
   b.votes[userId] = side;
 }
 /** 出宣傳費爭取散戶；雙方金額開票才公開。 */
@@ -289,10 +299,10 @@ export function campaign(g: Game, userId: number, battleId: unknown, side: unkno
   const b = battleOf(g, battleId), c = g.company(b.companyId), u = g.user(userId), amount = int(rawAmount, '請輸入金額');
   need(side === 'atk' || side === 'def', '請選擇支持哪一邊');
   need(!(userId === b.attacker && side === 'def') && !(userId === c.ownerId && side === 'atk'), '不能幫對手出錢');
-  need(userId === c.ownerId || !g.shielded(u), '保護期間不能參戰');
+  if (userId !== c.ownerId) g.needFighter(u); // 被打的人隨時能出錢；其他人跟別的出手一樣，免得開小號拿補助金灌宣傳費
   const room = Math.round(marketCap(g, c) * DEAL.campaignCap - total(b.spend[side]));
   need(amount <= room, `這一邊的宣傳費最多再出 ${Math.max(0, room).toLocaleString('zh-TW')}`);
-  g.spendEarned(u, amount, 'battle', c);
+  g.pay(u, amount, 'battle', c);
   b.spend[side][userId] = (b.spend[side][userId] ?? 0) + amount;
 }
 const total = (m: Record<number, number>) => Object.values(m).reduce((a, b) => a + b, 0);
@@ -306,6 +316,16 @@ export function tally(g: Game, b: Battle) {
 export function battleStakes(g: Game, b: Battle) {
   const c = g.company(b.companyId), side = (s: 'atk' | 'def') => Object.entries(b.votes).reduce((n, [uid, v]) => n + (v === s ? g.ownQty(Number(uid), c) : 0), 0), max = Math.round(marketCap(g, c) * DEAL.campaignCap);
   return { stake: { atk: (g.ownQty(b.attacker, c) + side('atk')) / c.shares, def: (c.founderShares + side('def')) / c.shares, retail: Math.max(0, g.float(c) - g.heldTotal(c.id)) / c.shares }, room: { atk: max, def: max } };
+}
+/** 唯一的公司被搶走，總資產不到東山再起金就補到那個數。要在股份變回一般持股之後才算，免得多發。
+ *  公司現金會跟著公司給贏家，所以兩個人可以先把錢投進公司再互相搶，一直領補助；用領取間隔和「補助金不能付給其他玩家」擋住。 */
+function backUp(g: Game, u: User, c: Company) {
+  if (g.studiosOf(u.id).length || (u.rescuedAt && g.meta.now - u.rescuedAt < DEAL.rescueMs)) return;
+  const gift = g.comeback(u, c);
+  if (!gift) return;
+  u.rescuedAt = g.meta.now;
+  u.aid = Math.min(round2(u.aid + gift), g.networth(u.id));
+  g.notice(u.id, `你的總資產不到 ${CFG.comeback.toLocaleString('zh-TW')}，補給你 ${Math.round(gift).toLocaleString('zh-TW')} 東山再起金。現在可以免費開一間新公司`, 'up', { tab: 'company' });
 }
 function settle(g: Game, b: Battle) {
   const c = g.companies.get(b.companyId), u = g.user(b.attacker);
@@ -324,12 +344,13 @@ function settle(g: Game, b: Battle) {
   const kept = c.founderShares, price = g.price(c);
   c.founderShares = 0;
   handOver(g, c, u);
-  if (kept) { const h = g.holding(old.id, c.id); g.setHolding(old.id, c.id, h.qty + kept, round2(h.cost + kept * price)); }
+  if (kept) { const h = g.holding(old.id, c.id); g.setHolding(old.id, c.id, h.qty + kept, round2(h.cost + kept * price), addBuy(h, g.meta.now)); } // 成本照開票當時的股價算，買入時間也算這一刻
   g.meta.claims.push({ companyId: c.id, buyer: u.id, from: old.id, until: g.meta.now + DEAL.takeMs });
   if (!g.studiosOf(old.id).length) old.safeUntil = Math.max(old.safeUntil, g.meta.now + DAY);
   g.count(u.id, 'conquer');
   g.notice(u.id, `你贏了！得票 ${pct}%，「${c.name}」連同人才都是你的了。48 小時內可以加價一成買下原老闆的股份`, 'up', { tab: 'power' });
   g.notice(old.id, `「${c.name}」和裡面的人才被${u.name}搶走了。你的 ${kept.toLocaleString('zh-TW')} 股還在，變成一般持股`, 'down', { tab: 'assets' });
+  backUp(g, old, c);
   g.event('battle', 'down', `變天了！${u.name}以 ${pct}% 得票搶下「${c.name}」`, c);
 }
 /** 贏家加價一成，買下原老闆剩下的股份。 */
@@ -345,7 +366,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   const seller = g.user(x.from);
   seller.realized = round2(seller.realized + cost - h.cost);
   g.setHolding(x.from, c.id, 0, 0);
-  g.credit(x.from, cost, 'buyout', c, h.qty, price, { cost: h.cost });
+  g.credit(x.from, cost, 'buyout', c, h.qty, price, { cost: h.cost, bought: h.bought });
   g.credit(userId, -cost, 'acquire', c, h.qty, price);
   c.founderShares += h.qty;
   c.tally.put += cost;

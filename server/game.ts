@@ -4,18 +4,20 @@ import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
   dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
-  type DeptId, type IndustryId, type Staffing, type Wage, payoutOf, styleOf,
+  type DeptId, type IndustryId, type Staffing, type Wage, payoutOf,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
-import { personInfo, skillSum, talentById } from '../shared/talents.ts';
+import { addBuy, gainView } from './gains.ts';
+import { personInfo, skillSum, talentById, type Bonus } from '../shared/talents.ts';
 import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
-import { grow, onIndustry, onMarket, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
+import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
-import type { Buff, Effect, Factor, Harvest, Impact, MegaDone, MegaView } from '../shared/api.ts';
-import { megaStep, settleMega, swanStart } from './mega.ts';
+import type { Buff, Effect, Factor, GainView, Harvest, Impact, MegaDone, MegaView, WaveView } from '../shared/api.ts';
+import { megaStep, settleMega } from './mega.ts';
+import { WAVE, bullPerMs, waveStep, type Bull, type Shock } from './waves.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './delist.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
@@ -47,10 +49,10 @@ export interface User {
   realized: number; // 賣出、收購與倒閉的累計損益
   dividends: number; // 累計股票分紅
   capital: number; // 本金，總損益＝淨資產 − 本金；開業估值與東山再起金不算賺的
-  aid: number; // 開局資金裡的晚加入補助；不能付給其他玩家，也不能拿來搶經營權
+  aid: number; // 補助金：開局拿到的錢（舊帳號只記超過 10 萬的部分）；不能付給其他玩家，也不能拿來搶經營權
   dayWorth: number; // 今天 00:00 的淨資產
-  purse: number; // 出手預算：公司分紅、股票獲利與賣公司拿到的錢，扣掉已經花在新聞、獻金與大戰的
   safeUntil: number; // 倒閉後的保護期
+  rescuedAt: number; // 上次因為公司被搶走，領到東山再起金的時間
   met: string[]; // 合作過的人才
   guard: boolean; // 自動加薪留人
   poachedAt: number; // 上次被挖走人的時間
@@ -89,7 +91,9 @@ export interface Company extends Staffing {
   fund: number; // 電腦公司的日獲利
   ema: number; // 工作室平滑後的每小時獲利
   hype: number; // 市場情緒造成的溢價（對數），會慢慢消退
-  mean: number; // 股價對數的 24 小時均值；貸款、增資與賣公司都看這個，不看一時的高低
+  mean: number; // 股價對數的 24 小時均值；增資與賣公司都看這個，不看一時的高低
+  tide: number; // 黑天鵝與牛市推動的股價（對數），已經算在 lp 裡，會慢慢消退
+  tideMean: number; // tide 的 24 小時均值；已經算在 mean 裡
   treasury: number;
   pending: number; // 還沒收成的獲利
   works: number; // 剛花掉的升級費用；隨獲利反映到市值而遞減，避免一升級市值就掉
@@ -132,6 +136,7 @@ export interface Company extends Staffing {
   tired: number; // 員工疲勞 0～100
   hours: Hours; // 工時
   brandAt: number; // 上次打形象廣告的時間
+  bonus: Bonus; // 上次發全公司獎金
   sway: { away: Sway; day: Sway }; // 股價變動的原因累計：從老闆離線、從今天 00:00
   trouble: { id: number; until: number; base: number } | null; // 等老闆處理的狀況；base：當時每小時淨賺多少
   nextTrouble: number; // 下一次狀況的時間；0＝還沒排
@@ -144,12 +149,14 @@ export interface Company extends Staffing {
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({
   safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
-  sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
-  purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
+  rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
+  realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
 
-export interface Holding { qty: number; cost: number }
+/** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
+export type Bought = [first: number, last: number] | null;
+export interface Holding { qty: number; cost: number; bought: Bought }
 export interface Order {
   id: number;
   userId: number;
@@ -162,7 +169,7 @@ export interface Order {
 export interface GameEvent {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
@@ -182,15 +189,16 @@ export interface LedgerRow {
   price: number;
   cost?: number | null; // 賣出、收購、倒閉時，這些股份當初買進的成本；null 是舊紀錄推不出來
   quote?: number; // 賣出當下的股價；和 price 的差距就是大量交易費
+  bought?: Bought; // 賣出、收購、倒閉時，這些股份是什麼時候買的
 }
 /** 公司紀錄：公司現金的進出，以及發生在玩家身上的事。 */
 export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
 export interface Candle { companyId: number; res: 'm' | 'h'; t: number; o: number; h: number; l: number; c: number }
 export interface WorthRow { userId: number; t: number; cash: number; stocks: number; company: number }
 export interface WeekRow { week: number; rank: number; userId: number; name: string; growth: number; networth: number }
-// target：industry＝景氣、company＝電腦公司獲利、price＝直接推動股價（keep 是算進情緒溢價的比例）
-interface Drift { target: 'industry' | 'company' | 'price'; id: string | number; perMs: number; from?: number; until: number; keep?: number }
-interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone']; text: string; companyId: number | null; impact?: Impact[] }
+// target：industry＝景氣、company＝電腦公司獲利、price＝直接推動股價（keep 是算進情緒溢價的比例）、tide＝黑天鵝與牛市推動的股價
+interface Drift { target: 'industry' | 'company' | 'price' | 'tide'; id: string | number; perMs: number; from?: number; until: number; keep?: number }
+interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone']; text: string; companyId: number | null; impact?: Impact[]; wave?: number } // wave：黑天鵝或牛市讓大盤動了幾成，發布時跑馬燈和推播要用
 export interface Meta {
   now: number;
   cycles: Record<IndustryId, number>;
@@ -199,6 +207,10 @@ export interface Meta {
   hot: { id: number; from: number; until: number }[]; // 正在飆漲的公司
   swan: { name: string; from: number; until: number } | null;
   nextSwan: number;
+  shock: Shock | null; // 黑天鵝之後的反彈或餘震，時間和結果都不能傳給前端
+  bull: Bull | null; // 牛市；什麼時候結束不能傳給前端
+  nextBull: number; // 0＝還沒排
+  wave: WaveView | null; // 最近一則黑天鵝或牛市快報，給跑馬燈和推播
   index: { v: number; open: number }; // 大盤指數與今日開盤
   crises: { id: number; until: number; dies: boolean }[]; // 財務危機中的電腦公司
   nextCrisis: number;
@@ -262,7 +274,7 @@ const looks = (s: string) => nameKey(s).replace(/[\s\p{Cc}\p{Cf}\p{Default_Ignor
 
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
-  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'repaid', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'tide', 'tideMean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'repaid', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
   for (const c of g.companies.values()) if (c.wind && !Number.isFinite(c.wind.owe)) return `${c.name}.wind`;
   for (const c of g.companies.values()) for (const [k, v] of Object.entries(c.tally)) if (!Number.isFinite(v)) return `${c.name}.tally.${k}`;
   for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
@@ -294,7 +306,7 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
     serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
@@ -333,7 +345,7 @@ export class Game {
     this.live.m.delete(0);
     this.live.h.delete(0);
     this.meta.gov = newGov(now);
-    Object.assign(this.meta, { drifts: [], queue: [], hot: [], swan: null, nextSwan: now + (3 + 5 * this.rng.uniform()) * DAY, crises: [], nextCrisis: now + (2 + 3 * this.rng.uniform()) * DAY });
+    Object.assign(this.meta, { drifts: [], queue: [], hot: [], swan: null, nextSwan: now + (3 + 5 * this.rng.uniform()) * DAY, shock: null, bull: null, nextBull: now + (1 + 3 * this.rng.uniform()) * DAY, wave: null, crises: [], nextCrisis: now + (2 + 3 * this.rng.uniform()) * DAY });
     fillPool(this, true);
   }
 
@@ -353,14 +365,14 @@ export class Game {
   }
 
   addUser(name: string): User {
-    const now = this.meta.now, cash = openingCash([...this.users.values()].filter((x) => now - x.createdAt >= AID.ageMs && now - x.seen.t < AID.activeMs).map((x) => this.networth(x.id))), aid = cash - CFG.startCash;
+    const now = this.meta.now, cash = openingCash([...this.users.values()].filter((x) => now - x.createdAt >= AID.ageMs && now - x.seen.t < AID.activeMs).map((x) => this.networth(x.id)));
     const u: User = {
       id: this.nextId.user++, name, cash, createdAt: now,
       baseline: cash, baselineAt: now, crowns: 0, busts: 0,
-      daily: { day: dayIndex(now), count: newStats(), paid: [], bonus: false }, stats: newStats(), goals: [], ...userDefaults(), capital: cash, aid, dayWorth: cash, seen: { t: now, worth: cash },
+      daily: { day: dayIndex(now), count: newStats(), paid: [], bonus: false }, stats: newStats(), goals: [], ...userDefaults(), capital: cash, aid: cash, dayWorth: cash, seen: { t: now, worth: cash },
     };
     this.users.set(u.id, u);
-    if (aid) this.log(u.id, `開局拿到晚加入補助 ${aid.toLocaleString('zh-TW')}`, null, null, 'up');
+    this.log(u.id, `拿到補助金 ${cash.toLocaleString('zh-TW')}`, null, null, 'up');
     this.dirty.users.add(u.id);
     return u;
   }
@@ -447,11 +459,9 @@ export class Game {
     need(!c.ownerId || !this.shielded(this.user(c.ownerId)), `「${c.name}」的老闆還在保護期`);
     need(this.meta.now - c.listedAt >= ARENA.listedMs, `「${c.name}」剛上市，${ARENA.listedMs / HOUR} 小時內不能打`);
   }
-  /** 用出手預算付費。開局送的錢不能拿來打人或捐獻，開再多帳號也沒用；賠錢不會倒扣，倒閉過的人照樣能反擊。 */
-  spendEarned(u: User, amount: number, kind: LedgerRow['kind'], c: Company | null) {
+  /** 出手付費（買新聞、獻金、挑撥、經營權大戰）：現金夠就行。擋小號靠 needFighter：要有上市滿 12 小時的公司。 */
+  pay(u: User, amount: number, kind: LedgerRow['kind'], c: Company | null) {
     need(u.cash >= amount, `需要 ${Math.ceil(amount).toLocaleString('zh-TW')}，個人現金不夠`);
-    need(u.purse >= amount, `出手預算剩 ${Math.floor(u.purse).toLocaleString('zh-TW')}。公司分紅、股票獲利和賣公司的錢才能用`);
-    u.purse = round2(u.purse - amount);
     this.credit(u.id, -amount, kind, c);
   }
   /** 用鑽石付費；每種項目每天有次數上限。 */
@@ -514,6 +524,9 @@ export class Game {
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
+  /** 扣掉黑天鵝與牛市的股價、均價：銀行抵押、下市要還的錢、宣傳費與各種費用都看這個。 */
+  calmPrice = (c: Company) => Math.exp(c.lp - c.tide);
+  calmAverage = (c: Company) => Math.exp(c.mean - c.tideMean);
   private fairPrice = (c: Company) => Math.max(0.5, this.fairValue(c) / c.shares);
   float = (c: Company) => c.shares - c.founderShares;
   heldTotal(companyId: number) {
@@ -522,7 +535,7 @@ export class Game {
     return n;
   }
   holding = (userId: number, companyId: number): Holding =>
-    this.holdings.get(userId)?.get(companyId) ?? { qty: 0, cost: 0 };
+    this.holdings.get(userId)?.get(companyId) ?? { qty: 0, cost: 0, bought: null };
   private userOrders = (userId: number) => [...this.orders.values()].filter((o) => o.userId === userId);
   lockedQty = (userId: number, companyId: number) =>
     this.userOrders(userId).reduce((s, o) => s + (o.companyId === companyId && o.side === 'sell' ? o.qty : 0), 0);
@@ -543,10 +556,10 @@ export class Game {
     const p = this.worthParts(userId);
     return round2(p.cash + p.stocks + p.company);
   }
-  /** 扣掉晚加入補助後的身家。付錢給其他玩家、搶經營權都只看這個，開小號領補助才沒有用。 */
+  /** 扣掉補助金後的身家。付錢給其他玩家、搶經營權都只看這個，開小號領補助才沒有用。 */
   ownWorth = (u: User) => Math.max(0, this.networth(u.id) - u.aid);
   needOwn(u: User, amount: number) {
-    need(!u.aid || this.ownWorth(u) >= amount, `晚加入補助不能付給其他玩家。扣掉補助，你的身家是 ${Math.floor(this.ownWorth(u)).toLocaleString('zh-TW')}`);
+    need(!u.aid || this.ownWorth(u) >= amount, `補助金不能付給其他玩家。扣掉補助金，你的身家是 ${Math.floor(this.ownWorth(u)).toLocaleString('zh-TW')}`);
   }
   /** 在經營權大戰裡算數的股數。 */
   ownQty = (userId: number, c: Company) => { const u = this.user(userId), { qty } = this.holding(userId, c.id); return u.aid ? Math.min(qty, Math.floor(this.ownWorth(u) / this.price(c))) : qty; };
@@ -952,6 +965,15 @@ export class Game {
     this.dirty.companies.add(c.id);
   }
 
+  /** 東山再起金：看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領。回傳補了多少。 */
+  comeback(u: User, c: Company) {
+    const gift = round2(CFG.comeback - this.networth(u.id));
+    if (gift <= 0) return 0;
+    this.grant(u, gift);
+    this.credit(u.id, gift, 'comeback', c);
+    return gift;
+  }
+
   /** 公司倒閉：下市、股票歸零；老闆領東山再起金重新開始。 */
   goBust(c: Company, text: string) {
     for (const o of [...this.orders.values()]) if (o.companyId === c.id) this.dropOrder(o);
@@ -960,7 +982,7 @@ export class Game {
       if (!h) continue;
       this.setHolding(uid, c.id, 0, 0);
       this.user(uid).realized = round2(this.user(uid).realized - h.cost);
-      this.credit(uid, 0, 'bust', c, h.qty, 0, { cost: h.cost });
+      this.credit(uid, 0, 'bust', c, h.qty, 0, { cost: h.cost, bought: h.bought });
     }
     const listed = c.status === 'listed', beaten = c.wind;
     breakPacts(this, c);
@@ -986,9 +1008,7 @@ export class Game {
       if (u.insured) { u.insured = false; u.saved = { floors: c.floors, people: c.people.length }; this.notice(u.id, '破產保險生效：下一間公司會保留一半的樓層與員工', 'up', { tab: 'company' }); }
       if (!this.studiosOf(u.id).length) u.group = null;
       this.dirty.users.add(u.id);
-      // 看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領
-      const gift = round2(CFG.comeback - this.networth(u.id));
-      if (gift > 0) { this.grant(u, gift); this.credit(u.id, gift, 'comeback', c); }
+      this.comeback(u, c);
       u.aid = Math.min(u.aid, this.networth(u.id)); // 補助賠光了就不用再扣
       this.onUserChange(u.id);
     }
@@ -1064,6 +1084,7 @@ export class Game {
     c.treasury = round2(c.treasury + raised);
     c.tally.raised += raised;
     c.lp = c.mean = Math.log(price);
+    c.tide = c.tideMean = 0;
     c.dayOpen = this.price(c);
     c.report = c.ema * 24;
     c.status = 'listed';
@@ -1117,7 +1138,7 @@ export class Game {
       if (!h) continue;
       this.setHolding(uid, out.id, 0, 0);
       this.user(uid).realized = round2(this.user(uid).realized + h.qty * price - h.cost);
-      this.credit(uid, round2(h.qty * price), 'buyout', out, h.qty, price, { cost: h.cost });
+      this.credit(uid, round2(h.qty * price), 'buyout', out, h.qty, price, { cost: h.cost, bought: h.bought });
     }
     out.status = 'retired';
     this.live.m.delete(out.id);
@@ -1140,7 +1161,8 @@ export class Game {
     need(!banned(this, userId, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
     const qty = int(rawQty, '請輸入股數');
     const price = execPrice(this.price(c), side, qty, this.float(c), this.prior(userId, c.id, side));
-    const gross = round2(price * qty), fee = round2(gross * CFG.fee), realized = u.realized;
+    const gross = round2(price * qty), fee = round2(gross * CFG.fee);
+    let sale: GainView | undefined;
     if (side === 'buy') {
       const { available, cap } = this.buyLimit(userId, c);
       need(qty <= available, `市場上只剩 ${available.toLocaleString('zh-TW')} 股`);
@@ -1150,10 +1172,10 @@ export class Game {
     } else {
       const free = this.holding(userId, c.id).qty - this.lockedQty(userId, c.id);
       need(qty <= free, `可賣的只有 ${free.toLocaleString('zh-TW')} 股`);
-      this.fillSell(userId, c, qty, price, gross - fee);
+      sale = this.fillSell(userId, c, qty, price, gross - fee);
     }
     this.count(userId, 'trade');
-    return { side, qty, price, fee, profit: round2(u.realized - realized), total: round2(side === 'buy' ? gross + fee : gross - fee) };
+    return { side, qty, price, fee, sale, total: round2(side === 'buy' ? gross + fee : gross - fee) };
   }
 
   private fills = new Map<string, { t: number; qty: number }[]>(); // 最近一小時的成交，只用來算滑價
@@ -1169,17 +1191,17 @@ export class Game {
   private fillBuy(userId: number, c: Company, qty: number, price: number, total: number) {
     this.filled(userId, c.id, 'buy', qty);
     const h = this.holding(userId, c.id);
-    this.setHolding(userId, c.id, h.qty + qty, round2(h.cost + total));
+    this.setHolding(userId, c.id, h.qty + qty, round2(h.cost + total), addBuy(h, this.meta.now));
     this.credit(userId, -round2(total), 'buy', c, qty, price);
   }
-  private fillSell(userId: number, c: Company, qty: number, price: number, total: number) {
+  private fillSell(userId: number, c: Company, qty: number, price: number, total: number): GainView {
     this.filled(userId, c.id, 'sell', qty);
     const h = this.holding(userId, c.id), u = this.user(userId);
     const gain = round2(total - (h.cost * qty) / h.qty);
     u.realized = round2(u.realized + gain);
-    u.purse = round2(u.purse + Math.max(0, gain));
-    this.setHolding(userId, c.id, h.qty - qty, round2(h.cost * (1 - qty / h.qty)));
-    this.credit(userId, round2(total), 'sell', c, qty, price, { cost: round2(round2(total) - gain), quote: this.price(c) });
+    this.setHolding(userId, c.id, h.qty - qty, round2(h.cost * (1 - qty / h.qty)), h.bought);
+    this.credit(userId, round2(total), 'sell', c, qty, price, { cost: round2(round2(total) - gain), quote: this.price(c), bought: h.bought });
+    return gainView(this.dirty.ledger.at(-1)!, c.name);
   }
 
   placeOrder(userId: number, companyId: number, side: unknown, rawQty: unknown, rawLimit: unknown) {
@@ -1243,24 +1265,24 @@ export class Game {
         if (o.qty <= cap) this.fillBuy(o.userId, c, o.qty, price, gross + fee);
       } else if (price >= o.limit) {
         this.dropOrder(o);
-        this.fillSell(o.userId, c, o.qty, price, gross - fee);
+        const gain = Math.round(this.fillSell(o.userId, c, o.qty, price, gross - fee).gain!);
+        this.notice(o.userId, `「${c.name}」到價賣出 ${o.qty.toLocaleString('zh-TW')} 股，這筆${gain < 0 ? '賠' : '賺'} ${Math.abs(gain).toLocaleString('zh-TW')}`, gain < 0 ? 'down' : 'up', { tab: 'assets' });
       }
     }
   }
 
-  setHolding(userId: number, companyId: number, qty: number, cost: number) {
+  setHolding(userId: number, companyId: number, qty: number, cost: number, bought: Bought = null) {
     let m = this.holdings.get(userId);
     if (!m) this.holdings.set(userId, (m = new Map()));
-    if (qty > 0) m.set(companyId, { qty, cost });
+    if (qty > 0) m.set(companyId, { qty, cost, bought });
     else m.delete(companyId);
     this.dirty.holdings.add(`${userId}:${companyId}`);
   }
 
-  credit(userId: number, amount: number, kind: LedgerRow['kind'], c: Company | null, qty = 0, price = 0, extra: Pick<LedgerRow, 'cost' | 'quote'> = {}) {
+  credit(userId: number, amount: number, kind: LedgerRow['kind'], c: Company | null, qty = 0, price = 0, extra: Pick<LedgerRow, 'cost' | 'quote' | 'bought'> = {}) {
     const u = this.user(userId);
     u.cash = round2(u.cash + amount);
     if (kind === 'dividend') u.dividends = round2(u.dividends + amount);
-    if (amount > 0 && ['collect', 'dividend', 'bonus', 'sold'].includes(kind)) u.purse = round2(u.purse + amount);
     this.dirty.users.add(userId);
     this.dirty.ledger.push({ userId, t: this.meta.now, kind, amount: round2(amount), companyId: c?.id ?? null, qty, price, ...extra });
     this.onUserChange(userId);
@@ -1290,6 +1312,7 @@ export class Game {
     const offset = (CFG.newsPerHour * MEME_SHARE * (SWAY[0] + SWAY[1] / 2) * dt) / HOUR;
     for (const i of INDUSTRY_IDS) meta.cycles[i] = meta.cycles[i] * keep + INDUSTRIES[i].amp * (spread * rng.normal() - offset * MEME_BIAS[i]);
     const moved = new Map<number, number>(); // 這一步由事件直接推動的漲跌，算大盤時要計入
+    const tides = new Map<number, number>(), wash = (c: Company, move: number) => { c.lp += move; c.tide += move; for (const m of [moved, tides]) m.set(c.id, (m.get(c.id) ?? 0) + move); };
     if (meta.drifts.length) {
       for (const d of meta.drifts) {
         const move = d.perMs * Math.max(0, Math.min(now, d.until) - Math.max(prev, d.from ?? 0));
@@ -1299,18 +1322,21 @@ export class Game {
           const c = this.companies.get(d.id as number);
           if (!c || c.status === 'retired') continue;
           if (d.target === 'company') c.fund *= Math.exp(move);
+          else if (d.target === 'tide') wash(c, move);
           else { c.lp += move; c.hype += move * (d.keep ?? 1); moved.set(c.id, (moved.get(c.id) ?? 0) + move); }
         }
       }
       meta.drifts = meta.drifts.filter((d) => d.until > now);
     }
 
+    if (meta.bull) for (const c of this.companies.values()) if (c.status === 'listed') wash(c, bullPerMs(this, c.industry) * dt);
+
     const bang = settleMega(this);
     if (bang) moved.set(bang.id, (moved.get(bang.id) ?? 0) + bang.move);
 
     const market = CFG.marketVol * root * rng.normal();
     const sector = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, INDUSTRIES[i].vol * 0.5 * root * rng.normal()]));
-    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt);
+    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt), tideKeep = decay(WAVE.fadeH, dt);
     const broke: Company[] = [];
     let capBefore = 0, capAfter = 0;
     for (const c of this.companies.values()) {
@@ -1351,10 +1377,12 @@ export class Game {
       const own = INDUSTRIES[c.industry].vol * 0.8 * root * rng.normal();
       const before = Math.exp(c.lp - (moved.get(c.id) ?? 0));
       c.hype *= hypeKeep;
-      const back = (Math.log(this.fairPrice(c)) + c.hype + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
+      c.tide *= tideKeep;
+      const back = (Math.log(this.fairPrice(c)) + c.hype + c.tide + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
       c.lp += back + tide + own;
-      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { k.event += moved.get(c.id) ?? 0; k.market += tide; k.noise += own; k.value += back; }
+      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { const wave = tides.get(c.id) ?? 0; k.event += (moved.get(c.id) ?? 0) - wave; k.market += tide + wave; k.noise += own; k.value += back; }
       c.mean += (c.lp - c.mean) * settle;
+      c.tideMean += (c.tide - c.tideMean) * settle;
       capBefore += c.shares * before;
       capAfter += c.shares * Math.exp(c.lp);
       for (const res of ['m', 'h'] as const) this.tickCandle(res, c.id, this.price(c), now);
@@ -1379,7 +1407,7 @@ export class Game {
     politicsStep(this);
     delistStep(this, dt);
     megaStep(this);
-    if (now >= meta.nextSwan) this.spawnSwan();
+    waveStep(this, dt);
     if (now >= meta.nextCrisis) this.spawnCrisis();
     if (meta.crises.length) this.settleCrises();
     if (meta.queue.length) {
@@ -1387,7 +1415,9 @@ export class Game {
       if (due.length) meta.queue = meta.queue.filter((q) => q.t > now);
       for (const q of due) {
         const c = q.companyId ? this.companies.get(q.companyId) : null;
-        if (c?.status !== 'retired') this.event(q.kind, q.tone, q.text, c ?? null, { impact: q.impact });
+        if (c?.status === 'retired') continue;
+        this.event(q.kind, q.tone, q.text, c ?? null, { impact: q.impact });
+        if (q.wave) { meta.wave = { id: ++meta.serial, up: q.wave > 0, move: q.wave, at: now, text: q.text }; this.urgent = true; }
       }
     }
     meta.hot = meta.hot.filter((h) => h.until > now);
@@ -1514,27 +1544,6 @@ export class Game {
     }
     meta.hot.push({ id: c.id, from: seen, until: top });
     return { company: c, size, real, peak, top };
-  }
-
-  /** 黑天鵝：全市場重挫，之後一兩天慢慢回穩。 */
-  spawnSwan() {
-    const { rng, meta, pick } = this, now = meta.now, s = pick(SWANS);
-    const warned = rng.uniform() < 0.6, planned = now + (warned ? (40 + 50 * rng.uniform()) * MINUTE : 0), span = (10 + 15 * rng.uniform()) * MINUTE, start = swanStart(this, planned, span);
-    if (warned) this.event('rumor', 'down', s.omen);
-    let before = 0, after = 0;
-    for (const c of this.active()) {
-      if (c.status !== 'listed') continue;
-      const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform()) * (c.kind === 'npc' && styleOf(c.industry) === 'steady' ? 0.5 : 1); // 變動小的比較抗跌
-      meta.drifts.push({ target: 'price', id: c.id, perMs: hit / span, from: start, until: start + span });
-      const value = c.shares * this.price(c);
-      before += value; after += value * Math.exp(hit);
-    }
-    for (const i of INDUSTRY_IDS) meta.drifts.push({ target: 'industry', id: i, perMs: (s.hit[i] * (styleOf(i) === 'steady' ? 0.2 : 0.4)) / span, from: start, until: start + span });
-    meta.queue.push({ t: start + 20_000, kind: 'swan', tone: 'down', text: `黑天鵝・${s.name}：${s.text}`, companyId: null, ...(before && { impact: [onMarket(after / before - 1)] }) });
-    meta.queue.push({ t: start + (18 + 10 * rng.uniform()) * HOUR, kind: 'swan', tone: 'up', text: s.calm, companyId: null });
-    meta.swan = { name: s.name, from: start + 20_000, until: start + 2 * HOUR };
-    meta.nextSwan = start + (CFG.swanMinDays + (CFG.swanMaxDays - CFG.swanMinDays) * rng.uniform()) * DAY;
-    return { swan: s, start, end: start + span };
   }
 
   private spawnNews() {

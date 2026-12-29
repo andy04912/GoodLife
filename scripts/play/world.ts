@@ -7,12 +7,13 @@ import { scryptSync } from 'node:crypto';
 import { DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '../../shared/economy.ts';
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
-import { GameError, broken, makeRng } from '../../server/game.ts';
+import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
 import { delist } from '../../server/delist.ts';
 import { announce } from '../../server/mega.ts';
+import { spawnBull, spawnSwan } from '../../server/waves.ts';
 import { cope, recruit } from '../bot.ts';
 import { TROUBLES, startTrouble } from '../../server/troubles.ts';
 import { Store } from '../../server/store.ts';
@@ -61,7 +62,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const [a, b, c] = vets.map((n) => [...g.users.values()].find((u) => u.name === n)!), [fa, fb, fc] = [a, b, c].map((u) => g.studioOf(u!.id)!);
   for (const f of [...g.companies.values()].filter((x) => x.kind === 'studio' && x.status === 'private')) { f.floors = Math.max(5, f.floors); g.at(f.id, () => g.ipo(f.ownerId!, 0.3)); }
   for (const f of g.companies.values()) if (f.kind === 'studio') f.listedAt = Math.min(f.listedAt, g.meta.now - 9 * DAY); // 剛上市的不能打，測試時全部算上市很久了
-  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
+  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; f.trouble = null; f.nextTrouble = Infinity; f.due = 0; }
   startTrouble(g, fa!, TROUBLES.findIndex((t) => t.title === '勞檢員來了')); fa!.nextTrouble = Infinity;
   fb!.founderShares = Math.floor(fb!.shares * 0.44);
@@ -77,7 +78,13 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   for (const p of g.meta.pros) if (p.owner === a!.id && p.talent === 'talker') pros.leave(g, p, false);
   g.meta.pros.find((p) => p.talent === 'talker' && p.owner === null && p.at === null)!.eye = { user: a!.id, until: g.meta.now + 6 * HOUR };
   stage('gossip', { owner: a!.id, at: null, pay: 4, loy: 60, term: g.meta.now + 5 * DAY, idle: g.meta.now - 19 * HOUR }); // 簽了約，在家等座位
-  g.meta.pros.push({ ...structuredClone(g.meta.pros.find((p) => p.talent === 'gossip' && p.owner === a!.id)!), id: ++g.meta.serial, owner: b!.id, at: fb!.id, loy: 45, idle: 0 }); // 小魚也有一位一樣的，主角只能挑撥
+  g.meta.pros.push({ ...structuredClone(g.meta.pros.find((p) => p.talent === 'gossip' && p.owner === a!.id)!), id: ++g.meta.serial, owner: b!.id, at: fb!.id, loy: 45, idle: 0 }); // 小魚也有一位一樣的
+  // 名字一樣的人才：主角已經有兩位電話殺手，人才池裡有好幾位正在找工作，小魚那裡也有兩位；星數、薪水都不同
+  const phone = g.meta.pros.find((p) => p.talent === 'gossip' && p.owner === a!.id)!, more = (o: Partial<pros.Pro>) => g.meta.pros.push({ ...structuredClone(phone), talent: 'phone', id: ++g.meta.serial, owner: null, at: null, idle: 0, term: 0, no: {}, ...o });
+  g.meta.pros = g.meta.pros.filter((p) => p.talent !== 'phone');
+  for (const [xp, pay] of [[110, 14], [30, 11]] as const) more({ xp, pay, owner: a!.id, at: fa!.id, loy: 60, term: g.meta.now + 6 * DAY });
+  for (const [xp, mood] of [[0, 1.02], [30, 1.1], [110, 1.2], [280, 1.3], [0, 1.33]] as const) more({ xp, mood, free: g.meta.now });
+  for (const [xp, pay] of [[280, 24], [30, 9]] as const) more({ xp, pay, owner: b!.id, at: fb!.id, loy: 65, term: g.meta.now + 4 * DAY });
   // 離職：兩名員工想走（一個留得住、一個留不住），一位人才很想走
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));
@@ -92,9 +99,21 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
+  // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
+  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null });
+  if (process.env.WAVE) {
+    g.meta.mega = null;
+    g.meta.drifts = []; g.meta.queue = [];
+    const from = g.meta.now, r = (process.env.WAVE === 'bull' ? spawnBull : spawnSwan)(g), start = Math.max(from, Date.now()), wait = Number(process.env.WAIT ?? 40) * 1000, late = start + wait - r.end; // 壓縮到 WAIT 秒內漲完或跌完，然後發布
+    for (const d of g.meta.drifts) { d.perMs *= (d.until - d.from!) / wait; d.from = start; d.until = start + wait; }
+    for (const q of g.meta.queue) q.t += late;
+    for (const x of [g.meta.swan, g.meta.bull]) if (x) x.from += late;
+    for (const f of g.active()) f.dayOpen = g.price(f); // 今天的漲跌從現在算起，看得出是不是全部一起動
+    g.meta.index.open = g.meta.index.v;
+  }
   // 已實現損益：賺一筆、賠一筆（賣很多，有大量交易費）、一筆舊紀錄推不出成本
   const held = g.active().filter((f) => f.kind === 'npc' && f.id !== mega.companyId).slice(-3);
-  for (const [i, f] of held.entries()) { const qty = [800, Math.floor(g.float(f) * 0.04), 200][i]!; g.setHolding(a!.id, f.id, qty, Math.round(qty * g.price(f) * [0.8, 1.15, 1][i]!)); attempt(() => g.trade(a!.id, f.id, 'sell', Math.ceil(qty / 2))); if (i === 2) { const r = g.dirty.ledger.at(-1)!; r.cost = null; delete r.quote; } }
+  for (const [i, f] of held.entries()) { const qty = [800, Math.floor(g.float(f) * 0.04), 200][i]!; g.setHolding(a!.id, f.id, qty, Math.round(qty * g.price(f) * [0.8, 1.15, 1][i]!), [[g.meta.now - 50 * HOUR, g.meta.now - 3 * HOUR], [g.meta.now - 20 * HOUR, g.meta.now - 20 * HOUR], null][i] as Bought); attempt(() => g.trade(a!.id, f.id, 'sell', Math.ceil(qty / 2))); if (i === 2) { const r = g.dirty.ledger.at(-1)!; r.cost = null; delete r.quote; } }
   g.credit(a!.id, 126.4, 'dividend', held[0]!, 400); g.credit(a!.id, 3.27, 'dividend', held[2]!, 100);
   await store.commit(g, [], true);
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);

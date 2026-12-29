@@ -8,7 +8,7 @@ const base = `http://127.0.0.1:${process.argv[2]}`, b = await chromium.launch({ 
 const c = await b.newContext({ locale: 'zh-TW', timezoneId: 'Asia/Taipei', viewport: { width: 1440, height: 900 } });
 await c.addInitScript(() => {
   if (!location.host) return;
-  localStorage.setItem('low', '1'); localStorage.setItem('beta', '1:null');
+  localStorage.setItem('low', '1');
   const bin = (k) => Uint8Array.from(atob(k.replaceAll('-', '+').replaceAll('_', '/')), (x) => x.charCodeAt(0)).buffer, old = localStorage.getItem('fake'), pub = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
   const make = (key) => ({ endpoint: 'https://fcm.googleapis.com/send/fake', options: { applicationServerKey: bin(key) }, getKey: (k) => (k === 'auth' ? new Uint8Array(16).buffer : bin(pub)), unsubscribe: async () => { sub = null; localStorage.removeItem('fake'); } });
   let sub = old && make(old);
@@ -22,7 +22,7 @@ p.on('pageerror', (e) => errs.push(String(e)));
 p.on('request', (r) => { if (/push\/|logout/.test(r.url())) sent.push([r.url().split('/api/')[1], r.postDataJSON()]); });
 const login = async (hash = '') => { await p.goto(base + hash); await p.waitForSelector('.auth, .panel nav'); if (await p.locator('.auth').count()) { await p.fill('[name=name]', '阿德'); await p.fill('[name=password]', 'password-1'); await p.click('.auth .cta'); } await p.waitForSelector('.panel nav'); await p.waitForTimeout(800); if (await p.locator('.away').count()) await p.click('.away .endbar .cta'); for (let i = 0; i < 4 && (await p.locator('.modal').count()); i++) { await p.locator('.modal .cta').last().click(); await p.waitForTimeout(300); } };
 await login();
-const row = p.locator('.toggle:has-text("大事件通知")'), box = row.locator('input'), log = () => p.click('.panel nav button:nth-child(7)'), shown = () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, icon: n.icon, data: n.data }))), { mega } = await p.evaluate(() => fetch('/api/market').then((r) => r.json()));
+const row = p.locator('.toggle:has-text("大事件通知")'), box = row.locator('input'), log = async () => { if (!await p.locator('.prefs').count()) await p.click('.gearbtn:visible'); }, shown = () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, icon: n.icon, data: n.data }))), { mega } = await p.evaluate(() => fetch('/api/market').then((r) => r.json()));
 await log(); assert.equal(await box.isChecked(), false); assert.equal(await p.evaluate(() => asked), 0, '沒點之前不能要權限'); console.log('✔ 預設關閉，不會自己要權限');
 await c.grantPermissions(['notifications']); await box.click(); await p.waitForFunction(() => localStorage.getItem('push') === '1'); assert.equal(await p.evaluate(() => asked), 1); assert.equal(await box.isChecked(), true); assert.equal(sent.at(-1)[0], 'push/on'); console.log('✔ 點了才要權限，伺服器收下訂閱');
 
@@ -35,8 +35,8 @@ await p.evaluate(() => localStorage.setItem('fake', 'BP4z9KsN6nGRTbVYI_c7VJSPQTB
 
 await p.goto('about:blank'); await login(`/#stock=${mega.companyId}`); await p.waitForSelector('.card:has-text("大事件倒數")'); assert.ok(!(await p.evaluate(() => location.hash))); await p.click('.panel nav button:nth-child(1)');
 await p.evaluate((stock) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { stock } })), mega.companyId); await p.waitForSelector('.card:has-text("大事件倒數")'); console.log('✔ 點通知會打開那檔股票，遊戲開著或沒開都一樣');
-await log(); await p.locator('.toggle:has-text("記事本外觀") input').click(); await p.waitForTimeout(500); assert.equal(sent.at(-1)[1].note, true); await p.locator('.toggle:has-text("公告通知")').waitFor(); await p.locator('.toggle:has-text("記事本外觀") input').click(); await p.waitForTimeout(500); assert.equal(sent.at(-1)[1].note, false); console.log('✔ 換外觀時，通知的寫法跟著換');
+await log(); await p.locator('.toggle:has-text("記事本外觀") input').click(); await p.waitForTimeout(500); assert.equal(sent.at(-1)[1].note, true); await p.locator('.modal [data-go]').last().click(); await p.locator('.toggle:has-text("公告通知")').waitFor(); await p.locator('.toggle:has-text("記事本外觀") input').click(); await p.waitForTimeout(500); assert.equal(sent.at(-1)[1].note, false); console.log('✔ 換外觀時，通知的寫法跟著換');
 await box.click(); await p.waitForFunction(() => !localStorage.getItem('fake')); assert.equal(sent.at(-1)[0], 'push/off'); assert.equal(await box.isChecked(), false);
-await box.click(); await p.waitForFunction(() => localStorage.getItem('push') === '1'); await p.click('button:has-text("登出")'); await p.waitForSelector('.auth'); assert.match(sent.at(-1)[1].endpoint, /fake/); console.log('✔ 可以關掉；登出後這台裝置不再收到');
+await box.click(); await p.waitForFunction(() => localStorage.getItem('push') === '1'); await p.click('.prefs button:has-text("登出")'); await p.waitForSelector('.auth'); assert.match(sent.at(-1)[1].endpoint, /fake/); console.log('✔ 可以關掉；登出後這台裝置不再收到');
 assert.deepEqual(errs, []);
 await b.close();

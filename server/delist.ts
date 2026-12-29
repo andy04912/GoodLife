@@ -94,17 +94,17 @@ export function delist(g: Game, c: Company) {
     const u = g.user(uid), got = round2(h.qty * price);
     g.setHolding(uid, c.id, 0, 0);
     u.realized = round2(u.realized + got - h.cost);
-    g.credit(uid, got, 'buyout', c, h.qty, price, { cost: h.cost });
+    g.credit(uid, got, 'buyout', c, h.qty, price, { cost: h.cost, bought: h.bought });
     g.notice(uid, `「${c.name}」下市了，你的 ${h.qty.toLocaleString('zh-TW')} 股換回 ${money(got)}`, null, { tab: 'assets' });
   }
   breakPacts(g, c);
   const { meta } = g;
   meta.claims = meta.claims.filter((k) => k.companyId !== c.id);
   meta.hot = meta.hot.filter((h) => h.id !== c.id);
-  meta.drifts = meta.drifts.filter((d) => d.target !== 'price' || d.id !== c.id);
+  meta.drifts = meta.drifts.filter((d) => (d.target !== 'price' && d.target !== 'tide') || d.id !== c.id);
   for (const a of meta.ads) if (a.target === c.id) a.faded = true; // 沒有股價了，之後再上市不要受影響
   g.live.m.delete(c.id); g.live.h.delete(c.id);
-  Object.assign(c, { status: 'private', shares: 0, founderShares: 0, hype: 0, forSale: false, crown: false, warnUntil: 0, trust: 0, fansUntil: 0, callUntil: 0, relistAt: meta.now + DOOM.relistMs, wind: { until: meta.now + DOOM.windMs, base, owe: base, value } });
+  Object.assign(c, { status: 'private', shares: 0, founderShares: 0, hype: 0, tide: 0, tideMean: 0, forSale: false, crown: false, warnUntil: 0, trust: 0, fansUntil: 0, callUntil: 0, relistAt: meta.now + DOOM.relistMs, wind: { until: meta.now + DOOM.windMs, base, owe: base, value } });
   g.event('retire', 'down', `「${c.name}」被打到下市！股東要求退錢，${DOOM.windMs / HOUR} 小時內還不出來就會倒閉`, c);
   g.notice(c.ownerId!, `「${c.name}」下市了。${DOOM.windMs / HOUR} 小時內要還股東 ${money(base)}，還不出來就會倒閉`, 'down', { tab: 'company', firm: c.id });
   g.touchCompany(c);

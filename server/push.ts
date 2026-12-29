@@ -1,7 +1,7 @@
-// 手機與電腦的推播通知（Web Push）：沒開遊戲也收得到大事件。加密照 RFC 8291，身分驗證照 RFC 8292，不用額外套件。
+// 手機與電腦的推播通知（Web Push）：沒開遊戲也收得到大事件、黑天鵝與牛市。加密照 RFC 8291，身分驗證照 RFC 8292，不用額外套件。
 // 金鑰第一次用到時自動產生並存在資料庫，不用設定環境變數，也不會出現在存放庫裡。推播失敗只留紀錄，不影響遊戲。
 import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type webcrypto } from 'node:crypto';
-import { HOUR, megaMove, megaPitch, signedPct } from '../shared/economy.ts';
+import { HOUR, megaMove, megaPitch, round2, signedPct } from '../shared/economy.ts';
 import type { Db } from './db.ts';
 import { GameError, type Game } from './game.ts';
 import { clock } from './mega.ts';
@@ -12,7 +12,7 @@ const HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-
 
 export interface Target { endpoint: string; p256dh: string; auth: string }
 interface Sub extends Target { userId: number; note: boolean }
-export interface Notice { title: string; body: string; id: number; note: boolean }
+export interface Notice { title: string; body: string; id: number; note: boolean; tag?: 'wave' } // id：哪一檔股票，0＝全部；tag：同一種的新通知蓋掉舊的
 export type Post = (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array<ArrayBuffer>; redirect: 'error'; signal: AbortSignal }) => Promise<{ status: number }>;
 
 const raw = (s: string) => Buffer.from(s, 'base64url'), b64 = (b: Uint8Array) => Buffer.from(b).toString('base64url');
@@ -70,7 +70,7 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
   }
 
   /** 送給一群裝置；ttl 是送不到時對方主機最多保留幾秒，過了就不用送了。 */
-  async function send(subs: Sub[], say: (s: Sub) => Notice, ttl: number) {
+  async function send(subs: Sub[], say: (s: Sub) => Notice, ttl: number, topic = 'mega') {
     if (!subs.length) return;
     const pass = await passes(new Set(subs.map((s) => new URL(s.endpoint).origin)));
     const one = async (s: Sub) => {
@@ -78,7 +78,7 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
       try {
         const { status } = await post(s.endpoint, {
           method: 'POST', body: new Uint8Array(seal(JSON.stringify(say(s)), s)), redirect: 'error', signal: AbortSignal.timeout(10_000),
-          headers: { Authorization: pass.get(host)!, 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', TTL: String(ttl), Urgency: 'high', Topic: 'mega' },
+          headers: { Authorization: pass.get(host)!, 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', TTL: String(ttl), Urgency: 'high', Topic: topic },
         });
         if (status === 404 || status === 410) await db.query('DELETE FROM push WHERE endpoint = $1', [s.endpoint]); // 對方已經關掉通知或移除 App
         else if (status >= 300) console.error(`推播被 ${host} 拒絕：${status}`);
@@ -90,10 +90,15 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
 
   /** 每秒看一次有沒有新的大事件：預告推給所有開通知的人，揭曉只推給有持股的人。 */
   function watch(game: Game) {
-    let told = game.meta.mega?.id ?? 0, shown = game.meta.megaDone?.id ?? 0;
+    let told = game.meta.mega?.id ?? 0, shown = game.meta.megaDone?.id ?? 0, waved = game.meta.wave?.id ?? 0;
     return async () => {
-      const { mega, megaDone: done, now } = game.meta;
+      const { mega, megaDone: done, wave, now } = game.meta;
       try {
+        if (wave && wave.id !== waved) {
+          waved = wave.id;
+          const [title, body = ''] = wave.text.split('：'), move = `大盤約 ${signedPct(round2(wave.move))}`;
+          if (!quiet(now)) await send(await rows(), (s) => s.note ? { title: '工作紀錄', body: '有一則新公告', id: 0, note: true, tag: 'wave' } : { title: body ? `${title}，${move}` : move, body: body || title!, id: 0, note: false, tag: 'wave' }, 3600, 'wave');
+        }
         if (mega && mega.id !== told) {
           told = mega.id;
           const secs = Math.round((mega.at - now) / 1000);

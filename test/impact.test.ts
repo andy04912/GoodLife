@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { HOUR, INDUSTRIES, INDUSTRY_IDS, signedPct } from '../shared/economy.ts';
 import { MEDIA } from '../shared/arena.ts';
 import { Game, makeRng, type Company, type GameEvent } from '../server/game.ts';
+import { spawnSwan } from '../server/waves.ts';
 import { audit, buyAd } from '../server/politics.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4), MINUTE = 60_000;
@@ -18,7 +19,7 @@ const num = (t: string) => Number(/([+−])([\d.]+)%/.exec(t)!.slice(1).join('')
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.0051, `${what}：寫 ${a}，實際 ${b}`);
 function firm(g: Game, name: string): { id: number; c: Company } {
   const u = g.addUser(`老闆${name}`), c = g.found(u.id, name, 'food');
-  c.floors = 5; g.ipo(u.id, 0.2); c.listedAt = 0; u.createdAt = 0; u.cash = u.purse = 1e7; u.favor = 50; u.capital = 1e7;
+  c.floors = 5; g.ipo(u.id, 0.2); c.listedAt = 0; u.createdAt = 0; u.cash = 1e7; u.favor = 50; u.capital = 1e7;
   return { id: u.id, c };
 }
 
@@ -54,7 +55,7 @@ test('財務危機每次都寫同一個範圍，看不出會跌到哪裡、會�
 });
 
 test('黑天鵝寫大盤跌多少；凶兆不寫', () => {
-  for (let seed = 1; seed < 9; seed++) { const { g, news } = world(seed); news.length = 0; g.spawnSwan(); const [down, calm] = g.meta.queue.filter((q) => q.kind === 'swan'); assert.match(down!.impact![0]!.text, /^大盤約 −\d+%$/); assert.equal(calm!.impact, undefined); for (const e of news) assert.equal(e.impact, undefined, e.text); }
+  for (let seed = 1; seed < 9; seed++) { const { g, news } = world(seed); news.length = 0; spawnSwan(g); const [down, ...more] = g.meta.queue.filter((q) => q.kind === 'swan'); assert.match(down!.impact![0]!.text, /^大盤約 −\d+%$/); assert.equal(more.length, 0, '反彈還是餘震，到時候才決定'); for (const e of news) assert.equal(e.impact, undefined, e.text); }
 });
 
 test('買新聞：沒被抓到只寫股價，被抓到寫出兩家公司；國稅局寫股價和營收', () => {

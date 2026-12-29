@@ -53,10 +53,10 @@ for (const p of plans.filter((x) => x.name.includes(only))) {
     const g = new Game(makeRng(900 + r)); g.seed(Date.UTC(2026, 11, 28), 2 * HOUR);
     const t0 = g.meta.now, us = Array.from({ length: 5 }, (_, i) => { const u = g.addUser(`玩家${i}`); g.found(u.id, `公司${i}`, (['food', 'farm', 'tech', 'energy', 'ship'] as const)[(i + r) % 5]!); return u; }), v = us[0]!, gang = us.slice(1, 1 + p.foes);
     for (let h = 0; h < WARM * 24; h += 6) { for (const u of us) run(g, u, h); g.advance(t0 + (h + 6) * HOUR, 5 * 60_000); }
-    const c = g.studioOf(v.id)!, t1 = g.meta.now, seen = { warn: 0, out: 0, bust: 0 }, before = gang.reduce((n, u) => n + u.purse, 0); let earned = 0;
+    const c = g.studioOf(v.id)!, t1 = g.meta.now, seen = { warn: 0, out: 0, bust: 0 };
+    g.dirty.ledger.length = 0;
     for (let h = 0; h < WAR * 24 && !seen.bust; h += 2) {
-      const purse = () => gang.reduce((n, u) => n + u.purse, 0);
-      for (const u of us) if (u !== v) { const a = purse(); run(g, u, h); earned += Math.max(0, purse() - a); }
+      for (const u of us) if (u !== v) run(g, u, h);
       if (p.def === 'fight' ? h % 8 === 0 : p.def === 'auto' && h % 24 === 0) { if (p.def === 'fight') g.at(c.id, () => defend(g, v, c)); if (c.wind) attempt(() => g.collectAll(v.id)); else run(g, v, 0, p.def === 'fight' && c.trust < 50); if (p.def === 'fight') g.at(c.id, () => defend(g, v, c)); }
       gang.forEach((u, i) => { if ((h + 2 * i) % p.every === 0) strike(g, u, c, p.style); });
       g.advance(t1 + (h + 2) * HOUR, 5 * 60_000);
@@ -65,7 +65,7 @@ for (const p of plans.filter((x) => x.name.includes(only))) {
     }
     for (const k of ['warn', 'out', 'bust'] as const) if (seen[k]) days[k].push(seen[k]);
     if (!seen.bust) alive++;
-    spent.push(before + earned - gang.reduce((n, u) => n + u.purse, 0));
+    spent.push(-g.dirty.ledger.reduce((n, r) => n + (['ad', 'donate', 'battle'].includes(r.kind) && gang.some((u) => u.id === r.userId) ? r.amount : 0), 0));
   }
   const mid = (a: number[]) => (a.length ? `${a.length}/${rounds}（第 ${[...a].sort((x, y) => x - y)[a.length >> 1]!.toFixed(1)} 天）` : `0/${rounds}`);
   console.log(`${p.name.padEnd(14, '　')} 警告 ${mid(days.warn)}｜下市 ${mid(days.out)}｜倒閉 ${mid(days.bust)}｜活著 ${alive}｜合計花費約 ${Math.round(spent.reduce((a, b) => a + b, 0) / rounds / 1e4)} 萬`);

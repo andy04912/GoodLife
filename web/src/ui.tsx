@@ -5,7 +5,7 @@ import { calm } from './effects.ts';
 import { ask, type Ask } from './Modal.tsx';
 import { arrow, int, pct, tone, type Tab } from './store.ts';
 
-type IconName = DeptId | Tab | 'shield' | 'press' | 'gov' | 'pact' | 'fight' | 'lock';
+type IconName = DeptId | Tab | 'shield' | 'press' | 'gov' | 'pact' | 'fight' | 'lock' | 'gear';
 const PATHS: Record<IconName, string> = {
   bank: 'M4 9l8-5 8 5M5 9h14M6.5 9v8M10 9v8M14 9v8M17.5 9v8M4 19.5h16',
   found: 'M12 5v14M5 12h14',
@@ -16,6 +16,7 @@ const PATHS: Record<IconName, string> = {
   pact: 'M9.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM14.500 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z',
   fight: 'M4.500 4.500l10 10M19.500 4.500l-10 10M7 13.500l3.500 3.500M17 13.500L13.500 17M4.500 19.500l3-3M19.500 19.500l-3-3',
   lock: 'M7 11V8a5 5 0 0 1 10 0v3M5.500 11h13v9h-13z',
+  gear: 'M10.2 5.6L10.5 3.2L13.5 3.2L13.8 5.6L15.3 6.3L17.1 4.7L19.3 6.9L17.7 8.7L18.4 10.2L20.8 10.5L20.8 13.5L18.4 13.8L17.7 15.3L19.3 17.1L17.1 19.3L15.3 17.7L13.8 18.4L13.5 20.8L10.5 20.8L10.2 18.4L8.7 17.7L6.9 19.3L4.7 17.1L6.3 15.3L5.6 13.8L3.2 13.5L3.2 10.5L5.6 10.2L6.3 8.7L4.7 6.9L6.9 4.7L8.7 6.3zM12 9.2a2.8 2.8 0 1 0 0 5.600 2.8 2.8 0 0 0 0-5.600z',
   sales: 'M4 19h16M6 15l4-5 4 3 5-8M19 9V5h-4',
   rd: 'M9.500 3.500h5M10.500 3.500v6L5.500 18c-.600 1.200.200 2.500 1.500 2.500h10c1.300 0 2.100-1.300 1.500-2.500l-5-8.500v-6M8 15h8',
   mkt: 'M4 10v4h3l8 4.500v-13L7 10zM18 9.500a3.500 3.500 0 0 1 0 5M8 14.500l1.500 5',
@@ -30,6 +31,8 @@ const PATHS: Record<IconName, string> = {
   log: 'M6 4h12v16H6zM9 8.500h6M9 12h6M9 15.500h4',
 };
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
+/** 資料視窗裡的一列：圖示、名稱、說明，右邊放按鈕。 */
+export const Line = ({ icon, name, note, children }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: ReactNode; children: ReactNode }) => <li><span className="lineicon"><Icon name={icon} /></span><span><b>{name}</b><small>{note}</small></span>{children}</li>;
 
 export const Delta = ({ x }: { x: number }) => <span className={`delta ${tone(x)}`}>{arrow(x)} {pct(Math.abs(x)).replace('+', '')}</span>;
 

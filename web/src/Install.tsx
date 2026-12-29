@@ -27,10 +27,10 @@ export const teach = () => openModal({
   ),
 });
 
-export function InstallButton() {
+export function InstallButton({ arrow }: { arrow?: boolean }) {
   const event = useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => ready);
   if (installed || (!event && !apple)) return null;
-  return <button type="button" className="link" onClick={() => void (event ? event.prompt().then(() => update(null)) : teach())}>安裝到主畫面</button>;
+  return <button type="button" className={arrow ? undefined : 'link'} onClick={() => void (event ? event.prompt().then(() => update(null)) : teach())}>安裝到主畫面{arrow && <em>›</em>}</button>;
 }
 
 /** 註冊背景服務：可以安裝、連不上時有說明頁。開發時不用，免得看到舊畫面。 */

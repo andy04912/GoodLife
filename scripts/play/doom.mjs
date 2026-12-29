@@ -5,7 +5,7 @@ const b = await chromium.launch({ args: ['--disable-3d-apis'] }); let bad = 0;
 const fail = (t) => { bad++; console.log('✖', t); };
 async function play(name, f) {
   const c = await b.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2, locale: 'zh-TW', timezoneId: 'Asia/Taipei', colorScheme: mode === 'dark' ? 'dark' : 'light' }), p = await c.newPage();
-  await c.addInitScript((n) => { localStorage.setItem('beta', '1:null'); localStorage.setItem('low', '1'); if (n) localStorage.setItem('skin', 'note'); }, note);
+  await c.addInitScript((n) => { localStorage.setItem('low', '1'); if (n) localStorage.setItem('skin', 'note'); }, note);
   p.setDefaultTimeout(8000); p.on('pageerror', (e) => fail(`程式錯誤 ${e}`));
   const shot = async (t, el) => { await p.waitForTimeout(500); const cut = await p.evaluate(() => [...document.querySelectorAll('.rescue *, .doomed *, .strike *, .alarm, .modal *')].filter((e) => e.getClientRects().length && !e.children.length && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').map((e) => e.textContent)); const wide = await p.evaluate(() => [...document.querySelectorAll('.modal, .modal *, .rescue *, .strike *')].filter((e) => { const m = e.closest('.modal, .card').getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width && (r.right > m.right + 1 || r.right > innerWidth + 1); }).map((e) => e.textContent.slice(0, 20))); if (wide.length) fail(`${t} 超出：${wide.slice(0, 4)}`); if (cut.length) fail(`${t} 字被切：${cut}`); await (el ? p.locator(el).first() : p).screenshot({ path: `${D}/${mode}-${t}.png` }); };
   const x = { p, shot, me: () => p.evaluate(() => fetch('/api/me').then((r) => r.json())), tab: (n) => p.click(`.panel nav button:nth-child(${n})`), until: async (f, what) => { for (let i = 0; i < 40; i++) { if (f(await x.me())) return; await p.waitForTimeout(200); } throw new Error(`等不到：${what}`); }, ok: async () => { while (await p.locator('dialog.modal[open]').count()) { await p.locator('dialog.modal[open] .acts .cta').last().click(); await p.waitForTimeout(250); } } };
@@ -26,6 +26,6 @@ await play('阿德', async ({ p, shot, me, tab, until, ok }) => {
 await play('小魚', async ({ p, shot, me, tab, until, ok }) => {
   await tab(1); await p.waitForSelector('.rescue.danger'); await shot('要還債'); const a = (await me()).studios[0].wind.owe;
   await p.click('.rescue .cta'); await p.waitForSelector('.modal .acts'); await shot('確認還錢'); await p.click('.modal .acts .cta:last-child'); await until((m) => m.studios[0].wind.owe < a, '還錢'); await ok(); await shot('還了一部分');
-  await p.click('.seg button:has-text("加蓋與募資")'); await p.waitForSelector('text=先還清股東的錢'); await tab(7); await shot('快報'); await p.click('.helpbtn:visible'); await p.click('summary:has-text("把對手打到倒閉")'); await shot('說明');
+  await p.click('.seg button:has-text("加蓋與募資")'); await p.waitForSelector('text=先還清股東的錢'); await tab(7); await shot('快報'); await p.click('.gearbtn:visible'); await p.click('.prefs button:has-text("玩法說明")'); await p.click('summary:has-text("把對手打到倒閉")'); await shot('說明');
 });
 console.log(bad ? `${bad} 個問題` : `下市畫面（${mode}）沒有問題`); await b.close(); process.exit(bad ? 1 : 0);

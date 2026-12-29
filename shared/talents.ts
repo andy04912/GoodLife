@@ -57,14 +57,18 @@ export const TALENTS: Talent[] = [
 ];
 export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 
-export interface Member { id: string; star: number; pay?: number } // pay：每小時薪水，沒寫就是底薪
+export interface Member { id: string; star: number; pay?: number; pro?: number } // id：哪一種人才；pay：每小時薪水，沒寫就是底薪；pro：是城市裡的哪一位，同一種人才可以有好幾位，要靠它分辨
 export const basePay = (id: string) => RARITY[talentById.get(id)!.rarity].pay;
 export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].power * (1 + STAR.power * (m.star - 1));
 /** 給玩家看的戰力：一般員工是 100，越高越強。 */
 export const might = (m: Member) => Math.round(talentPower(m) * 100);
 export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + STAR.skill * (m.star - 1));
-/** 團隊裡某種技能的總和。 */
-export const skillSum = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);
+/** 同一種技能全部加起來最多到多少：人才可以一直疊同一位，沒有上限的話會只剩一種玩法。 */
+export const SKILL_CAP: Record<SkillKind, number> = { revenue: 0.5, train: 0.5, hire: 0.5, market: 0.5, luck: 0.2, build: 0.5, pay: 0.5, auto: 2 }; // auto：每 1 是代收多收 10%
+/** 團隊裡某種技能的總和，還沒套上限。 */
+export const skillRaw = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);
+/** 團隊裡某種技能真正有用的總和，最多到上限。 */
+export const skillSum = (team: Member[], kind: SkillKind) => Math.min(SKILL_CAP[kind], skillRaw(team, kind));
 
 export const skillText = (m: Member) => {
   const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), p = `${Math.round(v * 100)}%`;
@@ -73,7 +77,9 @@ export const skillText = (m: Member) => {
 
 // ───────── 一般員工 ─────────
 
-export interface Person { id: number; d: DeptId; up?: number } // up：慰留時多加的薪水（每小時）
+export interface Person { id: number; d: DeptId; up?: number; bonus?: Bonus } // up：慰留時多加的薪水（每小時）
+/** 上次領獎金的時間，以及這段時間想離職的機率少幾成。 */
+export interface Bonus { at: number; calm: number }
 const NAMES = ['阿明', '小雯', '阿宏', '佩佩', '大頭', '小安', '阿哲', '婷婷', '阿賢', '小米', '阿國', '莉莉', '阿凱', '小玲', '阿德', '圓圓', '阿信', '小魚', '阿豪', '靜靜', '阿水', '小花', '阿忠', '妮妮', '阿勇', '小芳', '阿義', '安安', '阿福', '小桃', '阿龍', '珊珊', '阿吉', '小慧', '阿昌', '真真', '阿文', '小虎', '阿源', '蓉蓉'];
 const QUIRKS = [
   '專長是準時下班', '每天帶便當，每天忘記吃', '會用三種語言說「我再看看」', '桌上有七個沒洗的杯子', '影印機只聽他的話', '對空調溫度非常堅持', '會議中負責點頭', '抽屜裡什麼零食都有', '記得每個人的生日，除了主管的',

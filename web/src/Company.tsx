@@ -12,6 +12,7 @@ import { Todos } from './Decide.tsx';
 import { Rescue } from './Doom.tsx';
 import { Safety, Switcher, explain } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
+import { BonusCard } from './Bonus.tsx';
 import { ask, report } from './Modal.tsx';
 import { Bar, Brand } from './Pool.tsx';
 import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
@@ -92,6 +93,7 @@ export function CompanyTab() {
       <Brand s={s} />
       <WorkHours s={s} />
       <Wages s={s} />
+      <BonusCard s={s} />
       {calmDown && <Safety s={s} />}
       <HarvestBar s={s} />
     </div>
@@ -169,7 +171,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
       {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
       {open && (
         <div className="more"><p>{DEPTS[d].about}。{size > 0 ? '點員工可以調職或請他離職。' : ''}</p>
-          <div className="deck mini">{stars.map((m) => <TalentCard key={m.id} id={m.id} star={m.star} onClick={() => { const p = get().me!.mates.find((x) => x.talent === m.id); if (p) set({ card: { pro: p.id } }); }} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
+          <div className="deck mini">{stars.map((m) => <TalentCard key={m.pro} id={m.id} star={m.star} onClick={() => { const p = get().me!.mates.find((x) => x.id === m.pro); if (p) set({ card: { pro: p.id } }); }} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
       )}
     </li>
   );

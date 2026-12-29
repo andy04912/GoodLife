@@ -55,7 +55,7 @@ export interface PactView { id: number; name: string; logo: Logo; boss: string; 
 /** 權謀頁的公開與個人資料。 */
 export interface ArenaView {
   gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; room: number; donors: { name: string; party: PartyId; amount: number }[] };
-  battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; mySpend: number; room: { atk: number; def: number } }[];
+  battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; noPay: string | null; mySpend: number; room: { atk: number; def: number } }[];
   claims: { companyId: number; company: string; from: string; qty: number; cost: number; until: number }[];
   traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息
   sales: { companyId: number; price: number }[];
@@ -64,8 +64,11 @@ export interface ArenaView {
 export interface MegaView { id: number; companyId: number; name: string; up: boolean; size: number; at: number; text: string }
 /** 剛揭曉的大事件。hit：有沒有照預告走；move：股價實際變動幾成。 */
 export interface MegaDone extends MegaView { hit: boolean; move: number; from: number; to: number }
-/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝、大事件 */
-export interface Mood { hot: number[]; crises: number[]; swan: string | null; mega: MegaView | null; megaDone: MegaDone | null }
+
+/** 剛發布的黑天鵝或牛市快報。move：大盤已經動了幾成。 */
+export interface WaveView { id: number; up: boolean; move: number; at: number; text: string }
+/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝與牛市、大事件 */
+export interface Mood { hot: number[]; crises: number[]; swan: string | null; bull: string | null; wave: WaveView | null; mega: MegaView | null; megaDone: MegaDone | null }
 export interface OfferView {
   title: string;
   text: string;
@@ -81,13 +84,13 @@ export interface HandleResult { win: boolean; text: string; effects: Effect[] }
 export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number; foe?: boolean }
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
 export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
-/** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他；twin：你已經有同一位人才，請不了他，只能挑撥；stirHit：挑撥會讓他的公司掉多少市場信心，已經下市的是多還多少錢。 */
+/** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他；full：你一樣的人才已經到上限，請不了他，只能挑撥；stirHit：挑撥會讓他的公司掉多少市場信心，已經下市的是多還多少錢。 */
 export interface ProView {
   id: number; talent: string; star: number; status: 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest'; care: 'pay' | 'brand' | 'rest'; mine: boolean;
   company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
-  fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; stir: number; stirHit: { trust: number; owe: number } | null; twin: boolean; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
+  fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; stir: number; stirHit: { trust: number; owe: number } | null; full: boolean; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
   contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null; back: number }[] } | null; // back：我現在放棄可以拿回多少簽約金
-  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
+  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null; bonusAt: number }; // 自己的人才才看得到；bonusAt：最早什麼時候可以再發獎金；keep：加到多少可以留住
 }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
@@ -132,10 +135,12 @@ export interface StudioView extends Staffing {
   hours: Hours;
   adAt: number; // 最早什麼時候可以再打形象廣告
   adCost: number;
+  bonusAt: number; // 最早什麼時候可以再發全公司獎金
   raiseAt: number;
   totalProfit: number;
   factors: Factor[]; // 營收加減的明細
-  loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
+  /** 借款：base（24 小時平均市值或估值）× 成數＝cap，cap − owed＝left。stop：為什麼不能借。call、safe：欠到多少會被催收、要還到多少以下。 */
+  loan: { owed: number; rate: number; base: number; cap: number; left: number; stop: string | null; call: number; safe: number; callUntil: number; autoPay: boolean; bailoutAt: number };
   issue: number; // 增資用的公司價值：現價與 24 小時均價取低
   cashValue: number; // 套現用的公司價值：再跟目前人馬的價值取最低
   cashAt: number; // 最早什麼時候可以套現；只有剛接手的公司要等
@@ -162,8 +167,7 @@ export interface MeView {
   guide: GuideStep[] | null; // 新手教學完成的步驟；null＝教學結束了
   realized: number;
   dividends: number;
-  capital: number; // 本金：開局資金（含晚加入補助）、開業時的公司估值、東山再起金
-  aid: number; // 開局資金裡的晚加入補助；0＝沒有
+  capital: number; // 本金：開局的補助金、開業時的公司估值、東山再起金
   dayWorth: number; // 今天 00:00 的淨資產
   baseline: number; // 本週開始的淨資產
   networth: number;
@@ -171,7 +175,6 @@ export interface MeView {
   weekEnds: number;
   studios: StudioView[];
   safeUntil: number; // 保護期到什麼時候；0＝已經結束
-  purse: number; // 出手預算：可以花在新聞、獻金與大戰的錢
   dog: number; // 今天的黑馬加成
   favor: number;
   group: { name: string; logo: Logo } | null;
@@ -192,7 +195,7 @@ export interface Impact { text: string; tone: 'up' | 'down'; companyId?: number 
 export interface NewsView {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
@@ -226,6 +229,7 @@ export interface GainView {
   price: number; // 成交單價
   quote: number | null; // 賣出當下的股價；舊紀錄沒有
   cost: number | null; // 這些股份的買進成本
+  bought: [first: number, last: number] | null; // 第一次與最後一次買進的時間；舊紀錄查不到時是 null
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }

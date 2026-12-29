@@ -8,6 +8,7 @@ import { ask, askAmount, openModal, report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, big, change, favor, get, int, manage, set, span, useArena, useStore } from './store.ts';
 import { Delta, Icon } from './ui.tsx';
+import { PARTY_IDS, openVote } from './Vote.tsx';
 
 const useNow = () => useStore((s) => s.now);
 
@@ -15,7 +16,7 @@ export function Power() {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), a = useArena(), ready = me.studios.some((s) => s.status === 'listed'), [view, setView] = useState<'war' | 'gov'>('war');
   return (
     <div className="stack">
-      <section className="warchest"><div><small>出手預算</small><strong>{int(me.purse)}</strong><small>分紅、股票獲利與賣公司的錢</small></div><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
+      <section className="warchest"><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
       {me.safeUntil > now && <div className="tip shield"><Icon name="shield" /><Facts2 rows={[['保護期剩', span(me.safeUntil - now)], ['別人', '不能攻擊你'], ['你', '不能出手']]} /></div>}
       {!ready && <div className="tip"><Facts2 rows={[[`上市滿 ${ARENA.listedMs / 3_600_000} 小時`, '可以買新聞、結盟、搶經營權'], ['還沒上市', '不會被攻擊']]} /></div>}
       <div className="seg"><button aria-pressed={view === 'war'} onClick={() => setView('war')}>商戰</button><button aria-pressed={view === 'gov'} onClick={() => setView('gov')}>政府</button></div>
@@ -47,13 +48,13 @@ export const Flags = ({ c }: { c: { open: boolean; battle: boolean; fans: boolea
 
 function Battle({ b }: { b: ArenaView['battles'][number] }) {
   const now = useNow(), { stake } = b, side = b.role === 'atk' ? 'atk' : b.role === 'def' ? 'def' : b.vote, pct = (x: number) => `${(x * 100).toFixed(1)}%`, idle = Math.max(0, 1 - stake.atk - stake.def - stake.retail);
-  const pay = async (s: 'atk' | 'def') => { const me = get().me!, n = await askAmount({ title: `幫${s === 'atk' ? b.attacker : b.defender}出宣傳費`, max: Math.min(b.room[s], me.cash, me.purse), yes: '出錢', text: <Points list={['散戶看宣傳費投票', '花四倍的錢，只多一倍效果', '雙方出多少，開票才公開']} /> }); if (n && await act('battle/campaign', { id: b.id, side: s, amount: n })) report('宣傳車出發了'); };
+  const pay = async (s: 'atk' | 'def') => { const me = get().me!, n = await askAmount({ title: `幫${s === 'atk' ? b.attacker : b.defender}出宣傳費`, max: Math.min(b.room[s], me.cash), yes: '出錢', text: <Points list={['散戶看宣傳費投票', '花四倍的錢，只多一倍效果', '雙方出多少，開票才公開']} /> }); if (n && await act('battle/campaign', { id: b.id, side: s, amount: n })) report('宣傳車出發了'); };
   return (
     <section className="battle"><header><LogoMark logo={b.logo} size={46} /><div><small>經營權大戰・剩 {span(b.until - now)}</small><h2>{b.company}</h2></div></header>
       <div className="versus"><span className={side === 'atk' ? 'on' : ''}><small>挑戰者</small><b>{b.attacker}</b><strong>{pct(stake.atk)}</strong></span><i>VS</i><span className={side === 'def' ? 'on' : ''}><small>現任老闆</small><b>{b.defender}</b><strong>{pct(stake.def)}</strong></span></div>
       <div className="tug" role="img" aria-label={`挑戰者 ${pct(stake.atk)}，散戶 ${pct(stake.retail)}，現任 ${pct(stake.def)}`}><i className="atk" style={{ flexGrow: stake.atk }} /><i className="mid" style={{ flexGrow: stake.retail }}>散戶 {pct(stake.retail)}</i>{idle > 0.005 && <i className="idle" style={{ flexGrow: idle }}>未表態 {pct(idle)}</i>}<i className="def" style={{ flexGrow: stake.def }} /></div>
       {b.role === 'holder' && <><Facts2 rows={[['你的票', pct(stake.mine)], ['投給', b.vote ? `${b.vote === 'atk' ? b.attacker : b.defender}（開票前都能改）` : '還沒選']]} /><div className="pair even"><button className="cta risk" aria-pressed={b.vote === 'atk'} onClick={() => void act('battle/vote', { id: b.id, side: 'atk' }).then((r) => r && report(`投給${b.attacker}了`))}>挺挑戰者</button><button className="cta" aria-pressed={b.vote === 'def'} onClick={() => void act('battle/vote', { id: b.id, side: 'def' }).then((r) => r && report(`投給${b.defender}了`))}>挺現任老闆</button></div></>}
-      {side ? <button className="cta ghost" onClick={() => void pay(side)}>出宣傳費爭取散戶{b.mySpend > 0 && <small>你已經出了 {int(b.mySpend)}</small>}</button> : b.role === 'none' && <p className="hint">買它的股票，就能投票決定誰當老闆。<button className="link" onClick={() => set({ sheet: b.companyId })}>去買</button></p>}
+      {side ? <button className="cta ghost" disabled={b.noPay !== null} onClick={() => void pay(side)}>出宣傳費爭取散戶{(b.noPay ?? (b.mySpend > 0 && `你已經出了 ${int(b.mySpend)}`)) && <small>{b.noPay ?? `你已經出了 ${int(b.mySpend)}`}</small>}</button> : b.role === 'none' && <p className="hint">買它的股票，就能投票決定誰當老闆。<button className="link" onClick={() => set({ sheet: b.companyId })}>去買</button></p>}
     </section>
   );
 }
@@ -71,14 +72,14 @@ function Pacts() {
 }
 
 function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; close: (ok: boolean) => void }) {
-  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, me.networth) - favorOf(g.gift[party], me.networth);
-  const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); report(r.result.gain > 0 ? `捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}` : `捐給${PARTIES[party].name}，選贏就有加倍人情`); };
+  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, me.networth) - favorOf(g.gift[party], me.networth), times = useStore((s) => g.term - s.now > GOV.lateMs) ? GOV.underdogWin : 1;
+  const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); report(r.result.gain > 0 ? `捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}` : `捐給${PARTIES[party].name}，選贏就拿到${times > 1 ? `${times} 倍` : ''}人情`); };
   return (
     <div className="amount">
-      <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中：馬上拿到人情' : '在野：選贏才拿，而且加倍'}</small></button>)}</div>
+      <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中：馬上拿到人情' : `在野：選贏才拿${times > 1 ? `，而且 ${times} 倍` : ''}`}</small></button>)}</div>
       <input autoFocus aria-label="捐獻金額" inputMode="numeric" value={raw} placeholder={`1,000～${int(max)}`} onChange={(e) => setRaw(e.target.value.replace(/\D/g, ''))} />
       <div className="quick">{[0.25, 0.5, 1].map((r) => <button key={r} className="chip" disabled={max * r < GOV.donateMin} onClick={() => setRaw(String(Math.floor(max * r)))}>{r === 1 ? '捐到上限' : `${r * 100}%`}</button>)}</div>
-      <Facts2 rows={[['這週還能捐', int(g.room)], [g.ruling === party ? '馬上換到人情約' : '選贏後換到人情約', n > 0 && `${(g.ruling === party ? gain : gain * 2).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', '沒用完的人情剩一半']]} />
+      <Facts2 rows={[['這週還能捐', int(g.room)], [g.ruling === party ? '馬上換到人情約' : '選贏後換到人情約', n > 0 && `${(g.ruling === party ? gain : gain * times).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', '沒用完的人情剩一半']]} />
       <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></div>
       <button className="link" onClick={() => close(false)}>先不要</button>
     </div>
@@ -90,11 +91,10 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
   const use = async (path: string, title: string, n: number, lines: string[], done: string) => { if (await ask({ title, yes: `花 ${cost(n)} 點人情`, lines: lines.map((text) => ({ text, tone: 'up' as const })) }) && await act(path)) report(done); };
   return (
     <>
-      <section className="card gov"><header><b>{PARTIES[g.ruling].name}執政中</b><small>{span(g.term - now)}後選舉</small></header>
-        <p className="perks">{PARTIES[g.ruling].perks.map((x) => <i key={x}>{x}</i>)}</p>
-        <div className="poll"><button onClick={() => donate('chill')}><b>躺著賺黨</b><small>{PARTIES.chill.slogan}</small></button><button onClick={() => donate('grind')}><b>衝衝衝黨</b><small>{PARTIES.grind.slogan}</small></button></div>
+      <section className="card gov"><header><b>{PARTIES[g.ruling].name}執政中<button className="info2" aria-label="選舉說明" onClick={() => openVote(g, cost)}>?</button></b><small>{span(g.term - now)}後選舉</small></header>
+        <div className="poll">{PARTY_IDS.map((p) => <button key={p} onClick={() => donate(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中' : '在野'}</small>{PARTIES[p].perks.map(([k, v]) => <span key={k} className="perk"><span>{k}</span><strong>{v}</strong></span>)}</button>)}</div>
         <div className="tug poll2" role="img" aria-label={`民調：躺著賺黨 ${chill}%，衝衝衝黨 ${100 - chill}%`}><i className="chill" style={{ flexGrow: chill }}>{chill}%</i><i className="grind" style={{ flexGrow: 100 - chill }}>{100 - chill}%</i></div>
-        <Facts2 rows={[['民調誤差', '10%'], ['你這週捐給躺著賺黨', g.gift.chill > 0 && int(g.gift.chill)], ['你這週捐給衝衝衝黨', g.gift.grind > 0 && int(g.gift.grind)]]} />
+        <Facts2 rows={[['民調誤差', `${GOV.swing * 100}%`], ['你這週捐給躺著賺黨', g.gift.chill > 0 && int(g.gift.chill)], ['你這週捐給衝衝衝黨', g.gift.grind > 0 && int(g.gift.grind)]]} />
         <button className="cta" onClick={() => donate(g.ruling)}>捐政治獻金</button>
       </section>
       <section className="card"><header><b>用人情辦事</b><small>你有 {favor(me.favor)} 點</small></header>

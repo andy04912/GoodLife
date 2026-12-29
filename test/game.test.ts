@@ -7,6 +7,7 @@ import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
+import { spawnSwan } from '../server/waves.ts';
 import * as pros from '../server/pros.ts';
 import { stage } from './help.ts';
 import { borrow } from '../server/money.ts';
@@ -369,15 +370,18 @@ test('飆股會急漲；炒作的會回落，真利多會守住大半', () => {
 test('黑天鵝讓市場重挫，之後逐漸回穩，並排定下一次', () => {
   for (let i = 0; i < 12; i++) {
     const g = world(300 + i), cap = () => g.active().filter((c) => c.status === 'listed').reduce((s, c) => s + c.shares * g.price(c), 0);
-    const r = g.spawnSwan();
+    const r = spawnSwan(g);
     g.advance(r.start);
     const before = cap();
     g.advance(r.end);
     const low = cap() / before;
-    assert.ok(low < 0.92 && low > 0.5, `${r.swan.name} 剩 ${low}`);
+    assert.ok(low < 0.9 && low > 0.7, `${r.swan.name} 剩 ${low}`);
     assert.equal(g.meta.swan?.name, r.swan.name);
+    g.meta.nextBull = g.meta.nextSwan + 30 * DAY; const deep = () => { const all = g.active().filter((c) => c.status === 'listed'); return all.reduce((n, c) => n + c.tide, 0) / all.length; };
+    g.advance(r.end + 12 * HOUR);
+    const then = deep(), next = g.meta.nextSwan;
     g.advance(r.end + 60 * HOUR);
-    assert.ok(cap() / before > low + 0.02, `${r.swan.name} 回穩到 ${cap() / before}`);
+    assert.ok(then < -0.05 && deep() > then * 0.9, `${r.swan.name} 慢慢補回來 ${then} → ${deep()}`); assert.equal(g.meta.nextSwan, next);
     assert.equal(g.meta.swan, null);
     assert.ok(g.meta.nextSwan - r.start >= CFG.swanMinDays * DAY);
   }
@@ -407,7 +411,7 @@ test('所有新聞文字都有套用到公司名稱，產業設定完整', () =>
   for (const i of INDUSTRY_IDS) {
     assert.ok(NPC.some((n) => n[1] === i), `${i} 沒有公司`);
     assert.ok(MEMES.some((m) => (m.hit[i] ?? 0) > 0) && MEMES.some((m) => (m.hit[i] ?? 0) < 0), `${i} 的趣聞要有漲有跌`);
-    for (const s of SWANS) assert.ok(Number.isFinite(s.hit[i]), `${s.name} 缺 ${i}`);
+    assert.ok(SWANS.some((s) => s.hard.includes(i)) , `${i} 至少在一個劇本裡受災最重`);
     assert.equal(SYNERGY.filter((x) => x.pair.includes(i)).length, 2, `${i} 的相關產業`);
   }
   for (const list of [COMPANY_NEWS, STUDIO_NEWS, RUMORS]) for (const s of [...list.up, ...list.down]) assert.ok(s.includes('{c}'), s);
@@ -417,7 +421,7 @@ test('所有新聞文字都有套用到公司名稱，產業設定完整', () =>
 test('長期來看景氣沒有偏多或偏空，單日漲跌大多在合理範圍', () => {
   const sums = new Map<string, number>(), moves: number[] = [];
   let n = 0;
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 12; k++) { // 只跑 6 個世界時，單一產業的平均偶爾會剛好超過 0.45
     const g = world(500 + k);
     for (let d = 0; d < 20; d++) {
       const before = new Map(g.active().map((c) => [c.id, g.price(c)]));
@@ -637,8 +641,8 @@ test('已實現損益：買賣、收購、倒閉都算進去；分紅另計', ()
   const cost = g.holding(u.id, c.id).cost;
   const s = g.trade(u.id, c.id, 'sell', 10);
   assert.ok(Math.abs(u.realized - (s.total - cost / 4)) < 0.02);
-  assert.equal(s.profit, u.realized);
-  assert.ok(s.profit < 0, '馬上賣會賠手續費與滑價');
+  assert.equal(s.sale!.gain, u.realized);
+  assert.ok(s.sale!.gain! < 0, '馬上賣會賠手續費與滑價');
   const before = u.realized, left = g.holding(u.id, c.id).cost;
   g.advance(g.meta.now + 3 * HOUR);
   assert.ok(u.dividends > 0);
@@ -666,7 +670,7 @@ test('大盤指數跟著市場走，上市與倒閉不會造成跳動', () => {
   g.meta.crises.push({ id: npc(g).id, until: g.meta.now, dies: true });
   g.advance(g.meta.now + 1000);
   assert.ok(Math.abs(g.meta.index.v / a - 1) < 0.005);
-  const r = g.spawnSwan();
+  const r = spawnSwan(g);
   g.advance(r.start);
   const before = g.meta.index.v;
   g.advance(r.end);
@@ -851,7 +855,7 @@ test('每位人才都直接讓公司每小時多賺，扣掉薪水還是賺；�
   for (const c of [firm(1, 1, 0, 1), firm(3, 9, 3, 2), firm(8, 24, 10, 5)]) for (const t of TALENTS) {
     if (NEEDS[t.rarity] && c.floors < NEEDS[t.rarity]!.floors) continue; // 請不到的不用算
     for (const star of [1, 5]) {
-      const top = t.rarity === 'R' ? CAREER.mood[1]! * 1.25 : 1, pay = fairPay(c, t.id, star) * top, full = { ...c, team: [{ id: t.id, star, pay }] }; // 稀有的算最貴的開價：形象 0、最貪心
+      const top = t.rarity === 'R' ? CAREER.mood[1]! * 1.25 : 1, pay = fairPay(c, { id: t.id, star }) * top, full = { ...c, team: [{ id: t.id, star, pay }] }; // 稀有的算最貴的開價：形象 0、最貪心
       assert.ok(studioRate(full) > studioRate(c), `${t.name} ${star} 星在 ${c.floors} 層的公司沒有多賺`);
       const by = earnings(full, 1.1); assert.ok(Math.abs(DEPT_IDS.reduce((n, d) => n + by[d], 0) - revenue(full, 1.1)) < 1e-6); assert.ok(by[t.dept] > 0);
     }
