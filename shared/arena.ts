@@ -21,7 +21,7 @@ export function openingCash(worths: number[]) {
   return Math.max(CFG.startCash, Math.min(AID.max, Math.floor((middle * AID.share) / 1000) * 1000));
 }
 
-/** 銀行。比例都是欠款占公司價值。 */
+/** 銀行。比例都是欠款占公司價值；借款額度與催收看的價值不同，見 server/money.ts。 */
 export const BANK = {
   limit: { private: 0.2, listed: 0.4 }, // 最多借到公司價值的幾成
   daily: { private: 0.06, listed: 0.04 }, // 每天利率
