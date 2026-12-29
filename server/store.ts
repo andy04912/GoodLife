@@ -5,7 +5,7 @@ import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
 import { fillCosts } from './gains.ts';
-import { adopt, repay, resettle } from './pros.ts';
+import { adopt, repay, resettle, syncAll } from './pros.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
 const SCHEMA = [
@@ -86,11 +86,6 @@ export class Store {
     }
     for (const r of await this.db.query('SELECT DISTINCT ON (company_id, res) * FROM candles ORDER BY company_id, res, t DESC'))
       if (r.company_id === 0 || game.companies.get(r.company_id)?.status === 'listed') game.live[r.res as 'm' | 'h'].set(r.company_id, toCandle(r));
-    // 舊玩家的出手預算從過去的分紅與股票獲利補上
-    for (const r of await this.db.query(`SELECT id FROM users WHERE NOT data ? 'purse'`)) {
-      const u = game.users.get(r.id)!;
-      u.purse = Math.round(game.studiosOf(u.id).reduce((n, c) => n + c.totalProfit * CFG.payout, 0) + u.dividends + Math.max(0, u.realized));
-    }
     // 舊公司沒有收支累計：投入與分給老闆的錢看帳本，花費看公司紀錄；營收只剩扣掉薪水後的獲利可以查
     for (const r of await this.db.query(`SELECT id FROM companies WHERE NOT data ? 'tally' AND data->>'ownerId' IS NOT NULL AND data->>'status' <> 'retired'`)) {
       const c = game.companies.get(r.id)!, args = [c.ownerId, String(c.id)];
@@ -101,6 +96,7 @@ export class Store {
     }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
     if (!game.meta.pros.length) adopt(game);
+    syncAll(game); // 舊存檔的公司名單沒寫是哪一位，照人才池重新排一次
     if (meta.state.earners === undefined) repay(game);
     if (meta.state.settle12 === undefined) resettle(game);
     return game;

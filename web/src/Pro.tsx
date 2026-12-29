@@ -1,9 +1,10 @@
 // 人才的詳細頁：先看他會不會走，再看他多強，最後是能對他做的事。
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, LEAVE, fairPay, loyaltyGoal, loyaltyWord } from '../../shared/career.ts';
 import { DEPTS, headcount, seats, type DeptId } from '../../shared/economy.ts';
 import { RARITY, STAR, might, skillText, talentById } from '../../shared/talents.ts';
+import { ProBonus } from './Bonus.tsx';
 import { ask, askAmount, report, tell } from './Modal.tsx';
 import { Bar, Moves, Status, asMember, capText, letGo, stateRows, useHave } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
@@ -12,7 +13,7 @@ import { signed } from './Why.tsx';
 import { Stars } from './Emblem.tsx';
 import { useTalentFace } from './portrait.ts';
 import { act, int, span, useStore, wage } from './store.ts';
-import { Icon } from './ui.tsx';
+import { Line } from './ui.tsx';
 
 const list = (x: (string | false)[]) => x.filter(Boolean) as string[];
 
@@ -65,7 +66,6 @@ function Loyalty({ c, p }: { c: Care; p: ProView }) {
   );
 }
 const Switch = ({ on, name, onClick }: { on: boolean; name: string; onClick: () => void }) => <button type="button" role="switch" aria-checked={on} aria-label={name} className="switch" onClick={onClick}><i /></button>;
-const Line = ({ icon, name, note, children }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: ReactNode; children: ReactNode }) => <li><span className="lineicon"><Icon name={icon} /></span><span><b>{name}</b><small>{note}</small></span>{children}</li>;
 
 export function ProDetail({ id, close }: { id: number; close: () => void }) {
   const me = useStore((x) => x.me)!, pool = useStore((x) => x.pool), p = me.mates.find((x) => x.id === id) ?? pool.find((x) => x.id === id);
@@ -98,6 +98,7 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
         <Line icon="rank" name={c.next ? `升到 ${p.star + 1} 星` : '滿星'} note={<>{c.next ? `再 ${span((c.next - c.own.xp) * 3_600_000)}` : '已經最強了'}<Bar v={c.step * 100} tone="good" /></>}>{c.next && <button className="chip" disabled={c.study.off} onClick={c.study.run}>進修 {c.study.text}</button>}</Line>
         <Line icon="log" name="合約" note={p.term > c.now ? `剩 ${span(p.term - c.now)}` : '沒有合約，容易被挖'}><button className="chip" disabled={c.renew.off} onClick={c.renew.run}>續約 {c.renew.text}</button></Line>
         <Line icon="shield" name="保護" note={p.lock ? '別人動不了他' : `別人可以挖他（${c.used}／${CAREER.locks}）`}><Switch on={p.lock} name="保護" onClick={c.guard} /></Line>
+        {at && <ProBonus p={p} at={at} />}
       </ul>
       <div className="proexit">{s && at !== s && <button className="chip" disabled={busy || full} onClick={() => void run('studio/assign', `${c.name}到「${s.name}」上班了`)}>{full ? '座位滿了' : at ? '調來這間公司' : '請來上班'}</button>}{at && <button className="chip" disabled={busy} onClick={() => void run('studio/bench', `${c.name}先回家待命`)}>請他先回家</button>}<button className="chip danger" disabled={busy} onClick={() => void letGo(p).then((ok) => { if (ok) close(); })}>讓他離開</button></div>
     </div>
@@ -111,7 +112,7 @@ function Other({ p, close }: { p: ProView; close: () => void }) {
     <div className="prox">
       <Head p={p} close={close} />
       <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
-      <Facts2 rows={[['你已經有', have ? `${have} 位` : null], ['專屬技能', skillText({ id: p.talent, star: p.star })], ['專長已到上限', s && capText(s.team, p.talent)], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
+      <Facts2 rows={[['你已經有', have ? `${have}／${CAREER.same} 位` : null], ['專屬技能', skillText({ id: p.talent, star: p.star })], ['專長已到上限', s && capText(s.team, p.talent)], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
       <div className="does"><Moves p={p} /></div>
     </div>
   );

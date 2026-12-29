@@ -17,7 +17,7 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
 const n = (x: number) => Math.round(x).toLocaleString('en-US'), pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`, T = (id: string) => talentById.get(id)!, can = (x: { ok: boolean; why?: string }) => (x.ok ? '可以' : `不行（${x.why}）`);
 async function look() {
   const [me, mk, logs] = await Promise.all([call<MeView>('GET', 'me'), call<MarketView>('GET', 'market'), call<LogView[]>('GET', 'logs')]), h = (t: number) => `${Math.max(0, (t - mk.t) / 3600e3).toFixed(0)}小時`;
-  console.log(`【${me.name}】總資產 ${n(me.networth)} 現金 ${n(me.cash)} 出手預算 ${n(me.purse)} 人情 ${me.favor.toFixed(1)} 鑽 ${me.gems}${me.dog ? ` 黑馬+${pct(me.dog)}` : ''}${me.safeUntil ? ` 保護期剩${h(me.safeUntil)}` : ''} 下一間開辦資金 ${me.slotFee ?? '已滿'}`);
+  console.log(`【${me.name}】總資產 ${n(me.networth)} 現金 ${n(me.cash)} 人情 ${me.favor.toFixed(1)} 鑽 ${me.gems}${me.dog ? ` 黑馬+${pct(me.dog)}` : ''}${me.safeUntil ? ` 保護期剩${h(me.safeUntil)}` : ''} 下一間開辦資金 ${me.slotFee ?? '已滿'}`);
   for (const s of me.studios) {
     console.log(`#${s.id}「${s.name}」${INDUSTRIES[s.industry].name} ${s.status === 'listed' ? `上市 持股${pct(s.ownership)}` : '未上市'} ${s.floors}層 座位${headcount(s)}/${seats(s.floors)} 市值${n(s.value)} 資金${n(s.treasury)} 待收成${n(s.pending)} 每小時營收${n(revenue(s, s.cycle))}−薪水${n(payroll(s))}＝${n(s.rate)}`);
     console.log(`  招募${n(hireCost(s))} 加蓋${n(floorCost(s.floors))}${s.buildUntil ? `(施工剩${h(s.buildUntil)})` : ''} 培訓 ${DEPT_IDS.map((d) => `${d}Lv${s.dept[d].lv}(${s.dept[d].n}人):${n(trainCost(s, d))}`).join(' ')}`);

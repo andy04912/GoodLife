@@ -16,7 +16,7 @@ function boss(g: Game, name: string, floors = 8) {
   const u = g.addUser(name), c = g.found(u.id, `${name}公司`, 'food');
   c.floors = floors; u.createdAt -= 30 * DAY; // 不在新人保護期
   for (let i = 0; i < 20; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
-  g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; c.brand = 90; c.nextTrouble = Infinity; u.purse = u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
+  g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; c.brand = 90; c.nextTrouble = Infinity; u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
   return { u, c };
 }
 function rig<T>(g: Game, values: number[], fn: () => T): T { const old = g.rng.uniform; g.rng.uniform = () => (values.length ? values.shift()! : old()); try { return fn(); } finally { g.rng.uniform = old; } }
@@ -133,11 +133,11 @@ test('強制收買：很貴、對方不能留人、忠誠度低、公司形象�
   throws(() => pros.buyout(g, b.u.id, stage(g, 'einstein').id), /沒有工作/);
 });
 
-test('挑撥：忠誠度掉到夠低，合約就綁不住；一天最多兩次；要用出手預算', () => {
-  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs', a.c, { loy: 60 }), purse = b.u.purse;
-  const r = rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.ok(!r.caught && r.hit > 14); assert.ok(b.u.purse < purse); assert.match(notes(g, a.u), /有人在跟你的假伯斯說閒話/);
+test('挑撥：忠誠度掉到夠低，合約就綁不住；一天最多兩次；現金不夠就不行', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs', a.c, { loy: 60 }), cash = b.u.cash;
+  const r = rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.ok(!r.caught && r.hit > 14); assert.ok(b.u.cash < cash); assert.match(notes(g, a.u), /有人在跟你的假伯斯說閒話/);
   const brand = b.c.brand, r2 = rig(g, [0.9, 0], () => pros.stir(g, b.u.id, p.id)); assert.ok(r2.caught && r2.open); assert.ok(b.c.brand < brand); assert.match(notes(g, a.u), /乙在挑撥/); throws(() => pros.stir(g, b.u.id, p.id), /明天再來/);
-  assert.equal(pros.statusOf(g, p), 'open'); pros.offer(g, b.u.id, p.id, 200); p.contest = null; p.stirs = []; b.u.purse = 0; throws(() => pros.stir(g, b.u.id, p.id), /出手預算/);
+  assert.equal(pros.statusOf(g, p), 'open'); pros.offer(g, b.u.id, p.id, 200); p.contest = null; p.stirs = []; b.u.cash = 0; throws(() => pros.stir(g, b.u.id, p.id), /個人現金不夠/);
 });
 
 test('可以有好幾位一樣的人才：直接談、一次簽約、挖角、收買、挑撥都可以；升星、薪水、離開都只算那一位', () => {
@@ -151,6 +151,17 @@ test('可以有好幾位一樣的人才：直接談、一次簽約、挖角、�
   const q = twin(p, { owner: a.u.id, at: a.c.id, term: 0, pay: 8, loy: 30, since: 0 }); a.u.poachedAt = 0; a.u.guard = false; pros.syncAll(g); pros.offer(g, b.u.id, q.id, pros.fairFor(g, b.u, q) * 1.8); quiet(g, CAREER.poachMs + 60_000); assert.equal(q.owner, b.u.id);
   // 一次簽下兩位一樣的
   const x = stage(g, 'talker'), y = twin(x, {}), n = b.c.team.length; assert.equal(pros.bestPicks(g, b.u, b.c).filter((k) => k.talent === 'talker').length >= 2, true); const joined = pros.signMany(g, b.u.id, [x.id, y.id]).joined; assert.deepEqual(joined, ['talker', 'talker']); assert.equal(b.c.team.length, n + 2);
+});
+
+test('一樣的人才最多 5 位：滿了不能簽、出價、收買，一次簽約會跳過；別的玩家的那一位還能挑撥，寫得出原因', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), more = (p: pros.Pro, o: Partial<pros.Pro>) => { const x = { ...structuredClone(p), id: ++g.meta.serial, ...o }; g.meta.pros.push(x); return x; };
+  const p = stage(g, 'phone', a.c, { loy: 70 }), see = () => pros.proView(g, b.u, p), free = Array.from({ length: 8 }, () => more(p, { owner: null, at: null, term: 0, loy: 60 }));
+  assert.ok(!see().full); assert.equal(pros.bestPicks(g, b.u, b.c).filter((x) => x.talent === 'phone').length, 5); assert.equal(pros.signMany(g, b.u.id, free.map((x) => x.id)).joined.length, 5); assert.equal(b.c.team.length, 5);
+  const left = free.find((x) => x.owner === null)!; throws(() => pros.sign(g, b.u.id, left.id, 999), /已經有 5 位電話殺手，到上限了/); throws(() => pros.offer(g, b.u.id, p.id, 500), /到上限/); throws(() => pros.buyout(g, b.u.id, p.id), /到上限/); assert.match(pros.proView(g, b.u, left).why!, /已經有 5 位/);
+  assert.ok(see().full && see().why === null); const r = rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.ok(r.loy < 70); p.lock = true; assert.match(see().why!, /鎖定/); p.lock = false;
+  pros.handPros(g, a.c, b.u); assert.equal(p.owner, null, '買公司時多的那位回到市場'); pros.letGo(g, b.u.id, b.c.team[0]!.pro!); assert.ok(!see().full); pros.sign(g, b.u.id, left.id, pros.askFor(g, b.u, left)); assert.equal(left.owner, b.u.id);
+  // 出價之後才滿：時間到不會變成第 6 位，簽約金退回
+  const q = stage(g, 'million', a.c, { term: 0, loy: 30, pay: 8 }); a.u.guard = false; a.u.poachedAt = 0; pros.offer(g, b.u.id, q.id, pros.fairFor(g, b.u, q) * 1.8); for (let i = 0; i < 5; i++) more(q, { owner: b.u.id, at: null, idle: g.meta.now, contest: null }); quiet(g, CAREER.poachMs + 60_000); assert.equal(q.owner, a.u.id); assert.equal(q.contest, null);
 });
 
 test('同一種專長最多加到上限；多賺多少是算「這一位」，不是把一樣的全部拿掉', () => {

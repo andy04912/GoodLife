@@ -8,11 +8,11 @@ export const ARENA = {
   listedMs: 12 * HOUR, // 上市後的保護期
 };
 
-/** 晚加入補助：開局資金＝活躍玩家總資產中位數的幾成，最少是 CFG.startCash，最多到 max。 */
+/** 補助金（開局拿到的錢）：活躍玩家總資產中位數的幾成，最少是 CFG.startCash，最多到 max。 */
 export const AID = {
   share: 0.3,
   max: 500_000,
-  players: 3, // 至少要有幾位活躍玩家才算得出中位數；不夠就沒有補助
+  players: 3, // 至少要有幾位活躍玩家才算得出中位數；不夠就給最少的
   ageMs: 2 * DAY, activeMs: 3 * DAY, // 註冊滿多久、幾天內上線過才列入中位數
 };
 export function openingCash(worths: number[]) {
@@ -136,13 +136,10 @@ export function blowOf({ used, mine, all }: Combo, way: Way, points: number) {
 export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);
 
 export type PartyId = 'chill' | 'grind';
-export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: string[] }> = {
-  chill: { name: '躺著賺黨', slogan: '能躺著賺，就不要站著賺。', perks: ['離線多累積 4 小時', '貸款利率打 75 折'] },
-  grind: { name: '衝衝衝黨', slogan: '先衝再說，方向之後再決定。', perks: ['全城營收 +6%', '加蓋快 20%'] },
-};
 export const GOV = {
   offline: 4 * HOUR, loan: 0.75, revenue: 0.06, build: 0.2,
-  donateMin: 1000, sway: 0.15, // 一個人最多影響民調多少
+  donateMin: 1000, sway: 0.15, swayHalf: 20_000, // 一個人最多影響民調多少；兩黨捐款的差額到 swayHalf 時影響一半
+  swing: 0.1, // 開票時民調隨機加減最多多少
   underdogWin: 2, // 捐在野黨又選贏，人情幾倍
   lateMs: DAY, // 選前多久捐的不加倍
   keep: 0.5, // 每次選舉後人情留下幾成
@@ -152,6 +149,11 @@ export const GOV = {
   shieldMs: 2 * DAY, contractPct: 0.2,
   bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金
   gemFavor: 2, // 用鑽石捐一次拿到的人情
+};
+/** 執政的好處：名稱與數字分開，畫面一行一項；數字都從 GOV 帶出，改規則時畫面會跟著變。 */
+export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: [string, string][] }> = {
+  chill: { name: '躺著賺黨', slogan: '能躺著賺，就不要站著賺。', perks: [['離線多累積', `${GOV.offline / HOUR} 小時`], ['貸款利率', `打 ${Math.round(GOV.loan * 100)} 折`]] },
+  grind: { name: '衝衝衝黨', slogan: '先衝再說，方向之後再決定。', perks: [['全城營收', `+${Math.round(GOV.revenue * 100)}%`], ['加蓋快', `${Math.round(GOV.build * 100)}%`]] },
 };
 /** 本週累計獻金換人情；拆成很多筆不會比較多。身家越大，一點人情越貴。 */
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));

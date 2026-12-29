@@ -9,6 +9,7 @@ export const CAREER = {
   mood: [1, 1.35], // 直接談時，開價是行情的幾倍，每個人不一樣
   walk: 0.85, // 主動應徵的人開的價錢打幾折
   haggle: 0.6, // 直接談時，最低可以殺到開價的幾成
+  same: 5, // 同一位玩家最多有幾位一樣的人才，所有公司加起來
   tries: 3, // 殺價失敗幾次就不想再跟你談
   huntMs: 6 * HOUR, // 史詩和傳說找工作時，公開搶人多久
   poachMs: 8 * HOUR, // 挖別人的員工時，對方有多久可以加薪留人
@@ -39,6 +40,15 @@ export const CAREER = {
   xp: [0, 24, 96, 264, 600], // 累積上班幾小時升到 1～5 星
   study: { hours: 12, cost: 8, min: 500 }, // 進修：等於上班幾小時、花費是他幾小時的薪水加貢獻；一天一次
 };
+/** 員工獎金：用滑桿選一天薪水的 1～100%，效果照比例。全公司、每一位員工各自 3 天一次。one、all：發滿 100% 時加多少，之後會慢慢退掉。 */
+export const BONUS = {
+  hours: 24, everyMs: 3 * DAY,
+  one: { loy: 20, calm: 1 }, // 單獨發：人才加忠誠；一般員工沒有忠誠度，改成這段時間比較不會想離職，不影響公司形象
+  all: { loy: 10, calm: 0.5, brand: 10 }, // 全公司發：每個人的效果是單獨發的一半，再加公司形象
+};
+export const bonusCost = (perHour: number, pct: number) => Math.max(1, Math.round((perHour * BONUS.hours * pct) / 100));
+/** 加多少分；now 是現在的分數，加到 100 為止。 */
+export const bonusGain = (full: number, pct: number, now: number) => Math.round(Math.min((full * pct) / 100, 100 - now) * 10) / 10;
 /** 自請離職：工時正常也會有人想走。程度 0 有點想走、1 很想走（加薪留得住）、2 心意已決（留不住）。 */
 export type Leaning = 0 | 1 | 2;
 export const LEAVE = {
@@ -108,7 +118,7 @@ export function wantsOf(id: string, c: { floors: number; brand: number; tired: n
   return [
     ...(n.listed ? [{ key: 'listed' as const, text: '上市公司', now: c.listed ? '已上市' : '還沒上市', ok: c.listed, how: '大樓蓋到 4 層就能上市' }] : []),
     { key: 'floors', text: `大樓 ${n.floors} 層以上`, now: `${c.floors} 層`, ok: c.floors >= n.floors, how: `再加蓋 ${n.floors - c.floors} 層` },
-    { key: 'brand', text: `公司形象 ${brand} 以上`, now: `${Math.floor(c.brand)}`, ok: c.brand >= brand, how: '提高薪資水準、多請行銷部，或打形象廣告' },
+    { key: 'brand', text: `公司形象 ${brand} 以上`, now: `${Math.floor(c.brand)}`, ok: c.brand >= brand, how: '提高薪資水準、多請行銷部，打形象廣告，或全公司發獎金' },
     { key: 'tired', text: `員工疲勞 ${tired} 以下`, now: `${Math.ceil(c.tired)}`, ok: c.tired <= tired, how: '工時改成「正常」或「準時下班」' },
   ];
 }

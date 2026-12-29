@@ -10,8 +10,9 @@ import { ARENA, BANK, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, ownerPrice, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
-import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
-import { assign, bench, buyout, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
+import { BONUS } from '../shared/career.ts';
+import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
+import { assign, bench, bonusPro, buyout, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
@@ -77,10 +78,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   }
   const heat = () => Object.fromEntries(INDUSTRY_IDS.map((i) => [i, Math.round((game.meta.cycles[i] / INDUSTRIES[i].amp) * 10) / 10])) as MarketView['heat'];
 
-  /** 只公布已經發布消息的飆股與黑天鵝，不洩漏還沒發生的。 */
+  /** 只公布已經發布消息的飆股、黑天鵝與牛市，不洩漏還沒發生的。 */
   const mood = (): Mood => {
-    const { now, hot, swan, mega, megaDone } = game.meta;
-    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null, mega, megaDone: megaDone && now - megaDone.at < MEGA.showMs ? megaDone : null };
+    const { now, hot, swan, bull, wave, mega, megaDone } = game.meta;
+    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null, bull: bull && bull.from <= now ? bull.name : null, wave: wave && now - wave.at < MEGA.showMs ? wave : null, mega, megaDone: megaDone && now - megaDone.at < MEGA.showMs ? megaDone : null };
   };
 
   /** 每秒呼叫一次。 */
@@ -113,7 +114,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
-    tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
+    tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), bonusAt: s.bonus.at + BONUS.everyMs, raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     trust: s.trust, warnUntil: s.warnUntil, rally: { cost: s.status === 'listed' ? rallyCost(game, s) : 0, at: s.rallyAt + DOOM.rallyMs }, wind: s.wind && { until: s.wind.until, owe: s.wind.owe }, relistAt: s.relistAt,
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), ratio: debtRatio(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt, fall: s.loan > 0 ? Math.max(0, 1 - s.loan / BANK.callAt / Math.max(1, collateral(game, s))) : 0 },
@@ -125,10 +126,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const u = game.user(userId);
     return {
       id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts,
-      tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, aid: u.aid, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
+      tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
-      safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, purse: u.purse, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
+      safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
       guard: u.guard, mates: prosOf(game, userId).map((p) => proView(game, u, p)), bids: game.meta.pros.filter((p) => p.eye?.user === userId || p.contest?.offers.some((o) => o.user === userId)).map((p) => proView(game, u, p)),
       players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
@@ -173,7 +174,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       },
       battles: battles.map((b) => {
         const c = game.company(b.companyId), me = game.holding(userId, c.id).qty, role = userId === b.attacker ? 'atk' as const : userId === c.ownerId ? 'def' as const : me ? 'holder' as const : 'none' as const, x = battleStakes(game, b);
-        return { id: b.id, companyId: c.id, company: c.name, logo: c.logo, attacker: game.user(b.attacker).name, defender: game.user(c.ownerId!).name, until: b.until, role, vote: b.votes[userId] ?? null, stake: { ...x.stake, mine: role === 'def' ? c.founderShares / c.shares : me / c.shares }, mySpend: (b.spend.atk[userId] ?? 0) + (b.spend.def[userId] ?? 0), room: x.room };
+        return { id: b.id, companyId: c.id, company: c.name, logo: c.logo, attacker: game.user(b.attacker).name, defender: game.user(c.ownerId!).name, until: b.until, role, vote: b.votes[userId] ?? null, stake: { ...x.stake, mine: role === 'def' ? c.founderShares / c.shares : me / c.shares }, noPay: role === 'def' ? null : can(() => game.needFighter(u)).why ?? null, mySpend: (b.spend.atk[userId] ?? 0) + (b.spend.def[userId] ?? 0), room: x.room };
       }),
       claims: claims.filter((k) => k.buyer === userId).map((k) => { const c = game.company(k.companyId), qty = game.holding(k.from, c.id).qty; return { companyId: c.id, company: c.name, from: game.user(k.from).name, qty, cost: round2(qty * Math.max(game.price(c), game.average(c)) * (1 + DEAL.takePremium)), until: k.until }; }).filter((k) => k.qty > 0),
       traces: game.studiosOf(userId).map((c) => ({ companyId: c.id, company: c.name, n: game.meta.ads.filter((a) => a.target === c.id && !a.up && !a.known && a.buyer !== userId && game.meta.now - a.t < DAY).length })).filter((x) => x.n > 0),
@@ -222,7 +223,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
     // 大事件一天有十次左右，會把其他消息擠掉；跟自己持股有關的在 mine 裡
-    const major = `('swan','bust','crown','talent','battle','deal','gov','surge')`;
+    const major = `('swan','bull','bust','crown','talent','battle','deal','gov','surge')`;
     const mine = (await store.db.query(`SELECT data FROM logs WHERE user_id = $1 AND t > $2 AND data ? 'go' ORDER BY id DESC LIMIT 6`, [userId, since])).map((r) => r.data);
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {
@@ -402,6 +403,9 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'talent/guard': (u, b) => setGuard(game, u, b.on),
     'studio/hours': (u, b) => setHours(game, u, b.hours),
     'studio/image': (u) => imageAd(game, u),
+    'studio/bonus': (u, b) => bonusAll(game, u, b.pct, b.own === true),
+    'studio/bonus-one': (u, b) => bonusPerson(game, u, b.person, b.pct, b.own === true),
+    'talent/bonus': (u, b) => bonusPro(game, u, b.id, b.pct, b.own === true),
     'bank/borrow': (u, b) => borrow(game, u, b.amount),
     'bank/repay': (u, b) => repay(game, u, b.amount),
     'bank/auto': (u, b) => setAutoPay(game, u, b.on),

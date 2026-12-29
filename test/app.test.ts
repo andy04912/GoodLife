@@ -1,11 +1,13 @@
-import { starsOf } from '../server/pros.ts';
+import { starsOf, syncAll } from '../server/pros.ts';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
+import { BETA } from '../shared/beta.ts';
 import { DAY, HOUR } from '../shared/economy.ts';
 import { createApp } from '../server/app.ts';
 import { openEmbedded, openPostgres, type Db } from '../server/db.ts';
 import { makeRng } from '../server/game.ts';
+import { spawnBull, spawnSwan } from '../server/waves.ts';
 import { announce } from '../server/mega.ts';
 import { Store } from '../server/store.ts';
 
@@ -95,10 +97,10 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   assert.equal(JSON.stringify(m).includes('drift'), false);
   // 還沒發布的飆股與黑天鵝不能提前看到
   game.spawnSurge();
-  game.spawnSwan();
+  const waves = [game.meta.swan, game.meta.bull].map(Boolean); if (!waves[0]) spawnSwan(game); if (!waves[1]) spawnBull(game);
   const again = (await c.get('market')).data;
-  assert.deepEqual([again.hot, again.crises, again.swan], [m.hot, m.crises, m.swan]); // 前面的測試推進過時間，可能本來就有已發布的飆股
-  assert.equal('nextSwan' in again, false);
+  assert.deepEqual([again.hot, again.crises, again.swan, again.bull, again.wave], [m.hot, m.crises, m.swan, m.bull, m.wave]); // 前面的測試推進過時間，可能本來就有已發布的飆股
+  for (const k of ['nextSwan', 'nextBull', 'shock', 'endAt', 'falls', 'tide']) assert.equal(JSON.stringify(again).includes(k), false, k);
   // 大事件：揭曉前只有預告的內容，也看不到下一次的安排
   game.meta.drifts = []; game.meta.hot = []; game.meta.megaDone = null; game.meta.mega = null;
   assert.ok(announce(game, game.meta.now + HOUR));
@@ -204,10 +206,11 @@ test('公司紀錄只看得到自己的；市場清單與自己的公司都帶�
   await a.post('studio/hire', { dept: 'rd' });
   await store.idle();
   const logs = (await a.get('logs')).data;
-  assert.equal(logs.length, 2);
+  assert.equal(logs.length, 3);
   assert.equal(logs[1].amount, 5000);
+  assert.match(logs[2].text, /拿到補助金 100,000/);
   assert.match(logs[0].text, /招募/);
-  assert.equal((await b.get('logs')).data.length, 0);
+  assert.equal((await b.get('logs')).data.length, 1);
   assert.deepEqual((await a.get('me')).data.studios[0].logo, { i: 'cat', c: 3, s: 1 });
   assert.ok((await b.get('market')).data.companies.every((c: any) => c.logo?.i));
 });
@@ -217,7 +220,7 @@ test('對抗玩法的 API：動作、報價、權謀頁與通知；存檔後讀�
   await a.post('studio/found', { name: '對抗一號', industry: 'food' });
   await b.post('studio/found', { name: '對抗二號', industry: 'farm' });
   const ids = [a, b].map(async (x) => (await x.get('me')).data), [ma, mb] = await Promise.all(ids);
-  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = u.purse = 1e6; }
+  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = 1e6; }
   const cid = mb.studios[0].id, d = (await a.get(`company?id=${cid}`)).data;
   assert.equal(d.media.down.ok, true, JSON.stringify(d.media.down));
   assert.ok(d.media.down.plans.front.cost >= 2500 && d.media.down.plans.front.hit[0] > 0);
@@ -280,9 +283,11 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.close();
 });
 
+test('公測後不能清檔：季數固定是 1', () => { assert.equal(BETA.season, 1); });
+
 test('換季：帳號與進度全部清空重來，舊資料留在 season_1；重開機或退回舊版都不會再清一次', async () => {
-  const d = await openEmbedded(), now = Date.now(), s = new Store(d), g = await s.load(now, makeRng(3), 1), u = g.addUser('封測玩家');
-  g.found(u.id, '封測公司', 'food'); g.trade(u.id, 1, 'buy', 5);
+  const d = await openEmbedded(), now = Date.now(), s = new Store(d), g = await s.load(now, makeRng(3), 1), u = g.addUser('舊玩家');
+  g.found(u.id, '舊公司', 'food'); g.trade(u.id, 1, 'buy', 5);
   await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }, { sql: `INSERT INTO sessions VALUES ('t', $1, $2)`, params: [u.id, now + DAY] }], true);
   await d.query(`DELETE FROM meta WHERE key = 'season'`); // 正式站現在的存檔還沒有記季數
   assert.equal((await new Store(d).load(now, makeRng(4), 1)).users.size, 1, '季數沒變就不清');
@@ -290,7 +295,7 @@ test('換季：帳號與進度全部清空重來，舊資料留在 season_1；�
   const s2 = new Store(d), g2 = await s2.load(now, makeRng(5), 2);
   assert.equal(g2.users.size, 0); assert.equal([...g2.companies.values()].filter((c) => c.kind === 'studio').length, 0); assert.equal(g2.active().length, 20);
   for (const t of ['users', 'sessions', 'holdings', 'ledger']) { assert.equal(await n(t), 0, t); assert.ok(await n(`season_1.${t}`) > 0, `season_1.${t}`); }
-  const u2 = g2.addUser('封測玩家');
+  const u2 = g2.addUser('舊玩家');
   await s2.commit(g2, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u2.id, 'x', 's', 'h', JSON.stringify(u2)] }], true);
   assert.equal((await new Store(d).load(now, makeRng(6), 2)).users.size, 1, '重開機不會再清');
   assert.equal((await new Store(d).load(now, makeRng(6), 1)).users.size, 1, '退回舊版不會再清');
@@ -348,4 +353,15 @@ test('保護期縮短：舊存檔裡剩超過 12 小時的改成剩 12 小時，
   g2.meta.pros.find((p) => p.id === list[0]!.id)!.since = now - 3 * H; await s2.commit(g2); // 之後的 3 小時：重開機不能又變回 12 小時
   const g3 = await new Store(d).load(now, makeRng(5)); assert.deepEqual(left(g3), [9, 12, 12, 12, 0, 0, 0]);
   await d.close?.();
+});
+
+test('公司名單分得出是哪一位人才：舊存檔沒寫的，讀進來就補上；有兩位一樣的，重開機後還是兩位', async () => {
+  const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), u = g.addUser('疊人'), c = g.found(u.id, '疊人公司', 'food'), now = g.meta.now;
+  const one = g.meta.pros.find((p) => p.talent === 'monk') ?? { ...structuredClone(g.meta.pros[0]!), talent: 'monk', id: ++g.meta.serial }; g.meta.pros = g.meta.pros.filter((p) => p !== one); c.floors = 3;
+  for (const xp of [0, 600]) g.meta.pros.push({ ...structuredClone(one), id: ++g.meta.serial, owner: u.id, at: c.id, xp, pay: 5 + xp / 100, contest: null, eye: null });
+  syncAll(g); await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
+  const want = g.companies.get(c.id)!.team; assert.deepEqual(want.map((m) => [m.id, m.star, m.pay]), [['monk', 1, 5], ['monk', 5, 11]]);
+  assert.deepEqual((await new Store(d).load(now, makeRng(4))).companies.get(c.id)!.team, want);
+  await d.query(`UPDATE companies SET data = jsonb_set(data, '{team}', (SELECT jsonb_agg(m - 'pro') FROM jsonb_array_elements(data->'team') m)) WHERE id = ${c.id}`);
+  assert.deepEqual((await new Store(d).load(now, makeRng(5))).companies.get(c.id)!.team, want);
 });

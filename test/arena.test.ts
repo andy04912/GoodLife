@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
+import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, PARTIES, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, payroll, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
 import { Game, GameError, broken, makeRng, type Company, type User } from '../server/game.ts';
@@ -32,7 +32,7 @@ function boss(g: Game, name: string, { pct = 0.2, cash = 500_000, industry = 'fo
   c.ema = g.steady(c);
   g.ipo(u.id, pct);
   u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; c.lastRaise = 0;
-  u.cash = u.purse = cash;
+  u.cash = cash;
   u.goals = GOALS.map((x) => x.id); // 成就獎勵不要干擾計算
   return { u, c };
 }
@@ -187,41 +187,39 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   assert.equal(money.slotFee(g, a.u), 0, '賣光了可以重新開始');
 });
 
-test('開局送的本金不能拿來買新聞或捐獻；賺到的錢可以，賠錢不會倒扣', () => {
-  const g = world(), a = boss(g, '甲'), alt = boss(g, '人頭', { cash: 100_000 }), npc = g.active().find((c) => c.kind === 'npc')!;
-  alt.u.purse = 0;
-  throws(() => pol.buyAd(g, alt.u.id, a.c.id, false, 'whisper'), /出手預算/);
-  throws(() => pol.donate(g, alt.u.id, 'chill', 5000), /最多還能捐 0/);
-  alt.c.pending = 10_000; const r = g.collect(alt.u.id);
-  assert.equal(alt.u.purse, r.income);
-  g.trade(alt.u.id, npc.id, 'buy', 20); g.trade(alt.u.id, npc.id, 'sell', 20);
-  assert.equal(alt.u.purse, r.income, '賠錢不倒扣');
-  pol.donate(g, alt.u.id, 'chill', 1000);
-  assert.equal(alt.u.purse, round2(r.income - 1000));
+test('出手只看現金夠不夠；小號要先有上市滿 12 小時的公司', () => {
+  const g = world(), a = boss(g, '甲', { pct: 0.4 }), b = boss(g, '乙', { cash: 1e7 }), alt = g.addUser('小號');
+  a.c.founderShares = Math.floor(a.c.shares * 0.4); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0);
+  const x = money.launch(g, b.u.id, a.c.id), empty = g.found(alt.id, '空殼', 'food'), hits = [() => pol.buyAd(g, alt.id, a.c.id, false, 'whisper'), () => pol.donate(g, alt.id, 'chill', 5000), () => money.campaign(g, alt.id, x.id, 'atk', 5000)];
+  for (const f of hits) throws(f, /上市滿 12 小時/);
+  empty.floors = 6; g.ipo(alt.id, 0.2); for (const f of hits) throws(f, /上市滿 12 小時/);
+  empty.listedAt -= ARENA.listedMs; const cash = alt.cash; pol.donate(g, alt.id, 'chill', 5000); money.campaign(g, alt.id, x.id, 'atk', 5000); assert.equal(alt.cash, cash - 10_000, '補助金也能用');
+  alt.cash = 0; g.meta.gov.gifts = {}; throws(() => money.campaign(g, alt.id, x.id, 'atk', 5000), /個人現金不夠/); throws(() => pol.donate(g, alt.id, 'chill', 1000), /個人現金不夠/);
+  a.u.safeUntil = g.meta.now + HOUR; money.campaign(g, a.u.id, x.id, 'def', 5000); // 被挑戰的老闆不受限
 });
 
-test('晚加入補助：照活躍玩家的中位數，有下限和上限；人太少就沒有', () => {
+test('補助金：照活躍玩家的中位數，有下限和上限；人太少就給最少的', () => {
   assert.equal(openingCash([9e6, 9e6]), CFG.startCash); assert.equal(openingCash([1e5, 2e5, 9e6]), CFG.startCash);
   assert.equal(openingCash([1e5, 1e6, 9e6]), 300_000); assert.equal(openingCash([1e5, 1e6, 1.2e6, 9e6]), 330_000); assert.equal(openingCash([9e6, 9e6, 9e6]), AID.max);
   const g = world(), old = ['甲', '乙', '丙'].map((n) => boss(g, n, { cash: 1e6 }).u);
   for (let i = 0; i < 5; i++) g.addUser(`剛註冊${i}`).cash = 0;
   for (let i = 0; i < 5; i++) { const x = g.addUser(`棄坑${i}`); x.cash = 0; x.createdAt -= 30 * DAY; x.seen.t -= 4 * DAY; }
   const u = g.addUser('新人'), start = openingCash(old.map((x) => g.networth(x.id)));
-  assert.ok(start > CFG.startCash); assert.equal(u.cash, start); assert.equal(u.aid, start - CFG.startCash);
-  assert.equal(u.capital, start); assert.equal(g.growth(u.id), 0, '補助不算漲幅'); assert.equal(u.dayWorth, start); assert.equal(u.purse, 0, '不能拿來出手');
-  assert.match(notes(g, u), /晚加入補助/);
+  assert.ok(start > CFG.startCash); assert.equal(u.cash, start); assert.equal(u.aid, start, '開局拿到的整筆都是補助金');
+  assert.equal(u.capital, start); assert.equal(g.growth(u.id), 0, '補助不算漲幅'); assert.equal(u.dayWorth, start);
+  assert.match(notes(g, u), new RegExp(`拿到補助金 ${start.toLocaleString('zh-TW')}`));
   g.users.delete(old[0]!.id); assert.equal(g.addUser('更晚的人').cash, CFG.startCash, '活躍玩家不到三位');
 });
-test('晚加入補助不能付給其他玩家，也不能拿來搶經營權；補助賠光就不再限制', () => {
+test('補助金不能付給其他玩家，也不能拿來搶經營權；補助賠光就不再限制', () => {
   const g = world(), a = boss(g, '甲', { pct: 0.4 }), alt = g.addUser('人頭');
   g.at(a.c.id, () => money.setForSale(g, a.u.id, true));
   const price = money.salePrice(g, a.c); alt.cash = price + 50_000; alt.aid = price;
-  throws(() => money.buyCompany(g, alt.id, a.c.id), /補助不能付給其他玩家/); assert.equal(a.u.sold, 0);
+  throws(() => money.buyCompany(g, alt.id, a.c.id), /補助金不能付給其他玩家/); assert.equal(a.u.sold, 0);
   const cash = alt.cash; alt.cash = 0; g.setHolding(alt.id, a.c.id, 1000, 0); alt.aid = Math.round(g.networth(alt.id) * 0.6);
   assert.ok(Math.abs(g.ownQty(alt.id, a.c) - 400) <= 1, '只算補助以外的股份');
   alt.aid = g.networth(alt.id); g.at(a.c.id, () => money.setForSale(g, a.u.id, false));
-  a.c.founderShares = Math.floor(a.c.shares * 0.4); const b = boss(g, '乙'); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0); b.u.cash = b.u.purse = 1e7;
-  const x = money.launch(g, b.u.id, a.c.id); throws(() => money.vote(g, alt.id, x.id, 'atk'), /補助買的股份不能投票/);
+  a.c.founderShares = Math.floor(a.c.shares * 0.4); const b = boss(g, '乙'); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0); b.u.cash = 1e7;
+  const x = money.launch(g, b.u.id, a.c.id); throws(() => money.vote(g, alt.id, x.id, 'atk'), /補助金買的股份不能投票/);
   const before = money.tally(g, x).atk; b.u.aid = g.networth(b.u.id); assert.ok(money.tally(g, x).atk < before, '計票也不算'); b.u.aid = 0;
   g.setHolding(alt.id, a.c.id, 0, 0); alt.cash = cash; alt.aid = 0; g.meta.battles = []; g.at(a.c.id, () => money.setForSale(g, a.u.id, true)); money.buyCompany(g, alt.id, a.c.id); assert.equal(a.c.ownerId, alt.id, '賺到的錢可以買');
   const d = g.addUser('倒閉的人'), e = g.found(d.id, '快倒了', 'food'); d.cash = 0; d.aid = 400_000; g.goBust(e, '{c}倒了'); assert.equal(d.aid, CFG.comeback);
@@ -539,12 +537,12 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       assert.ok(u.cash >= -0.01, `${u.name} 現金 ${u.cash}`); assert.ok(u.gems >= 0 && u.favor >= 0);
       const list = g.studiosOf(u.id), team = list.flatMap((c) => c.team.map((m) => m.pro));
       assert.equal(new Set(team).size, team.length, '同一位人才不會同時在兩間公司');
-      const own = pros.prosOf(g, u.id); for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.pro === p.id && m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
+      const own = pros.prosOf(g, u.id); for (const t of TALENTS) assert.ok(pros.spare(g, u.id, t.id) >= 0, `${t.name} 超過上限`); for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.pro === p.id && m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
       assert.ok(list.length <= SLOTS.length);
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
     for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
-    // 稀有人才可以一直請，玩家手上的人數只受座位限制；城市裡沒有玩家老闆的人（找工作、休息、電腦公司）平常六七十位，有公司倒閉時會多一批，兩天內散掉
+    // 稀有人才可以一直請，一樣的最多 5 位；城市裡沒有玩家老闆的人（找工作、休息、電腦公司）平常六七十位，有公司倒閉時會多一批，兩天內散掉
     const loose = g.meta.pros.filter((p) => p.owner === null).length; assert.ok(loose < 250, `人才池越來越大 ${loose}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);
   }
@@ -553,10 +551,10 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
 });
 
 test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，不限次數；剛接手 3 天內不行', () => {
-  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, purse = u.purse, own = c.founderShares;
+  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, own = c.founderShares;
   throws(() => money.cashOut(g, u.id, 0.3), /5% 到 20%/);
   const r = money.cashOut(g, u.id, 0.2);
-  assert.ok(Math.abs(u.cash - cash - r.got) < 0.02 && Math.abs(u.purse - purse - r.got) < 0.02);
+  assert.ok(Math.abs(u.cash - cash - r.got) < 0.02);
   assert.ok(Math.abs((own - c.founderShares) / c.shares - 0.2) < 0.001 && c.founderShares / c.shares < 0.5);
   assert.ok(money.contestable(c));
   assert.ok(g.networth(u.id) < worth && g.networth(u.id) > worth - r.got * 0.1, '只少了稅');
@@ -643,4 +641,53 @@ test('全部收成：每間公司的還款加起來；自動收成也會記進�
   for (const x of [c, d]) { g.at(x.id, () => money.borrow(g, u.id, 1000)); x.pending = 1000; }
   assert.deepEqual(g.collectAll(u.id).loan, { paid: 420, repaid: 420, owed: 1580 });
   d.pending = 1000; g.at(d.id, () => g.collect(u.id, true)); assert.equal(d.repaid, 420);
+});
+
+// ───────── 發員工獎金 ─────────
+
+test('全公司發獎金：付一天薪水的幾成，形象和每位人才的忠誠照比例加，三天一次', () => {
+  const g = world(), a = boss(g, '甲'), p = stage(g, 'million', a.c, { loy: 60 }), out = stage(g, 'curie', null); a.c.treasury = 1e6; a.c.brand = 50;
+  const cost = Math.round(payroll(a.c) * 24 * 0.5);
+  for (const bad of [0, 101, 1.5, -5, '50', null, NaN]) throws(() => career.bonusAll(g, a.u.id, bad), /1～100%/);
+  career.bonusAll(g, a.u.id, 50);
+  assert.equal(a.c.treasury, 1e6 - cost); assert.equal(a.c.brand, 55); assert.equal(p.loy, 65); assert.equal(out.loy, 60, '不是自己的人不會加');
+  throws(() => career.bonusAll(g, a.u.id, 1), /三天發一次/); assert.equal(a.c.treasury, 1e6 - cost, '沒發成就不扣錢');
+  a.c.bonus.at -= 3 * DAY; a.c.brand = 97; p.loy = 99; career.bonusAll(g, a.u.id, 100); assert.equal(a.c.brand, 100); assert.equal(p.loy, 100);
+});
+
+test('單獨發獎金：只加那個人的忠誠，公司形象和別人不變；換老闆後重新算', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'million', a.c, { loy: 50, pay: 10 }), q = stage(g, 'curie', a.c, { loy: 50 }); a.c.treasury = 1e6; const { brand } = a.c;
+  assert.deepEqual(pros.bonusPro(g, a.u.id, p.id, 25), { cost: 60, loy: 5, stay: false });
+  assert.equal(p.loy, 55); assert.equal(q.loy, 50); assert.equal(a.c.brand, brand); assert.equal(a.c.treasury, 1e6 - 60);
+  throws(() => pros.bonusPro(g, a.u.id, p.id, 100), /三天發一次/); throws(() => pros.bonusPro(g, b.u.id, p.id, 100), /./);
+  pros.leave(g, p, false); assert.equal(p.bonus, 0);
+  a.c.treasury = 10; const cash = a.u.cash; throws(() => pros.bonusPro(g, a.u.id, q.id, 100), /公司現金不夠/); assert.equal(q.loy, 50);
+  pros.bonusPro(g, a.u.id, q.id, 100, true); assert.equal(q.loy, 70); assert.ok(a.u.cash < cash, '不夠的用個人現金補');
+});
+
+test('想離職的人：有點想走發滿 100% 才留得住，很想走和心意已決留不住，留不住不扣錢', () => {
+  const g = world(), a = boss(g, '甲'), p = stage(g, 'million', a.c, { loy: 30, pay: 10 }); a.c.treasury = 1e6;
+  const quit = (level: 0 | 1 | 2) => Object.assign(p, { quit: 12, level, contest: { why: 'quit', until: g.meta.now + HOUR, offers: [] } });
+  for (const [level, re] of [[1, /加薪才留得住/], [2, /心意已決/]] as const) { quit(level); throws(() => pros.bonusPro(g, a.u.id, p.id, 100), re); }
+  quit(0); throws(() => pros.bonusPro(g, a.u.id, p.id, 99), /100%/); assert.equal(a.c.treasury, 1e6);
+  pros.bonusPro(g, a.u.id, p.id, 100); assert.equal(p.quit, 0); assert.equal(p.contest, null); assert.equal(p.pay, 10, '薪水不變'); assert.equal(p.loy, 50);
+  const [x, y] = a.c.people, lean = (id: number, level: 0 | 1 | 2) => ({ id, level, until: g.meta.now + HOUR, why: '', up: 1 }); a.c.leaving = [lean(x!.id, 0), lean(y!.id, 1)]; const { brand } = a.c, fund = a.c.treasury;
+  throws(() => career.bonusPerson(g, a.u.id, x!.id, 50), /100%/); throws(() => career.bonusPerson(g, a.u.id, y!.id, 100), /加薪/); throws(() => career.bonusPerson(g, a.u.id, 9999, 100), /找不到/); assert.equal(a.c.treasury, fund);
+  assert.equal(career.bonusPerson(g, a.u.id, x!.id, 100).stay, true); assert.deepEqual(a.c.leaving.map((k) => k.id), [y!.id]); assert.equal(a.c.brand, brand);
+});
+
+test('一般員工領了 100% 獎金，三天內不會想離職，之後恢復；全公司發滿少一半', () => {
+  const run = (set: (c: Company, now: number) => void) => { const g = world(), a = boss(g, '甲'); let n = 0; for (let i = 0; i < 60 * 24; i++) { a.c.tired = 100; a.c.leaving = []; a.c.trouble = null; g.touch(a.u.id); set(a.c, g.meta.now); g.advance(g.meta.now + HOUR); n += a.c.leaving.length; } return n; };
+  const usual = run(() => {}), half = run((c, now) => { c.bonus = { at: now, calm: 0.5 }; });
+  assert.equal(run((c, now) => { for (const p of c.people) p.bonus = { at: now, calm: 1 }; }), 0);
+  assert.ok(run((c, now) => { for (const p of c.people) p.bonus = { at: now - 3 * DAY - HOUR, calm: 1 }; }) > 0, '過期就恢復');
+  assert.ok(half > usual * 0.3 && half < usual * 0.72, `${half}／${usual}`);
+});
+
+test('選舉說明：好處的文字和實際數字一致', () => {
+  assert.deepEqual(PARTIES.chill.perks, [['離線多累積', '4 小時'], ['貸款利率', '打 75 折']]);
+  assert.deepEqual(PARTIES.grind.perks, [['全城營收', '+6%'], ['加蓋快', '20%']]);
+  const g = world(), a = boss(g, '甲', { cash: 5e5 });
+  g.meta.gov.gifts[a.u.id] = { chill: GOV.swayHalf, grind: 0, early: { chill: 0, grind: 0 } };
+  assert.ok(Math.abs(pol.poll(g) - 0.5 - GOV.sway / 2) < 1e-9);
 });
