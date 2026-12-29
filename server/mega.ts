@@ -66,13 +66,6 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   return { id: c.id, move: log };
 }
 
-/** 黑天鵝的崩跌（從 start 起 span 毫秒）跟倒數撞期時，延到揭曉之後。凶兆可以跟倒數同時出現。 */
-export function swanStart(g: Game, start: number, span: number) {
-  const { mega, nextMega } = g.meta, ends = [mega?.at ?? 0, nextMega ? nextMega + MEGA.leadMs : 0];
-  for (const at of ends) if (start < at && start + span > at - MEGA.leadMs) start = at + (2 + 13 * g.rng.uniform()) * MINUTE;
-  return start;
-}
-
 /** 停機超過五分鐘才開回來：停機期間該預告的那一次沒有人看得到，不補辦，重新抽時間。已經預告過的照常揭曉。 */
 export function skipMissed(g: Game, now: number) {
   const { meta } = g;

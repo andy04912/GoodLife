@@ -13,6 +13,7 @@ import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
 import { delist } from '../../server/delist.ts';
 import { announce } from '../../server/mega.ts';
+import { spawnBull, spawnSwan } from '../../server/waves.ts';
 import { cope, recruit } from '../bot.ts';
 import { TROUBLES, startTrouble } from '../../server/troubles.ts';
 import { Store } from '../../server/store.ts';
@@ -92,6 +93,18 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
+  // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
+  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null });
+  if (process.env.WAVE) {
+    g.meta.mega = null;
+    g.meta.drifts = []; g.meta.queue = [];
+    const from = g.meta.now, r = (process.env.WAVE === 'bull' ? spawnBull : spawnSwan)(g), start = Math.max(from, Date.now()), wait = Number(process.env.WAIT ?? 40) * 1000, late = start + wait - r.end; // 壓縮到 WAIT 秒內漲完或跌完，然後發布
+    for (const d of g.meta.drifts) { d.perMs *= (d.until - d.from!) / wait; d.from = start; d.until = start + wait; }
+    for (const q of g.meta.queue) q.t += late;
+    for (const x of [g.meta.swan, g.meta.bull]) if (x) x.from += late;
+    for (const f of g.active()) f.dayOpen = g.price(f); // 今天的漲跌從現在算起，看得出是不是全部一起動
+    g.meta.index.open = g.meta.index.v;
+  }
   // 已實現損益：賺一筆、賠一筆（賣很多，有大量交易費）、一筆舊紀錄推不出成本
   const held = g.active().filter((f) => f.kind === 'npc' && f.id !== mega.companyId).slice(-3);
   for (const [i, f] of held.entries()) { const qty = [800, Math.floor(g.float(f) * 0.04), 200][i]!; g.setHolding(a!.id, f.id, qty, Math.round(qty * g.price(f) * [0.8, 1.15, 1][i]!)); attempt(() => g.trade(a!.id, f.id, 'sell', Math.ceil(qty / 2))); if (i === 2) { const r = g.dirty.ledger.at(-1)!; r.cost = null; delete r.quote; } }

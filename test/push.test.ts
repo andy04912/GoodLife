@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { HOUR } from '../shared/economy.ts';
 import { openEmbedded } from '../server/db.ts';
 import { makeRng } from '../server/game.ts';
+import { spawnBull } from '../server/waves.ts';
 import { createPush, quiet, readTarget, seal, type Post } from '../server/push.ts';
 import { Store } from '../server/store.ts';
 
@@ -61,4 +62,17 @@ test('預告推給每個開通知的人，揭曉只推給持股的人；深夜�
   await push.off(b.id, d1.b.endpoint); assert.equal((await db.query('SELECT 1 FROM push')).length, 1, '不能替別人關'); await push.off(a.id, d1.b.endpoint); assert.equal((await db.query('SELECT 1 FROM push')).length, 0);
   for (let i = 0; i < 12; i++) await push.on(a.id, device(`n${i}`).b); assert.equal((await db.query('SELECT 1 FROM push')).length, 8, '每人最多 8 台');
   await db.close();
+});
+
+test('黑天鵝和牛市的快報推給每個開通知的人；記事本外觀看不出是遊戲', async () => {
+  const db = await openEmbedded(), store = new Store(db), g = await store.load(NOON, makeRng(5)), sent: { url: string; init: Parameters<Post>[1] }[] = [];
+  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, nextCrisis: Infinity, nextMega: Infinity });
+  const [a, b] = ['甲', '乙'].map((n) => g.addUser(n)) as [ReturnType<typeof g.addUser>, ReturnType<typeof g.addUser>];
+  await db.batch([a, b].map((u) => ({ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, u.name, 'a', 'a', JSON.stringify(u)] })));
+  const push = createPush(db, 'https://game.test', async (url, init) => { sent.push({ url, init }); return { status: 201 }; }), step = push.watch(g), d1 = device('one'), d2 = device('two');
+  await push.on(a.id, d1.b); await push.on(b.id, { ...d2.b, note: true });
+  const r = spawnBull(g); g.advance(r.end - 1000); await step(); assert.equal(sent.length, 0, '發快報前不通知');
+  g.advance(r.end + 1000); await step(); await step(); assert.equal(sent.length, 2);
+  const read = (d: ReturnType<typeof device>) => { const x = sent.find((s) => s.url === d.b.endpoint)!; assert.equal(x.init.headers.Topic, 'wave'); return d.open(Buffer.from(x.init.body)); }, one = read(d1), two = read(d2);
+  assert.match(one.title, /^牛市・.+，大盤約 \+\d+%$/); assert.equal(one.id, 0); assert.ok(!/牛市|股|漲|跌|%/.test(two.title + two.body));
 });

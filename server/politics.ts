@@ -19,7 +19,7 @@ export interface Gov { ruling: PartyId; term: number; gifts: Record<number, Gift
 export interface Audit { t: number; target: number; by: number; hit: boolean }
 
 /** 公司規模；下市還債中的沒有股價，看公司價值。 */
-export const cap = (g: Game, c: Company) => (c.wind ? c.wind.value : c.shares * Math.min(g.price(c), g.average(c)));
+export const cap = (g: Game, c: Company) => (c.wind ? c.wind.value : c.shares * Math.min(g.calmPrice(c), g.calmAverage(c)));
 /** 自己最大的上市公司；攻擊的本錢與被抓包時的代價都看它。 */
 export const flagship = (g: Game, u: User) => g.studiosOf(u.id).filter((c) => c.status === 'listed').sort((a, b) => cap(g, b) - cap(g, a))[0] ?? null;
 const push = (g: Game, c: Company, move: number, keep = 1) => g.meta.drifts.push({ target: 'price', id: c.id, perMs: move / (20 * MINUTE), until: g.meta.now + 20 * MINUTE, keep });

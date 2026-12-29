@@ -4,18 +4,19 @@ import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
   dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
-  type DeptId, type IndustryId, type Staffing, type Wage, payoutOf, styleOf,
+  type DeptId, type IndustryId, type Staffing, type Wage, payoutOf,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { personInfo, skillSum, talentById } from '../shared/talents.ts';
 import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
-import { grow, onIndustry, onMarket, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
+import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
-import type { Buff, Effect, Factor, Harvest, Impact, MegaDone, MegaView } from '../shared/api.ts';
-import { megaStep, settleMega, swanStart } from './mega.ts';
+import type { Buff, Effect, Factor, Harvest, Impact, MegaDone, MegaView, WaveView } from '../shared/api.ts';
+import { megaStep, settleMega } from './mega.ts';
+import { WAVE, bullPerMs, waveStep, type Bull, type Shock } from './waves.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
 import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './delist.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
@@ -89,7 +90,9 @@ export interface Company extends Staffing {
   fund: number; // 電腦公司的日獲利
   ema: number; // 工作室平滑後的每小時獲利
   hype: number; // 市場情緒造成的溢價（對數），會慢慢消退
-  mean: number; // 股價對數的 24 小時均值；貸款、增資與賣公司都看這個，不看一時的高低
+  mean: number; // 股價對數的 24 小時均值；增資與賣公司都看這個，不看一時的高低
+  tide: number; // 黑天鵝與牛市推動的股價（對數），已經算在 lp 裡，會慢慢消退
+  tideMean: number; // tide 的 24 小時均值；已經算在 mean 裡
   treasury: number;
   pending: number; // 還沒收成的獲利
   works: number; // 剛花掉的升級費用；隨獲利反映到市值而遞減，避免一升級市值就掉
@@ -147,7 +150,7 @@ export const userDefaults = () => ({
   sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   purse: 0, realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
 
 export interface Holding { qty: number; cost: number }
 export interface Order {
@@ -162,7 +165,7 @@ export interface Order {
 export interface GameEvent {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
@@ -188,9 +191,9 @@ export interface LogRow { userId: number; t: number; text: string; amount: numbe
 export interface Candle { companyId: number; res: 'm' | 'h'; t: number; o: number; h: number; l: number; c: number }
 export interface WorthRow { userId: number; t: number; cash: number; stocks: number; company: number }
 export interface WeekRow { week: number; rank: number; userId: number; name: string; growth: number; networth: number }
-// target：industry＝景氣、company＝電腦公司獲利、price＝直接推動股價（keep 是算進情緒溢價的比例）
-interface Drift { target: 'industry' | 'company' | 'price'; id: string | number; perMs: number; from?: number; until: number; keep?: number }
-interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone']; text: string; companyId: number | null; impact?: Impact[] }
+// target：industry＝景氣、company＝電腦公司獲利、price＝直接推動股價（keep 是算進情緒溢價的比例）、tide＝黑天鵝與牛市推動的股價
+interface Drift { target: 'industry' | 'company' | 'price' | 'tide'; id: string | number; perMs: number; from?: number; until: number; keep?: number }
+interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone']; text: string; companyId: number | null; impact?: Impact[]; wave?: number } // wave：黑天鵝或牛市讓大盤動了幾成，發布時跑馬燈和推播要用
 export interface Meta {
   now: number;
   cycles: Record<IndustryId, number>;
@@ -199,6 +202,10 @@ export interface Meta {
   hot: { id: number; from: number; until: number }[]; // 正在飆漲的公司
   swan: { name: string; from: number; until: number } | null;
   nextSwan: number;
+  shock: Shock | null; // 黑天鵝之後的反彈或餘震，時間和結果都不能傳給前端
+  bull: Bull | null; // 牛市；什麼時候結束不能傳給前端
+  nextBull: number; // 0＝還沒排
+  wave: WaveView | null; // 最近一則黑天鵝或牛市快報，給跑馬燈和推播
   index: { v: number; open: number }; // 大盤指數與今日開盤
   crises: { id: number; until: number; dies: boolean }[]; // 財務危機中的電腦公司
   nextCrisis: number;
@@ -261,7 +268,7 @@ const looks = (s: string) => nameKey(s).replace(/[\s\p{Cc}\p{Cf}\p{Default_Ignor
 
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
-  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'repaid', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'tide', 'tideMean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'repaid', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
   for (const c of g.companies.values()) if (c.wind && !Number.isFinite(c.wind.owe)) return `${c.name}.wind`;
   for (const c of g.companies.values()) for (const [k, v] of Object.entries(c.tally)) if (!Number.isFinite(v)) return `${c.name}.tally.${k}`;
   for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
@@ -293,7 +300,7 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
     serial: 0, earners: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
@@ -332,7 +339,7 @@ export class Game {
     this.live.m.delete(0);
     this.live.h.delete(0);
     this.meta.gov = newGov(now);
-    Object.assign(this.meta, { drifts: [], queue: [], hot: [], swan: null, nextSwan: now + (3 + 5 * this.rng.uniform()) * DAY, crises: [], nextCrisis: now + (2 + 3 * this.rng.uniform()) * DAY });
+    Object.assign(this.meta, { drifts: [], queue: [], hot: [], swan: null, nextSwan: now + (3 + 5 * this.rng.uniform()) * DAY, shock: null, bull: null, nextBull: now + (1 + 3 * this.rng.uniform()) * DAY, wave: null, crises: [], nextCrisis: now + (2 + 3 * this.rng.uniform()) * DAY });
     fillPool(this, true);
   }
 
@@ -513,6 +520,9 @@ export class Game {
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
+  /** 扣掉黑天鵝與牛市的股價、均價：銀行抵押、下市要還的錢、宣傳費與各種費用都看這個。 */
+  calmPrice = (c: Company) => Math.exp(c.lp - c.tide);
+  calmAverage = (c: Company) => Math.exp(c.mean - c.tideMean);
   private fairPrice = (c: Company) => Math.max(0.5, this.fairValue(c) / c.shares);
   float = (c: Company) => c.shares - c.founderShares;
   heldTotal(companyId: number) {
@@ -1063,6 +1073,7 @@ export class Game {
     c.treasury = round2(c.treasury + raised);
     c.tally.raised += raised;
     c.lp = c.mean = Math.log(price);
+    c.tide = c.tideMean = 0;
     c.dayOpen = this.price(c);
     c.report = c.ema * 24;
     c.status = 'listed';
@@ -1289,6 +1300,7 @@ export class Game {
     const offset = (CFG.newsPerHour * MEME_SHARE * (SWAY[0] + SWAY[1] / 2) * dt) / HOUR;
     for (const i of INDUSTRY_IDS) meta.cycles[i] = meta.cycles[i] * keep + INDUSTRIES[i].amp * (spread * rng.normal() - offset * MEME_BIAS[i]);
     const moved = new Map<number, number>(); // 這一步由事件直接推動的漲跌，算大盤時要計入
+    const tides = new Map<number, number>(), wash = (c: Company, move: number) => { c.lp += move; c.tide += move; for (const m of [moved, tides]) m.set(c.id, (m.get(c.id) ?? 0) + move); };
     if (meta.drifts.length) {
       for (const d of meta.drifts) {
         const move = d.perMs * Math.max(0, Math.min(now, d.until) - Math.max(prev, d.from ?? 0));
@@ -1298,18 +1310,21 @@ export class Game {
           const c = this.companies.get(d.id as number);
           if (!c || c.status === 'retired') continue;
           if (d.target === 'company') c.fund *= Math.exp(move);
+          else if (d.target === 'tide') wash(c, move);
           else { c.lp += move; c.hype += move * (d.keep ?? 1); moved.set(c.id, (moved.get(c.id) ?? 0) + move); }
         }
       }
       meta.drifts = meta.drifts.filter((d) => d.until > now);
     }
 
+    if (meta.bull) for (const c of this.companies.values()) if (c.status === 'listed') wash(c, bullPerMs(this, c.industry) * dt);
+
     const bang = settleMega(this);
     if (bang) moved.set(bang.id, (moved.get(bang.id) ?? 0) + bang.move);
 
     const market = CFG.marketVol * root * rng.normal();
     const sector = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, INDUSTRIES[i].vol * 0.5 * root * rng.normal()]));
-    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt);
+    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt), tideKeep = decay(WAVE.fadeH, dt);
     const broke: Company[] = [];
     let capBefore = 0, capAfter = 0;
     for (const c of this.companies.values()) {
@@ -1350,10 +1365,12 @@ export class Game {
       const own = INDUSTRIES[c.industry].vol * 0.8 * root * rng.normal();
       const before = Math.exp(c.lp - (moved.get(c.id) ?? 0));
       c.hype *= hypeKeep;
-      const back = (Math.log(this.fairPrice(c)) + c.hype + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
+      c.tide *= tideKeep;
+      const back = (Math.log(this.fairPrice(c)) + c.hype + c.tide + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
       c.lp += back + tide + own;
-      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { k.event += moved.get(c.id) ?? 0; k.market += tide; k.noise += own; k.value += back; }
+      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { const wave = tides.get(c.id) ?? 0; k.event += (moved.get(c.id) ?? 0) - wave; k.market += tide + wave; k.noise += own; k.value += back; }
       c.mean += (c.lp - c.mean) * settle;
+      c.tideMean += (c.tide - c.tideMean) * settle;
       capBefore += c.shares * before;
       capAfter += c.shares * Math.exp(c.lp);
       for (const res of ['m', 'h'] as const) this.tickCandle(res, c.id, this.price(c), now);
@@ -1378,7 +1395,7 @@ export class Game {
     politicsStep(this);
     delistStep(this, dt);
     megaStep(this);
-    if (now >= meta.nextSwan) this.spawnSwan();
+    waveStep(this, dt);
     if (now >= meta.nextCrisis) this.spawnCrisis();
     if (meta.crises.length) this.settleCrises();
     if (meta.queue.length) {
@@ -1386,7 +1403,9 @@ export class Game {
       if (due.length) meta.queue = meta.queue.filter((q) => q.t > now);
       for (const q of due) {
         const c = q.companyId ? this.companies.get(q.companyId) : null;
-        if (c?.status !== 'retired') this.event(q.kind, q.tone, q.text, c ?? null, { impact: q.impact });
+        if (c?.status === 'retired') continue;
+        this.event(q.kind, q.tone, q.text, c ?? null, { impact: q.impact });
+        if (q.wave) { meta.wave = { id: ++meta.serial, up: q.wave > 0, move: q.wave, at: now, text: q.text }; this.urgent = true; }
       }
     }
     meta.hot = meta.hot.filter((h) => h.until > now);
@@ -1513,27 +1532,6 @@ export class Game {
     }
     meta.hot.push({ id: c.id, from: seen, until: top });
     return { company: c, size, real, peak, top };
-  }
-
-  /** 黑天鵝：全市場重挫，之後一兩天慢慢回穩。 */
-  spawnSwan() {
-    const { rng, meta, pick } = this, now = meta.now, s = pick(SWANS);
-    const warned = rng.uniform() < 0.6, planned = now + (warned ? (40 + 50 * rng.uniform()) * MINUTE : 0), span = (10 + 15 * rng.uniform()) * MINUTE, start = swanStart(this, planned, span);
-    if (warned) this.event('rumor', 'down', s.omen);
-    let before = 0, after = 0;
-    for (const c of this.active()) {
-      if (c.status !== 'listed') continue;
-      const hit = s.hit[c.industry] * (0.85 + 0.3 * rng.uniform()) * (c.kind === 'npc' && styleOf(c.industry) === 'steady' ? 0.5 : 1); // 變動小的比較抗跌
-      meta.drifts.push({ target: 'price', id: c.id, perMs: hit / span, from: start, until: start + span });
-      const value = c.shares * this.price(c);
-      before += value; after += value * Math.exp(hit);
-    }
-    for (const i of INDUSTRY_IDS) meta.drifts.push({ target: 'industry', id: i, perMs: (s.hit[i] * (styleOf(i) === 'steady' ? 0.2 : 0.4)) / span, from: start, until: start + span });
-    meta.queue.push({ t: start + 20_000, kind: 'swan', tone: 'down', text: `黑天鵝・${s.name}：${s.text}`, companyId: null, ...(before && { impact: [onMarket(after / before - 1)] }) });
-    meta.queue.push({ t: start + (18 + 10 * rng.uniform()) * HOUR, kind: 'swan', tone: 'up', text: s.calm, companyId: null });
-    meta.swan = { name: s.name, from: start + 20_000, until: start + 2 * HOUR };
-    meta.nextSwan = start + (CFG.swanMinDays + (CFG.swanMaxDays - CFG.swanMinDays) * rng.uniform()) * DAY;
-    return { swan: s, start, end: start + span };
   }
 
   private spawnNews() {

@@ -64,8 +64,11 @@ export interface ArenaView {
 export interface MegaView { id: number; companyId: number; name: string; up: boolean; size: number; at: number; text: string }
 /** 剛揭曉的大事件。hit：有沒有照預告走；move：股價實際變動幾成。 */
 export interface MegaDone extends MegaView { hit: boolean; move: number; from: number; to: number }
-/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝、大事件 */
-export interface Mood { hot: number[]; crises: number[]; swan: string | null; mega: MegaView | null; megaDone: MegaDone | null }
+
+/** 剛發布的黑天鵝或牛市快報。move：大盤已經動了幾成。 */
+export interface WaveView { id: number; up: boolean; move: number; at: number; text: string }
+/** 正在飆漲的公司、財務危機中的公司、進行中的黑天鵝與牛市、大事件 */
+export interface Mood { hot: number[]; crises: number[]; swan: string | null; bull: string | null; wave: WaveView | null; mega: MegaView | null; megaDone: MegaDone | null }
 export interface OfferView {
   title: string;
   text: string;
@@ -192,7 +195,7 @@ export interface Impact { text: string; tone: 'up' | 'down'; companyId?: number 
 export interface NewsView {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;

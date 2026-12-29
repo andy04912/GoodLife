@@ -33,9 +33,9 @@ import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
 
 function Hud() {
-  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), note = useStore((s) => s.note);
+  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), bull = useStore((s) => s.bull), note = useStore((s) => s.note);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
-  const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone));
+  const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone ?? s.wave));
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
   useEffect(() => { const o = new ResizeObserver(() => document.documentElement.style.setProperty('--hud', `${Math.round(box.current!.getBoundingClientRect().bottom)}px`)); o.observe(box.current!); return () => o.disconnect(); }, [bar]); // 跑馬燈出現時整個往下移，高度沒變也要重量
   useFit(box, bar);
@@ -54,7 +54,8 @@ function Hud() {
       <Side />
       <div className="alarms">
         <BetaAlarm />
-        {swan && <p className="alarm">黑天鵝・{swan}</p>}
+        {swan && <p className="alarm wavy"><span>黑天鵝・{swan}</span></p>}
+        {bull && <p className="alarm wavy boom"><span>牛市・{bull}</span></p>}
         {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}><span>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}</span><em>剩 {span(s.trouble.until - now)}</em></button>)}
         {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}</span><em>剩 {span((s.wind?.until ?? s.warnUntil) - now)}</em></button>)}
         {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}</span><em>剩 {span((s.debtUntil || s.loan.callUntil) - now)}</em></button>)}
@@ -158,27 +159,31 @@ function Auth() {
   );
 }
 
-/** 煙火與黑天鵝警報。 */
+/** 煙火，以及黑天鵝與牛市的橫幅。 */
 function Alerts() {
-  const canvas = useRef<HTMLCanvasElement>(null), [swan, setSwan] = useState<NewsView | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), [wave, setWave] = useState<NewsView | null>(null);
   useEffect(() => {
     const on = (n: NewsView) => {
       if ((n.kind === 'ipo' || n.kind === 'crown') && canvas.current) fireworks(canvas.current);
-      if (n.kind === 'swan' && n.tone === 'down') setSwan(n);
+      if (/^(黑天鵝|牛市)・/.test(n.text)) setWave(n); // 餘震、反彈、牛市結束看快報和跑馬燈就好
     };
     newsListeners.add(on);
     return () => void newsListeners.delete(on);
   }, []);
   useEffect(() => {
-    if (!swan) return;
-    const t = setTimeout(() => setSwan(null), 12_000);
+    if (!wave) return;
+    const t = setTimeout(() => setWave(null), 12_000);
     return () => clearTimeout(t);
-  }, [swan]);
-  const [title, detail] = swan?.text.split('：') ?? [];
+  }, [wave]);
+  const [title, detail] = wave?.text.split('：') ?? [];
   return (
     <>
       <canvas ref={canvas} className="fx" aria-hidden="true" />
-      {swan && <button className={calm() ? 'blackswan calm' : 'blackswan'} role="alert" onClick={() => { setSwan(null); set({ tab: 'market', sheet: null, tall: true }); }}><small>緊急快報</small><strong>{title!.replace('黑天鵝・', '')}</strong><span>{detail}</span><em>看看手上的股票</em></button>}
+      {wave && (
+        <button className={`blackswan megashow ${wave.kind === 'bull' ? 'rise' : 'sink'}${calm() ? ' calm' : ''}`} role="alert" onClick={() => { setWave(null); set({ tab: 'market', sheet: null, tall: true }); }}>
+          <small>{wave.kind === 'bull' ? '牛市來了・全部股票一起漲' : '黑天鵝・全部股票一起跌'}</small><strong>{title!.replace(/^.*?・/, '')}</strong><span>{detail}</span>{wave.impact?.map((x) => <span key={x.text}>{x.text}</span>)}<em>看看手上的股票</em>
+        </button>
+      )}
     </>
   );
 }

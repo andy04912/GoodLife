@@ -7,6 +7,7 @@ import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
 import { Game, GameError, makeRng, type Company } from '../server/game.ts';
+import { spawnSwan } from '../server/waves.ts';
 import * as pros from '../server/pros.ts';
 import { stage } from './help.ts';
 import { borrow } from '../server/money.ts';
@@ -369,15 +370,18 @@ test('飆股會急漲；炒作的會回落，真利多會守住大半', () => {
 test('黑天鵝讓市場重挫，之後逐漸回穩，並排定下一次', () => {
   for (let i = 0; i < 12; i++) {
     const g = world(300 + i), cap = () => g.active().filter((c) => c.status === 'listed').reduce((s, c) => s + c.shares * g.price(c), 0);
-    const r = g.spawnSwan();
+    const r = spawnSwan(g);
     g.advance(r.start);
     const before = cap();
     g.advance(r.end);
     const low = cap() / before;
-    assert.ok(low < 0.92 && low > 0.5, `${r.swan.name} 剩 ${low}`);
+    assert.ok(low < 0.9 && low > 0.7, `${r.swan.name} 剩 ${low}`);
     assert.equal(g.meta.swan?.name, r.swan.name);
+    g.meta.nextBull = g.meta.nextSwan + 30 * DAY; const deep = () => { const all = g.active().filter((c) => c.status === 'listed'); return all.reduce((n, c) => n + c.tide, 0) / all.length; };
+    g.advance(r.end + 12 * HOUR);
+    const then = deep(), next = g.meta.nextSwan;
     g.advance(r.end + 60 * HOUR);
-    assert.ok(cap() / before > low + 0.02, `${r.swan.name} 回穩到 ${cap() / before}`);
+    assert.ok(then < -0.05 && deep() > then * 0.9, `${r.swan.name} 慢慢補回來 ${then} → ${deep()}`); assert.equal(g.meta.nextSwan, next);
     assert.equal(g.meta.swan, null);
     assert.ok(g.meta.nextSwan - r.start >= CFG.swanMinDays * DAY);
   }
@@ -407,7 +411,7 @@ test('所有新聞文字都有套用到公司名稱，產業設定完整', () =>
   for (const i of INDUSTRY_IDS) {
     assert.ok(NPC.some((n) => n[1] === i), `${i} 沒有公司`);
     assert.ok(MEMES.some((m) => (m.hit[i] ?? 0) > 0) && MEMES.some((m) => (m.hit[i] ?? 0) < 0), `${i} 的趣聞要有漲有跌`);
-    for (const s of SWANS) assert.ok(Number.isFinite(s.hit[i]), `${s.name} 缺 ${i}`);
+    assert.ok(SWANS.some((s) => s.hard.includes(i)) , `${i} 至少在一個劇本裡受災最重`);
     assert.equal(SYNERGY.filter((x) => x.pair.includes(i)).length, 2, `${i} 的相關產業`);
   }
   for (const list of [COMPANY_NEWS, STUDIO_NEWS, RUMORS]) for (const s of [...list.up, ...list.down]) assert.ok(s.includes('{c}'), s);
@@ -656,7 +660,7 @@ test('大盤指數跟著市場走，上市與倒閉不會造成跳動', () => {
   g.meta.crises.push({ id: npc(g).id, until: g.meta.now, dies: true });
   g.advance(g.meta.now + 1000);
   assert.ok(Math.abs(g.meta.index.v / a - 1) < 0.005);
-  const r = g.spawnSwan();
+  const r = spawnSwan(g);
   g.advance(r.start);
   const before = g.meta.index.v;
   g.advance(r.end);

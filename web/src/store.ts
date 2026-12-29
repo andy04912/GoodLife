@@ -1,7 +1,7 @@
 // 前端狀態、API 呼叫與每秒推播。
 import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage } from '../../shared/api.ts';
+import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
 import { CFG, HOUR, payoutOf, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
@@ -34,6 +34,8 @@ interface State {
   card: { pro: number } | { person: number } | null; // 正在看的員工卡
   reveal: { label: string; result: DecideResult | null } | null;
   swan: string | null;
+  bull: string | null; // 進行中的牛市
+  wave: WaveView | null; // 剛發布的黑天鵝或牛市快報
   mega: MegaView | null; // 倒數中的大事件
   megaDone: MegaDone | null; // 剛揭曉的大事件
   preview: { name: string; industry: IndustryId; logo: Logo } | null; // 開業前的大樓預覽
@@ -55,7 +57,7 @@ export function setLow(low: boolean) {
 let state: State = {
   mega: null, megaDone: null,
   phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
+  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, bull: null, wave: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
 };
 const listeners = new Set<() => void>();
 export const get = () => state;
@@ -161,7 +163,7 @@ export async function logout() {
 function leave() {
   source?.close();
   source = null;
-  set({ phase: 'guest', me: null, sheet: null, swan: null, mega: null, megaDone: null, hot: [], crises: [], reveal: null, pool: [], card: null });
+  set({ phase: 'guest', me: null, sheet: null, swan: null, bull: null, wave: null, mega: null, megaDone: null, hot: [], crises: [], reveal: null, pool: [], card: null });
 }
 
 async function enter(me: MeView) {
@@ -173,7 +175,7 @@ async function enter(me: MeView) {
 }
 function applyMarket(m: MarketView) {
   set({
-    companies: m.companies, version: m.v, heat: m.heat, now: m.t, hot: m.hot, crises: m.crises, swan: m.swan, mega: m.mega, megaDone: m.megaDone, index: m.index, indexOpen: m.indexOpen,
+    companies: m.companies, version: m.v, heat: m.heat, now: m.t, hot: m.hot, crises: m.crises, swan: m.swan, bull: m.bull, wave: m.wave, mega: m.mega, megaDone: m.megaDone, index: m.index, indexOpen: m.indexOpen,
     prices: Object.fromEntries(m.companies.filter((c) => c.status === 'listed').map((c) => [c.id, c.price])),
   });
 }
@@ -219,7 +221,7 @@ function connect() {
     const m = JSON.parse((e as MessageEvent).data) as TickMessage;
     lastTick = Date.now();
     if (m.b && build && m.b !== build) { toast('遊戲更新了，馬上重新整理'); build = ''; setTimeout(() => location.reload(), 2500); } else if (m.b) build ||= m.b;
-    set({ prices: m.p, heat: m.heat, now: m.t, index: m.i, swan: m.swan, mega: sameId(state.mega, m.mega), megaDone: sameId(state.megaDone, m.megaDone), hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
+    set({ prices: m.p, heat: m.heat, now: m.t, index: m.i, swan: m.swan, bull: m.bull, wave: sameId(state.wave, m.wave), mega: sameId(state.mega, m.mega), megaDone: sameId(state.megaDone, m.megaDone), hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
     if (m.v !== state.version) void refreshMarket();
   });
   source.addEventListener('notice', (e) => {
@@ -245,7 +247,7 @@ function onNews(n: NewsView) {
     if (n.kind === 'bust' && state.me?.holdings.some((h) => h.companyId === n.companyId)) toast(`${n.text}。你的持股歸零了`, true);
     if (n.kind === 'surge' || n.kind === 'crisis') toast(n.text, false, n.companyId ?? undefined);
     // 分頁在背景時，用標題提醒重大消息
-    if (document.hidden && !state.note && (n.kind === 'surge' || n.kind === 'swan' || n.kind === 'mega')) document.title = `${n.tone === 'up' ? '▲' : '▼'} ${n.text}`;
+    if (document.hidden && !state.note && (n.kind === 'surge' || n.kind === 'swan' || n.kind === 'bull' || n.kind === 'mega')) document.title = `${n.tone === 'up' ? '▲' : '▼'} ${n.text}`;
     for (const l of newsListeners) l(n);
 }
 setInterval(() => { if (state.phase === 'ready' && !document.hidden) void refreshMe(); }, 30_000);
