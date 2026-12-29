@@ -124,7 +124,7 @@ function Panel() {
     <section ref={panel} className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>
       <nav aria-label="主選單" style={{ '--at': TABS.findIndex(([id]) => id === tab || (id === 'company' && inCompany(tab))), '--of': TABS.length } as React.CSSProperties}>
-        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</span></button>)}
+        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}</span>{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</button>)}
       </nav>
       <div className="body" ref={body}>
         <Guard key={sheet ?? tab}>{sheet ? <Quote key={sheet} id={sheet} /> : tab === 'market' ? <Market /> : tab === 'power' ? <Power /> : tab === 'assets' ? <Assets /> : tab === 'talent' ? <TalentTab /> : tab === 'rank' ? <Ranking /> : tab === 'log' ? <Log /> : !founded || tab === 'found' ? <Founding /> : tab === 'expand' ? <Expand /> : tab === 'bank' ? <Bank /> : <CompanyTab />}</Guard>
