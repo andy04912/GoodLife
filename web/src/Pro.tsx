@@ -11,6 +11,7 @@ import { Facts2, Points } from './Table.tsx';
 import { netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
 import { Stars } from './Emblem.tsx';
+import { openSwap } from './Swap.tsx';
 import { useTalentFace } from './portrait.ts';
 import { act, int, span, useStore, wage } from './store.ts';
 import { Line } from './ui.tsx';
@@ -92,6 +93,7 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
       <Head p={p} close={close} />
       {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to warn">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
       <Facts p={p} c={at ?? s} pay={p.pay} label="薪水／時" />
+      {s && at === s && <button className="cta ghost swapbtn" disabled={busy} onClick={() => void openSwap(p)}>換人</button>}
       <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
       {at && capText(at.team, p.talent) && <p className="proskill"><b>專長已到上限</b>{capText(at.team, p.talent)}</p>}
       <ul className="prolines">

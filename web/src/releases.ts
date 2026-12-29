@@ -3,6 +3,10 @@
 export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
   { date: '2026/12/29', list: [
+    '公司裡的人才可以直接換成另一位，再決定換下來的人在家或炒魷魚',
+    '每位玩家的稀有人才總共最多 15 位，已經超過的都會保留',
+  ] },
+  { date: '2026/12/29', list: [
     '改成公測，帳號和進度都會保留',
     '同一位人才可以請好幾位，每種最多 5 位',
     '同時找工作的稀有人才變多',

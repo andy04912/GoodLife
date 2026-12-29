@@ -90,6 +90,24 @@ test('座位滿了也能搶，但他只等一天；沒班可上就回去找工�
   quiet(g, CAREER.idleMs); assert.equal(p.owner, null); assert.equal(pros.statusOf(g, p), 'hunt'); assert.match(notes(g, u), /一天沒班可上/);
 });
 
+test('座位上的人才直接換人：在家等的補上、兩間公司互換、還沒簽約的先簽再換；換下來的不會被解僱', () => {
+  const g = world(), { u, c } = boss(g, '甲', 7), a = stage(g, 'cat', c), b = stage(g, 'million', null, { owner: u.id, idle: g.meta.now - 20 * HOUR }); while (headcount(c) < seats(c.floors)) { c.people.push({ id: c.nextPerson++, d: 'sales' }); g.recount(c); }
+  const used = headcount(c), team = () => c.team.map((m) => m.pro);
+  pros.swap(g, u.id, a.id, b.id, undefined); assert.deepEqual([team(), a.at, a.owner, a.idle, b.idle, headcount(c)], [[b.id], null, u.id, g.meta.now, 0, used], '座位滿了也能換');
+  throws(() => pros.swap(g, u.id, a.id, b.id, undefined), /不在這間公司/); throws(() => pros.swap(g, u.id, b.id, b.id, undefined), /已經在這間公司/);
+  // 還沒簽約：開價要對得上，簽不成就什麼都不變
+  const n = stage(g, 'gossip', null), ask = pros.askFor(g, u, n);
+  throws(() => pros.swap(g, u.id, b.id, n.id, ask * 0.9), /開價變成/); throws(() => pros.swap(g, u.id, b.id, n.id, undefined), /開價變成/); assert.deepEqual([team(), n.owner], [[b.id], null]);
+  pros.swap(g, u.id, b.id, n.id, ask); assert.deepEqual([team(), n.owner, n.pay, b.at, b.owner, headcount(c)], [[n.id], u.id, round2(ask), null, u.id, used]);
+  c.people.pop(); g.recount(c); const m = stage(g, 'phone', null); pros.swap(g, u.id, n.id, m.id, pros.askFor(g, u, m)); assert.deepEqual([team(), n.at], [[m.id], null], '有空位時也一樣是換，不是多一位');
+  // 傳說要公開搶，別人的人才也不能直接換過來
+  const jobs = stage(g, 'jobs', null), other = boss(g, '乙'), his = stage(g, 'engineer', other.c);
+  throws(() => pros.swap(g, u.id, m.id, jobs.id, 1e5), /不能直接簽約/); throws(() => pros.swap(g, u.id, m.id, his.id, 1e5), /不能直接簽約/); throws(() => pros.swap(g, other.u.id, m.id, his.id, 1), /不在你手上/); assert.deepEqual([team(), his.at], [[m.id], other.c.id]);
+  // 自己的兩間公司：互換座位，沒有人回家
+  other.c.ownerId = u.id; his.owner = u.id; pros.syncAll(g); const at = c.id;
+  g.at(at, () => pros.swap(g, u.id, m.id, his.id, undefined)); assert.deepEqual([team(), other.c.team.map((x) => x.pro), m.idle, his.idle], [[his.id], [m.id], 0, 0]);
+});
+
 test('挖角：條件比現在好才會走，原老闆可以加薪留人，也可以自動留人', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.guard = false;
   const p = stage(g, 'million', a.c, { pay: 20, loy: 60, term: 0 }), fair = pros.fairFor(g, b.u, p);
@@ -263,4 +281,12 @@ test('稀有人才總數有上限：滿了不能再請，史詩不算；超過�
   const r = more('sheet', { owner: a.u.id, at: a.c.id }), e = more('engineer', { owner: a.u.id, at: a.c.id }); pros.syncAll(g); assert.deepEqual(pros.comeAlong(g, a.c, b.u).map((x) => x.id), [e.id]); pros.handPros(g, a.c, b.u); assert.equal(r.owner, null); assert.equal(e.owner, b.u.id);
   // 改規則前就超過的：全部留著，降到上限以下才能再請
   own(5); pros.syncAll(g); assert.equal(pros.raresOf(g, b.u.id), CAREER.rare + 5); assert.match(pros.proView(g, b.u, left).full!, /超過上限/); for (const x of first.slice(0, 6)) pros.letGo(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, left).full, null);
+});
+
+test('稀有滿了：換人不能順便簽一位新的稀有，自己在家等的可以換上來', () => {
+  const g = world(), a = boss(g, '甲'), p = stage(g, 'phone'), more = (o: Partial<pros.Pro>) => { const x = { ...structuredClone(p), id: ++g.meta.serial, talent: 'talker', ...o }; g.meta.pros.push(x); return x; };
+  const out = more({ talent: 'sheet', owner: a.u.id, at: a.c.id }), home = more({ talent: 'monk', owner: a.u.id, idle: g.meta.now }); for (let i = 0; i < CAREER.rare - 2; i++) more({ talent: ['meme', 'gossip', 'chair'][i % 3]!, owner: a.u.id, idle: g.meta.now });
+  pros.syncAll(g); assert.equal(pros.raresOf(g, a.u.id), CAREER.rare); const fresh = more({}); assert.ok(pros.proView(g, a.u, fresh).direct); assert.match(pros.proView(g, a.u, fresh).full!, /到上限了/);
+  throws(() => pros.swap(g, a.u.id, out.id, fresh.id, 9999), /稀有人才.*到上限了/); assert.equal(out.at, a.c.id, '被擋下時原本的人不動'); assert.equal(fresh.owner, null);
+  pros.swap(g, a.u.id, out.id, home.id, undefined); assert.deepEqual([home.at, out.at], [a.c.id, null]);
 });
