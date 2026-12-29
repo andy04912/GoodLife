@@ -82,10 +82,10 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
 
 /** 視窗最上面先介紹他是誰：臉、稀有度、部門、專長，來了對你有什麼好處。 */
 export function Who({ p }: { p: ProView }) {
-  const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, pay = p.mine ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min), have = useHave(p.talent);
+  const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, pay = p.mine ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min), have = useHave(p.talent), firm = useStore((x) => x.me?.studios.find((k) => k.id === p.companyId) ?? x.me?.studio ?? null); // 自己的人：算他在上班的那間；還沒上班就算現在這間
   return (
-    <div className={`whois ${t.rarity}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p><Stars n={p.star} />
-      <Facts2 rows={[['部門', DEPTS[t.dept].name], ['專長', skillShort({ id: p.talent, star: p.star })], [p.mine ? '現在薪水' : p.direct ? '他要' : '行情', `${wage(pay)}／時`], ['每小時多賺', s && !p.mine ? signed(gainOf(p, s, now, pay)) : null], ['你已經有', have > 0 && !p.mine ? `${have}／${CAREER.same} 位` : null]]} /></div></div>
+    <div className={`whois ${t.rarity}${p.mine ? ' own' : ''}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p><Stars n={p.star} />
+      <Facts2 rows={[['每小時帶來', firm && p.mine ? signed(netOf(firm, asMember(p, p.pay), now)) : null], ['部門', DEPTS[t.dept].name], ['專長', skillShort({ id: p.talent, star: p.star })], [p.mine ? '現在薪水' : p.direct ? '他要' : '行情', `${wage(pay)}／時`], ['每小時多賺', s && !p.mine ? signed(gainOf(p, s, now, pay)) : null], ['你已經有', have > 0 && !p.mine ? `${have}／${CAREER.same} 位` : null]]} /></div></div>
   );
 }
 const listing = (s: StudioView) => ({ floors: s.floors, brand: s.brand, tired: s.tired, listed: s.status === 'listed' });

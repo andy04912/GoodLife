@@ -3,6 +3,11 @@
 export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
   { date: '2026/12/29', list: [
+    '換人時只列同一個部門的人',
+    '換人時每個人都寫出每小時帶來多少，等座位的人也看得到',
+    '座位滿了，可以從等座位的視窗直接去加蓋',
+  ] },
+  { date: '2026/12/29', list: [
     '在家等座位的人才，可以直接換下正在上班的人',
     '每一間公司的人才都能換人',
     '換人時，等座位的人排在最前面',

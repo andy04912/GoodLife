@@ -42,7 +42,7 @@ function Pros({ mates, studios }: { mates: ProView[]; studios: StudioView[] }) {
       {!rows.length ? <p className="hint">還沒有人才，去人才池找。</p> : <Table rows={rows} id={(p) => p.id} label={(p) => `看${talentById.get(p.talent)!.name}的資料`} onRow={(p) => set({ card: { pro: p.id } })} cols={[
         { key: 'name', name: '人才', wide: true, by: (p) => p.star, cell: (p) => <ProName p={p} state={<span className="cellstate">薪水 {wage(p.pay)}</span>} /> },
         { key: 'loy', name: '忠誠', by: (p) => p.own!.loy, cell: (p) => { const g = goal(p), d = g - p.own!.loy; return p.idle ? <span className="cellsub">待命</span> : <><b className={p.own!.loy < CAREER.openAt ? 'fail' : ''}>{p.own!.loy}</b>{Math.abs(d) > 2 && <small className={d < 0 ? 'minus' : 'plus'}>{d < 0 ? '↘' : '↗'} {g}</small>}</>; } },
-        { key: 'net', name: '多賺', by: worth, cell: (p) => <b>{signed(worth(p))}</b> },
+        { key: 'net', name: '帶來', by: worth, cell: (p) => <b>{signed(worth(p))}</b> },
       ]} />}
     </section>
   );
