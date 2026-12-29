@@ -162,3 +162,4 @@ input::placeholder{color:var(--mute)!important}
   .hud:is([data-fit='3'],[data-fit='4']){.stockcard li .gain{padding-left:12px!important}.purse,.sidecard{padding-block:3px!important}.till strong{font-size:14.5px!important}.sidehead{min-height:24px}.app & li button{min-height:22px!important;padding-block:0!important}li{margin-bottom:0!important}}
 }
 }
+dialog .kv.two{column-gap:28px} /* 兩欄並排時，左欄的數字不要黏到右欄的名稱 */
