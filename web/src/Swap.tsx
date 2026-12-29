@@ -72,7 +72,7 @@ function Swap({ id, close }: { id: number; close: () => void }) {
   const pool = usePool(), me = useStore((x) => x.me)!, now = useMinute(), out = me.mates.find((x) => x.id === id), s = me.studios.find((x) => x.id === out?.companyId); // 他坐在哪間公司就換哪間，不看現在切到哪一間
   if (!s || !out) return <><p className="says">他已經不在這個座位上了。</p><div className="acts one"><button className="cta big" onClick={close}>知道了</button></div></>;
   // 兩間公司互換時，兩邊的變化加起來才是玩家真的多賺的
-  const dept = deptOf(out), pick = (p: ProView): Pick => { const f = me.studios.find((x) => x.id === p.companyId && p.mine) ?? null, net = change(s, out, p, now) + (f ? change(f, p, out, now) : 0); return { p, bring: bringOf(s, p, now), note: f ? `和「${f.name}」互換` : p.mine ? undefined : `薪水 ${wage(p.ask)}／時`, label: p.mine ? '換成他' : '簽約換成他', run: () => swap(s, out, p, f, net) }; };
+  const dept = deptOf(out), pick = (p: ProView): Pick => { const f = me.studios.find((x) => x.id === p.companyId && p.mine) ?? null, net = change(s, out, p, now) + (f ? change(f, p, out, now) : 0); return { p, bring: bringOf(s, p, now), note: f ? `和「${f.name}」互換` : p.mine ? undefined : `薪水 ${wage(p.ask)}／時`, label: p.mine ? '換成他' : '簽下他', run: () => swap(s, out, p, f, net) }; };
   const from = (list: ProView[]) => list.filter((p) => deptOf(p) === dept).map(pick).sort(high), home = from(me.mates.filter((p) => p.idle)), away = from(me.mates.filter((p) => p.companyId && p.companyId !== s.id)), fresh = from(pool.filter((p) => !p.mine && p.direct && (!p.why || p.full))), some = home.length + away.length + fresh.length > 0;
   return (
     <div className="swap">
