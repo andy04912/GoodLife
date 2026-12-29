@@ -309,7 +309,7 @@ function noStir(g: Game, u: User, p: Pro) {
 export function stir(g: Game, userId: number, id: unknown) {
   const p = find(g, id), u = g.user(userId), at = mayStir(g, u, p), home = g.studiosOf(userId).find((c) => c.status === 'listed') ?? null, name = nameOf(p);
   p.stirs = p.stirs.filter((t) => g.meta.now - t < DAY);
-  g.spendEarned(u, stirCost(g, u, p), 'ad', at);
+  g.pay(u, stirCost(g, u, p), 'ad', at);
   const { rng } = g, [lo, hi] = CAREER.stir.hit as [number, number], hit = Math.round(lo + (hi - lo) * rng.uniform()), caught = rng.uniform() < CAREER.stir.caught;
   p.loy = Math.max(0, p.loy - hit);
   p.stirs.push(g.meta.now);

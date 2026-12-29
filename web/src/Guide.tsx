@@ -22,7 +22,7 @@ const on = (t: Tab, then: () => HTMLElement | null) => { const s = get(); return
 interface Step { title: string; text: (m: Me) => ReactNode; at: () => HTMLElement | null; go: () => void }
 const STEPS: Record<GuideStep, Step> = {
   found: {
-    title: '先開一間公司', text: (m) => <Points list={[m.aid > 0 && !m.studio && !m.busts && <b>你拿到晚加入補助 {m.aid.toLocaleString('zh-TW')}！</b>, '取個名字', '挑一個產業', '按「開張」，不用錢']} />,
+    title: '先開一間公司', text: (m) => <Points list={[!m.studio && !m.busts && <b>你拿到補助金 {m.capital.toLocaleString('zh-TW')}！</b>, '取個名字', '挑一個產業', '按「開張」，不用錢']} />,
     at: () => on('company', () => { const name = q('.founding input:not([type=radio])') as HTMLInputElement | null; return name && name.value.trim().length < 2 ? name : q('.founding > .cta.big'); }), go: () => set({ tab: 'company', sheet: null, tall: true }),
   },
   hire: {

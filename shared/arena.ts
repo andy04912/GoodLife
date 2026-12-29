@@ -8,11 +8,11 @@ export const ARENA = {
   listedMs: 12 * HOUR, // 上市後的保護期
 };
 
-/** 晚加入補助：開局資金＝活躍玩家總資產中位數的幾成，最少是 CFG.startCash，最多到 max。 */
+/** 補助金（開局拿到的錢）：活躍玩家總資產中位數的幾成，最少是 CFG.startCash，最多到 max。 */
 export const AID = {
   share: 0.3,
   max: 500_000,
-  players: 3, // 至少要有幾位活躍玩家才算得出中位數；不夠就沒有補助
+  players: 3, // 至少要有幾位活躍玩家才算得出中位數；不夠就給最少的
   ageMs: 2 * DAY, activeMs: 3 * DAY, // 註冊滿多久、幾天內上線過才列入中位數
 };
 export function openingCash(worths: number[]) {

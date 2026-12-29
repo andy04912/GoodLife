@@ -204,10 +204,11 @@ test('公司紀錄只看得到自己的；市場清單與自己的公司都帶�
   await a.post('studio/hire', { dept: 'rd' });
   await store.idle();
   const logs = (await a.get('logs')).data;
-  assert.equal(logs.length, 2);
+  assert.equal(logs.length, 3);
   assert.equal(logs[1].amount, 5000);
+  assert.match(logs[2].text, /拿到補助金 100,000/);
   assert.match(logs[0].text, /招募/);
-  assert.equal((await b.get('logs')).data.length, 0);
+  assert.equal((await b.get('logs')).data.length, 1);
   assert.deepEqual((await a.get('me')).data.studios[0].logo, { i: 'cat', c: 3, s: 1 });
   assert.ok((await b.get('market')).data.companies.every((c: any) => c.logo?.i));
 });
@@ -217,7 +218,7 @@ test('對抗玩法的 API：動作、報價、權謀頁與通知；存檔後讀�
   await a.post('studio/found', { name: '對抗一號', industry: 'food' });
   await b.post('studio/found', { name: '對抗二號', industry: 'farm' });
   const ids = [a, b].map(async (x) => (await x.get('me')).data), [ma, mb] = await Promise.all(ids);
-  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = u.purse = 1e6; }
+  for (const m of [ma, mb]) { const u = game.user(m.id), c = game.studioOf(m.id)!; c.floors = 5; game.ipo(m.id, 0.4); u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; u.cash = 1e6; }
   const cid = mb.studios[0].id, d = (await a.get(`company?id=${cid}`)).data;
   assert.equal(d.media.down.ok, true, JSON.stringify(d.media.down));
   assert.ok(d.media.down.plans.front.cost >= 2500 && d.media.down.plans.front.hit[0] > 0);

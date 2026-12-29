@@ -135,7 +135,7 @@ async function buyOut(p: ProView) {
 }
 async function stirUp(p: ProView) {
   const me = get().me!, hit = p.stirHit;
-  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['出手預算', int(me.purse)], ['忠誠度低於', p.twin ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `出手預算 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
+  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', int(me.cash)], ['忠誠度低於', p.twin ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
   const r = await act<{ hit: number; caught: boolean; loy: number; open: boolean; effects: Effect[] }>('talent/stir', { id: p.id });
   if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.twin ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
@@ -148,7 +148,7 @@ export function Moves({ p }: { p: ProView }) {
   if (!s) return <button className="cta" onClick={() => goTab('company')}>先開公司</button>;
   if (p.status === 'rest') return null;
   if (p.why) return <span className="nope">{p.why}</span>;
-  const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={p.stir - Math.min(me.purse, me.cash)} main={main} onRun={() => void stirUp(p)} />;
+  const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={p.stir - me.cash} main={main} onRun={() => void stirUp(p)} />;
   if (p.twin) return stir(true);
   if (p.direct) return <><Deal name={headcount(s) >= seats(s.floors) ? '簽約，先在家等' : '簽約'} note={`${wage(p.ask)}／時`} main guide="sign" onRun={() => void signAt(p)} /><Deal name="殺價" onRun={() => haggle(p, s)} /></>;
   const b = bidOf(p, s, me.dog), miss = b.mine ? 0 : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).length, bound = p.status === 'bound';

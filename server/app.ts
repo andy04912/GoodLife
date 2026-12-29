@@ -125,10 +125,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const u = game.user(userId);
     return {
       id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts,
-      tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, aid: u.aid, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
+      tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
-      safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, purse: u.purse, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
+      safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
       guard: u.guard, mates: prosOf(game, userId).map((p) => proView(game, u, p)), bids: game.meta.pros.filter((p) => p.eye?.user === userId || p.contest?.offers.some((o) => o.user === userId)).map((p) => proView(game, u, p)),
       players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
@@ -173,7 +173,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       },
       battles: battles.map((b) => {
         const c = game.company(b.companyId), me = game.holding(userId, c.id).qty, role = userId === b.attacker ? 'atk' as const : userId === c.ownerId ? 'def' as const : me ? 'holder' as const : 'none' as const, x = battleStakes(game, b);
-        return { id: b.id, companyId: c.id, company: c.name, logo: c.logo, attacker: game.user(b.attacker).name, defender: game.user(c.ownerId!).name, until: b.until, role, vote: b.votes[userId] ?? null, stake: { ...x.stake, mine: role === 'def' ? c.founderShares / c.shares : me / c.shares }, mySpend: (b.spend.atk[userId] ?? 0) + (b.spend.def[userId] ?? 0), room: x.room };
+        return { id: b.id, companyId: c.id, company: c.name, logo: c.logo, attacker: game.user(b.attacker).name, defender: game.user(c.ownerId!).name, until: b.until, role, vote: b.votes[userId] ?? null, stake: { ...x.stake, mine: role === 'def' ? c.founderShares / c.shares : me / c.shares }, noPay: role === 'def' ? null : can(() => game.needFighter(u)).why ?? null, mySpend: (b.spend.atk[userId] ?? 0) + (b.spend.def[userId] ?? 0), room: x.room };
       }),
       claims: claims.filter((k) => k.buyer === userId).map((k) => { const c = game.company(k.companyId), qty = game.holding(k.from, c.id).qty; return { companyId: c.id, company: c.name, from: game.user(k.from).name, qty, cost: round2(qty * Math.max(game.price(c), game.average(c)) * (1 + DEAL.takePremium)), until: k.until }; }).filter((k) => k.qty > 0),
       traces: game.studiosOf(userId).map((c) => ({ companyId: c.id, company: c.name, n: game.meta.ads.filter((a) => a.target === c.id && !a.up && !a.known && a.buyer !== userId && game.meta.now - a.t < DAY).length })).filter((x) => x.n > 0),

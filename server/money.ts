@@ -251,14 +251,14 @@ export function needLaunch(g: Game, u: User, c: Company) {
   need((c.losers[userId] ?? 0) <= g.meta.now, '你上次挑戰輸了，7 天後才能再來');
   need(g.studiosOf(userId).length < SLOTS.length, `最多同時經營 ${SLOTS.length} 間公司`);
   need(g.holding(userId, c.id).qty / c.shares >= DEAL.holdMin, `至少要持有 ${DEAL.holdMin * 100}% 的股份`);
-  need(g.ownQty(userId, c) / c.shares >= DEAL.holdMin, '用晚加入補助買的股份，不能拿來搶經營權');
+  need(g.ownQty(userId, c) / c.shares >= DEAL.holdMin, '用補助金買的股份，不能拿來搶經營權');
   need(u.cash >= billing(g, c), `需要宣傳費 ${billing(g, c).toLocaleString('zh-TW')}，個人現金不夠`);
 }
 export function launch(g: Game, userId: number, companyId: unknown) {
   const u = g.user(userId), c = g.company(int(companyId, '找不到這家公司'));
   needLaunch(g, u, c);
   const fee = billing(g, c);
-  g.spendEarned(u, fee, 'battle', c);
+  g.pay(u, fee, 'battle', c);
   const b: Battle = { id: ++g.meta.serial, companyId: c.id, attacker: userId, until: g.meta.now + DEAL.battleMs, spend: { atk: { [userId]: fee }, def: {} }, votes: {} };
   g.meta.battles.push(b);
   g.count(userId, 'fight');
@@ -275,7 +275,7 @@ export function vote(g: Game, userId: number, battleId: unknown, side: unknown) 
   need(userId !== b.attacker && userId !== c.ownerId, '雙方老闆的票已經自動算進去了');
   need(!g.shielded(g.user(userId)), '保護期間不能投票');
   need(g.holding(userId, c.id).qty > 0, '你沒有這家公司的股票');
-  need(g.ownQty(userId, c) > 0, '用晚加入補助買的股份不能投票');
+  need(g.ownQty(userId, c) > 0, '用補助金買的股份不能投票');
   b.votes[userId] = side;
 }
 /** 出宣傳費爭取散戶；雙方金額開票才公開。 */
@@ -283,10 +283,10 @@ export function campaign(g: Game, userId: number, battleId: unknown, side: unkno
   const b = battleOf(g, battleId), c = g.company(b.companyId), u = g.user(userId), amount = int(rawAmount, '請輸入金額');
   need(side === 'atk' || side === 'def', '請選擇支持哪一邊');
   need(!(userId === b.attacker && side === 'def') && !(userId === c.ownerId && side === 'atk'), '不能幫對手出錢');
-  need(userId === c.ownerId || !g.shielded(u), '保護期間不能參戰');
+  if (userId !== c.ownerId) g.needFighter(u); // 被打的人隨時能出錢；其他人跟別的出手一樣，免得開小號拿補助金灌宣傳費
   const room = Math.round(marketCap(g, c) * DEAL.campaignCap - total(b.spend[side]));
   need(amount <= room, `這一邊的宣傳費最多再出 ${Math.max(0, room).toLocaleString('zh-TW')}`);
-  g.spendEarned(u, amount, 'battle', c);
+  g.pay(u, amount, 'battle', c);
   b.spend[side][userId] = (b.spend[side][userId] ?? 0) + amount;
 }
 const total = (m: Record<number, number>) => Object.values(m).reduce((a, b) => a + b, 0);

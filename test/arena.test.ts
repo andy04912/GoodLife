@@ -32,7 +32,7 @@ function boss(g: Game, name: string, { pct = 0.2, cash = 500_000, industry = 'fo
   c.ema = g.steady(c);
   g.ipo(u.id, pct);
   u.createdAt -= 30 * DAY; c.listedAt -= 30 * DAY; c.lastRaise = 0;
-  u.cash = u.purse = cash;
+  u.cash = cash;
   u.goals = GOALS.map((x) => x.id); // 成就獎勵不要干擾計算
   return { u, c };
 }
@@ -187,41 +187,39 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   assert.equal(money.slotFee(g, a.u), 0, '賣光了可以重新開始');
 });
 
-test('開局送的本金不能拿來買新聞或捐獻；賺到的錢可以，賠錢不會倒扣', () => {
-  const g = world(), a = boss(g, '甲'), alt = boss(g, '人頭', { cash: 100_000 }), npc = g.active().find((c) => c.kind === 'npc')!;
-  alt.u.purse = 0;
-  throws(() => pol.buyAd(g, alt.u.id, a.c.id, false, 'whisper'), /出手預算/);
-  throws(() => pol.donate(g, alt.u.id, 'chill', 5000), /最多還能捐 0/);
-  alt.c.pending = 10_000; const r = g.collect(alt.u.id);
-  assert.equal(alt.u.purse, r.income);
-  g.trade(alt.u.id, npc.id, 'buy', 20); g.trade(alt.u.id, npc.id, 'sell', 20);
-  assert.equal(alt.u.purse, r.income, '賠錢不倒扣');
-  pol.donate(g, alt.u.id, 'chill', 1000);
-  assert.equal(alt.u.purse, round2(r.income - 1000));
+test('出手只看現金夠不夠；小號要先有上市滿 12 小時的公司', () => {
+  const g = world(), a = boss(g, '甲', { pct: 0.4 }), b = boss(g, '乙', { cash: 1e7 }), alt = g.addUser('小號');
+  a.c.founderShares = Math.floor(a.c.shares * 0.4); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0);
+  const x = money.launch(g, b.u.id, a.c.id), empty = g.found(alt.id, '空殼', 'food'), hits = [() => pol.buyAd(g, alt.id, a.c.id, false, 'whisper'), () => pol.donate(g, alt.id, 'chill', 5000), () => money.campaign(g, alt.id, x.id, 'atk', 5000)];
+  for (const f of hits) throws(f, /上市滿 12 小時/);
+  empty.floors = 6; g.ipo(alt.id, 0.2); for (const f of hits) throws(f, /上市滿 12 小時/);
+  empty.listedAt -= ARENA.listedMs; const cash = alt.cash; pol.donate(g, alt.id, 'chill', 5000); money.campaign(g, alt.id, x.id, 'atk', 5000); assert.equal(alt.cash, cash - 10_000, '補助金也能用');
+  alt.cash = 0; g.meta.gov.gifts = {}; throws(() => money.campaign(g, alt.id, x.id, 'atk', 5000), /個人現金不夠/); throws(() => pol.donate(g, alt.id, 'chill', 1000), /個人現金不夠/);
+  a.u.safeUntil = g.meta.now + HOUR; money.campaign(g, a.u.id, x.id, 'def', 5000); // 被挑戰的老闆不受限
 });
 
-test('晚加入補助：照活躍玩家的中位數，有下限和上限；人太少就沒有', () => {
+test('補助金：照活躍玩家的中位數，有下限和上限；人太少就給最少的', () => {
   assert.equal(openingCash([9e6, 9e6]), CFG.startCash); assert.equal(openingCash([1e5, 2e5, 9e6]), CFG.startCash);
   assert.equal(openingCash([1e5, 1e6, 9e6]), 300_000); assert.equal(openingCash([1e5, 1e6, 1.2e6, 9e6]), 330_000); assert.equal(openingCash([9e6, 9e6, 9e6]), AID.max);
   const g = world(), old = ['甲', '乙', '丙'].map((n) => boss(g, n, { cash: 1e6 }).u);
   for (let i = 0; i < 5; i++) g.addUser(`剛註冊${i}`).cash = 0;
   for (let i = 0; i < 5; i++) { const x = g.addUser(`棄坑${i}`); x.cash = 0; x.createdAt -= 30 * DAY; x.seen.t -= 4 * DAY; }
   const u = g.addUser('新人'), start = openingCash(old.map((x) => g.networth(x.id)));
-  assert.ok(start > CFG.startCash); assert.equal(u.cash, start); assert.equal(u.aid, start - CFG.startCash);
-  assert.equal(u.capital, start); assert.equal(g.growth(u.id), 0, '補助不算漲幅'); assert.equal(u.dayWorth, start); assert.equal(u.purse, 0, '不能拿來出手');
-  assert.match(notes(g, u), /晚加入補助/);
+  assert.ok(start > CFG.startCash); assert.equal(u.cash, start); assert.equal(u.aid, start, '開局拿到的整筆都是補助金');
+  assert.equal(u.capital, start); assert.equal(g.growth(u.id), 0, '補助不算漲幅'); assert.equal(u.dayWorth, start);
+  assert.match(notes(g, u), new RegExp(`拿到補助金 ${start.toLocaleString('zh-TW')}`));
   g.users.delete(old[0]!.id); assert.equal(g.addUser('更晚的人').cash, CFG.startCash, '活躍玩家不到三位');
 });
-test('晚加入補助不能付給其他玩家，也不能拿來搶經營權；補助賠光就不再限制', () => {
+test('補助金不能付給其他玩家，也不能拿來搶經營權；補助賠光就不再限制', () => {
   const g = world(), a = boss(g, '甲', { pct: 0.4 }), alt = g.addUser('人頭');
   g.at(a.c.id, () => money.setForSale(g, a.u.id, true));
   const price = money.salePrice(g, a.c); alt.cash = price + 50_000; alt.aid = price;
-  throws(() => money.buyCompany(g, alt.id, a.c.id), /補助不能付給其他玩家/); assert.equal(a.u.sold, 0);
+  throws(() => money.buyCompany(g, alt.id, a.c.id), /補助金不能付給其他玩家/); assert.equal(a.u.sold, 0);
   const cash = alt.cash; alt.cash = 0; g.setHolding(alt.id, a.c.id, 1000, 0); alt.aid = Math.round(g.networth(alt.id) * 0.6);
   assert.ok(Math.abs(g.ownQty(alt.id, a.c) - 400) <= 1, '只算補助以外的股份');
   alt.aid = g.networth(alt.id); g.at(a.c.id, () => money.setForSale(g, a.u.id, false));
-  a.c.founderShares = Math.floor(a.c.shares * 0.4); const b = boss(g, '乙'); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0); b.u.cash = b.u.purse = 1e7;
-  const x = money.launch(g, b.u.id, a.c.id); throws(() => money.vote(g, alt.id, x.id, 'atk'), /補助買的股份不能投票/);
+  a.c.founderShares = Math.floor(a.c.shares * 0.4); const b = boss(g, '乙'); g.setHolding(b.u.id, a.c.id, Math.ceil(a.c.shares * 0.16), 0); b.u.cash = 1e7;
+  const x = money.launch(g, b.u.id, a.c.id); throws(() => money.vote(g, alt.id, x.id, 'atk'), /補助金買的股份不能投票/);
   const before = money.tally(g, x).atk; b.u.aid = g.networth(b.u.id); assert.ok(money.tally(g, x).atk < before, '計票也不算'); b.u.aid = 0;
   g.setHolding(alt.id, a.c.id, 0, 0); alt.cash = cash; alt.aid = 0; g.meta.battles = []; g.at(a.c.id, () => money.setForSale(g, a.u.id, true)); money.buyCompany(g, alt.id, a.c.id); assert.equal(a.c.ownerId, alt.id, '賺到的錢可以買');
   const d = g.addUser('倒閉的人'), e = g.found(d.id, '快倒了', 'food'); d.cash = 0; d.aid = 400_000; g.goBust(e, '{c}倒了'); assert.equal(d.aid, CFG.comeback);
@@ -554,10 +552,10 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
 });
 
 test('老闆套現：照市價扣 5% 稅拿到個人現金，持股變少；不能掏到低於 15%，不限次數；剛接手 3 天內不行', () => {
-  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, purse = u.purse, own = c.founderShares;
+  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4 }), worth = g.networth(u.id), cash = u.cash, own = c.founderShares;
   throws(() => money.cashOut(g, u.id, 0.3), /5% 到 20%/);
   const r = money.cashOut(g, u.id, 0.2);
-  assert.ok(Math.abs(u.cash - cash - r.got) < 0.02 && Math.abs(u.purse - purse - r.got) < 0.02);
+  assert.ok(Math.abs(u.cash - cash - r.got) < 0.02);
   assert.ok(Math.abs((own - c.founderShares) / c.shares - 0.2) < 0.001 && c.founderShares / c.shares < 0.5);
   assert.ok(money.contestable(c));
   assert.ok(g.networth(u.id) < worth && g.networth(u.id) > worth - r.got * 0.1, '只少了稅');

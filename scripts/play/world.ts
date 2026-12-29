@@ -61,7 +61,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const [a, b, c] = vets.map((n) => [...g.users.values()].find((u) => u.name === n)!), [fa, fb, fc] = [a, b, c].map((u) => g.studioOf(u!.id)!);
   for (const f of [...g.companies.values()].filter((x) => x.kind === 'studio' && x.status === 'private')) { f.floors = Math.max(5, f.floors); g.at(f.id, () => g.ipo(f.ownerId!, 0.3)); }
   for (const f of g.companies.values()) if (f.kind === 'studio') f.listedAt = Math.min(f.listedAt, g.meta.now - 9 * DAY); // 剛上市的不能打，測試時全部算上市很久了
-  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.purse += 300_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
+  for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; f.trouble = null; f.nextTrouble = Infinity; f.due = 0; }
   startTrouble(g, fa!, TROUBLES.findIndex((t) => t.title === '勞檢員來了')); fa!.nextTrouble = Infinity;
   fb!.founderShares = Math.floor(fb!.shares * 0.44);

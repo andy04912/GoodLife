@@ -17,7 +17,7 @@ function boss(g: Game, name: string, { pct = 0.2, cash = 5e6 } = {}) {
   for (let i = 0; i < 20; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
   g.recount(c); c.ema = g.steady(c); g.ipo(u.id, pct);
   c.listedAt -= 30 * DAY; c.lastRaise = 0; c.nextTrouble = c.nextOffer = Infinity;
-  u.cash = u.purse = cash; u.goals = GOALS.map((x) => x.id);
+  u.cash = cash; u.goals = GOALS.map((x) => x.id);
   return { u, c };
 }
 function rig<T>(g: Game, values: number[], fn: () => T): T { const old = g.rng.uniform; g.rng.uniform = () => (values.length ? values.shift()! : old()); try { return fn(); } finally { g.rng.uniform = old; } }
@@ -50,7 +50,7 @@ test('搭配越多種手法，威力越大、每天的上限越高；所有人�
   assert.equal(blowOf({ used: [], mine: 0, all: DOOM.allDay }, 'ad', 10), 0);
 });
 test('一個人只靠買壞消息，也能把不上線的老闆打到下市、倒閉', () => {
-  const g = world(3), v = boss(g, '苦主'), a = boss(g, '甲'); a.u.cash = a.u.purse = 5e8; let warned = 0;
+  const g = world(3), v = boss(g, '苦主'), a = boss(g, '甲'); a.u.cash = 5e8; let warned = 0;
   for (let h = 0; h < 20 * 24 && v.c.status !== 'retired'; h += 4) { v.c.treasury = Math.min(v.c.treasury, 1000); v.c.pending = 0; attempt(() => pol.buyAd(g, a.u.id, v.c.id, false, 'blitz')); if (v.c.warnUntil) warned ||= h / 24; g.advance(g.meta.now + 4 * HOUR); }
   assert.equal(v.c.status, 'retired'); assert.ok(warned > 4, `一個人一招要花好幾天，這次第 ${warned} 天收到警告`);
 });

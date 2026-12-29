@@ -18,7 +18,7 @@ const num = (t: string) => Number(/([+−])([\d.]+)%/.exec(t)!.slice(1).join('')
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.0051, `${what}：寫 ${a}，實際 ${b}`);
 function firm(g: Game, name: string): { id: number; c: Company } {
   const u = g.addUser(`老闆${name}`), c = g.found(u.id, name, 'food');
-  c.floors = 5; g.ipo(u.id, 0.2); c.listedAt = 0; u.createdAt = 0; u.cash = u.purse = 1e7; u.favor = 50; u.capital = 1e7;
+  c.floors = 5; g.ipo(u.id, 0.2); c.listedAt = 0; u.createdAt = 0; u.cash = 1e7; u.favor = 50; u.capital = 1e7;
   return { id: u.id, c };
 }
 
