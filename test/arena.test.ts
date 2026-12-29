@@ -58,7 +58,7 @@ test('剛上市保護 12 小時：期間不能打人也不會被打，時間到�
 
 test('借款不改變總資產；計息、還款、上限', () => {
   const g = world(), { u, c } = boss(g, '甲'), worth = g.networth(u.id), left = money.creditLeft(g, c);
-  assert.ok(Math.abs(left - money.collateral(g, c) * BANK.limit.listed) < 2);
+  assert.equal(left, Math.floor(c.shares * g.calmAverage(c) * BANK.limit.listed));
   throws(() => money.borrow(g, u.id, left + 10), /最多還能借/);
   money.borrow(g, u.id, left);
   assert.ok(Math.abs(g.fairValue(c) - (g.fairValue({ ...c, loan: 0, treasury: c.treasury - left }))) < 1);
@@ -70,6 +70,25 @@ test('借款不改變總資產；計息、還款、上限', () => {
   money.repay(g, u.id, 1e9 - 1);
   assert.equal(c.loan, 0);
   throws(() => money.repay(g, u.id, 1), /沒有欠款/);
+});
+
+test('借款額度只看 24 小時平均市值：獲利暴增、股價還沒跟上時不會放大；催收線照舊', () => {
+  const g = world(), { u, c } = boss(g, '甲'); g.meta.nextSwan = Infinity; c.autoPay = false;
+  const cap = money.creditCap(g, c), call = money.callLine(g, c);
+  c.ema = g.steady(c) / 3; // 公司剛變強：股價反映的獲利還停在三分之一
+  assert.equal(money.creditCap(g, c), cap, '獲利不影響額度'); assert.ok(money.callLine(g, c) > call * 1.2, '催收線仍然算進去');
+  // 舊版借超過新額度的人：不會被催收、不用馬上還，只是不能再借；還到額度以下又能借
+  c.treasury += cap; c.loan = Math.round(cap * 1.5); const owed = c.loan;
+  g.advance(g.meta.now + 1000); assert.equal(c.callUntil, 0); assert.ok(c.loan >= owed);
+  assert.equal(money.creditLeft(g, c), 0); throws(() => money.borrow(g, u.id, 1000), /欠款超過額度，還到 [\d,]+ 以下/);
+  money.repay(g, u.id, Math.ceil(c.loan - cap * 0.8));
+  assert.equal(money.creditLeft(g, c), money.creditCap(g, c) - Math.ceil(c.loan)); assert.ok(money.creditLeft(g, c) > 1000); money.borrow(g, u.id, 1000);
+});
+
+test('沒上市的公司：額度是估值的兩成，也不加上還沒反映的獲利', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '小公司', 'food');
+  c.ema = g.steady(c) / 3;
+  assert.equal(money.creditLeft(g, c), Math.floor(g.fairValue(c) * BANK.limit.private));
 });
 
 test('照上限借款後離線一天半，沒人攻擊就不會被催收；公司狀況沒處理也一樣', () => {
