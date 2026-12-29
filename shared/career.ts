@@ -1,6 +1,6 @@
 // 人才網：談薪水、合約、忠誠度、公司形象與工時。前後端共用的數值與公式。
 import { DAY, HOUR, talentValue, type Staffing } from './economy.ts';
-import { basePay, talentById, type Rarity } from './talents.ts';
+import { basePay, talentById, type Member, type Rarity } from './talents.ts';
 
 export const CAREER = {
   value: { R: 0.2, SR: 0.28, SSR: 0.45 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴
@@ -9,6 +9,7 @@ export const CAREER = {
   mood: [1, 1.35], // 直接談時，開價是行情的幾倍，每個人不一樣
   walk: 0.85, // 主動應徵的人開的價錢打幾折
   haggle: 0.6, // 直接談時，最低可以殺到開價的幾成
+  same: 5, // 同一位玩家最多有幾位一樣的人才，所有公司加起來
   tries: 3, // 殺價失敗幾次就不想再跟你談
   huntMs: 6 * HOUR, // 史詩和傳說找工作時，公開搶人多久
   poachMs: 8 * HOUR, // 挖別人的員工時，對方有多久可以加薪留人
@@ -129,8 +130,8 @@ export const stayScore = (id: string, ratio: number, brand: number, tired: numbe
 export const starOf = (xp: number) => CAREER.xp.filter((x) => xp >= x).length;
 
 const tenth = (x: number) => Math.round(x * 10) / 10;
-/** 行情：底薪和「他幫公司多賺的幾成」取高的。公司越大，行情越高。 */
-export const fairPay = (c: Staffing | null, id: string, star: number) => tenth(Math.max(basePay(id) * (1 + CAREER.star * (Math.max(1, star) - 1)), c ? talentValue(c, id, Math.max(1, star)) * CAREER.value[talentById.get(id)!.rarity] : 0));
+/** 行情（value：他幫這間公司多賺多少，已經算過就傳進來）：底薪和「他幫公司多賺的幾成」取高的。公司越大，行情越高。 */
+export const fairPay = (c: Staffing | null, m: Member, value?: number) => tenth(Math.max(basePay(m.id) * (1 + CAREER.star * (Math.max(1, m.star) - 1)), c ? (value ?? talentValue(c, { ...m, star: Math.max(1, m.star) })) * CAREER.value[talentById.get(m.id)!.rarity] : 0));
 /** 期望薪水：公司形象好可以少付，形象差要多付。 */
 export const askPay = (fair: number, mood: number, brand: number, walk: boolean) => tenth(fair * mood * (1.25 - brand / 200) * (walk ? CAREER.walk : 1));
 /** 殺價成功的機率；照他開的條件一定成。 */

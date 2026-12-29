@@ -78,7 +78,13 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   for (const p of g.meta.pros) if (p.owner === a!.id && p.talent === 'talker') pros.leave(g, p, false);
   g.meta.pros.find((p) => p.talent === 'talker' && p.owner === null && p.at === null)!.eye = { user: a!.id, until: g.meta.now + 6 * HOUR };
   stage('gossip', { owner: a!.id, at: null, pay: 4, loy: 60, term: g.meta.now + 5 * DAY, idle: g.meta.now - 19 * HOUR }); // 簽了約，在家等座位
-  g.meta.pros.push({ ...structuredClone(g.meta.pros.find((p) => p.talent === 'gossip' && p.owner === a!.id)!), id: ++g.meta.serial, owner: b!.id, at: fb!.id, loy: 45, idle: 0 }); // 小魚也有一位一樣的，主角只能挑撥
+  g.meta.pros.push({ ...structuredClone(g.meta.pros.find((p) => p.talent === 'gossip' && p.owner === a!.id)!), id: ++g.meta.serial, owner: b!.id, at: fb!.id, loy: 45, idle: 0 }); // 小魚也有一位一樣的
+  // 名字一樣的人才：主角已經有兩位電話殺手，人才池裡有好幾位正在找工作，小魚那裡也有兩位；星數、薪水都不同
+  const phone = g.meta.pros.find((p) => p.talent === 'gossip' && p.owner === a!.id)!, more = (o: Partial<pros.Pro>) => g.meta.pros.push({ ...structuredClone(phone), talent: 'phone', id: ++g.meta.serial, owner: null, at: null, idle: 0, term: 0, no: {}, ...o });
+  g.meta.pros = g.meta.pros.filter((p) => p.talent !== 'phone');
+  for (const [xp, pay] of [[110, 14], [30, 11]] as const) more({ xp, pay, owner: a!.id, at: fa!.id, loy: 60, term: g.meta.now + 6 * DAY });
+  for (const [xp, mood] of [[0, 1.02], [30, 1.1], [110, 1.2], [280, 1.3], [0, 1.33]] as const) more({ xp, mood, free: g.meta.now });
+  for (const [xp, pay] of [[280, 24], [30, 9]] as const) more({ xp, pay, owner: b!.id, at: fb!.id, loy: 65, term: g.meta.now + 4 * DAY });
   // 離職：兩名員工想走（一個留得住、一個留不住），一位人才很想走
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));

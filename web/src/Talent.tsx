@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AwayView, StudioView } from '../../shared/api.ts';
 import { LEAVE } from '../../shared/career.ts';
-import { CFG, DEPTS, DEPT_IDS, moveCost, payroll, personPay, revenue, type DeptId } from '../../shared/economy.ts';
+import { CFG, DEPTS, DEPT_IDS, moveCost, payroll, personPay, revenue, teamWithout, type DeptId } from '../../shared/economy.ts';
 import { GOALS, TASK_BONUS, TASK_REWARD } from '../../shared/goals.ts';
 import { personInfo, talentById, type Member, type Rarity } from '../../shared/talents.ts';
 import { pullToClose } from './gestures.ts';
@@ -87,7 +87,7 @@ export function hiring(s: StudioView, joining: Member[], now: number) {
 }
 
 /** 有這位人才在，公司每小時多賺多少，已經扣掉他的薪水。 */
-export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiring({ ...s, team: s.team.filter((k) => k.id !== m.id) }, [m], now); return x.gain - x.pay; };
+export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiring({ ...s, team: teamWithout(s.team, m.pro) }, [m], now); return x.gain - x.pay; };
 
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
   const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cash = useStore((k) => k.me!.cash), cost = moveCost(s), gap = gapOf(s, cost), short = Math.ceil(gap - cash), poor = short > 0, face = usePersonFace(s.id, id), now = useStore((k) => k.now); // gap：公司現金不夠的部分，用個人現金補；short：補了還是不夠

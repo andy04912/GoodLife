@@ -14,7 +14,7 @@ export function recruit(g: Game, u: User, c: Company, ratio = 1.2, most = 3) {
   if (picks.length) attempt(() => pros.signMany(g, u.id, picks));
   const bidding = () => g.meta.pros.filter((p) => p.contest?.offers.some((o) => o.user === u.id)).length, room = () => Math.min(most, seats(c.floors) - headcount(c)) - bidding();
   if (room() <= 0) return;
-  const list = g.meta.pros.filter((p) => ['hunt', 'bid', 'quit', 'open'].includes(pros.statusOf(g, p)) && p.owner !== u.id && !p.eye && wantsMet(p.talent, { ...c, listed: c.status === 'listed' })).map((p) => { const value = talentValue(c, p.talent, pros.starsOf(p)), hired = p.at !== null || p.owner !== null, pay = Math.ceil(Math.max(pros.fairFor(g, u, p) * Math.max(ratio, lowRatio(p.talent)), hired ? p.pay * 1.2 : 0) * 10) / 10; return { p, pay, net: value - pay, fee: signingOf(p.talent, pay, hired ? value : 0) }; });
+  const list = g.meta.pros.filter((p) => ['hunt', 'bid', 'quit', 'open'].includes(pros.statusOf(g, p)) && p.owner !== u.id && !p.eye && wantsMet(p.talent, { ...c, listed: c.status === 'listed' })).map((p) => { const value = talentValue(c, pros.memberOf(p)), hired = p.at !== null || p.owner !== null, pay = Math.ceil(Math.max(pros.fairFor(g, u, p) * Math.max(ratio, lowRatio(p.talent)), hired ? p.pay * 1.2 : 0) * 10) / 10; return { p, pay, net: value - pay, fee: signingOf(p.talent, pay, hired ? value : 0) }; });
   for (const x of list.filter((k) => k.net > 0 && k.fee < c.treasury * 0.4).sort((a, b) => b.net - a.net).slice(0, 8)) if (attempt(() => pros.offer(g, u.id, x.p.id, x.pay)) && room() <= 0) return;
 }
 /** 處理公司的事：留得住的人加薪留下來；出狀況先花錢處理，錢不夠就選不用錢的。 */

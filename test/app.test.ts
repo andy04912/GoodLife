@@ -1,4 +1,4 @@
-import { starsOf } from '../server/pros.ts';
+import { starsOf, syncAll } from '../server/pros.ts';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -353,4 +353,15 @@ test('保護期縮短：舊存檔裡剩超過 12 小時的改成剩 12 小時，
   g2.meta.pros.find((p) => p.id === list[0]!.id)!.since = now - 3 * H; await s2.commit(g2); // 之後的 3 小時：重開機不能又變回 12 小時
   const g3 = await new Store(d).load(now, makeRng(5)); assert.deepEqual(left(g3), [9, 12, 12, 12, 0, 0, 0]);
   await d.close?.();
+});
+
+test('公司名單分得出是哪一位人才：舊存檔沒寫的，讀進來就補上；有兩位一樣的，重開機後還是兩位', async () => {
+  const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), u = g.addUser('疊人'), c = g.found(u.id, '疊人公司', 'food'), now = g.meta.now;
+  const one = g.meta.pros.find((p) => p.talent === 'monk') ?? { ...structuredClone(g.meta.pros[0]!), talent: 'monk', id: ++g.meta.serial }; g.meta.pros = g.meta.pros.filter((p) => p !== one); c.floors = 3;
+  for (const xp of [0, 600]) g.meta.pros.push({ ...structuredClone(one), id: ++g.meta.serial, owner: u.id, at: c.id, xp, pay: 5 + xp / 100, contest: null, eye: null });
+  syncAll(g); await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
+  const want = g.companies.get(c.id)!.team; assert.deepEqual(want.map((m) => [m.id, m.star, m.pay]), [['monk', 1, 5], ['monk', 5, 11]]);
+  assert.deepEqual((await new Store(d).load(now, makeRng(4))).companies.get(c.id)!.team, want);
+  await d.query(`UPDATE companies SET data = jsonb_set(data, '{team}', (SELECT jsonb_agg(m - 'pro') FROM jsonb_array_elements(data->'team') m)) WHERE id = ${c.id}`);
+  assert.deepEqual((await new Store(d).load(now, makeRng(5))).companies.get(c.id)!.team, want);
 });

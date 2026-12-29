@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Effect, ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance, loyaltyWord, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Want } from '../../shared/career.ts';
 import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
-import { RARITY, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
+import { RARITY, SKILL_CAP, skillRaw, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { Stars, TalentFace } from './Emblem.tsx';
 import { Facts2, Points } from './Table.tsx';
@@ -14,7 +14,10 @@ import { Confirm } from './ui.tsx';
 
 const nameOf = (p: ProView) => talentById.get(p.talent)!.name;
 /** 他來我公司之後的樣子。 */
-export const asMember = (p: ProView, pay = p.ask): Member => ({ id: p.talent, star: p.star, pay });
+export const asMember = (p: ProView, pay = p.ask): Member => ({ id: p.talent, star: p.star, pay, pro: p.id });
+/** 我現在有幾位一樣的人才，所有公司和在家等的都算。 */
+export const useHave = (talent: string) => useStore((x) => x.me?.mates.filter((k) => k.talent === talent).length ?? 0);
+const Have = ({ p }: { p: ProView }) => { const n = useHave(p.talent); return n > 0 && !p.mine ? <i className="have">已有 {n}／{CAREER.same} 位</i> : null; };
 /** 人才池資料；自己的狀態變了或每 10 秒重抓一次。 */
 export function usePool() {
   const me = useStore((s) => s.me), pool = useStore((s) => s.pool);
@@ -43,6 +46,9 @@ export function stateRows(p: ProView, now: number): [string, ReactNode][] {
 /** 專長的短寫法，表格放得下。 */
 const SHORT: Record<SkillKind, [string, string]> = { revenue: ['全公司營收', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], build: ['加蓋時間', '−'], pay: ['全公司薪水', '−'], auto: ['自動收成', ''] };
 export const skillShort = (m: Member) => { const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), [name, sign] = SHORT[kind]; return kind === 'auto' ? name : `${name} ${sign}${Math.round(v * 100)}%`; };
+
+/** 這間公司的這項專長已經加到上限了：寫出上限是多少；還沒到就是 null。 */
+export const capText = (team: Member[], id: string) => { const { kind } = talentById.get(id)!.skill, max = SKILL_CAP[kind], [name, sign] = SHORT[kind]; return skillRaw(team, kind) < max - 1e-9 ? null : kind === 'auto' ? `每次多收 ${max * 10}%` : `${name} ${sign}${Math.round(max * 100)}%`; };
 
 // ───────── 動作 ─────────
 
@@ -76,10 +82,10 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
 
 /** 視窗最上面先介紹他是誰：臉、稀有度、部門、專長，來了對你有什麼好處。 */
 export function Who({ p }: { p: ProView }) {
-  const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, pay = p.mine || p.twin ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min);
+  const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, pay = p.mine ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min), have = useHave(p.talent);
   return (
     <div className={`whois ${t.rarity}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p><Stars n={p.star} />
-      <Facts2 rows={[['部門', DEPTS[t.dept].name], ['專長', skillShort({ id: p.talent, star: p.star })], [p.mine || p.twin ? '現在薪水' : p.direct ? '他要' : '行情', `${wage(pay)}／時`], ['每小時多賺', s && !p.mine && !p.twin ? signed(gainOf(p, s, now, pay)) : null]]} /></div></div>
+      <Facts2 rows={[['部門', DEPTS[t.dept].name], ['專長', skillShort({ id: p.talent, star: p.star })], [p.mine ? '現在薪水' : p.direct ? '他要' : '行情', `${wage(pay)}／時`], ['每小時多賺', s && !p.mine ? signed(gainOf(p, s, now, pay)) : null], ['你已經有', have > 0 && !p.mine ? `${have}／${CAREER.same} 位` : null]]} /></div></div>
   );
 }
 const listing = (s: StudioView) => ({ floors: s.floors, brand: s.brand, tired: s.tired, listed: s.status === 'listed' });
@@ -149,9 +155,9 @@ async function buyOut(p: ProView) {
 }
 async function stirUp(p: ProView) {
   const me = get().me!, hit = p.stirHit;
-  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', int(me.cash)], ['忠誠度低於', p.twin ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
+  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', int(me.cash)], ['忠誠度低於', p.full ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
   const r = await act<{ hit: number; caught: boolean; loy: number; open: boolean; effects: Effect[] }>('talent/stir', { id: p.id });
-  if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.twin ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
+  if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.full ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
 
 /** 動作按鈕：上面寫做什麼，下面寫多少錢；錢不夠就寫還差多少。main：主要的那一個。 */
@@ -164,7 +170,7 @@ export function Moves({ p }: { p: ProView }) {
   if (p.status === 'rest') return null;
   if (p.why) return <span className="nope">{p.why}</span>;
   const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={p.stir - me.cash} main={main} onRun={() => void stirUp(p)} />;
-  if (p.twin) return stir(true);
+  if (p.full) return stir(true);
   if (p.direct) return <><Deal name={headcount(s) >= seats(s.floors) ? '簽約，先在家等' : '簽約'} note={`${wage(p.ask)}／時`} main guide="sign" onRun={() => void signAt(p)} /><Deal name="殺價" onRun={() => haggle(p, s)} /></>;
   const b = bidOf(p, s, me.dog), miss = b.mine ? 0 : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).length, bound = p.status === 'bound';
   return (
@@ -181,12 +187,14 @@ const RAID_FIRST = 5; // 先顯示幾位
 /** 對手公司的人才：每人一列，按鈕直接挖或挑撥；點臉看詳細。先列已經想走的，再列稀有度高的、便宜的。 */
 export function Raid({ crew }: { crew: ProView[] }) {
   const s = useStore((x) => x.me!.studio), now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [n, setN] = useState(RAID_FIRST);
-  const rank = (p: ProView) => (p.why ? 3 : p.twin ? 2 : p.status === 'bound' ? 1 : 0), power = (p: ProView) => RARITY[talentById.get(p.talent)!.rarity].power, rows = [...crew].sort((a, b) => rank(a) - rank(b) || power(b) - power(a) || a.buyout - b.buyout || a.id - b.id);
+  const rank = (p: ProView) => (p.why ? 2 : p.status === 'bound' ? 1 : 0), power = (p: ProView) => RARITY[talentById.get(p.talent)!.rarity].power, kind = (p: ProView) => `${rank(p)} ${p.talent}`, low = new Map<string, number>();
+  for (const p of crew) low.set(kind(p), Math.min(low.get(kind(p)) ?? Infinity, p.buyout)); // 名字一樣的排在一起，用其中最便宜的那位排順序
+  const rows = [...crew].sort((a, b) => rank(a) - rank(b) || power(b) - power(a) || low.get(kind(a))! - low.get(kind(b))! || a.talent.localeCompare(b.talent) || a.buyout - b.buyout || a.id - b.id);
   return (
     <section className="card poolcard raid"><header><b>搶它的人才<em>{crew.length} 位</em></b>{s && <small>公司現金 {int(s.treasury)}</small>}</header>
       <ul className="poollist">{rows.slice(0, n).map((p) => { const t = talentById.get(p.talent)!, k = p.contest; return (
         <li key={p.id} className={t.rarity}>
-          <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i></b>{p.twin ? <small>你已經有一位</small> : s && <span className="poolgood">每小時多賺 <strong>{signed(gainOf(p, s, now, Math.max(p.fair, p.min)))}</strong></span>}<small>{skillShort({ id: p.talent, star: p.star })}</small>{p.status !== 'bound' && <Status p={p} />}{k && <small>{k.offers.length > 0 && `${k.offers.length} 家在搶・`}剩 {span(k.until - now)}</small>}</span></button>
+          <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i><Have p={p} /></b>{s && <span className="poolgood">每小時多賺 <strong>{signed(gainOf(p, s, now, Math.max(p.fair, p.min)))}</strong></span>}<small>{skillShort({ id: p.talent, star: p.star })}</small>{p.status !== 'bound' && <Status p={p} />}{k && <small>{k.offers.length > 0 && `${k.offers.length} 家在搶・`}剩 {span(k.until - now)}</small>}</span></button>
           <span className="pooldo"><Moves p={p} /></span>
         </li>
       ); })}</ul>
@@ -199,7 +207,7 @@ export function Raid({ crew }: { crew: ProView[] }) {
 /** 照「按下去會怎樣」分四段。 */
 type Way = 'sign' | 'bid' | 'buy' | 'no';
 const WAYS: [Way, string, string][] = [['sign', '直接簽約', '馬上來上班'], ['bid', '出價搶人', '時間到，分數最高的得到他'], ['buy', '花錢買過來', '馬上來上班，對方不能留人'], ['no', '還請不到', '先看缺什麼']];
-const wayOf = (p: ProView, s: StudioView, now: number): Way => (p.why || p.status === 'rest' ? 'no' : p.direct ? 'sign' : p.wait > now && p.status !== 'bound' ? 'no' : !p.contest?.offers.some((o) => o.mine) && !wantsMet(p.talent, listing(s)) ? 'no' : p.status === 'bound' ? 'buy' : 'bid');
+const wayOf = (p: ProView, s: StudioView, now: number): Way => (p.why || p.full || p.status === 'rest' ? 'no' : p.direct ? 'sign' : p.wait > now && p.status !== 'bound' ? 'no' : !p.contest?.offers.some((o) => o.mine) && !wantsMet(p.talent, listing(s)) ? 'no' : p.status === 'bound' ? 'buy' : 'bid');
 interface Row { p: ProView; way: Way; pay: number; fee: number; short: boolean; net: number; place: number }
 function rowOf(p: ProView, s: StudioView, dog: number, now: number): Row {
   const way = wayOf(p, s, now), b = bidOf(p, s, dog), mine = b.mine?.score, pay = way === 'sign' ? p.ask : way === 'buy' ? Math.ceil(p.pay * 15) / 10 : b.mine?.pay ?? b.start, fee = way === 'buy' ? p.buyout : way === 'bid' && !b.mine ? b.fee(pay) : 0;
@@ -208,30 +216,37 @@ function rowOf(p: ProView, s: StudioView, dog: number, now: number): Row {
 /** 每一段裡面的順序：主動應徵的、稀有度高的、薪水低的。要改排序只改這裡。 */
 const ORDER: ((x: Row) => number)[] = [(x) => (x.p.walk ? 0 : 1), (x) => -RARITY[talentById.get(x.p.talent)!.rarity].power, (x) => x.pay];
 const inOrder = (a: Row, b: Row) => { for (const f of ORDER) { const d = f(a) - f(b); if (d) return d; } return a.p.id - b.p.id; };
-/** 同一種人才只能有一位：已經有的不列，每一段只留一位（應徵的、正在搶的優先，再看誰賺最多）。 */
-function pick(rows: Row[], owned: Set<string>) {
-  const best = new Map<string, Row>(), better = (a: Row, b: Row) => Number(b.p.walk > 0) - Number(a.p.walk > 0) || Number(b.place > 0) - Number(a.place > 0) || b.net - a.net;
-  for (const x of rows) { const key = `${x.way} ${x.p.talent}`, old = best.get(key); if (!owned.has(x.p.talent) && (!old || better(x, old) < 0)) best.set(key, x); }
-  return [...best.values()].sort(inOrder);
+/** 名字一樣的排在一起，才好比較：應徵的、正在搶的在前，再看誰賺最多。每一組用第一位排順序。 */
+function byName(rows: Row[]) {
+  const all = new Map<string, Row[]>();
+  for (const x of rows) { const same = all.get(x.p.talent); if (same) same.push(x); else all.set(x.p.talent, [x]); }
+  for (const same of all.values()) same.sort((a, b) => Number(b.p.walk > 0) - Number(a.p.walk > 0) || Number(b.place > 0) - Number(a.place > 0) || b.net - a.net || a.p.id - b.p.id);
+  return [...all.values()].sort((a, b) => inOrder(a[0]!, b[0]!));
 }
 const doing = ({ p, way, place }: Row) => (way === 'sign' ? '簽約' : way === 'buy' ? '買過來' : place ? '加價' : p.status === 'quit' ? '預約' : p.status !== 'hunt' && p.contest?.why !== 'hunt' ? '挖角' : '搶人');
-const lacks = (p: ProView, s: StudioView, now: number) => (p.why ? [p.why] : p.status === 'rest' ? [`休息中，剩 ${span(p.rest - now)}`] : p.wait > now && p.status !== 'bound' ? [waiting(p, now)] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).map((w) => (w.key === 'listed' ? '公司要上市' : `${w.text}（現在 ${w.now}）`)));
+const lacks = (p: ProView, s: StudioView, now: number) => (p.full ? [`已經有 ${CAREER.same} 位，到上限了`] : p.why ? [p.why] : p.status === 'rest' ? [`休息中，剩 ${span(p.rest - now)}`] : p.wait > now && p.status !== 'bound' ? [waiting(p, now)] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).map((w) => (w.key === 'listed' ? '公司要上市' : `${w.text}（現在 ${w.now}）`)));
 
 function PoolRow({ row, s, now }: { row: Row; s: StudioView; now: number }) {
   const { p, way, pay, fee, short, net, place } = row, t = talentById.get(p.talent)!, k = p.contest;
-  const note = p.walk ? `主動來應徵・剩 ${span(p.walk - now)}` : k?.offers.length ? `${k.offers.length} 家在搶・剩 ${span(k.until - now)}` : k ? `剩 ${span(k.until - now)}決定` : p.company ? `在${p.company}` : null;
+  const where = p.walk ? `主動來應徵・剩 ${span(p.walk - now)}` : p.company ? `在${p.company}${way === 'no' ? `・薪水 ${wage(p.pay)}／時` : ''}` : p.boss ? `在${p.boss}那裡等座位` : p.status === 'rest' ? null : '正在找工作', race = way !== 'no' && k ? (k.offers.length ? `${k.offers.length} 家在搶・剩 ${span(k.until - now)}` : `剩 ${span(k.until - now)}決定`) : null;
   return (
     <li className={t.rarity}>
-      <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i></b><span className="poolgood">每小時多賺 <strong>{signed(net)}</strong></span><small>專長：{skillShort({ id: p.talent, star: p.star })}</small>{way === 'no' ? lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>) : note && <small>{note}</small>}</span></button>
+      <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i><Have p={p} /></b><span className="poolgood">每小時多賺 <strong>{signed(net)}</strong></span><small>專長：{skillShort({ id: p.talent, star: p.star })}{capText(s.team, p.talent) && '（已到上限）'}</small>{where && <small>{where}</small>}{race && <small>{race}</small>}{way === 'no' && lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>)}</span></button>
       {way !== 'no' && <span className="pooldo"><button className={way === 'buy' ? 'cta ghost' : 'cta'} data-guide={way === 'sign' ? 'sign' : undefined} disabled={short} onClick={() => void (way === 'sign' ? signAt(p) : way === 'buy' ? buyOut(p) : bidFor(p))}>{doing(row)}{place > 0 ? <small>你現在第 {place}</small> : fee > 0 && <small>先付 {int(fee)}</small>}</button>{place > 0 && mineOf(p)!.back > 0 && <button className="cta ghost" disabled={tooLate(p, now)} onClick={() => void dropBid(p)}>放棄<small>{tooLate(p, now) ? '來不及了' : `拿回 ${int(mineOf(p)!.back)}`}</small></button>}<small>{short ? '公司現金不夠' : `${place > 0 ? '已出' : way === 'bid' ? '要出' : '薪水'} ${wage(pay)}／時`}</small></span>}
     </li>
   );
 }
 
-const FIRST = 3; // 每一段先顯示幾位
+const FIRST = 3; // 每一段先顯示幾種人才
+const SAME = 2; // 名字一樣的先顯示幾位
+/** 名字一樣的人，每位一列、各有自己的按鈕；人太多時先列最好的幾位，其他的按一下全部打開。 */
+function SameName({ rows, s, now }: { rows: Row[]; s: StudioView; now: number }) {
+  const [open, setOpen] = useState(false), n = open || rows.length <= SAME + 1 ? rows.length : SAME, rest = rows.slice(n).map((x) => x.pay), lo = wage(Math.min(...rest)), hi = wage(Math.max(...rest));
+  return <>{rows.slice(0, n).map((x) => <PoolRow key={x.p.id} row={x} s={s} now={now} />)}{rest.length > 0 && <li className="same"><button className="more3" onClick={() => setOpen(true)}>還有 {rest.length} 位{nameOf(rows[0]!.p)}<small>薪水 {lo === hi ? lo : `${lo}～${hi}`}／時</small></button></li>}</>;
+}
 export function Pool() {
   const pool = usePool(), me = useStore((x) => x.me)!, s = me.studio, now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [dept, setDept] = useState<DeptId | null>(null), [more, setMore] = useState<Partial<Record<Way, number>>>({});
-  const all = useMemo(() => (s ? pick(pool.filter((p) => !p.mine).map((p) => rowOf(p, s, me.dog, now)), new Set(me.mates.map((x) => x.talent))) : []), [pool, me, s, now]);
+  const all = useMemo(() => (s ? pool.filter((p) => !p.mine).map((p) => rowOf(p, s, me.dog, now)) : []), [pool, me, s, now]);
   if (!s) return <section className="card poolcard"><p className="hint">先開一間公司，才能請人。</p><button className="cta" onClick={() => goTab('company')}>先開公司</button></section>;
   if (!pool.length) return <p className="hint">載入中…</p>;
   const list = all.filter((x) => !dept || talentById.get(x.p.talent)!.dept === dept), full = headcount(s) >= seats(s.floors);
@@ -240,11 +255,11 @@ export function Pool() {
       <div className="pooldepts" role="group" aria-label="部門">{([null, ...DEPT_IDS] as const).map((k) => <button key={k ?? 'all'} aria-pressed={dept === k} onClick={() => { setDept(k); setMore({}); }}>{k ? DEPTS[k].name.replace('部', '') : '全部'}</button>)}</div>
       {!list.length && <p className="hint">這個部門現在沒有人可以請。</p>}
       {WAYS.map(([way, title, about]) => {
-        const rows = list.filter((x) => x.way === way), n = more[way] ?? FIRST;
+        const rows = list.filter((x) => x.way === way), names = byName(rows), n = more[way] ?? FIRST, left = names.slice(n).reduce((sum, x) => sum + x.length, 0);
         return rows.length > 0 && (
           <section key={way} className={`card poolcard ${way}`}><header><b>{title}<em>{rows.length} 位</em></b><small>{way === 'sign' && full ? '座位滿了，先在家等' : about}</small></header>
-            <ul className="poollist">{rows.slice(0, n).map((x) => <PoolRow key={x.p.id} row={x} s={s} now={now} />)}</ul>
-            {rows.length > n && <button className="more3" onClick={() => setMore({ ...more, [way]: n + 10 })}>還有 {rows.length - n} 位</button>}
+            <ul className="poollist">{names.slice(0, n).map((x) => <SameName key={x[0]!.p.talent} rows={x} s={s} now={now} />)}</ul>
+            {left > 0 && <button className="more3" onClick={() => setMore({ ...more, [way]: n + 10 })}>還有 {left} 位</button>}
           </section>
         );
       })}

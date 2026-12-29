@@ -7,6 +7,7 @@ import { RARITY, personInfo, talentById, type Person } from '../../shared/talent
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { openHire } from './Hire.tsx';
 import { report } from './Modal.tsx';
+import { asMember } from './Pool.tsx';
 import { netOf } from './Talent.tsx';
 import { Table } from './Table.tsx';
 import { act, int, set, useStore, wage } from './store.ts';
@@ -34,8 +35,8 @@ export function Crew() {
 }
 
 function Pros({ mates, studios }: { mates: ProView[]; studios: StudioView[] }) {
-  const now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), firm = (p: ProView) => studios.find((x) => x.id === p.companyId) ?? null, worth = (p: ProView) => { const c = firm(p); return c ? netOf(c, { id: p.talent, star: p.star, pay: p.pay }, now) : 0; };
-  const goal = (p: ProView) => { const c = firm(p); return c ? loyaltyGoal(p.pay, fairPay(c, p.talent, p.star), c.brand, c.tired) : p.own!.loy; }, rows = [...mates].sort((a, b) => a.own!.loy - b.own!.loy);
+  const now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), firm = (p: ProView) => studios.find((x) => x.id === p.companyId) ?? null, worth = (p: ProView) => { const c = firm(p); return c ? netOf(c, asMember(p, p.pay), now) : 0; };
+  const goal = (p: ProView) => { const c = firm(p); return c ? loyaltyGoal(p.pay, fairPay(c, asMember(p)), c.brand, c.tired) : p.own!.loy; }, rows = [...mates].sort((a, b) => a.own!.loy - b.own!.loy);
   return (
     <section className="card tablecard"><header><b>人才</b><small>{mates.length} 位</small></header>
       {!rows.length ? <p className="hint">還沒有人才，去人才池找。</p> : <Table rows={rows} id={(p) => p.id} label={(p) => `看${talentById.get(p.talent)!.name}的資料`} onRow={(p) => set({ card: { pro: p.id } })} cols={[

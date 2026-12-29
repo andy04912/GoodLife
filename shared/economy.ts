@@ -163,7 +163,9 @@ const seller = (m: Member) => { const { dept, rarity } = talentById.get(m.id)!; 
 /** 每個部門每小時帶進多少營收，加起來就是總營收；cycle 是產業景氣倍率（1＝持平）。 */
 export function earnings(c: Staffing, cycle = 1): Record<DeptId, number> {
   const { n, lv } = c.dept.sales, each = (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + skillSum(c.team, 'revenue')) * cycle;
-  const by = Object.fromEntries(DEPT_IDS.map((d) => [d, c.team.reduce((sum, m) => sum + (talentById.get(m.id)!.dept === d ? seller(m) : 0), 0) * each])) as Record<DeptId, number>;
+  const by: Record<DeptId, number> = { sales: 0, rd: 0, mkt: 0, fin: 0, hr: 0 };
+  for (const m of c.team) by[talentById.get(m.id)!.dept] += seller(m); // 每家公司每次推進都要算好幾次，人才可能有上百位，只走一遍
+  for (const d of DEPT_IDS) by[d] *= each;
   by.sales += (n * WAGES[c.wage]!.output + 1) * each; // 薪資水準只影響一般員工；人才照合約、老闆不領薪
   by.rd += DEPT_IDS.reduce((sum, d) => sum + by[d], 0) * CFG.rdBoost * power(c, 'rd'); // 研發放大全公司帶進來的營收
   return by;
@@ -181,10 +183,12 @@ export const payroll = (c: Staffing) => (DEPT_IDS.reduce((n, d) => n + c.dept[d]
 /** 每小時獲利，最低為 0；morale 是士氣倍率。 */
 export const studioRate = (c: Staffing, cycle = 1, morale = 1) => Math.max(0, revenue(c, cycle) * morale - payroll(c));
 
+/** 除了他以外的人才。同一種人才可以有好幾位，所以認的是「哪一位」；沒有編號或不在這間公司的人，就是全部。 */
+export const teamWithout = (team: Member[], pro: number | undefined) => (pro === undefined ? team : team.filter((m) => m.pro !== pro));
 /** 這位人才每小時替公司多賺多少（還沒扣他的薪水）。 */
-export function talentValue(c: Staffing, id: string, star: number) {
-  const rest = c.team.filter((m) => m.id !== id);
-  return Math.max(0, studioRate({ ...c, team: [...rest, { id, star, pay: 0 }] }) - studioRate({ ...c, team: rest }));
+export function talentValue(c: Staffing, m: Member) {
+  const rest = teamWithout(c.team, m.pro);
+  return Math.max(0, studioRate({ ...c, team: [...rest, { ...m, pay: 0 }] }) - studioRate({ ...c, team: rest }));
 }
 
 /** 現在請誰來上班最划算：一位一位挑多賺最多的，薪水比多賺的還高就不請。 */
