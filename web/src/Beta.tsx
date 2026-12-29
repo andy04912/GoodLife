@@ -1,6 +1,7 @@
 // 公測的說明，還有邀請連結帶來的邀請碼。
 import { useEffect } from 'react';
 import { openModal } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { recall, remember } from './store.ts';
 import { Facts2 } from './Table.tsx';
 
@@ -21,7 +22,7 @@ export const openBeta = () => void openModal({
         ['忘記密碼', '沒辦法找回，要重新註冊'],
         ['遇到問題', '截圖傳給邀請你的人'],
       ]} />
-      <div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div>
+      <Foot kind="one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></Foot>
     </>
   ),
 });

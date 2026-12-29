@@ -5,6 +5,7 @@ import { CFG, DEPTS, DEPT_IDS, headcount, hireCost, finDiscount, hrDiscount, mar
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { PersonFace } from './Emblem.tsx';
 import { ask, openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { act, get, goTab, int, span, useStore, wage } from './store.ts';
 import { Icon } from './ui.tsx';
@@ -64,10 +65,10 @@ function Hire({ first, close }: { first?: DeptId; close: () => void }) {
       ))}</div>
       {full ? (
         <><Facts2 rows={[['座位', `${used}／${room}，滿了`], s.buildUntil > now ? [`${s.floors + 1} 樓蓋好還要`, span(s.buildUntil - now)] : ['加蓋一層樓', `座位 +${CFG.seatsPerFloor}`]]} />
-          <div className="acts"><button className="cta big ghost" onClick={close}>關閉</button><button className="cta big" onClick={() => { close(); goTab('expand'); }}>{s.buildUntil > now ? '看施工進度' : '去加蓋'}</button></div></>
+          <Foot><button className="cta big ghost" onClick={close}>關閉</button><button className="cta big" onClick={() => { close(); goTab('expand'); }}>{s.buildUntil > now ? '看施工進度' : '去加蓋'}</button></Foot></>
       ) : (
         <><Facts2 rows={[['座位', `${used}／${room}`], ['公司現金付', cost > gap && int(cost - gap)], ['個人現金付', gap > 0 && gap <= cash && int(gap)], ['付完公司現金剩', gap === 0 && int(s.treasury - cost)], ['還差', gap > cash && int(gap - cash)]]} />
-          <div className="acts"><button className="cta big ghost" onClick={close}>{came ? '完成' : '取消'}</button><button className="cta big" disabled={busy || gap > cash} onClick={() => void hire()}>請一位（{int(cost)}）</button></div></>
+          <Foot><button className="cta big ghost" onClick={close}>{came ? '完成' : '取消'}</button><button className="cta big" disabled={busy || gap > cash} onClick={() => void hire()}>請一位（{int(cost)}）</button></Foot></>
       )}
     </div>
   );

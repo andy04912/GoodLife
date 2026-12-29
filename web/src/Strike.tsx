@@ -7,6 +7,7 @@ import { Combos, Doomed, Rivals } from './Doom.tsx';
 import { tint } from './jsx/paint.ts';
 import { Facts2 } from './Table.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { act, favor, int, manage, set, useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 
@@ -36,8 +37,7 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
         {!c.wind && <li><i aria-hidden="true">!</i><span>買完 24 小時內，你不能買賣這檔股票</span></li>}
       </ul>
       <Facts2 rows={[['被抓包', `罰款 −${int(p.cost)}`], ['被抓包，自己最大的公司', '股價約 −8%'], ['現金（要有費用的兩倍）', int(me.cash)]]} />
-      <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < p.gems} onClick={() => void buy(true)}>{p.gems} 鑽<small>{used ? '今天用過了' : `你有 ${me.gems} 鑽`}</small></button><button className={up ? 'cta big' : 'cta big risk'} disabled={busy || me.cash < p.cost * 2} onClick={() => void buy(false)}>花 {int(p.cost)}<small>用現金</small></button></div>
-      <button className="link" onClick={() => close(false)}>先不要</button>
+      <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < p.gems} onClick={() => void buy(true)}>{p.gems} 鑽<small>{used ? '今天用過了' : `你有 ${me.gems} 鑽`}</small></button><button className={up ? 'cta big' : 'cta big risk'} disabled={busy || me.cash < p.cost * 2} onClick={() => void buy(false)}>花 {int(p.cost)}<small>用現金</small></button></Foot>
     </div>
   );
 }

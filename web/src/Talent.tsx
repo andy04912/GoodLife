@@ -15,6 +15,7 @@ import { Stars } from './Emblem.tsx';
 import { fund, gapOf } from './Hire.tsx';
 import { PersonBonus, calmRow } from './Bonus.tsx';
 import { Pool } from './Pool.tsx';
+import { Foot, Sheet } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { ProDetail } from './Pro.tsx';
@@ -70,11 +71,11 @@ function Goals() {
 
 export function CardDetail() {
   const card = useStore((s) => s.card), s = useStore((x) => x.me?.studio ?? null), ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; if (card && !d.open) { d.showModal(); d.scrollTop = 0; } if (!card && d.open) d.close(); }, [card]);
+  useEffect(() => { const d = ref.current!; if (card && !d.open) d.showModal(); if (!card && d.open) d.close(); }, [card]);
   const close = () => set({ card: null });
   useEffect(() => pullToClose(ref.current!, close), []);
   return (
-    <dialog ref={ref} className="detail" onClose={close} onClick={(e) => { if (e.target === ref.current) close(); }}>
+    <dialog ref={ref} tabIndex={-1} className="detail" onClose={close} onClick={(e) => { if (e.target === ref.current) close(); }}>
       {card && 'pro' in card && <ProDetail id={card.pro} close={close} />}
       {card && 'person' in card && s && <PersonDetail id={card.person} s={s} close={close} />}
     </dialog>
@@ -99,21 +100,21 @@ export const netOfPerson = (s: StudioView, id: number, now: number) => earning(s
 
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
   const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cash = useStore((k) => k.me!.cash), cost = moveCost(s), gap = gapOf(s, cost), short = Math.ceil(gap - cash), poor = short > 0, face = usePersonFace(s.id, id), now = useStore((k) => k.now); // gap：公司現金不夠的部分，用個人現金補；short：補了還是不夠
-  if (!p) return <div className="prox"><p>他已經離職了。</p><button className="cta big" onClick={close}>關閉</button></div>;
+  if (!p) return <Sheet title="員工資料" close={close}><p className="says">他已經離職了。</p><Foot kind="one"><button className="cta big" onClick={close}>知道了</button></Foot></Sheet>;
   const { name, quirk } = personInfo(s.id, id), x = s.leaving.find((k) => k.id === id);
   const run = async (path: string, body: object, done: string) => { setBusy(true); const r = await act(path, { person: id, ...body }); setBusy(false); if (r) { close(); void report(done); } };
   const move = async (d: DeptId) => { const pay = await fund(s, cost, '調職費'); if (pay) void run('studio/move', { to: d, ...pay }, `${name}調到${DEPTS[d].name}`); };
   const bill = [...(cost > gap ? [{ text: `公司現金 −${int(cost - gap)}（資遣費）`, tone: 'down' as const }] : []), ...(gap ? [{ text: `個人現金 −${int(gap)}（${cost > gap ? '補差額' : '資遣費'}）`, tone: 'down' as const }] : []), ...(gap && s.status === 'listed' ? [{ text: '補的錢依市價換成你的新股', tone: 'up' as const }] : [])];
   return (
-    <div className="prox">
-      <header className="prohead"><span className="proface">{face ? <img src={face} alt="" /> : <i>{name[0]}</i>}</span><div><h2>{name}</h2><p className="protags"><i>一般員工</i><i>{DEPTS[p.d].name}</i></p><p className="proquote">{quirk}</p></div><button className="shut" aria-label="關閉" onClick={close}>✕</button></header>
+    <Sheet title={name} close={close}><div className="prox">
+      <header className="prohead"><span className="proface">{face ? <img src={face} alt="" /> : <i>{name[0]}</i>}</span><div><p className="protags"><i>一般員工</i><i>{DEPTS[p.d].name}</i></p><p className="proquote">{quirk}</p></div></header>
       <Facts2 rows={[['每小時帶來', signed(netOfPerson(s, id, now))], ['部門', DEPTS[p.d].name], ['薪水', `${wage(personPay(s, p.d) + (p.up ?? 0))}／時`], ['留人時加的薪水', p.up ? `+${wage(p.up)}／時` : null], ['戰力', '100'], ['狀態', x ? <i className={`lean l${x.level}`}>{LEAVE.names[x.level]}</i> : '正常'], ...calmRow(p.bonus, now)]} />
-      <button className="cta ghost swapbtn" disabled={busy} onClick={() => void openSwapStaff(s, p)}>換人</button>
       <PersonBonus s={s} p={p} name={name} />
       {gap > 0 && <Facts2 rows={[['調職費、資遣費', int(cost)], ['公司現金', int(s.treasury)], ['個人現金', int(cash)], poor ? ['還差', <b className="fail">{int(short)}</b>] : ['用個人現金補', int(gap)]]} />}
       <section className="moveto"><h3>調到別的部門<small>調職費 {int(cost)}</small></h3><div>{DEPT_IDS.filter((d) => d !== p.d).map((d) => <button key={d} className="chip" disabled={busy || poor} onClick={() => void move(d)}>{DEPTS[d].name}</button>)}</div></section>
-      <div className="proexit"><Confirm className="chip danger" about={{ title: `請${name}離職？`, text: '離職後就找不回來了。', yes: '請他離職', danger: true, lines: [...bill, { text: '空座位 +1', tone: 'up' }] }} disabled={busy || poor} onRun={() => void run('studio/fire', { own: gap > 0 }, `${name}離職了`)}>請他離職<small>{poor ? `還差 ${int(short)}` : `資遣費 ${int(cost)}`}</small></Confirm></div>
     </div>
+      <Foot kind="proexit"><Confirm className="chip danger" about={{ title: `請${name}離職？`, text: '離職後就找不回來了。', yes: '請他離職', danger: true, lines: [...bill, { text: '空座位 +1', tone: 'up' }] }} disabled={busy || poor} onRun={() => void run('studio/fire', { own: gap > 0 }, `${name}離職了`)}>請他離職<small>{poor ? `還差 ${int(short)}` : `資遣費 ${int(cost)}`}</small></Confirm><button className="cta swapbtn" disabled={busy} onClick={() => void openSwapStaff(s, p)}>換人</button></Foot>
+    </Sheet>
   );
 }
 
@@ -127,8 +128,7 @@ export function AwayReport() {
   const diff = r.worthTo - r.worthFrom;
   return (
     <div className="reveal away" role="dialog" aria-label="離線報告" onClick={(e) => { if (e.target === e.currentTarget) setR(null); }}>
-      <div className="box">
-        <small>你離開了 {span(r.ms)}</small>
+      <div className="box"><Sheet title={`你離開了 ${span(r.ms)}`} close={() => setR(null)}>
         <strong>{signed(diff)}</strong>
         <Facts2 rows={[['離開前總資產', int(r.worthFrom)], ['現在總資產', int(r.worthTo)]]} />
         {r.why.length > 0 && <><h3>{diff >= 0 ? '為什麼變多' : '為什麼變少'}</h3><Why list={r.why} onStock={() => setR(null)} /></>}
@@ -136,8 +136,8 @@ export function AwayReport() {
         {r.lost.length > 0 && <ul className="mine">{r.lost.map((x) => <li key={x}>{x}倒閉，持股歸零</li>)}</ul>}
         {r.mine.length > 0 && <><h3>你不在的時候</h3><ul className="mine">{r.mine.slice(0, 4).map((l, i) => <li key={i}>{l.text}</li>)}</ul></>}
         {r.news.length > 0 && <><h3>城市大事</h3><ul className="feed">{r.news.map((n) => <li key={n.id}><div><span><NewsText n={n} /> <Effects of={n} /></span></div></li>)}</ul></>}
-        <div className="endbar"><button className="cta big" onClick={() => setR(null)}>開工</button></div>
-      </div>
+        <Foot kind="one"><button className="cta big" onClick={() => setR(null)}>開工</button></Foot>
+      </Sheet></div>
     </div>
   );
 }

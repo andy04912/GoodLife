@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { GainView } from '../../shared/api.ts';
 import { dayIndex, tradeBill } from '../../shared/economy.ts';
 import { openModal } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { ago, get, int, load, useStore } from './store.ts';
 
@@ -44,7 +45,7 @@ export function GainFacts({ x }: { x: GainView }) {
 }
 const open = (x: GainView) => void openModal({
   title: gainTitle(x),
-  body: (close) => <><GainFacts x={x} /><div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
+  body: (close) => <><GainFacts x={x} /><Foot kind="one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></Foot></>,
 });
 
 export function Gains() {

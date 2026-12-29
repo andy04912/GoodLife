@@ -31,3 +31,8 @@ test('下拉選單一律用 Select.tsx，不用瀏覽器原生的', () => {
   const dir = new URL('../web/src/', import.meta.url), bad = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && /<(select|datalist)[\s>]/.test(readFileSync(new URL(f, dir), 'utf8').replace(/\/\/.*$/gm, '')));
   assert.deepEqual(bad, []);
 });
+
+test('視窗底部的按鈕一律用 Sheet.tsx 的 Foot，不自己排在內容裡', () => {
+  const dir = new URL('../web/src/', import.meta.url), bad = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && f !== 'Sheet.tsx' && /className=[{"'`][^>]*\bacts\b/.test(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(bad, []);
+});
