@@ -253,7 +253,7 @@ export function Pool() {
   return (
     <>
       <div className="pooldepts" role="group" aria-label="部門">{([null, ...DEPT_IDS] as const).map((k) => <button key={k ?? 'all'} aria-pressed={dept === k} onClick={() => { setDept(k); setMore({}); }}>{k ? DEPTS[k].name.replace('部', '') : '全部'}</button>)}</div>
-      <p className="rares">你的稀有人才<b>{me.mates.filter((p) => talentById.get(p.talent)!.rarity === 'R').length}／{CAREER.rare} 位</b></p>
+      <div className="rares">{(['R', 'SR'] as const).map((k) => <p key={k}>你的{RARITY[k].name}人才<b>{me.mates.filter((p) => talentById.get(p.talent)!.rarity === k).length}／{CAREER.most[k]} 位</b></p>)}</div>
       {!list.length && <p className="hint">這個部門現在沒有人可以請。</p>}
       {WAYS.map(([way, title, about]) => {
         const rows = list.filter((x) => x.way === way), names = byName(rows), n = more[way] ?? FIRST, left = names.slice(n).reduce((sum, x) => sum + x.length, 0);
