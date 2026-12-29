@@ -136,13 +136,10 @@ export function blowOf({ used, mine, all }: Combo, way: Way, points: number) {
 export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);
 
 export type PartyId = 'chill' | 'grind';
-export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: string[] }> = {
-  chill: { name: '躺著賺黨', slogan: '能躺著賺，就不要站著賺。', perks: ['離線多累積 4 小時', '貸款利率打 75 折'] },
-  grind: { name: '衝衝衝黨', slogan: '先衝再說，方向之後再決定。', perks: ['全城營收 +6%', '加蓋快 20%'] },
-};
 export const GOV = {
   offline: 4 * HOUR, loan: 0.75, revenue: 0.06, build: 0.2,
-  donateMin: 1000, sway: 0.15, // 一個人最多影響民調多少
+  donateMin: 1000, sway: 0.15, swayHalf: 20_000, // 一個人最多影響民調多少；兩黨捐款的差額到 swayHalf 時影響一半
+  swing: 0.1, // 開票時民調隨機加減最多多少
   underdogWin: 2, // 捐在野黨又選贏，人情幾倍
   lateMs: DAY, // 選前多久捐的不加倍
   keep: 0.5, // 每次選舉後人情留下幾成
@@ -152,6 +149,11 @@ export const GOV = {
   shieldMs: 2 * DAY, contractPct: 0.2,
   bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金
   gemFavor: 2, // 用鑽石捐一次拿到的人情
+};
+/** 執政的好處：名稱與數字分開，畫面一行一項；數字都從 GOV 帶出，改規則時畫面會跟著變。 */
+export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: [string, string][] }> = {
+  chill: { name: '躺著賺黨', slogan: '能躺著賺，就不要站著賺。', perks: [['離線多累積', `${GOV.offline / HOUR} 小時`], ['貸款利率', `打 ${Math.round(GOV.loan * 100)} 折`]] },
+  grind: { name: '衝衝衝黨', slogan: '先衝再說，方向之後再決定。', perks: [['全城營收', `+${Math.round(GOV.revenue * 100)}%`], ['加蓋快', `${Math.round(GOV.build * 100)}%`]] },
 };
 /** 本週累計獻金換人情；拆成很多筆不會比較多。身家越大，一點人情越貴。 */
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));

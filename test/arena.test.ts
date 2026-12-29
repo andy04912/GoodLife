@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
+import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, PARTIES, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
@@ -644,4 +644,11 @@ test('全部收成：每間公司的還款加起來；自動收成也會記進�
   for (const x of [c, d]) { g.at(x.id, () => money.borrow(g, u.id, 1000)); x.pending = 1000; }
   assert.deepEqual(g.collectAll(u.id).loan, { paid: 420, repaid: 420, owed: 1580 });
   d.pending = 1000; g.at(d.id, () => g.collect(u.id, true)); assert.equal(d.repaid, 420);
+});
+test('選舉說明：好處的文字和實際數字一致', () => {
+  assert.deepEqual(PARTIES.chill.perks, [['離線多累積', '4 小時'], ['貸款利率', '打 75 折']]);
+  assert.deepEqual(PARTIES.grind.perks, [['全城營收', '+6%'], ['加蓋快', '20%']]);
+  const g = world(), a = boss(g, '甲', { cash: 5e5 }); a.u.purse = 5e5;
+  g.meta.gov.gifts[a.u.id] = { chill: GOV.swayHalf, grind: 0, early: { chill: 0, grind: 0 } };
+  assert.ok(Math.abs(pol.poll(g) - 0.5 - GOV.sway / 2) < 1e-9);
 });
