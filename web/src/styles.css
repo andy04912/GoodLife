@@ -446,10 +446,11 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 .grid2 td > b:has(+ small) { display: block; margin-top: 18.6px; } /* 下面多一行小字時，數字仍和同一列的其他數字在同一條線 */ .kv.two > div { align-content: start; padding-inline: 14px; }
 @media (max-width: 380px) { .kv.two > div:not(:last-child:nth-child(odd)) { display: grid; } .kv.two > div:not(:last-child:nth-child(odd)) dd { text-align: left; } .ranks .bits > :first-child:not(:last-child) { flex-basis: 100%; } .shop li .cta { min-width: 96px; padding-inline: 8px; } .poollist li { gap: 8px; } .poolcard:not(.raid) .poolwho { grid-template-columns: 42px minmax(0, 1fr); gap: 8px; } .poolcard:not(.raid) .poolwho .face1 { width: 42px; height: 42px; } .poolcard:not(.raid) .pooldo { width: 94px; } .poolwho small { letter-spacing: -.02em; } }
 @media (max-width: 960px) {
-  .who .face1 { box-shadow: 0 8px 22px rgb(0 0 0 / .4); outline: 2px solid #ffd08a; outline-offset: -2px; } .hud > .alarm { justify-self: stretch; }
+  .who .face1 { box-shadow: 0 8px 22px rgb(0 0 0 / .4); outline: 2px solid #ffd08a; outline-offset: -2px; } .alarms > .alarm { justify-self: stretch; justify-content: space-between; text-align: left; } .alarms > .alarm > em { flex: none; }
   .purse > .pl { align-self: stretch; } .purse > .pl > span { align-content: space-between; } .purse > .pl small { font-size: 12.5px; line-height: 1.2; } .purse .pl .gain { justify-self: end; line-height: 1.45; }
 }
 @media (max-width: 420px) { .flowbtn span + span { justify-items: end; } }
 @media (max-width: 640px) { .posts button > span:nth-child(2) small { flex: 1 0 100%; } .posts em { display: grid; justify-content: start; } }
 @media (max-width: 640px) { .chips:has(> li) { grid-template-columns: minmax(0, 1fr); } }
 @media (hover: none) { .stocks button:hover { transform: none; } } /* 手機點過的那一列不要往右偏 */
+.prox .does > .nope { align-content: center; }

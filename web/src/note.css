@@ -136,7 +136,7 @@ input::placeholder{color:var(--mute)!important}
 .app .facts{grid-column:1/-1!important;grid-template-columns:repeat(4,minmax(0,1fr))!important}
 .app .move:has(.badge2 b){grid-template-columns:28px minmax(0,1fr)!important}.app .badge2{width:auto!important;height:auto!important;justify-content:start}.app .move .badge2:not(:has(b)){display:none!important}
 .app .poolwho>span:last-child{display:grid!important;align-items:baseline;grid-template-columns:11em 11em minmax(0,1fr)}.app .poollist li{max-width:none!important}.app .poolwho>span>:nth-child(n+4){grid-column:3}
-.app .poolcard:not(.raid) .poollist li:has(.pooldo){grid-template-columns:minmax(0,1fr) 300px!important}.app .poolcard:not(.raid) .pooldo{display:grid!important;grid-template-columns:120px 1fr;direction:ltr}.app .poolcard:not(.raid) .pooldo>small{order:-1;text-align:right!important}.app .poolcard:not(.raid) .pooldo .cta{justify-self:start}
+.app .poolcard:not(.raid) .poollist li:has(.pooldo){grid-template-columns:minmax(0,1fr) 300px!important}.app .poolcard:not(.raid) .pooldo{display:grid!important;grid-template-columns:120px 1fr;direction:ltr}.app .poolcard:not(.raid) .pooldo>small{order:-1;text-align:right!important}.app .poolcard:not(.raid) .pooldo .cta{grid-column:2;justify-self:start}
 .app .raid .pooldo{display:grid!important;grid-template-columns:150px 125px;justify-items:start}.app .raid .status{padding:0!important}.app .factors{column-gap:40px!important}
 .app .cta.two{display:grid!important;grid-template-columns:8px 5em 5em 6em auto;justify-items:end;align-items:baseline}.app .cta.two>*{margin-left:0!important}.app .cta.two::after{justify-self:start}.app .cta.two>small:first-child{justify-self:start}.app .rescue .cta.two{grid-template-columns:8px 5em 4em 6em auto}
 .opt::before{flex:none;width:26px}.app .posts button>span:nth-child(2) b::before{display:inline-block;width:26px}
@@ -155,6 +155,7 @@ input::placeholder{color:var(--mute)!important}
   .app .hud .leftbar :is(.sidehead,.till){padding-left:0!important}.app .hud .leftbar .flow3{padding-left:0!important}.app .hud .leftbar ul{column-gap:0}.app .hud .leftbar li button>span{padding-left:12px}
   .app .hud :is(.purse,.alarm){padding-right:28px!important}.app .hud .legend b{display:block}
   .app .alarm>span{flex:1}
+  .app .hud:not([data-fit='3'],[data-fit='4']) .leftbar .till,.app .hud .leftbar .till:has(em){padding-right:28px!important}
   .hud:is([data-fit='2'],[data-fit='3'],[data-fit='4']){gap:4px!important;.purse,.sidecard{padding-block:5px!important}.sidecard{gap:3px}.leftbar{gap:4px}}
   .hud:is([data-fit='3'],[data-fit='4']){.stockcard li .gain{padding-left:12px!important}.purse,.sidecard{padding-block:3px!important}.till strong{font-size:14.5px!important}.sidehead{min-height:24px}.app & li button{min-height:22px!important;padding-block:0!important}li{margin-bottom:0!important}}
 }
