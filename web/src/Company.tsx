@@ -131,7 +131,7 @@ function Tips({ s, full }: { s: StudioView; full: boolean }) {
   const now = useStore((x) => x.now), me = useStore((x) => x.me!);
   if (s.moraleUntil > now) return <div className="tip bad"><b>剛減薪，士氣低落</b><Facts2 rows={[['營收', `−${Math.round((1 - CFG.payCutOutput) * 100)}%`], ['還有', span(s.moraleUntil - now)]]} /></div>;
   const idle = me.mates.filter((p) => p.idle);
-  if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set(full ? { tab: 'expand' } : { tab: 'talent', sheet: null, tall: true })}>{full ? '去加蓋' : '去安排'}</button></p>;
+  if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set({ tab: 'talent', sheet: null, tall: true })}>去安排</button></p>;
   if (full && !s.buildUntil) return null;
   const next = s.status === 'listed' || s.wind || s.relistAt > now ? null : s.floors < CFG.ipoFloors ? `再蓋 ${CFG.ipoFloors - s.floors} 層樓就能上市` : '可以上市了！';
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;

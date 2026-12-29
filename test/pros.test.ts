@@ -299,4 +299,6 @@ test('史詩人才總數有上限：同時搶好幾位，滿了就退簽約金�
   pros.settle(g, next); assert.equal(next.owner, null); assert.equal(a.c.treasury, round2(before + paid), '簽約金全額退回');
   assert.match(pros.proView(g, a.u, next).full!, new RegExp(`史詩人才已經有 ${CAREER.most.SR} 位，到上限了`)); for (const t of ['phone', 'einstein']) assert.equal(pros.proView(g, a.u, stage(g, t)).full, null);
   more(kinds[4]!, { owner: a.u.id, idle: g.meta.now }); assert.match(pros.proView(g, a.u, next).full!, /超過上限/); for (const x of own.slice(0, 2)) pros.letGo(g, a.u.id, x.id); assert.equal(pros.proView(g, a.u, next).full, null);
+  // 超過上限時，在家等座位的史詩照樣可以換上去：本來就算在總數裡
+  const seat = more(kinds[0]!, { owner: a.u.id, at: a.c.id }), home = own.at(-1)!; while (pros.countOf(g, a.u.id, 'SR') <= CAREER.most.SR) more(kinds[3]!, { owner: a.u.id, idle: g.meta.now }); pros.syncAll(g); assert.equal(pros.proView(g, a.u, home).full, null); pros.swap(g, a.u.id, seat.id, home.id, undefined); assert.deepEqual([home.at, seat.at, seat.owner], [a.c.id, null, a.u.id]);
 });
