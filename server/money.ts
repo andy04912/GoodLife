@@ -6,6 +6,7 @@ import { onSales } from './impact.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, breakPacts } from './politics.ts';
 import { freshStart } from './delist.ts';
+import { addBuy } from './gains.ts';
 import { handPros, syncAll } from './pros.ts';
 
 export interface Battle {
@@ -333,7 +334,7 @@ function settle(g: Game, b: Battle) {
   const kept = c.founderShares, price = g.price(c);
   c.founderShares = 0;
   handOver(g, c, u);
-  if (kept) { const h = g.holding(old.id, c.id); g.setHolding(old.id, c.id, h.qty + kept, round2(h.cost + kept * price)); }
+  if (kept) { const h = g.holding(old.id, c.id); g.setHolding(old.id, c.id, h.qty + kept, round2(h.cost + kept * price), addBuy(h, g.meta.now)); } // 成本照開票當時的股價算，買入時間也算這一刻
   g.meta.claims.push({ companyId: c.id, buyer: u.id, from: old.id, until: g.meta.now + DEAL.takeMs });
   if (!g.studiosOf(old.id).length) old.safeUntil = Math.max(old.safeUntil, g.meta.now + DAY);
   g.count(u.id, 'conquer');
@@ -354,7 +355,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   const seller = g.user(x.from);
   seller.realized = round2(seller.realized + cost - h.cost);
   g.setHolding(x.from, c.id, 0, 0);
-  g.credit(x.from, cost, 'buyout', c, h.qty, price, { cost: h.cost });
+  g.credit(x.from, cost, 'buyout', c, h.qty, price, { cost: h.cost, bought: h.bought });
   g.credit(userId, -cost, 'acquire', c, h.qty, price);
   c.founderShares += h.qty;
   c.tally.put += cost;

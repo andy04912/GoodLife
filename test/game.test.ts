@@ -641,8 +641,8 @@ test('已實現損益：買賣、收購、倒閉都算進去；分紅另計', ()
   const cost = g.holding(u.id, c.id).cost;
   const s = g.trade(u.id, c.id, 'sell', 10);
   assert.ok(Math.abs(u.realized - (s.total - cost / 4)) < 0.02);
-  assert.equal(s.profit, u.realized);
-  assert.ok(s.profit < 0, '馬上賣會賠手續費與滑價');
+  assert.equal(s.sale!.gain, u.realized);
+  assert.ok(s.sale!.gain! < 0, '馬上賣會賠手續費與滑價');
   const before = u.realized, left = g.holding(u.id, c.id).cost;
   g.advance(g.meta.now + 3 * HOUR);
   assert.ok(u.dividends > 0);

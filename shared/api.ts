@@ -229,6 +229,7 @@ export interface GainView {
   price: number; // 成交單價
   quote: number | null; // 賣出當下的股價；舊紀錄沒有
   cost: number | null; // 這些股份的買進成本
+  bought: [first: number, last: number] | null; // 第一次與最後一次買進的時間；舊紀錄查不到時是 null
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }

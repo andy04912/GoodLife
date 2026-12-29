@@ -13,6 +13,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires bigint NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS companies (id integer PRIMARY KEY, data jsonb NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS holdings (user_id integer NOT NULL REFERENCES users(id), company_id integer NOT NULL REFERENCES companies(id), qty bigint NOT NULL CHECK (qty > 0), cost double precision NOT NULL, PRIMARY KEY (user_id, company_id))`,
+  `ALTER TABLE holdings ADD COLUMN IF NOT EXISTS bought jsonb`, // 第一次與最後一次買進的時間；沒有值是舊存檔還沒推算，JSON 的 null 是推不出來
   `CREATE TABLE IF NOT EXISTS orders (id integer PRIMARY KEY, data jsonb NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS events (id integer PRIMARY KEY, t bigint NOT NULL, data jsonb NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ledger (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, data jsonb NOT NULL)`,
@@ -75,7 +76,7 @@ export class Store {
     for (const r of await this.db.query('SELECT data FROM orders ORDER BY id')) game.orders.set(r.data.id, r.data);
     for (const r of await this.db.query('SELECT * FROM holdings')) {
       if (!game.holdings.has(r.user_id)) game.holdings.set(r.user_id, new Map());
-      game.holdings.get(r.user_id)!.set(r.company_id, { qty: r.qty, cost: r.cost });
+      game.holdings.get(r.user_id)!.set(r.company_id, { qty: r.qty, cost: r.cost, bought: r.bought });
     }
     await fillCosts(this.db, game);
     // 舊玩家沒有記錄本金：有公司的補上開業時的估值；今天的起點從現在算起
@@ -120,7 +121,7 @@ export class Store {
     for (const key of d.holdings) {
       const [uid, cid] = key.split(':').map(Number) as [number, number];
       const h = game.holding(uid, cid);
-      if (h.qty > 0) add('INSERT INTO holdings (user_id, company_id, qty, cost) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, company_id) DO UPDATE SET qty = excluded.qty, cost = excluded.cost', uid, cid, h.qty, h.cost);
+      if (h.qty > 0) add('INSERT INTO holdings (user_id, company_id, qty, cost, bought) VALUES ($1,$2,$3,$4,$5::jsonb) ON CONFLICT (user_id, company_id) DO UPDATE SET qty = excluded.qty, cost = excluded.cost, bought = excluded.bought', uid, cid, h.qty, h.cost, json(h.bought));
       else add('DELETE FROM holdings WHERE user_id = $1 AND company_id = $2', uid, cid);
     }
     for (const id of d.orders) {

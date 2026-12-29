@@ -9,31 +9,43 @@ import { ago, get, int, load, useStore } from './store.ts';
 const KIND: Record<GainView['kind'], string> = { sell: '賣出', buyout: '被收購', bust: '倒閉歸零', dividend: '分紅' }, PAGE = 6;
 /** 不到 10 元的寫到小數，不然每小時的小額分紅會變成 0。 */
 const cash = (n: number) => (Math.abs(n) < 10 ? Math.abs(n).toFixed(2) : int(Math.round(Math.abs(n))));
+const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
 /** 金額都四捨五入到整數，賺賠用同樣的整數相減，畫面上的數字才加得起來。 */
 const net = (x: GainView) => (x.cost === null || Math.abs(x.gain!) < 10 ? x.gain! : Math.round(x.amount) - Math.round(x.cost));
-const Money = ({ n }: { n: number }) => <span className={`px ${n > 0 ? 'plus' : n < 0 ? 'minus' : ''}`}>{n > 0 ? '+' : n < 0 ? '−' : ''}{cash(n)}</span>;
+const Money = ({ n }: { n: number }) => <span className={`px ${n > 0 ? 'plus' : n < 0 ? 'minus' : ''}`}>{sign(n)}{cash(n)}</span>;
 const day = (t: number, now: number) => { const d = dayIndex(now) - dayIndex(t); return d < 1 ? '今天' : d === 1 ? '昨天' : `${d} 天前`; };
+const at = (t: number) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** 賺賠佔買進成本的幾 %；不到 1% 的多寫一位小數，才不會變成 0。 */
+const rate = (n: number, cost: number) => { const r = Math.abs(n / cost); return `${sign(n)}${(r * 100).toFixed(r < 0.01 ? 2 : 1)}%`; };
 
-function open(x: GainView) {
-  const sold = x.kind === 'sell', bill = tradeBill(x.quote ?? x.price, x.price, 'sell', x.qty), n = net(x); // 和下單前的明細同一套算法
-  void openModal({
-    title: `${KIND[x.kind]}　${x.company}`,
-    body: (close) => <>
-      <Facts2 rows={[
-        ['股數', `${int(x.qty)} 股`],
-        ['買進均價', x.cost === null ? '沒有紀錄' : (x.cost / x.qty).toFixed(2)],
-        [sold ? '賣出價' : '收購價', x.kind !== 'bust' && (x.quote ?? x.price).toFixed(2)],
-        ['股票金額', sold && int(bill.stock)],
-        ['手續費', sold && bill.fee > 0 && `−${int(bill.fee)}`],
-        ['大量交易費', sold && bill.big > 0 && `−${int(bill.big)}`],
-        ['實收', cash(x.amount)],
-        ['買進成本', x.cost !== null && cash(x.cost)],
-        [n < 0 ? '賠' : '賺', x.gain !== null && <Money n={n} />],
-      ]} />
-      <div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div>
-    </>,
-  });
+export const gainTitle = (x: GainView) => `${KIND[x.kind]}　${x.company}`;
+/** 一筆買賣的明細：賣出後跳出的結果和資產頁點進去的都是這一份。先列六項重點，再列錢怎麼算出來的。 */
+export function GainFacts({ x }: { x: GainView }) {
+  const sold = x.kind === 'sell', out = sold ? '賣出' : x.kind === 'bust' ? '倒閉' : '收購', bill = tradeBill(x.quote ?? x.price, x.price, 'sell', x.qty), n = net(x); // 和下單前的明細同一套算法
+  const [first, last] = x.bought ? x.bought.map(at) : [], many = first !== last;
+  return <>
+    <Facts2 rows={[
+      ['買入價格', x.cost === null ? '沒有紀錄' : (x.cost / x.qty).toFixed(2)],
+      [`${out}價格`, x.kind !== 'bust' && (x.quote ?? x.price).toFixed(2)],
+      [many ? '第一次買入' : '買入時間', first ?? '沒有紀錄'],
+      ['最後一次買入', many && last],
+      [`${out}時間`, at(x.t)],
+      ['股數', `${int(x.qty)} 股`],
+      ['已實現損益', x.cost === null ? '沒有紀錄' : `${sign(n)}${cash(n)}${x.cost > 0 ? ` (${rate(n, x.cost)})` : ''}`],
+    ]} />
+    <Facts2 two rows={[
+      ['股票金額', sold && int(bill.stock)],
+      ['手續費', sold && bill.fee > 0 && `−${int(bill.fee)}`],
+      ['大量交易費', sold && bill.big > 0 && `−${int(bill.big)}`],
+      ['實收', cash(x.amount)],
+      ['買入成本', x.cost !== null && cash(x.cost)],
+    ]} />
+  </>;
 }
+const open = (x: GainView) => void openModal({
+  title: gainTitle(x),
+  body: (close) => <><GainFacts x={x} /><div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div></>,
+});
 
 export function Gains() {
   const [rows, setRows] = useState<GainView[] | null>(null), [n, setN] = useState(PAGE), money = useStore((s) => s.me!.cash), realized = useStore((s) => s.me!.realized);
