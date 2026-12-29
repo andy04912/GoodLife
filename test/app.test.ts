@@ -338,3 +338,14 @@ test('花鑽石改名：各扣 10 鑽、連按只扣一次、失敗不扣；玩�
   const back = await new Store(db).load(Date.now(), makeRng(9));
   assert.deepEqual([back.user(id).name, back.user(id).gems, back.studioOf(id)!.name], ['newname', 5, '新$&牌']);
 });
+
+test('保護期縮短：舊存檔裡剩超過 12 小時的改成剩 12 小時，不到的直接開放；重開機不會再調一次', async () => {
+  const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), now = g.meta.now, H = 3_600_000;
+  const list = g.meta.pros.slice(0, 7), age = [0, 5, 13, 35, 36, 40, 200]; list.forEach((p, i) => { p.since = now - age[i]! * H; });
+  const left = (x: typeof g) => list.map(({ id }) => Math.max(0, 12 - (x.meta.now - x.meta.pros.find((p) => p.id === id)!.since) / H));
+  await s.commit(g); await d.query(`UPDATE meta SET value = value #- '{state,settle12}' WHERE key = 'game'`);
+  const s2 = new Store(d), g2 = await s2.load(now, makeRng(4)); assert.equal(g2.meta.now, now); assert.deepEqual(left(g2), [12, 12, 12, 12, 0, 0, 0]);
+  g2.meta.pros.find((p) => p.id === list[0]!.id)!.since = now - 3 * H; await s2.commit(g2); // 之後的 3 小時：重開機不能又變回 12 小時
+  const g3 = await new Store(d).load(now, makeRng(5)); assert.deepEqual(left(g3), [9, 12, 12, 12, 0, 0, 0]);
+  await d.close?.();
+});

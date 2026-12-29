@@ -496,6 +496,12 @@ export function repay(g: Game) {
   g.meta.earners = true;
   syncAll(g);
 }
+/** 到職保護期從 48 小時縮短成 12 小時：原本還剩超過 12 小時的，改成還剩 12 小時；剩不到 12 小時的直接開放。只在讀到改版前的存檔時做一次。 */
+export function resettle(g: Game) {
+  const { now } = g.meta;
+  for (const p of g.meta.pros) if (2 * DAY - (now - p.since) > CAREER.settleMs) p.since = now;
+  g.meta.settle12 = true;
+}
 /** 人數不夠時補上：傳說各一位、史詩看玩家人數、稀有隨時有幾位在找工作。 */
 export function fillPool(g: Game, first = false) {
   const { pros } = g.meta, { rng } = g, count = new Map<string, number>();

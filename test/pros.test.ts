@@ -116,6 +116,15 @@ test('有合約、剛到職、鎖定、保護期、已經有同一位：都不�
   p.lock = false; for (const id of ['jobs', 'cat', 'night'] as const) stage(g, id, a.c); const mine = pros.prosOf(g, a.u.id); pros.toggleLock(g, a.u.id, mine[0]!.id); pros.toggleLock(g, a.u.id, mine[1]!.id); throws(() => pros.toggleLock(g, a.u.id, mine[2]!.id), /最多鎖定/);
 });
 
+test('到職保護 12 小時：挖角、強制收買、挑撥都擋；時間到就開放；挖不走留下來的人重新保護 12 小時', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'million', a.c, { term: 0, loy: 60, pay: 20, since: g.meta.now }), start = g.meta.now;
+  const tries = [() => pros.offer(g, b.u.id, p.id, 500), () => pros.buyout(g, b.u.id, p.id), () => pros.stir(g, b.u.id, p.id)], blocked = () => { for (const x of tries) throws(x, /剛到職/); };
+  assert.equal(CAREER.settleMs, 12 * HOUR); blocked(); assert.match(pros.proView(g, b.u, p).why!, /12 小時後/);
+  g.meta.now = start + 12 * HOUR - 1; blocked(); g.meta.now = start + 12 * HOUR; assert.equal(pros.proView(g, b.u, p).why, null);
+  pros.offer(g, b.u.id, p.id, pros.fairFor(g, b.u, p) * 1.5); pros.raise(g, a.u.id, p.id, pros.proView(g, a.u, p).own!.keep!); quiet(g, CAREER.poachMs + 60_000);
+  assert.equal(p.owner, a.u.id); assert.equal(p.contest, null); p.term = 0; blocked(); g.meta.now = p.since + 12 * HOUR; assert.equal(pros.proView(g, b.u, p).why, null);
+});
+
 test('強制收買：很貴、對方不能留人、忠誠度低、公司形象變差；電腦公司的人也可以', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs', a.c, { star: 2, pay: 14, loy: 80 }); b.c.treasury = 10;
   throws(() => pros.buyout(g, b.u.id, p.id), /不夠付違約金/); b.c.treasury = 1e6;
