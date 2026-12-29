@@ -224,7 +224,7 @@ function byName(rows: Row[]) {
   return [...all.values()].sort((a, b) => inOrder(a[0]!, b[0]!));
 }
 const doing = ({ p, way, place }: Row) => (way === 'sign' ? '簽約' : way === 'buy' ? '買過來' : place ? '加價' : p.status === 'quit' ? '預約' : p.status !== 'hunt' && p.contest?.why !== 'hunt' ? '挖角' : '搶人');
-const lacks = (p: ProView, s: StudioView, now: number) => (p.full ? [`已經有 ${CAREER.same} 位，到上限了`] : p.why ? [p.why] : p.status === 'rest' ? [`休息中，剩 ${span(p.rest - now)}`] : p.wait > now && p.status !== 'bound' ? [waiting(p, now)] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).map((w) => (w.key === 'listed' ? '公司要上市' : `${w.text}（現在 ${w.now}）`)));
+const lacks = (p: ProView, s: StudioView, now: number) => (p.full ? [p.full] : p.why ? [p.why] : p.status === 'rest' ? [`休息中，剩 ${span(p.rest - now)}`] : p.wait > now && p.status !== 'bound' ? [waiting(p, now)] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).map((w) => (w.key === 'listed' ? '公司要上市' : `${w.text}（現在 ${w.now}）`)));
 
 function PoolRow({ row, s, now }: { row: Row; s: StudioView; now: number }) {
   const { p, way, pay, fee, short, net, place } = row, t = talentById.get(p.talent)!, k = p.contest;
@@ -253,6 +253,7 @@ export function Pool() {
   return (
     <>
       <div className="pooldepts" role="group" aria-label="部門">{([null, ...DEPT_IDS] as const).map((k) => <button key={k ?? 'all'} aria-pressed={dept === k} onClick={() => { setDept(k); setMore({}); }}>{k ? DEPTS[k].name.replace('部', '') : '全部'}</button>)}</div>
+      <p className="rares">你的稀有人才<b>{me.mates.filter((p) => talentById.get(p.talent)!.rarity === 'R').length}／{CAREER.rare} 位</b></p>
       {!list.length && <p className="hint">這個部門現在沒有人可以請。</p>}
       {WAYS.map(([way, title, about]) => {
         const rows = list.filter((x) => x.way === way), names = byName(rows), n = more[way] ?? FIRST, left = names.slice(n).reduce((sum, x) => sum + x.length, 0);

@@ -63,8 +63,8 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   };
   const fight = async () => { if (await ask({ title: `搶「${c.name}」的經營權？`, danger: true, yes: `開戰（${int(c.fight.fee)}）`, text: <Facts2 rows={[['開票', `${DEAL.battleMs / HOUR} 小時後，票多的贏`], ['你的票', `${(c.fight.stake * 100).toFixed(1)}%`], ['其他股東', '可以選邊站'], ['散戶', '看雙方的宣傳費']]} />, lines: [{ text: '贏了：你當老闆，人才一起過來', tone: 'up' }, { text: `贏了：可以加價 ${DEAL.takePremium * 100}% 買下原老闆的股份`, tone: 'up' }, { text: '輸了：7 天內不能再挑戰', tone: 'down' }, { text: '輸了：宣傳費不退', tone: 'down' }] }) && await act('battle/launch', { companyId: c.id })) { report('經營權大戰開打！'); set({ tab: 'power', sheet: null }); } };
   const buy = async () => {
-    const { price, rate, talents } = c.sale!;
-    if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: '老闆的股份全部變成你的', tone: 'up' }, { text: '員工、大樓、公司現金一起過來', tone: 'up' }, ...(talents ? [{ text: `${talents} 位人才一起過來`, tone: 'up' as const }] : []), { text: `每小時多賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
+    const { price, rate, talents, lost } = c.sale!;
+    if (!await ask({ title: `買下「${c.name}」？`, yes: `付 ${int(price)}`, text: me.cash < price ? `現金不夠，還差 ${int(price - me.cash)}。` : undefined, lines: [{ text: '老闆的股份全部變成你的', tone: 'up' }, { text: '員工、大樓、公司現金一起過來', tone: 'up' }, ...(talents ? [{ text: `${talents} 位人才一起過來`, tone: 'up' as const }] : []), ...(lost ? [{ text: `你的人才到上限，${lost} 位會離開`, tone: 'down' as const }] : []), { text: `每小時多賺 ${int(rate)}`, tone: 'up' }, { text: '如果公司有貸款，也由你接手', tone: 'down' }] })) return;
     if (await act('deal/buy', { companyId: c.id })) { report(`「${c.name}」是你的了`); manage(c.id); set({ tab: 'company', sheet: null }); }
   };
   if (!c.media || (mine && c.wind)) return null;

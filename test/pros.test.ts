@@ -251,3 +251,16 @@ test('放棄搶人：公司負債時退款先補負債；公司換老闆後不�
   const { fee } = p.contest!.offers[0]!; Object.assign(a.c, { treasury: -100, debtUntil: g.meta.now + DAY }); pros.drop(g, a.u.id, p.id); assert.equal(a.c.treasury, round2(fee - 100)); assert.equal(a.c.debtUntil, 0);
   const q = stage(g, 'curie'); a.c.treasury = 1e6; pros.offer(g, a.u.id, q.id, pros.fairFor(g, a.u, q) * 1.2); const left = a.c.treasury; a.c.ownerId = b.u.id; assert.equal(pros.proView(g, a.u, q).contest!.offers[0]!.back, 0); throws(() => pros.drop(g, a.u.id, q.id), /不是你的了/); assert.equal(a.c.treasury, left);
 });
+
+test('稀有人才總數有上限：滿了不能再請，史詩不算；超過的保留，買公司時多的回到市場', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), kinds = TALENTS.filter((t) => t.rarity === 'R').map((t) => t.id), p = stage(g, 'phone'), more = (talent: string, o: Partial<pros.Pro>) => { const x = { ...structuredClone(p), id: ++g.meta.serial, talent, ...o }; g.meta.pros.push(x); return x; };
+  const own = (n: number) => Array.from({ length: n }, (_, i) => more(kinds[(i % 6) + 6]!, { owner: b.u.id, idle: g.meta.now })), first = own(CAREER.rare - 2);
+  const free = Array.from({ length: 4 }, () => more('talker', {})); b.c.floors = 9; assert.equal(pros.bestPicks(g, b.u, b.c).filter((x) => pros.rarityOf(x) === 'R').length, 2, '只剩兩個名額');
+  assert.equal(pros.signMany(g, b.u.id, free.map((x) => x.id)).joined.length, 2); assert.equal(pros.raresOf(g, b.u.id), CAREER.rare);
+  const left = free.find((x) => x.owner === null)!; throws(() => pros.sign(g, b.u.id, left.id, 999), new RegExp(`稀有人才已經有 ${CAREER.rare} 位，到上限了`)); assert.match(pros.proView(g, b.u, left).why!, /稀有人才.*到上限了/);
+  const epic = stage(g, 'million'); assert.equal(pros.proView(g, b.u, epic).full, null, '史詩不受影響');
+  // 買公司：到上限的稀有回到市場，史詩照樣過來
+  const r = more('sheet', { owner: a.u.id, at: a.c.id }), e = more('engineer', { owner: a.u.id, at: a.c.id }); pros.syncAll(g); assert.deepEqual(pros.comeAlong(g, a.c, b.u).map((x) => x.id), [e.id]); pros.handPros(g, a.c, b.u); assert.equal(r.owner, null); assert.equal(e.owner, b.u.id);
+  // 改規則前就超過的：全部留著，降到上限以下才能再請
+  own(5); pros.syncAll(g); assert.equal(pros.raresOf(g, b.u.id), CAREER.rare + 5); assert.match(pros.proView(g, b.u, left).full!, /超過上限/); for (const x of first.slice(0, 6)) pros.letGo(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, left).full, null);
+});

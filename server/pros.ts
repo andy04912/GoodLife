@@ -42,13 +42,16 @@ export type ProStatus = 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest';
 
 const money = (n: number) => Math.round(n).toLocaleString('zh-TW'), tenth = (x: number) => Math.ceil(x * 10 - 1e-6) / 10;
 export const nameOf = (p: Pro) => talentById.get(p.talent)!.name;
-const rarityOf = (p: Pro) => talentById.get(p.talent)!.rarity;
+export const rarityOf = (p: Pro) => talentById.get(p.talent)!.rarity;
 export const starsOf = (p: Pro) => starOf(p.xp);
 /** 放進公司名單的樣子；pro 是他自己的編號，有好幾位一樣的人才時才分得出是哪一位。 */
 export const memberOf = (p: Pro, pay = p.pay): Member => ({ id: p.talent, star: starsOf(p), pay, pro: p.id });
 export const prosOf = (g: Game, userId: number) => g.meta.pros.filter((p) => p.owner === userId);
 /** 還能再請幾位一樣的人才；所有公司和在家等座位的都算。 */
-export const spare = (g: Game, userId: number, talent: string) => CAREER.same - g.meta.pros.reduce((n, p) => n + (p.owner === userId && p.talent === talent ? 1 : 0), 0);
+export const raresOf = (g: Game, userId: number) => g.meta.pros.reduce((n, p) => n + (p.owner === userId && rarityOf(p) === 'R' ? 1 : 0), 0);
+export const spare = (g: Game, userId: number, talent: string) => Math.min(CAREER.same - g.meta.pros.reduce((n, p) => n + (p.owner === userId && p.talent === talent ? 1 : 0), 0), talentById.get(talent)!.rarity === 'R' ? CAREER.rare - raresOf(g, userId) : Infinity);
+/** 為什麼不能再請這種人才；還請得了就是 null。 */
+const fullOf = (g: Game, userId: number, talent: string) => { const name = talentById.get(talent)!.name; return spare(g, userId, talent) > 0 ? null : g.meta.pros.filter((p) => p.owner === userId && p.talent === talent).length >= CAREER.same ? `已經有 ${CAREER.same} 位${name}，到上限了` : raresOf(g, userId) > CAREER.rare ? `稀有人才有 ${raresOf(g, userId)} 位，超過上限 ${CAREER.rare} 位` : `稀有人才已經有 ${CAREER.rare} 位，到上限了`; };
 const bossOf = (g: Game, p: Pro) => (p.owner === null ? null : g.user(p.owner));
 const firmOf = (g: Game, p: Pro) => (p.at === null ? null : g.companies.get(p.at) ?? null);
 /** 合約還綁得住他嗎？忠誠度太低時，合約形同虛設。 */
@@ -170,7 +173,7 @@ function picky(p: Pro, c: Company) {
 function ready(g: Game, userId: number, p: Pro) {
   const u = g.user(userId), c = g.ownStudio(userId);
   need(p.owner !== userId, '他已經是你的人了');
-  need(spare(g, userId, p.talent) > 0, `你已經有 ${CAREER.same} 位${nameOf(p)}，到上限了`);
+  const max = fullOf(g, userId, p.talent); need(!max, max ?? '');
   need(p.owner === null || !g.shielded(u), '保護期間不能挖其他玩家的員工'); // 找工作的人、電腦公司的人都可以找，不然新人一個都請不到
   need(p.rest <= g.meta.now, '他想先休息，還不找工作');
   need(!p.eye || p.eye.user === userId, '他正在跟別家公司談');
@@ -203,7 +206,8 @@ export function sign(g: Game, userId: number, id: unknown, rawPay: unknown) {
 export function bestPicks(g: Game, u: User, c: Company): Pro[] {
   const list = g.meta.pros.filter((p) => direct(g, u.id, p) && (p.no[u.id] ?? 0) < CAREER.tries).sort((a, b) => a.mood - b.mood).filter((p, i, all) => all.slice(0, i).filter((x) => x.talent === p.talent).length < spare(g, u.id, p.talent));
   const picks = worthHiring(c, list.map((p) => memberOf(p, askFor(g, u, p))), seats(c.floors) - headcount(c), g.cycle(c.industry) * g.boost(c));
-  return picks.map((m) => list.find((p) => p.id === m.pro)!);
+  let rare = CAREER.rare - raresOf(g, u.id); // 先挑到最划算的，稀有滿了就跳過
+  return picks.map((m) => list.find((p) => p.id === m.pro)!).filter((p) => rarityOf(p) !== 'R' || rare-- > 0);
 }
 /** 一次簽下多位，全部照他們開的條件。 */
 export function signMany(g: Game, userId: number, ids: unknown) {
@@ -338,7 +342,7 @@ function mayStir(g: Game, u: User, p: Pro) {
 }
 /** 一樣的人才已經到上限時，為什麼連挑撥都不行；可以挑撥就回傳 null。電腦公司的人挑撥了也沒好處，不給按。 */
 function noStir(g: Game, u: User, p: Pro) {
-  if (p.owner === null) return `已經有 ${CAREER.same} 位，到上限了`;
+  if (p.owner === null) return fullOf(g, u.id, p.talent);
   try { mayStir(g, u, p); return null; } catch (e) { if (e instanceof GameError) return e.message; throw e; }
 }
 /** 挑撥：放話讓他對現任老闆失望。忠誠度夠低時，合約就綁不住他。 */
@@ -465,10 +469,17 @@ export function setGuard(g: Game, userId: number, on: unknown) {
 
 // ───────── 公司換手與倒閉 ─────────
 
-/** 公司換老闆：人才跟著公司走；新老闆一樣的已經到上限，多的就回到市場。沒有新老闆＝之後在電腦公司上班。 */
+/** 買下這間公司時，哪些人才會一起過來：超過新老闆上限的不會，星等高的優先。 */
+export function comeAlong(g: Game, c: Company, buyer: User) {
+  const own = g.meta.pros.filter((p) => p.owner === buyer.id && p.at !== c.id), count = (f: (p: Pro) => boolean) => own.filter(f).length;
+  for (const p of g.meta.pros.filter((x) => x.at === c.id).sort((a, b) => starsOf(b) - starsOf(a))) if (count((x) => x.talent === p.talent) < CAREER.same && (rarityOf(p) !== 'R' || count((x) => rarityOf(x) === 'R') < CAREER.rare)) own.push(p);
+  return own.filter((p) => p.at === c.id && p.owner !== buyer.id);
+}
+/** 公司換老闆：人才跟著公司走；新老闆已經到上限，多的就回到市場。沒有新老闆＝之後在電腦公司上班。 */
 export function handPros(g: Game, c: Company, buyer: User | null) {
+  const stay = buyer && new Set(comeAlong(g, c, buyer));
   for (const p of g.meta.pros.filter((x) => x.at === c.id)) {
-    if (buyer && spare(g, buyer.id, p.talent) <= 0) { leave(g, p, false); continue; }
+    if (stay && !stay.has(p)) { leave(g, p, false); continue; }
     cancel(g, p);
     Object.assign(p, { owner: buyer?.id ?? null, loy: CAREER.start.moved, term: g.meta.now + CAREER.termMs, since: g.meta.now, lock: false });
     if (buyer && !buyer.met.includes(p.talent)) buyer.met.push(p.talent);
@@ -628,7 +639,7 @@ export function prosStep(g: Game, prev: number) {
 export function poolView(g: Game, me: User) { memo = new Map(); try { return g.meta.pros.map((p) => proView(g, me, p)); } finally { memo = null; } }
 export function proView(g: Game, me: User, p: Pro): ProView {
   const c = firmOf(g, p), boss = bossOf(g, p), own = p.owner === me.id, hired = p.at !== null || p.owner !== null, k = p.contest, best = bestFirm(g, me, p), stay = own || k?.why === 'poach' || (hired && statusOf(g, p) === 'open') ? stayOf(g, p) : null;
-  const full = !own && spare(g, me.id, p.talent) <= 0, why = own ? null : full ? noStir(g, me, p) : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? stuck(g, p) : null;
+  const full = own ? null : fullOf(g, me.id, p.talent), why = own ? null : full ? noStir(g, me, p) : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? stuck(g, p) : null;
   return {
     id: p.id, talent: p.talent, star: starsOf(p), status: statusOf(g, p), care: careOf(p.talent), mine: own, company: c?.name ?? null, companyId: p.at, boss: boss?.name ?? null, pay: p.pay, happy: p.loy >= 50, term: p.term > g.meta.now ? p.term : 0, rest: p.rest, idle: p.owner !== null && p.at === null ? p.idle + CAREER.idleMs : 0, lock: p.lock,
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
