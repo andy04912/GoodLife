@@ -1,5 +1,6 @@
 import '@fontsource-variable/chiron-goround-tc/index.css';
 import './styles.css';
+import './side.css';
 import './note.css';
 import './mega.css';
 import { createRoot } from 'react-dom/client';

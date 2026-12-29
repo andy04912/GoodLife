@@ -1,4 +1,5 @@
 // 左側資訊欄：我的公司與我的持股，不用切換分頁就看得到。
+import { useLayoutEffect, type RefObject } from 'react';
 import { CFG, INDUSTRIES, headcount, payroll, revenue, seats } from '../../shared/economy.ts';
 import type { StudioView } from '../../shared/api.ts';
 import { Diff, Emblem } from './Emblem.tsx';
@@ -42,6 +43,33 @@ function Stocks() {
       {rows.length > 0 && <ul>{rows.map(({ h, c, v }) => <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId, tall: true })}><Emblem c={c!} size={28} /><b>{c!.name}<small>今天 <Delta x={change(c!, prices[h.companyId])} /></small></b><span>{int(v)}<Diff v={v - h.cost} base={h.cost} /></span></button></li>)}</ul>}
     </section>
   );
+}
+
+/** 電腦版左欄要一次看得到所有財產數字：放不下就換緊湊一級的排法（樣式在 side.css），只有清單自己捲動。 */
+const LEVELS = 5, ROWS = 2.4; // 清單至少露出 2 列多一點，看得出來可以往下捲
+export function useFit(box: RefObject<HTMLElement | null>, bar: boolean) {
+  useLayoutEffect(() => {
+    const el = box.current!, wide = matchMedia('(min-width: 961px)');
+    const roomy = () => {
+      if (el.scrollHeight > el.clientHeight + 1) return false;
+      const list = el.querySelector<HTMLElement>('.stockcard ul'), row = list?.firstElementChild as HTMLElement | null | undefined;
+      return !list || !row || list.clientHeight + 1 >= Math.min(list.scrollHeight, row.offsetHeight * ROWS);
+    };
+    const fit = () => {
+      if (!wide.matches) { delete el.dataset.fit; return; }
+      const kept = [...el.querySelectorAll('ul, .alarms')].map((x) => [x, x.scrollTop] as const);
+      for (let n = 0; n < LEVELS; n++) { el.dataset.fit = String(n); if (roomy()) break; }
+      for (const [x, top] of kept) x.scrollTop = top; // 量的時候會換排法，捲到哪要記得
+    };
+    fit();
+    // 公司、持股、警示增減，換外觀，改視窗大小，都要重排
+    const inside = new MutationObserver(fit), skin = new MutationObserver(fit);
+    inside.observe(el, { childList: true, subtree: true });
+    skin.observe(document.documentElement, { attributeFilter: ['data-skin'] });
+    addEventListener('resize', fit);
+    void document.fonts.ready.then(() => { if (el.isConnected) fit(); });
+    return () => { inside.disconnect(); skin.disconnect(); removeEventListener('resize', fit); };
+  }, [box, bar]);
 }
 
 export const Side = () => <div className="leftbar"><Firms /><Stocks /></div>;
