@@ -1,6 +1,6 @@
 // 公司分頁：部門、薪資與收成；還沒開公司時是開業表單。
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { StudioView } from '../../shared/api.ts';
+import type { Factor, Harvest, StudioView } from '../../shared/api.ts';
 import {
   CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
@@ -93,7 +93,7 @@ export function CompanyTab() {
       <WorkHours s={s} />
       <Wages s={s} />
       {calmDown && <Safety s={s} />}
-      <Harvest s={s} />
+      <HarvestBar s={s} />
     </div>
   );
 }
@@ -106,6 +106,8 @@ export function CompanyNav() {
 
 /** 捲到同一頁的某張卡片。 */
 const jump = (to: string) => { set({ tall: true }); setTimeout(() => document.querySelector(to)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
+/** 營收加成的其中一邊：左邊加分、右邊扣分，影響大的排前面。 */
+const Boosts = ({ name, list }: { name: string; list: Factor[] }) => <section><h4>{name}</h4>{list.length ? <ul>{[...list].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).map((f, i) => <li key={i}><span>{f.name}</span><b>{f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</b></li>)}</ul> : <p>目前沒有</p>}</section>;
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
 function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
   const now = useStore((x) => x.now), heat = useStore((x) => x.heat?.[s.industry] ?? 0), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
@@ -115,7 +117,7 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd className="minus">−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd>{net >= 0 ? '+' : '−'}{int(Math.abs(net))}</dd></div></dl>
       <div className="vitals"><button onClick={() => jump('.brandcard')}><small>公司形象</small><b><span className={s.brand < 40 ? 'fail' : ''}>{Math.round(s.brand)}</span><em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => jump('.hourscard')}><small>員工疲勞</small><b><span className={s.tired > 65 ? 'fail' : ''}>{Math.round(s.tired)}</span><em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button></div>
-      <div className="factors">{s.factors.length ? s.factors.map((f) => <i key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}>{f.name} {f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</i>) : <i>目前沒有加成</i>}<button className="link" onClick={() => explain(s, morale, heat, now)}>營收怎麼來的</button></div>
+      <div className="factors"><Boosts name="加分" list={s.factors.filter((f) => f.pct > 0)} /><Boosts name="扣分" list={s.factors.filter((f) => f.pct < 0)} /><button className="link" onClick={() => explain(s, morale, heat, now)}>營收怎麼來的</button></div>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司現金<small>每次收成存進七成，用來請人、升級、加蓋</small></span><b className="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
       {s.due >= 1 && <p className="tip bad">欠繳罰款 {int(s.due)}。公司一有現金就會先扣掉。</p>}
     </section>
@@ -166,7 +168,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
       </button>
       {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
       {open && (
-        <div className="more"><p>{DEPTS[d].about}。{size > 0 ? '點員工可以調職。' : ''}</p>
+        <div className="more"><p>{DEPTS[d].about}。{size > 0 ? '點員工可以調職或請他離職。' : ''}</p>
           <div className="deck mini">{stars.map((m) => <TalentCard key={m.id} id={m.id} star={m.star} onClick={() => { const p = get().me!.mates.find((x) => x.talent === m.id); if (p) set({ card: { pro: p.id } }); }} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
       )}
     </li>
@@ -207,16 +209,29 @@ function Wages({ s }: { s: StudioView }) {
   );
 }
 
-function Harvest({ s }: { s: StudioView }) {
+/** 公司和個人各拿到一半零頭時，零頭只算一次，加起來才會等於收成的總數。 */
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${int(Math.abs(n))}`;
+/** 收成結果：錢最後去了哪裡，一行一項。貸款的分母＝已經還的＋還欠的（含利息），還清時兩邊剛好相等。 */
+function harvestLines({ treasury, income, due, wind, loan }: Harvest) {
+  const repaid = Math.floor(loan?.repaid ?? 0);
+  return [
+    { text: `公司現金 ${signed(Math.ceil(treasury - 0.5))}`, tone: treasury < 0 ? 'down' as const : 'up' as const },
+    { text: `個人收入 ${signed(Math.round(income))}`, tone: 'up' as const },
+    ...(loan ? [{ text: `貸款自動還款 ${int(repaid)}/${int(repaid + Math.ceil(loan.owed))} (+${int(loan.paid)})`, tone: 'up' as const }] : []),
+    ...(due > 0 ? [{ text: `補繳罰款 −${int(due)}`, tone: 'down' as const }] : []),
+    ...(wind > 0 ? [{ text: `還股東的錢 −${int(wind)}`, tone: 'down' as const }] : []),
+  ];
+}
+function HarvestBar({ s }: { s: StudioView }) {
   const pending = useStore((x) => Math.floor(livePending(x))), now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length > 1), waiting = useStore((x) => x.me!.studios.some((k) => k.pending >= 1));
   const [busy, setBusy] = useState(false), btn = useRef<HTMLButtonElement>(null);
   const left = s.fullAt - now, fill = Math.min(1, Math.max(0, 1 - left / (CFG.offlineH * HOUR)));
   const collect = async () => {
     setBusy(true);
-    const r = await act<{ profit: number; treasury: number; income: number }>(many ? 'studio/collect-all' : 'studio/collect');
+    const r = await act<Harvest>(many ? 'studio/collect-all' : 'studio/collect');
     if (r) {
       if (btn.current) { coins(btn.current, [...document.querySelectorAll<HTMLElement>('.treasury')].find((e) => e.getClientRects().length > 0) ?? null); coins(btn.current, document.getElementById('cash'), 7); }
-      void report(`收成 ${int(r.result.profit)}`, false, { list: [{ text: `公司現金 +${int(r.result.treasury)}`, tone: 'up' }, { text: `你分到 +${int(r.result.income)}`, tone: 'up' }] });
+      void report(`收成 ${int(r.result.profit)}`, false, { list: harvestLines(r.result) });
     }
     setBusy(false);
   };

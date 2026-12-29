@@ -1,4 +1,5 @@
 // 公司標誌、頭像與賺賠文字。
+import { STAR } from '../../shared/talents.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { LogoMark } from './Logo.tsx';
 import { useBossFace, usePersonFace, useTalentFace } from './portrait.ts';
@@ -9,6 +10,8 @@ export const Emblem = ({ c, size = 42 }: { c: { logo: Logo }; size?: number }) =
 const Face = ({ url, label }: { url: string | null; label: string }) => <span className="face1">{url ? <img src={url} alt="" /> : label[0]}</span>;
 export const BossFace = ({ userId }: { userId: number }) => <Face url={useBossFace(userId)} label="闆" />;
 export const PersonFace = ({ companyId, id }: { companyId: number; id: number }) => <Face url={usePersonFace(companyId, id)} label="員" />;
+/** 星等：亮的是現在幾星，暗的是還能升的。人才卡、人才介紹都用這個。 */
+export const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n} 星`}>{'★'.repeat(n)}<i>{'★'.repeat(STAR.max - n)}</i></span>;
 export const TalentFace = ({ id }: { id: string }) => <Face url={useTalentFace(id)} label="才" />;
 
 /** 已經實現的賺或賠，直接寫出多少，不讓人猜。還沒賣的用 Diff。 */

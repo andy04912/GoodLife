@@ -11,7 +11,7 @@ import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, ro
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, ownerPrice, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
-import { assign, bench, buyout, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
+import { assign, bench, buyout, drop, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
@@ -382,13 +382,14 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/inject': (u, b) => game.inject(u, b.amount),
     'studio/hire': (u, b) => game.hire(u, b.dept, b.own === true),
     'studio/train': (u, b) => game.train(u, b.dept, b.own === true),
-    'studio/move': (u, b) => game.move(u, b.person, b.to),
-    'studio/fire': (u, b) => game.fire(u, b.person),
+    'studio/move': (u, b) => game.move(u, b.person, b.to, b.own === true),
+    'studio/fire': (u, b) => game.fire(u, b.person, b.own === true),
     'studio/assign': (u, b) => assign(game, u, b.id),
     'studio/bench': (u, b) => bench(game, u, b.id),
     'talent/sign': (u, b) => sign(game, u, b.id, b.pay),
     'talent/sign-many': (u, b) => signMany(game, u, b.ids),
     'talent/offer': (u, b) => offer(game, u, b.id, b.pay),
+    'talent/drop': (u, b) => drop(game, u, b.id),
     'talent/buyout': (u, b) => buyout(game, u, b.id),
     'talent/stir': (u, b) => stir(game, u, b.id),
     'talent/raise': (u, b) => raise(game, u, b.id, b.pay),

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
+import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
@@ -519,7 +519,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       if (c?.trouble && rng.uniform() < 0.6) on(() => handle(g, u.id, any([0, 1, 2]), rng.uniform() < 0.5));
       if (c?.offer) on(() => g.decide(u.id, any([0, 1, null])));
       if (c) on(() => pros.signMany(g, u.id, pros.bestPicks(g, u, c).map((p) => p.id)));
-      for (let k = 0; k < 3; k++) { const p = any(g.meta.pros); on(any([() => pros.offer(g, u.id, p.id, round2(Math.max(p.pay * 1.2, pros.fairFor(g, u, p)) * (0.8 + rng.uniform()))), () => pros.buyout(g, u.id, p.id), () => pros.stir(g, u.id, p.id), () => pros.sign(g, u.id, p.id, round2(pros.askFor(g, u, p) * (0.7 + 0.4 * rng.uniform())))])); }
+      for (let k = 0; k < 3; k++) { const p = any(g.meta.pros); on(any([() => pros.offer(g, u.id, p.id, round2(Math.max(p.pay * 1.2, pros.fairFor(g, u, p)) * (0.8 + rng.uniform()))), () => pros.buyout(g, u.id, p.id), () => pros.stir(g, u.id, p.id), () => { const x = g.meta.pros.find((k) => k.contest?.offers.some((o) => o.user === u.id)); if (x) pros.drop(g, u.id, x.id); }, () => pros.sign(g, u.id, p.id, round2(pros.askFor(g, u, p) * (0.7 + 0.4 * rng.uniform())))])); }
       for (const p of pros.prosOf(g, u.id).slice(0, 4)) on(any([() => pros.raise(g, u.id, p.id, round2(p.pay * 1.2)), () => pros.renew(g, u.id, p.id), () => pros.study(g, u.id, p.id), () => pros.stay(g, u.id, p.id), () => pros.toggleLock(g, u.id, p.id), () => pros.assign(g, u.id, p.id), () => pros.assign(g, u.id, p.id), () => (rng.uniform() < 0.3 ? pros.bench(g, u.id, p.id) : null), () => (rng.uniform() < 0.2 ? pros.letGo(g, u.id, p.id) : null)]));
       on(() => career.setHours(g, u.id, any([0, 1, 2, 3]))); if (rng.uniform() < 0.1) on(() => career.imageAd(g, u.id)); attempt(() => pros.setGuard(g, u.id, rng.uniform() < 0.6));
       on(() => money.borrow(g, u.id, n())); if (rng.uniform() < 0.05) on(() => money.cashOut(g, u.id, 0.1)); if (rng.uniform() < 0.3) on(() => money.repay(g, u.id, n()));
@@ -609,3 +609,37 @@ test('工時：爆肝剛開始賺很多，累了就沒效果；準時下班會�
   career.setHours(g, a.u.id, 0); g.advance(g.meta.now + 2 * DAY); assert.ok(a.c.tired < 15);
 });
 
+
+// ───────── 收成時顯示貸款還了多少 ─────────
+
+/** 收成 1000，不讓時間前進，數字才好對。 */
+const reap = (g: Game, u: User, c: Company) => { c.pending = 1000; const fund = c.treasury, cash = u.cash, r = g.collect(u.id); assert.equal(r.treasury, round2(c.treasury - fund), '公司現金是還款後真正多的'); assert.equal(r.income, round2(u.cash - cash), '個人收入是真正入帳的'); return r; };
+const small = (g: Game, name: string) => { const u = g.addUser(name), c = g.found(u.id, `${name}小店`, 'food'); return { u, c }; };
+
+test('收成回報自動還款：這次還多少、已經還多少、還欠多少，加起來等於收成的錢', () => {
+  const g = world(), { u, c } = small(g, '甲');
+  assert.equal(reap(g, u, c).loan, null, '沒有貸款就不寫');
+  money.borrow(g, u.id, 2000);
+  let r = reap(g, u, c);
+  assert.deepEqual(r.loan, { paid: 210, repaid: 210, owed: 1790 }); assert.equal(r.treasury + r.income + r.loan!.paid, 1000);
+  money.setAutoPay(g, u.id, false); assert.equal(reap(g, u, c).loan, null, '沒開自動還款就不寫'); money.setAutoPay(g, u.id, true);
+  money.repay(g, u.id, 500); assert.equal(c.repaid, 710, '手動還款也算已還');
+  money.borrow(g, u.id, 1000); assert.equal(c.repaid, 710, '還沒還清又再借，加進同一筆');
+  r = reap(g, u, c); assert.deepEqual(r.loan, { paid: 210, repaid: 920, owed: 2080 }); assert.equal(r.loan!.repaid + r.loan!.owed, 3000);
+  g.touch(u.id); g.advance(g.meta.now + HOUR); assert.ok((c.repaid as number) === 920 && c.loan > 2080, '利息加在總額，不會讓已還的變少');
+  c.loan = 100; r = reap(g, u, c); assert.deepEqual(r.loan, { paid: 100, repaid: 1020, owed: 0 }, '剛好還清');
+  assert.equal(reap(g, u, c).loan, null);
+  money.borrow(g, u.id, 1000); assert.equal(c.repaid, 0, '還清後再借，重新算');
+});
+
+test('收成先繳罰款、還股東的錢，回報的公司現金也跟著變少；月卡多給的算進個人收入', () => {
+  const g = world(), { u, c } = small(g, '甲'); money.borrow(g, u.id, 1000); c.treasury = 0; c.due = 600; u.passUntil = g.meta.now + DAY;
+  const r = reap(g, u, c); assert.equal(r.due, 600); assert.equal(r.loan!.paid, 100, '剩多少還多少'); assert.equal(r.treasury, 0); assert.equal(r.income, 300 * (1 + SHOP.passBonus));
+});
+
+test('全部收成：每間公司的還款加起來；自動收成也會記進已還', () => {
+  const g = world(), { u, c } = boss(g, '甲'), d = g.found(u.id, '第二間', 'farm');
+  for (const x of [c, d]) { g.at(x.id, () => money.borrow(g, u.id, 1000)); x.pending = 1000; }
+  assert.deepEqual(g.collectAll(u.id).loan, { paid: 420, repaid: 420, owed: 1580 });
+  d.pending = 1000; g.at(d.id, () => g.collect(u.id, true)); assert.equal(d.repaid, 420);
+});

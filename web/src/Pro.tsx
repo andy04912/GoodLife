@@ -9,11 +9,11 @@ import { Bar, Moves, Status, letGo, stateRows } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
+import { Stars } from './Emblem.tsx';
 import { useTalentFace } from './portrait.ts';
 import { act, int, span, useStore, wage } from './store.ts';
 import { Icon } from './ui.tsx';
 
-const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n} 星`}>{'★'.repeat(n)}<i>{'★'.repeat(STAR.max - n)}</i></span>;
 const list = (x: (string | false)[]) => x.filter(Boolean) as string[];
 
 /** 戰力越高，這幾項越好。 */

@@ -5,7 +5,7 @@ import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
 import { fillCosts } from './gains.ts';
-import { adopt, repay } from './pros.ts';
+import { adopt, repay, resettle } from './pros.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
 const SCHEMA = [
@@ -97,6 +97,7 @@ export class Store {
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };
     if (!game.meta.pros.length) adopt(game);
     if (meta.state.earners === undefined) repay(game);
+    if (meta.state.settle12 === undefined) resettle(game);
     return game;
   }
 

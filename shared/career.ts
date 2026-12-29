@@ -13,10 +13,12 @@ export const CAREER = {
   huntMs: 6 * HOUR, // 史詩和傳說找工作時，公開搶人多久
   poachMs: 8 * HOUR, // 挖別人的員工時，對方有多久可以加薪留人
   lateMs: 10 * 60_000, // 最後這段時間有人出價，就再延長這麼久
+  holdMs: HOUR, // 做決定前這段時間不能放棄出價，免得有人喊高價嚇跑別人，最後一刻才收手
+  dropMs: DAY, // 放棄之後，多久內不能再對同一個人出價
   eyeMs: 6 * HOUR, // 主動應徵的人等你多久
   restMs: DAY, // 離職後休息多久
   idleMs: DAY, // 簽了卻沒上班，多久後離開
-  settleMs: 2 * DAY, // 剛到職多久不會被挖
+  settleMs: 12 * HOUR, // 剛到職、或有人來挖但留下來之後，多久不會被挖角、強制收買、挑撥
   victimMs: DAY, // 同一位玩家多久內最多被挖走一位
   raise: 1.1, // 挖角至少要比現在的薪水高多少
   signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAREER, NEEDS, fairPay } from '../shared/career.ts';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, moveCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
 import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
@@ -151,6 +151,28 @@ test('招募與培訓扣公司現金；座位滿了不能再請人', () => {
   throws(() => g.hire(u.id, 'sales'), /座位滿了/);
   g.train(u.id, 'sales');
   assert.equal(c.dept.sales.lv, 2);
+});
+
+test('調職與資遣：公司現金不夠時，可以用個人現金補差額', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
+  g.inject(u.id, 40_000);
+  g.hire(u.id, 'sales'); g.hire(u.id, 'sales');
+  const [a, b] = c.people, cost = moveCost(c);
+  c.treasury = 100;
+  throws(() => g.fire(u.id, a!.id), /公司現金不夠/);
+  throws(() => g.move(u.id, a!.id, 'rd'), /公司現金不夠/);
+  let cash = u.cash;
+  throws(() => g.move(u.id, a!.id, 'sales', true), /已經在這個部門/);
+  assert.equal(u.cash, cash, '沒調成就不能先扣個人現金');
+  g.move(u.id, a!.id, 'rd', true);
+  assert.equal(a!.d, 'rd'); assert.equal(cash - u.cash, cost - 100, '只補差額'); assert.equal(c.treasury, 0);
+  cash = u.cash;
+  const pay = moveCost(c);
+  g.fire(u.id, b!.id, true);
+  assert.equal(cash - u.cash, pay); assert.ok(!c.people.includes(b!));
+  u.cash = 1;
+  throws(() => g.fire(u.id, a!.id, true), /還是不夠/);
+  assert.ok(c.people.includes(a!)); assert.equal(u.cash, 1);
 });
 
 test('加蓋要等工期，完工才有新座位，不能同時蓋兩層', () => {
@@ -431,6 +453,16 @@ test('突發抉擇：會自動出現、過期無損失，跳過也沒有代價',
   g.advance(c.nextOffer + 1000);
   assert.equal(g.decide(u.id, null), null);
   assert.equal(c.treasury, 0);
+});
+
+test('突發抉擇的頻率：一直在線一天八到十次；沒看到的過期後一小時內再來；每種產業最近 20 題都不重複', () => {
+  for (const id of INDUSTRY_IDS) {
+    const g = world(), u = g.addUser('甲'), c = g.found(u.id, `測試${id}`, id), seen: number[] = [], days = 6;
+    for (let m = 0; m < days * 24 * 12; m++) { g.touch(u.id); c.trouble = null; c.nextTrouble = Infinity; g.advance(g.meta.now + 5 * 60_000); if (c.offer) { seen.push(c.offer.gamble); g.decide(u.id, null); assert.ok(c.nextOffer - g.meta.now >= 1.5 * HOUR); } }
+    assert.ok(seen.length / days >= 8 && seen.length / days <= 11, `${id} 一天 ${seen.length / days} 次`);
+    seen.forEach((k, i) => assert.ok(!seen.slice(Math.max(0, i - 20), i).includes(k), id));
+    g.advance(c.nextOffer + 1000); const { until } = c.offer!; g.advance(until + 1000); assert.equal(c.offer, null); assert.ok(c.nextOffer - g.meta.now <= HOUR);
+  }
 });
 
 test('抉擇的輸贏符合標示的機率與金額', () => {

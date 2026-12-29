@@ -268,7 +268,7 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   // 還原成第一版的格式
   for (const k of ['guard', 'met', 'favor', 'gems', 'dog', 'used', 'safeUntil', 'deals', 'sold', 'skipped', 'taught']) await d2.query(`UPDATE users SET data = data - '${k}'`);
   await d2.query(`UPDATE users SET data = jsonb_set(data, '{stats}', (data->'stats') - 'poach' - 'ad')`);
-  for (const k of ['loan', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs', 'tally', 'brand', 'tired', 'hours', 'brandAt', 'trouble', 'nextTrouble', 'troubled', 'slack', 'due', 'leaving']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
+  for (const k of ['loan', 'repaid', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs', 'tally', 'brand', 'tired', 'hours', 'brandAt', 'trouble', 'nextTrouble', 'troubled', 'slack', 'due', 'leaving']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
   await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
   await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'pros' - 'gov' - 'ads' - 'pacts' - 'battles' - 'claims' - 'audits' - 'serial') WHERE key = 'game'`);
   const g2 = await new Store(d2).load(Date.now(), makeRng(4)), u2 = g2.user(u.id);
@@ -338,4 +338,15 @@ test('花鑽石改名：各扣 10 鑽、連按只扣一次、失敗不扣；玩�
   assert.equal(Number((await db.query('SELECT sum(amount) AS n FROM gem_ledger WHERE user_id = $1', [id]))[0]!.n), 5);
   const back = await new Store(db).load(Date.now(), makeRng(9));
   assert.deepEqual([back.user(id).name, back.user(id).gems, back.studioOf(id)!.name], ['newname', 5, '新$&牌']);
+});
+
+test('保護期縮短：舊存檔裡剩超過 12 小時的改成剩 12 小時，不到的直接開放；重開機不會再調一次', async () => {
+  const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), now = g.meta.now, H = 3_600_000;
+  const list = g.meta.pros.slice(0, 7), age = [0, 5, 13, 35, 36, 40, 200]; list.forEach((p, i) => { p.since = now - age[i]! * H; });
+  const left = (x: typeof g) => list.map(({ id }) => Math.max(0, 12 - (x.meta.now - x.meta.pros.find((p) => p.id === id)!.since) / H));
+  await s.commit(g); await d.query(`UPDATE meta SET value = value #- '{state,settle12}' WHERE key = 'game'`);
+  const s2 = new Store(d), g2 = await s2.load(now, makeRng(4)); assert.equal(g2.meta.now, now); assert.deepEqual(left(g2), [12, 12, 12, 12, 0, 0, 0]);
+  g2.meta.pros.find((p) => p.id === list[0]!.id)!.since = now - 3 * H; await s2.commit(g2); // 之後的 3 小時：重開機不能又變回 12 小時
+  const g3 = await new Store(d).load(now, makeRng(5)); assert.deepEqual(left(g3), [9, 12, 12, 12, 0, 0, 0]);
+  await d.close?.();
 });
