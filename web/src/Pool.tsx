@@ -228,7 +228,7 @@ const lacks = (p: ProView, s: StudioView, now: number) => (p.full ? [`已經有 
 
 function PoolRow({ row, s, now }: { row: Row; s: StudioView; now: number }) {
   const { p, way, pay, fee, short, net, place } = row, t = talentById.get(p.talent)!, k = p.contest;
-  const where = p.walk ? `主動來應徵・剩 ${span(p.walk - now)}` : p.company ? `在${p.company}${way === 'no' ? `・薪水 ${wage(p.pay)}／時` : ''}` : p.boss ? `在${p.boss}那裡等座位` : p.status === 'rest' ? null : '正在找工作', race = way !== 'no' && k ? (k.offers.length ? `${k.offers.length} 家在搶・剩 ${span(k.until - now)}` : `剩 ${span(k.until - now)}決定`) : null;
+  const where = p.walk ? `應徵中・剩 ${span(p.walk - now)}` : p.company ? `在${p.company}${way === 'no' ? `・薪水 ${wage(p.pay)}／時` : ''}` : p.boss ? `在${p.boss}那裡等座位` : p.status === 'rest' ? null : '正在找工作', race = way !== 'no' && k ? (k.offers.length ? `${k.offers.length} 家在搶・剩 ${span(k.until - now)}` : `剩 ${span(k.until - now)}決定`) : null;
   return (
     <li className={t.rarity}>
       <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i><Have p={p} /></b><span className="poolgood">每小時多賺 <strong>{signed(net)}</strong></span><small>專長：{skillShort({ id: p.talent, star: p.star })}{capText(s.team, p.talent) && '（已到上限）'}</small>{where && <small>{where}</small>}{race && <small>{race}</small>}{way === 'no' && lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>)}</span></button>
