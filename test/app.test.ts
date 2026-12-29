@@ -2,6 +2,7 @@ import { starsOf } from '../server/pros.ts';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
+import { BETA } from '../shared/beta.ts';
 import { DAY, HOUR } from '../shared/economy.ts';
 import { createApp } from '../server/app.ts';
 import { openEmbedded, openPostgres, type Db } from '../server/db.ts';
@@ -280,9 +281,11 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.close();
 });
 
+test('公測後不能清檔：季數固定是 1', () => { assert.equal(BETA.season, 1); });
+
 test('換季：帳號與進度全部清空重來，舊資料留在 season_1；重開機或退回舊版都不會再清一次', async () => {
-  const d = await openEmbedded(), now = Date.now(), s = new Store(d), g = await s.load(now, makeRng(3), 1), u = g.addUser('封測玩家');
-  g.found(u.id, '封測公司', 'food'); g.trade(u.id, 1, 'buy', 5);
+  const d = await openEmbedded(), now = Date.now(), s = new Store(d), g = await s.load(now, makeRng(3), 1), u = g.addUser('舊玩家');
+  g.found(u.id, '舊公司', 'food'); g.trade(u.id, 1, 'buy', 5);
   await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }, { sql: `INSERT INTO sessions VALUES ('t', $1, $2)`, params: [u.id, now + DAY] }], true);
   await d.query(`DELETE FROM meta WHERE key = 'season'`); // 正式站現在的存檔還沒有記季數
   assert.equal((await new Store(d).load(now, makeRng(4), 1)).users.size, 1, '季數沒變就不清');
@@ -290,7 +293,7 @@ test('換季：帳號與進度全部清空重來，舊資料留在 season_1；�
   const s2 = new Store(d), g2 = await s2.load(now, makeRng(5), 2);
   assert.equal(g2.users.size, 0); assert.equal([...g2.companies.values()].filter((c) => c.kind === 'studio').length, 0); assert.equal(g2.active().length, 20);
   for (const t of ['users', 'sessions', 'holdings', 'ledger']) { assert.equal(await n(t), 0, t); assert.ok(await n(`season_1.${t}`) > 0, `season_1.${t}`); }
-  const u2 = g2.addUser('封測玩家');
+  const u2 = g2.addUser('舊玩家');
   await s2.commit(g2, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u2.id, 'x', 's', 'h', JSON.stringify(u2)] }], true);
   assert.equal((await new Store(d).load(now, makeRng(6), 2)).users.size, 1, '重開機不會再清');
   assert.equal((await new Store(d).load(now, makeRng(6), 1)).users.size, 1, '退回舊版不會再清');

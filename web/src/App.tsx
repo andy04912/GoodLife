@@ -10,7 +10,7 @@ import { Market } from './Market.tsx';
 import { Assets, MixBar } from './Assets.tsx';
 import { BossFace, Diff } from './Emblem.tsx';
 import { Bank } from './Bank.tsx';
-import { BetaAlarm, BetaNews, BetaNote, forgetInvite, invited } from './Beta.tsx';
+import { BetaNews, BetaNote, forgetInvite, invited } from './Beta.tsx';
 import { Coach, openHelp } from './Guide.tsx';
 import { Power } from './Power.tsx';
 import { Gem, openShop } from './Shop.tsx';
@@ -53,7 +53,6 @@ function Hud() {
       <FirmStrip />
       <Side />
       <div className="alarms">
-        <BetaAlarm />
         {swan && <p className="alarm">黑天鵝・{swan}</p>}
         {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}><span>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}</span><em>剩 {span(s.trouble.until - now)}</em></button>)}
         {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}</span><em>剩 {span((s.wind?.until ?? s.warnUntil) - now)}</em></button>)}
