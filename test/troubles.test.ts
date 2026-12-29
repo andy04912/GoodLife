@@ -24,10 +24,19 @@ test('文字與選項完整：每個都有花錢的路，每種產業都有專�
   for (const i of INDUSTRY_IDS) assert.ok(TROUBLES.some((t) => t.only === i), i); assert.equal(new Set(TROUBLES.map((t) => t.title)).size, TROUBLES.length);
 });
 
-test('平均一天大約兩次；不會連續遇到同一件事；別的產業的事不會來', () => {
+test('有在處理的話平均一天大約三次；不會連續遇到同一件事；別的產業的事不會來', () => {
   const { g, u, c } = shop(3), seen: number[] = []; c.floors = 3;
   for (let h = 0; h < 20 * 24; h++) { g.advance(g.meta.now + HOUR, 10 * 60_000); g.touch(u.id); c.treasury = 1e6; if (c.trouble) { seen.push(c.trouble.id); handle(g, u.id, TROUBLES[c.trouble.id]!.ways.findIndex((w) => w.pay)); } }
-  assert.ok(seen.length >= 34 && seen.length <= 46, `${seen.length} 次`); seen.forEach((k, i) => assert.ok(!seen.slice(Math.max(0, i - 8), i).includes(k))); assert.ok(seen.every((k) => !TROUBLES[k]!.only || TROUBLES[k]!.only === 'food')); assert.ok(new Set(seen).size > 8);
+  assert.ok(seen.length >= 52 && seen.length <= 66, `${seen.length} 次`); seen.forEach((k, i) => assert.ok(!seen.slice(Math.max(0, i - 8), i).includes(k))); assert.ok(seen.every((k) => !TROUBLES[k]!.only || TROUBLES[k]!.only === 'food')); assert.ok(new Set(seen).size > 8);
+});
+
+test('睡 8 小時最多被罰一次；放著不管的人還是一天兩次；剛處理完至少休息兩小時', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const { g, u, c } = shop(seed), hits: number[] = [];
+    for (let m = 0; m < 6 * 24 * 12; m++) { g.touch(u.id); const { slack } = c; g.advance(g.meta.now + 5 * 60_000); if (c.slack > slack) hits.push(g.meta.now); }
+    hits.forEach((t, i) => i && assert.ok(t - hits[i - 1]! > 8 * HOUR, `隔 ${(t - hits[i - 1]!) / HOUR} 小時`)); assert.ok(hits.length >= 9 && hits.length <= 14, `6 天被罰 ${hits.length} 次`);
+    startTrouble(g, c); c.nextTrouble = g.meta.now; c.treasury = 1e6; handle(g, u.id, 0); assert.ok(c.nextTrouble >= g.meta.now + TROUBLE.restH * HOUR);
+  }
 });
 
 test('花錢處理：扣公司現金，不夠時可以用個人現金補；處理完就沒事', () => {
@@ -65,7 +74,7 @@ test('完全不管公司：第一天之後開始倒貼，但不會倒閉；太�
 test('公司越多事情越多，但不會加倍；倒閉就一筆勾銷', () => {
   const { g, u, c } = shop(9, 1e6); u.cash = 1e6; c.floors = 5; g.ipo(u.id, 0.2); const d = g.found(u.id, '二店', 'tech'); let n = 0;
   for (let h = 0; h < 30 * 24; h++) { g.advance(g.meta.now + HOUR, 10 * 60_000); g.touch(u.id); for (const x of [c, d]) { x.treasury = 1e6; if (x.trouble) { n++; g.at(x.id, () => handle(g, u.id, TROUBLES[x.trouble!.id]!.ways.findIndex((w) => w.pay))); } } }
-  assert.ok(n / 30 > 2.2 && n / 30 < 3.2, `一天 ${n / 30} 次`); startTrouble(g, c); c.due = 500; g.goBust(c, '{c}倒了'); assert.ok(c.due === 0 && c.trouble === null);
+  assert.ok(n / 30 > 3.3 && n / 30 < 4.8, `一天 ${n / 30} 次`); startTrouble(g, c); c.due = 500; g.goBust(c, '{c}倒了'); assert.ok(c.due === 0 && c.trouble === null);
 });
 
 test('一般員工自請離職：不嚴重的加薪留得住，薪水以後照付；心意已決的留不住；沒人理就走了', () => {

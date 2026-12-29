@@ -861,14 +861,14 @@ export class Game {
   private makeOffer(c: Company) {
     const pool = GAMBLES.map((_, k) => k).filter((k) => (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
     const gamble = this.pick(pool);
-    c.offered = [...c.offered, gamble].slice(-10);
+    c.offered = [...c.offered, gamble].slice(-CFG.offerSkip);
     // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%
     c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: Math.round(Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24))) };
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
   }
-  private closeOffer(c: Company) {
-    const [a, b] = CFG.offerGapH;
+  private closeOffer(c: Company, missed = false) {
+    const [a, b] = missed ? CFG.offerMissH : CFG.offerGapH;
     c.offer = null;
     c.nextOffer = this.meta.now + (a + (b - a) * this.rng.uniform()) * HOUR;
     this.dirty.companies.add(c.id);
@@ -1327,7 +1327,7 @@ export class Game {
           this.onUserChange(c.ownerId!);
         }
         if (c.buffs.length && c.buffs.some((b) => b.until <= now)) { c.buffs = c.buffs.filter((b) => b.until > now); this.onUserChange(c.ownerId!); }
-        if (c.offer ? now >= c.offer.until : now >= c.nextOffer && this.studioOf(c.ownerId!) === c) c.offer ? this.closeOffer(c) : this.makeOffer(c); // 只有第一間公司會遇到突發事件
+        if (c.offer ? now >= c.offer.until : now >= c.nextOffer && this.studioOf(c.ownerId!) === c) c.offer ? this.closeOffer(c, true) : this.makeOffer(c); // 只有第一間公司會遇到突發事件
         if (c.debtUntil && now >= c.debtUntil) this.sweep(c);
         if (c.debtUntil && now >= c.debtUntil) { broke.push(c); continue; }
         bankStep(this, c, dt);
