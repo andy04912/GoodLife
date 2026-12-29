@@ -33,13 +33,13 @@ export function GainFacts({ x }: { x: GainView }) {
       ['股數', `${int(x.qty)} 股`],
       ['已實現損益', x.cost === null ? '沒有紀錄' : `${sign(n)}${cash(n)}${x.cost > 0 ? ` (${rate(n, x.cost)})` : ''}`],
     ]} />
-    <Facts2 two rows={[
+    <div className="gainsum"><Facts2 rows={[
       ['股票金額', sold && int(bill.stock)],
       ['手續費', sold && bill.fee > 0 && `−${int(bill.fee)}`],
       ['大量交易費', sold && bill.big > 0 && `−${int(bill.big)}`],
       ['實收', cash(x.amount)],
       ['買入成本', x.cost !== null && cash(x.cost)],
-    ]} />
+    ]} /></div>
   </>;
 }
 const open = (x: GainView) => void openModal({
