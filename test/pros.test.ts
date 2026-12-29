@@ -272,21 +272,31 @@ test('放棄搶人：公司負債時退款先補負債；公司換老闆後不�
 
 test('稀有人才總數有上限：滿了不能再請，史詩不算；超過的保留，買公司時多的回到市場', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), kinds = TALENTS.filter((t) => t.rarity === 'R').map((t) => t.id), p = stage(g, 'phone'), more = (talent: string, o: Partial<pros.Pro>) => { const x = { ...structuredClone(p), id: ++g.meta.serial, talent, ...o }; g.meta.pros.push(x); return x; };
-  const own = (n: number) => Array.from({ length: n }, (_, i) => more(kinds[(i % 6) + 6]!, { owner: b.u.id, idle: g.meta.now })), first = own(CAREER.rare - 2);
+  const own = (n: number) => Array.from({ length: n }, (_, i) => more(kinds[(i % 6) + 6]!, { owner: b.u.id, idle: g.meta.now })), first = own(CAREER.most.R - 2);
   const free = Array.from({ length: 4 }, () => more('talker', {})); b.c.floors = 9; assert.equal(pros.bestPicks(g, b.u, b.c).filter((x) => pros.rarityOf(x) === 'R').length, 2, '只剩兩個名額');
-  assert.equal(pros.signMany(g, b.u.id, free.map((x) => x.id)).joined.length, 2); assert.equal(pros.raresOf(g, b.u.id), CAREER.rare);
-  const left = free.find((x) => x.owner === null)!; throws(() => pros.sign(g, b.u.id, left.id, 999), new RegExp(`稀有人才已經有 ${CAREER.rare} 位，到上限了`)); assert.match(pros.proView(g, b.u, left).why!, /稀有人才.*到上限了/);
+  assert.equal(pros.signMany(g, b.u.id, free.map((x) => x.id)).joined.length, 2); assert.equal(pros.countOf(g, b.u.id, 'R'), CAREER.most.R);
+  const left = free.find((x) => x.owner === null)!; throws(() => pros.sign(g, b.u.id, left.id, 999), new RegExp(`稀有人才已經有 ${CAREER.most.R} 位，到上限了`)); assert.match(pros.proView(g, b.u, left).why!, /稀有人才.*到上限了/);
   const epic = stage(g, 'million'); assert.equal(pros.proView(g, b.u, epic).full, null, '史詩不受影響');
   // 買公司：到上限的稀有回到市場，史詩照樣過來
   const r = more('sheet', { owner: a.u.id, at: a.c.id }), e = more('engineer', { owner: a.u.id, at: a.c.id }); pros.syncAll(g); assert.deepEqual(pros.comeAlong(g, a.c, b.u).map((x) => x.id), [e.id]); pros.handPros(g, a.c, b.u); assert.equal(r.owner, null); assert.equal(e.owner, b.u.id);
   // 改規則前就超過的：全部留著，降到上限以下才能再請
-  own(5); pros.syncAll(g); assert.equal(pros.raresOf(g, b.u.id), CAREER.rare + 5); assert.match(pros.proView(g, b.u, left).full!, /超過上限/); for (const x of first.slice(0, 6)) pros.letGo(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, left).full, null);
+  own(5); pros.syncAll(g); assert.equal(pros.countOf(g, b.u.id, 'R'), CAREER.most.R + 5); assert.match(pros.proView(g, b.u, left).full!, /超過上限/); for (const x of first.slice(0, 6)) pros.letGo(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, left).full, null);
 });
 
 test('稀有滿了：換人不能順便簽一位新的稀有，自己在家等的可以換上來', () => {
   const g = world(), a = boss(g, '甲'), p = stage(g, 'phone'), more = (o: Partial<pros.Pro>) => { const x = { ...structuredClone(p), id: ++g.meta.serial, talent: 'talker', ...o }; g.meta.pros.push(x); return x; };
-  const out = more({ talent: 'sheet', owner: a.u.id, at: a.c.id }), home = more({ talent: 'monk', owner: a.u.id, idle: g.meta.now }); for (let i = 0; i < CAREER.rare - 2; i++) more({ talent: ['meme', 'gossip', 'chair'][i % 3]!, owner: a.u.id, idle: g.meta.now });
-  pros.syncAll(g); assert.equal(pros.raresOf(g, a.u.id), CAREER.rare); const fresh = more({}); assert.ok(pros.proView(g, a.u, fresh).direct); assert.match(pros.proView(g, a.u, fresh).full!, /到上限了/);
+  const out = more({ talent: 'sheet', owner: a.u.id, at: a.c.id }), home = more({ talent: 'monk', owner: a.u.id, idle: g.meta.now }); for (let i = 0; i < CAREER.most.R - 2; i++) more({ talent: ['meme', 'gossip', 'chair'][i % 3]!, owner: a.u.id, idle: g.meta.now });
+  pros.syncAll(g); assert.equal(pros.countOf(g, a.u.id, 'R'), CAREER.most.R); const fresh = more({}); assert.ok(pros.proView(g, a.u, fresh).direct); assert.match(pros.proView(g, a.u, fresh).full!, /到上限了/);
   throws(() => pros.swap(g, a.u.id, out.id, fresh.id, 9999), /稀有人才.*到上限了/); assert.equal(out.at, a.c.id, '被擋下時原本的人不動'); assert.equal(fresh.owner, null);
   pros.swap(g, a.u.id, out.id, home.id, undefined); assert.deepEqual([home.at, out.at], [a.c.id, null]);
+});
+
+test('史詩人才總數有上限：同時搶好幾位，滿了就退簽約金；稀有、傳說不受影響', () => {
+  const g = world(), a = boss(g, '甲'), epic = stage(g, 'million'), kinds = TALENTS.filter((t) => t.rarity === 'SR' && !['million', 'engineer'].includes(t.id)).map((t) => t.id), more = (talent: string, o: Partial<pros.Pro>) => { const x = { ...structuredClone(epic), id: ++g.meta.serial, talent, ...o }; g.meta.pros.push(x); return x; };
+  const own = Array.from({ length: CAREER.most.SR - 1 }, (_, i) => more(kinds[i % 4]!, { owner: a.u.id, idle: g.meta.now })), next = more('engineer', {}); a.c.treasury = 1e6;
+  for (const p of [epic, next]) pros.offer(g, a.u.id, p.id, pros.fairFor(g, a.u, p) * 2);
+  const paid = next.contest!.offers[0]!.fee, before = a.c.treasury; pros.settle(g, epic); assert.equal(epic.owner, a.u.id); assert.equal(pros.countOf(g, a.u.id, 'SR'), CAREER.most.SR);
+  pros.settle(g, next); assert.equal(next.owner, null); assert.equal(a.c.treasury, round2(before + paid), '簽約金全額退回');
+  assert.match(pros.proView(g, a.u, next).full!, new RegExp(`史詩人才已經有 ${CAREER.most.SR} 位，到上限了`)); for (const t of ['phone', 'einstein']) assert.equal(pros.proView(g, a.u, stage(g, t)).full, null);
+  more(kinds[4]!, { owner: a.u.id, idle: g.meta.now }); assert.match(pros.proView(g, a.u, next).full!, /超過上限/); for (const x of own.slice(0, 2)) pros.letGo(g, a.u.id, x.id); assert.equal(pros.proView(g, a.u, next).full, null);
 });

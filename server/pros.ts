@@ -3,7 +3,7 @@ import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
 import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring } from '../shared/economy.ts';
-import { TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
+import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
 import { GameError, need, type Company, type Game, type User } from './game.ts';
@@ -47,11 +47,17 @@ export const starsOf = (p: Pro) => starOf(p.xp);
 /** 放進公司名單的樣子；pro 是他自己的編號，有好幾位一樣的人才時才分得出是哪一位。 */
 export const memberOf = (p: Pro, pay = p.pay): Member => ({ id: p.talent, star: starsOf(p), pay, pro: p.id });
 export const prosOf = (g: Game, userId: number) => g.meta.pros.filter((p) => p.owner === userId);
-/** 還能再請幾位一樣的人才；所有公司和在家等座位的都算。 */
-export const raresOf = (g: Game, userId: number) => g.meta.pros.reduce((n, p) => n + (p.owner === userId && rarityOf(p) === 'R' ? 1 : 0), 0);
-export const spare = (g: Game, userId: number, talent: string) => Math.min(CAREER.same - g.meta.pros.reduce((n, p) => n + (p.owner === userId && p.talent === talent ? 1 : 0), 0), talentById.get(talent)!.rarity === 'R' ? CAREER.rare - raresOf(g, userId) : Infinity);
+/** 這位玩家有幾位這種稀有度的人才；所有公司和在家等座位的都算。 */
+export const countOf = (g: Game, userId: number, rarity: Rarity) => g.meta.pros.reduce((n, p) => n + (p.owner === userId && rarityOf(p) === rarity ? 1 : 0), 0);
+/** 還能再請幾位一樣的人才：同一種的上限和同一種稀有度的上限，取比較少的。 */
+export const spare = (g: Game, userId: number, talent: string) => { const { rarity } = talentById.get(talent)!; return Math.min(CAREER.same - g.meta.pros.reduce((n, p) => n + (p.owner === userId && p.talent === talent ? 1 : 0), 0), CAREER.most[rarity] - countOf(g, userId, rarity)); };
 /** 為什麼不能再請這種人才；還請得了就是 null。 */
-const fullOf = (g: Game, userId: number, talent: string) => { const name = talentById.get(talent)!.name; return spare(g, userId, talent) > 0 ? null : g.meta.pros.filter((p) => p.owner === userId && p.talent === talent).length >= CAREER.same ? `已經有 ${CAREER.same} 位${name}，到上限了` : raresOf(g, userId) > CAREER.rare ? `稀有人才有 ${raresOf(g, userId)} 位，超過上限 ${CAREER.rare} 位` : `稀有人才已經有 ${CAREER.rare} 位，到上限了`; };
+const fullOf = (g: Game, userId: number, talent: string) => {
+  if (spare(g, userId, talent) > 0) return null;
+  const { name, rarity } = talentById.get(talent)!, kind = `${RARITY[rarity].name}人才`, max = CAREER.most[rarity], n = countOf(g, userId, rarity);
+  if (g.meta.pros.filter((p) => p.owner === userId && p.talent === talent).length >= CAREER.same) return `已經有 ${CAREER.same} 位${name}，到上限了`;
+  return n > max ? `${kind}有 ${n} 位，超過上限 ${max} 位` : `${kind}已經有 ${max} 位，到上限了`;
+};
 const bossOf = (g: Game, p: Pro) => (p.owner === null ? null : g.user(p.owner));
 const firmOf = (g: Game, p: Pro) => (p.at === null ? null : g.companies.get(p.at) ?? null);
 /** 合約還綁得住他嗎？忠誠度太低時，合約形同虛設。 */
@@ -206,8 +212,8 @@ export function sign(g: Game, userId: number, id: unknown, rawPay: unknown) {
 export function bestPicks(g: Game, u: User, c: Company): Pro[] {
   const list = g.meta.pros.filter((p) => direct(g, u.id, p) && (p.no[u.id] ?? 0) < CAREER.tries).sort((a, b) => a.mood - b.mood).filter((p, i, all) => all.slice(0, i).filter((x) => x.talent === p.talent).length < spare(g, u.id, p.talent));
   const picks = worthHiring(c, list.map((p) => memberOf(p, askFor(g, u, p))), seats(c.floors) - headcount(c), g.cycle(c.industry) * g.boost(c));
-  let rare = CAREER.rare - raresOf(g, u.id); // 先挑到最划算的，稀有滿了就跳過
-  return picks.map((m) => list.find((p) => p.id === m.pro)!).filter((p) => rarityOf(p) !== 'R' || rare-- > 0);
+  const left = { R: CAREER.most.R - countOf(g, u.id, 'R'), SR: CAREER.most.SR - countOf(g, u.id, 'SR'), SSR: Infinity }; // 先挑到最划算的，那種稀有度滿了就跳過
+  return picks.map((m) => list.find((p) => p.id === m.pro)!).filter((p) => left[rarityOf(p)]-- > 0);
 }
 /** 一次簽下多位，全部照他們開的條件。 */
 export function signMany(g: Game, userId: number, ids: unknown) {
@@ -275,7 +281,7 @@ export function drop(g: Game, userId: number, id: unknown) {
   return { back: o.fee, company: c.name };
 }
 /** 時間到了，他做決定。 */
-function settle(g: Game, p: Pro, go = false) {
+export function settle(g: Game, p: Pro, go = false) {
   const k = p.contest!, good = (o: Offer) => { const c = g.companies.get(o.company); return c && c.status !== 'retired' && (o.user === null ? c.kind === 'npc' : c.ownerId === o.user && spare(g, o.user, p.talent) > 0); };
   const rank = k.offers.filter(good).map((o) => ({ o, s: scoreOf(g, p, o) })).sort((a, b) => b.s - a.s), top = rank[0], name = nameOf(p), boss = bossOf(g, p), tell = (o: Offer, text: string, tone: 'up' | 'down') => { if (o.user !== null) g.notice(o.user, text, tone, { tab: 'talent' }); };
   if (k.why === 'quit' && !go && boss?.guard && p.level !== 2 && p.quit <= guardLimit(g, p)) { // 自動留人：老闆沒空處理，時間到才加薪
@@ -284,6 +290,7 @@ function settle(g: Game, p: Pro, go = false) {
     keep(g, p);
     return sync(g, p.at);
   }
+  for (const o of k.offers) if (o.user !== null && g.companies.get(o.company)?.ownerId === o.user) { const full = fullOf(g, o.user, p.talent); if (full) tell(o, `${full}，沒有搶${name}，簽約金退回`, 'down'); } // 同時搶好幾位、先搶到別位就滿了
   if (!top) {
     if (k.why === 'quit') { if (boss) g.notice(boss.id, `${name}離職了，先去休息一天`, 'down', { tab: 'talent' }); const at = firmOf(g, p); leave(g, p, true); fame(g, at, FAME.quit); } else cancel(g, p);
     return;
@@ -299,7 +306,7 @@ function settle(g: Game, p: Pro, go = false) {
     }
   }
   const c = g.companies.get(top.o.company)!, from = k.why === 'poach' ? firmOf(g, p) : null;
-  for (const o of k.offers) if (o !== top.o) tell(o, `${name}選了「${c.name}」，簽約金退回`, 'down');
+  for (const o of k.offers) if (o !== top.o && (o.user === null || !fullOf(g, o.user, p.talent))) tell(o, `${name}選了「${c.name}」，簽約金退回`, 'down');
   cancel(g, p, top.o);
   if (boss && from && top.o.user !== null) poached(g, from, top.o.user);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `${name}跳槽到「${c.name}」了`, 'down', { tab: 'talent' }); }
@@ -489,7 +496,7 @@ export function setGuard(g: Game, userId: number, on: unknown) {
 /** 買下這間公司時，哪些人才會一起過來：超過新老闆上限的不會，星等高的優先。 */
 export function comeAlong(g: Game, c: Company, buyer: User) {
   const own = g.meta.pros.filter((p) => p.owner === buyer.id && p.at !== c.id), count = (f: (p: Pro) => boolean) => own.filter(f).length;
-  for (const p of g.meta.pros.filter((x) => x.at === c.id).sort((a, b) => starsOf(b) - starsOf(a))) if (count((x) => x.talent === p.talent) < CAREER.same && (rarityOf(p) !== 'R' || count((x) => rarityOf(x) === 'R') < CAREER.rare)) own.push(p);
+  for (const p of g.meta.pros.filter((x) => x.at === c.id).sort((a, b) => starsOf(b) - starsOf(a))) if (count((x) => x.talent === p.talent) < CAREER.same && count((x) => rarityOf(x) === rarityOf(p)) < CAREER.most[rarityOf(p)]) own.push(p);
   return own.filter((p) => p.at === c.id && p.owner !== buyer.id);
 }
 /** 公司換老闆：人才跟著公司走；新老闆已經到上限，多的就回到市場。沒有新老闆＝之後在電腦公司上班。 */
