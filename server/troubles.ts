@@ -64,7 +64,7 @@ export const TROUBLES: Trouble[] = [
 const clamp = (x: number) => Math.max(0.05, Math.min(0.95, x)), hourOf = (g: Game, c: Company) => Math.max(TROUBLE.min, g.steady(c), c.ema);
 const between = (g: Game, [a, b]: readonly number[]) => (a! + (b! - a!) * g.rng.uniform()) * HOUR;
 /** 公司越多，事情越多，但不會加倍。 */
-const gap = (g: Game, c: Company) => between(g, TROUBLE.gapH) * (1 + 0.5 * (g.studiosOf(c.ownerId!).length - 1));
+const gap = (g: Game, c: Company, hours: readonly number[] = TROUBLE.gapH) => between(g, hours) * (1 + 0.5 * (g.studiosOf(c.ownerId!).length - 1));
 const lateHours = (c: Company) => TROUBLE.late[Math.min(c.slack, TROUBLE.late.length - 1)]!;
 
 /** 罰款：先扣公司現金，不夠的記成欠繳，之後公司有錢會先扣。不會讓公司現金變負數，所以不會因此倒閉。 */
@@ -115,9 +115,10 @@ export function startTrouble(g: Game, c: Company, id?: number) {
   g.notice(c.ownerId!, `${g.studiosOf(c.ownerId!).length > 1 ? `「${c.name}」` : '公司'}出狀況了：${t.title}。${TROUBLE.waitMs / HOUR} 小時內沒處理會被罰錢`, 'down', { tab: 'company', firm: c.id });
 }
 function late(g: Game, c: Company) {
-  const { id, base } = c.trouble!, t = TROUBLES[id]!, amount = Math.round(base * lateHours(c));
+  const { id, until, base } = c.trouble!, t = TROUBLES[id]!, amount = Math.round(base * lateHours(c));
   c.trouble = null;
   c.slack++;
+  c.nextTrouble = Math.max(c.nextTrouble, until - TROUBLE.waitMs + gap(g, c, TROUBLE.lateGapH));
   charge(g, c, amount, `${t.title}沒處理，罰款`);
   hurt(g, c, t.hurt, t.title);
   scandal(g, c, t.late, t.hurt);
@@ -139,6 +140,7 @@ export function handle(g: Game, userId: number, choice: unknown, own = false) {
   }
   c.trouble = null;
   c.slack = 0;
+  c.nextTrouble = Math.max(c.nextTrouble, g.meta.now + TROUBLE.restH * HOUR);
   if (win) { hurt(g, c, w, t.title); effects.push(...hurtLines(w)); if (w.odds) effects.push({ text: '沒有被罰', tone: 'up' }); } else {
     const amount = Math.round(base * TROUBLE.bet);
     charge(g, c, amount, `${t.title}・${w.label}，罰款`);

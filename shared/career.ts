@@ -18,7 +18,7 @@ export const CAREER = {
   eyeMs: 6 * HOUR, // 主動應徵的人等你多久
   restMs: DAY, // 離職後休息多久
   idleMs: DAY, // 簽了卻沒上班，多久後離開
-  settleMs: 2 * DAY, // 剛到職多久不會被挖
+  settleMs: 12 * HOUR, // 剛到職、或有人來挖但留下來之後，多久不會被挖角、強制收買、挑撥
   victimMs: DAY, // 同一位玩家多久內最多被挖走一位
   raise: 1.1, // 挖角至少要比現在的薪水高多少
   signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水

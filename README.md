@@ -15,6 +15,7 @@ npm test           # 規則、API 與資料庫測試
 npm run typecheck
 node scripts/siege.ts 6   # 模擬一到四個人打一家公司，多久會下市、倒閉
 npm run balance    # 模擬各種打法四週後的淨資產，改數值後一定要跑
+node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與倒閉，改頻率或賭注後要跑
 ```
 
 改規則後，另外用這兩個工具實際玩過：
