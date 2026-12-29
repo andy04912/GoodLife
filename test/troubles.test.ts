@@ -51,7 +51,7 @@ test('放著不管：時間到就罰，連續不管越罰越重；處理一次�
 
 test('公司沒錢時記成欠繳：公司現金不會變負數，有錢就先扣，帳對得起來', () => {
   const { g, u, c } = shop(), gap = books(c); charge(g, c, 80_000, '測試罰款'); assert.equal(c.treasury, 0); assert.ok(c.due > 0); const { due } = c; assert.ok(due < 30_000, '欠繳有上限'); assert.ok(!c.debtUntil); assert.ok(Math.abs(books(c) - gap) < 2);
-  c.nextTrouble = Infinity; c.pending = 1000; c.tally.income += 1000; const r = g.collect(u.id); assert.ok(Math.abs(due - c.due - r.treasury) <= 1, '收成先補繳'); assert.ok(r.income > 0, '老闆的分紅不受影響'); assert.ok(Math.abs(books(c) - gap) < 2);
+  c.nextTrouble = Infinity; c.pending = 1000; c.tally.income += 1000; const r = g.collect(u.id); assert.ok(Math.abs(due - c.due - r.due - r.treasury) <= 1 && r.due > 0, '收成先補繳'); assert.ok(r.income > 0, '老闆的分紅不受影響'); assert.ok(Math.abs(books(c) - gap) < 2);
   g.inject(u.id, 50_000); g.advance(g.meta.now + 1000); assert.equal(c.due, 0); assert.ok(c.treasury > 0); assert.ok(Math.abs(books(c) - gap) < 2);
 });
 

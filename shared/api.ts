@@ -229,3 +229,5 @@ export interface GainView {
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
+/** 一次收成的結果；全部收成時是每間加起來。treasury 是扣掉還款、罰款後，公司現金真正多了多少；income 含月卡多給的。 */
+export interface Harvest { profit: number; treasury: number; income: number; due: number; wind: number; loan: { paid: number; repaid: number; owed: number } | null }

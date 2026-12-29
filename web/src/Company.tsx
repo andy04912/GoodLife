@@ -1,6 +1,6 @@
 // 公司分頁：部門、薪資與收成；還沒開公司時是開業表單。
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { Factor, StudioView } from '../../shared/api.ts';
+import type { Factor, Harvest, StudioView } from '../../shared/api.ts';
 import {
   CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
@@ -93,7 +93,7 @@ export function CompanyTab() {
       <WorkHours s={s} />
       <Wages s={s} />
       {calmDown && <Safety s={s} />}
-      <Harvest s={s} />
+      <HarvestBar s={s} />
     </div>
   );
 }
@@ -209,16 +209,29 @@ function Wages({ s }: { s: StudioView }) {
   );
 }
 
-function Harvest({ s }: { s: StudioView }) {
+/** 公司和個人各拿到一半零頭時，零頭只算一次，加起來才會等於收成的總數。 */
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${int(Math.abs(n))}`;
+/** 收成結果：錢最後去了哪裡，一行一項。貸款的分母＝已經還的＋還欠的（含利息），還清時兩邊剛好相等。 */
+function harvestLines({ treasury, income, due, wind, loan }: Harvest) {
+  const repaid = Math.floor(loan?.repaid ?? 0);
+  return [
+    { text: `公司現金 ${signed(Math.ceil(treasury - 0.5))}`, tone: treasury < 0 ? 'down' as const : 'up' as const },
+    { text: `個人收入 ${signed(Math.round(income))}`, tone: 'up' as const },
+    ...(loan ? [{ text: `貸款自動還款 ${int(repaid)}/${int(repaid + Math.ceil(loan.owed))} (+${int(loan.paid)})`, tone: 'up' as const }] : []),
+    ...(due > 0 ? [{ text: `補繳罰款 −${int(due)}`, tone: 'down' as const }] : []),
+    ...(wind > 0 ? [{ text: `還股東的錢 −${int(wind)}`, tone: 'down' as const }] : []),
+  ];
+}
+function HarvestBar({ s }: { s: StudioView }) {
   const pending = useStore((x) => Math.floor(livePending(x))), now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length > 1), waiting = useStore((x) => x.me!.studios.some((k) => k.pending >= 1));
   const [busy, setBusy] = useState(false), btn = useRef<HTMLButtonElement>(null);
   const left = s.fullAt - now, fill = Math.min(1, Math.max(0, 1 - left / (CFG.offlineH * HOUR)));
   const collect = async () => {
     setBusy(true);
-    const r = await act<{ profit: number; treasury: number; income: number }>(many ? 'studio/collect-all' : 'studio/collect');
+    const r = await act<Harvest>(many ? 'studio/collect-all' : 'studio/collect');
     if (r) {
       if (btn.current) { coins(btn.current, [...document.querySelectorAll<HTMLElement>('.treasury')].find((e) => e.getClientRects().length > 0) ?? null); coins(btn.current, document.getElementById('cash'), 7); }
-      void report(`收成 ${int(r.result.profit)}`, false, { list: [{ text: `公司現金 +${int(r.result.treasury)}`, tone: 'up' }, { text: `你分到 +${int(r.result.income)}`, tone: 'up' }] });
+      void report(`收成 ${int(r.result.profit)}`, false, { list: harvestLines(r.result) });
     }
     setBusy(false);
   };
