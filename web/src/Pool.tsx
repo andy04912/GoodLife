@@ -97,12 +97,14 @@ function bidOf(p: ProView, s: StudioView, dog: number) {
   const fee = (pay: number) => signingOf(p.talent, pay, hired ? p.worth : 0), score = (pay: number) => { const x = offerParts(p.talent, pay / fair, s.brand, s.tired); return x.pay.got + x.brand.got + x.rest.got + extra; };
   return { mine, hired, rivals, low, beat, start, top: Math.max(low * 1.5, p.fair * 1.8, start), fee, score, funds: s.treasury + (mine?.pay ? fee(mine.pay) : 0) };
 }
-/** 出價搶人：直接看自己排第幾，按加減調整薪水。 */
+/** 這個分數排第幾；同分算別人在前。 */
+const placeOf = (rivals: { score: number }[], score: number) => 1 + rivals.filter((x) => x.score >= score).length;
+/** 出價搶人：上面是現在真正的排名（只算已經出的價），下面按加減調整準備出的薪水，寫出價後會排第幾。 */
 function Bidding({ id, close }: { id: number; close: () => void }) {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), pool = usePool(), p = pool.find((x) => x.id === id) ?? me.bids.find((x) => x.id === id), s = me.studio!, [raw, setRaw] = useState<number | null>(null), [busy, setBusy] = useState(false);
   if (!p) return <><p className="says">他已經做出決定了。</p><div className="acts one"><button className="cta big" onClick={close}>知道了</button></div></>;
   const name = nameOf(p), b = bidOf(p, s, me.dog), miss = b.mine ? [] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok), pay = Math.round(Math.min(b.top, Math.max(b.low, raw ?? b.start)) * 10) / 10, step = Math.max(0.1, p.fair * 0.05), score = b.score(pay), fee = b.fee(pay), short = fee > b.funds;
-  const ranks = [...b.rivals.map((x) => ({ ...x, mine: false })), { name: s.name, score, mine: true }].sort((x, y) => y.score - x.score || Number(x.mine) - Number(y.mine)), win = ranks[0]!.mine;
+  const ranks = [...b.rivals.map((x) => ({ ...x, mine: false })), ...(b.mine ? [{ name: s.name, score: b.mine.score, mine: true }] : [])].sort((x, y) => y.score - x.score || Number(x.mine) - Number(y.mine)), place = placeOf(b.rivals, score);
   const go = async () => { setBusy(true); const r = await act<{ lead: boolean; score: number }>('talent/offer', { id: p.id, pay }); setBusy(false); if (r) { set({ card: null }); report(r.result.lead ? `出價了，你目前第一名（${r.result.score} 分）` : `出價了，${r.result.score} 分，還不是第一名`); close(); } };
   if (miss.length) return (
     <div className="bidding">
@@ -116,11 +118,11 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
   return (
     <div className="bidding">
       <div className={`bidwho ${talentById.get(p.talent)!.rarity}`}><TalentFace id={p.talent} /><span><b>{name}</b><small>{p.contest ? `剩 ${span(p.contest.until - now)}決定` : `出價後 ${span(b.hired ? CAREER.poachMs : CAREER.huntMs)}決定`}</small><small>最在意{CARES[p.care].name}</small></span></div>
-      <ol className="bidrank">{ranks.map((x, i) => <li key={`${x.name}${i}`} className={x.mine ? 'me' : ''}><em>{i + 1}</em><span>{x.name}</span><b>{x.score} 分</b></li>)}</ol>
-      <div className="bidpay"><button className="chip" aria-label="薪水降低" disabled={pay <= b.low} onClick={() => setRaw(pay - step)}>−</button><span><b>{wage(pay)}</b><small>薪水／時</small></span><button className="chip" aria-label="薪水提高" disabled={pay >= b.top} onClick={() => setRaw(pay + step)}>＋</button></div>
-      {!win && b.beat === null && <p className="hint">光加薪贏不了，要先提高公司形象或讓員工休息。</p>}
-      <Facts2 rows={[['先付簽約金', int(fee)], ['沒選上', '全額退還'], ['公司現金', int(s.treasury)]]} />
-      <div className="acts"><button className="cta big ghost" onClick={close}>取消</button><button className="cta big" disabled={busy || short} onClick={() => void go()}>{short ? `還差 ${int(fee - b.funds)}` : win ? '出價，暫時第一' : '出價'}</button></div>
+      <div className="bidnow"><b>現在的排名</b><ol className="bidrank">{ranks.map((x, i) => <li key={`${x.name}${i}`} className={x.mine ? 'me' : ''}><em>{i + 1}</em><span>{x.name}{x.mine && b.mine!.pay !== null && <small>你已出 {wage(b.mine!.pay)}／時</small>}</span><b>{x.score} 分</b></li>)}{!b.mine && <li className="none"><em>–</em><span>{s.name}</span><b>你還沒出價</b></li>}</ol></div>
+      <div className="bidpay"><button className="chip" aria-label="薪水降低" disabled={pay <= b.low} onClick={() => setRaw(pay - step)}>−</button><span><b>{wage(pay)}</b><small>{b.mine ? '準備加到' : '準備出價'}／時</small></span><button className="chip" aria-label="薪水提高" disabled={pay >= b.top} onClick={() => setRaw(pay + step)}>＋</button></div>
+      {place > 1 && b.beat === null && <p className="hint">光加薪贏不了，要先提高公司形象或讓員工休息。</p>}
+      <Facts2 rows={[['出價後排名', `第 ${place}`], ['出價後分數', `${score} 分`], ['先付簽約金', int(fee)], ['沒選上', '全額退還'], ['公司現金', int(s.treasury)]]} />
+      <div className="acts"><button className="cta big ghost" onClick={close}>取消</button><button className="cta big" disabled={busy || short} onClick={() => void go()}>{short ? `還差 ${int(fee - b.funds)}` : <>{b.mine ? '加到' : '出價'} {wage(pay)}<small>會排第 {place}</small></>}</button></div>
     </div>
   );
 }
@@ -164,7 +166,7 @@ const wayOf = (p: ProView, s: StudioView): Way => (p.why || p.status === 'rest' 
 interface Row { p: ProView; way: Way; pay: number; fee: number; short: boolean; net: number; place: number }
 function rowOf(p: ProView, s: StudioView, dog: number, now: number): Row {
   const way = wayOf(p, s), b = bidOf(p, s, dog), mine = b.mine?.score, pay = way === 'sign' ? p.ask : way === 'buy' ? Math.ceil(p.pay * 15) / 10 : b.mine?.pay ?? b.start, fee = way === 'buy' ? p.buyout : way === 'bid' && !b.mine ? b.fee(pay) : 0;
-  return { p, way, pay, fee, short: fee > s.treasury, net: gainOf(p, s, now, pay), place: mine === undefined ? 0 : 1 + b.rivals.filter((x) => x.score >= mine).length };
+  return { p, way, pay, fee, short: fee > s.treasury, net: gainOf(p, s, now, pay), place: mine === undefined ? 0 : placeOf(b.rivals, mine) };
 }
 /** 每一段裡面的順序：主動應徵的、稀有度高的、薪水低的。要改排序只改這裡。 */
 const ORDER: ((x: Row) => number)[] = [(x) => (x.p.walk ? 0 : 1), (x) => -RARITY[talentById.get(x.p.talent)!.rarity].power, (x) => x.pay];
@@ -184,7 +186,7 @@ function PoolRow({ row, s, now }: { row: Row; s: StudioView; now: number }) {
   return (
     <li className={t.rarity}>
       <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i></b><span className="poolgood">每小時多賺 <strong>{signed(net)}</strong></span><small>專長：{skillShort({ id: p.talent, star: p.star })}</small>{way === 'no' ? lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>) : note && <small>{note}</small>}</span></button>
-      {way !== 'no' && <span className="pooldo"><button className={way === 'buy' ? 'cta ghost' : 'cta'} data-guide={way === 'sign' ? 'sign' : undefined} disabled={short} onClick={() => void (way === 'sign' ? signAt(p) : way === 'buy' ? buyOut(p) : bidFor(p))}>{doing(row)}{place > 0 ? <small>你排第 {place}</small> : fee > 0 && <small>先付 {int(fee)}</small>}</button><small>{short ? '公司現金不夠' : `薪水 ${wage(pay)}／時`}</small></span>}
+      {way !== 'no' && <span className="pooldo"><button className={way === 'buy' ? 'cta ghost' : 'cta'} data-guide={way === 'sign' ? 'sign' : undefined} disabled={short} onClick={() => void (way === 'sign' ? signAt(p) : way === 'buy' ? buyOut(p) : bidFor(p))}>{doing(row)}{place > 0 ? <small>你現在第 {place}</small> : fee > 0 && <small>先付 {int(fee)}</small>}</button><small>{short ? '公司現金不夠' : `${place > 0 ? '已出' : way === 'bid' ? '要出' : '薪水'} ${wage(pay)}／時`}</small></span>}
     </li>
   );
 }
