@@ -32,11 +32,10 @@ export function usePool() {
 
 export const STATUS: Record<ProView['status'], { name: string }> = { hunt: { name: '找工作中' }, open: { name: '想跳槽' }, quit: { name: '提離職中' }, bid: { name: '搶人中' }, bound: { name: '穩定在職' }, rest: { name: '休息中' } };
 export const Status = ({ p }: { p: ProView }) => <i className={`status ${p.status}`}>{p.idle ? '在家待命' : STATUS[p.status].name}</i>;
-/** 他現在的狀況，一行一項。 */
+/** 他現在的狀況，一行一項；狀態已經寫在名字下面，能做的事看按鈕。 */
 export function stateRows(p: ProView, now: number): [string, ReactNode][] {
-  const k = p.contest, how = p.mine ? null : p.twin ? (p.boss ? '你已經有一位，只能挑撥' : null) : p.status === 'rest' ? '等他休息完' : p.direct ? '直接簽約，也可以殺價' : p.status === 'bound' ? '強制收買，或先挑撥' : k?.why === 'quit' ? '先預約，等他離職' : p.company || p.boss ? '高薪挖角' : '開條件，分數最高的得到他';
+  const k = p.contest;
   return [
-    ['狀態', <Status p={p} />], ['怎麼請', how],
     ['現在的公司', p.company], ['老闆', p.boss], ['現在的薪水', (p.company || p.boss) && !p.mine ? `${wage(p.pay)}／時` : null], ['滿不滿意公司', (p.company || p.boss) && !p.mine ? (p.happy ? '滿意' : '不滿意') : null], ['合約', (p.company || p.boss) && !p.mine ? (p.term > now ? `剩 ${span(p.term - now)}` : '沒有合約') : null],
     ['幾家在搶', k && k.offers.length ? `${k.offers.length} 家` : null], ['決定時間', k ? `剩 ${span(k.until - now)}` : null], ['等你回覆', p.walk ? `剩 ${span(p.walk - now)}` : null], ['休息', p.status === 'rest' ? `剩 ${span(p.rest - now)}` : null],
   ];
@@ -141,28 +140,44 @@ async function stirUp(p: ProView) {
   if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.twin ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
 
-/** main：只剩挑撥這一招時，做成主要按鈕。 */
-function StirButton({ p, main }: { p: ProView; main?: boolean }) {
-  const short = useStore((x) => p.stir - Math.min(x.me!.purse, x.me!.cash));
-  return <button className={main ? 'cta' : 'chip'} disabled={short > 0} onClick={() => void stirUp(p)}>挑撥 {int(p.stir)}{short > 0 && `（還差 ${int(Math.ceil(short))}）`}</button>;
-}
-/** 依照狀態，現在能對他做的事。 */
+/** 動作按鈕：上面寫做什麼，下面寫多少錢；錢不夠就寫還差多少。main：主要的那一個。 */
+const Deal = ({ name, note, short = 0, main, guide, onRun }: { name: string; note?: string; short?: number; main?: boolean; guide?: string; onRun: () => void }) => <button className={main ? 'cta' : 'cta ghost'} data-guide={guide} disabled={short > 0} onClick={onRun}>{name}{(short > 0 || note) && <small>{short > 0 ? `還差 ${int(Math.ceil(short))}` : note}</small>}</button>;
+/** 依照狀態，現在能對他做的事；資料頁和對手公司的人才清單共用。 */
 export function Moves({ p }: { p: ProView }) {
-  const s = useStore((x) => x.me!.studio), hired = p.company !== null || p.boss !== null, mine = p.contest?.offers.find((o) => o.mine), miss = s && !mine ? wantsOf(p.talent, listing(s)).filter((w) => !w.ok).length : 0, full = s ? headcount(s) >= seats(s.floors) : false;
+  const me = useStore((x) => x.me)!, s = me.studio, hired = p.company !== null || p.boss !== null;
   if (!s) return <button className="cta" onClick={() => goTab('company')}>先開公司</button>;
   if (p.status === 'rest') return null;
   if (p.why) return <span className="nope">{p.why}</span>;
-  if (p.twin) return <StirButton p={p} main />;
-  if (p.direct) return <><button className="cta" data-guide="sign" onClick={() => void signAt(p)}>簽約 {wage(p.ask)}{full && '（先在家等）'}</button><button className="chip" onClick={() => haggle(p, s)}>殺價</button></>;
+  const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={p.stir - Math.min(me.purse, me.cash)} main={main} onRun={() => void stirUp(p)} />;
+  if (p.twin) return stir(true);
+  if (p.direct) return <><Deal name={headcount(s) >= seats(s.floors) ? '簽約，先在家等' : '簽約'} note={`${wage(p.ask)}／時`} main guide="sign" onRun={() => void signAt(p)} /><Deal name="殺價" onRun={() => haggle(p, s)} /></>;
+  const b = bidOf(p, s, me.dog), miss = b.mine ? 0 : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).length, bound = p.status === 'bound';
   return (
     <>
-      {miss > 0 ? <button className="cta ghost" onClick={() => void bidFor(p)}>看他的條件（還差 {miss} 項）</button> : p.status !== 'bound' && <button className="cta" onClick={() => void bidFor(p)}>{mine ? `你 ${mine.score} 分，提高條件` : p.status === 'quit' ? '先預約' : hired && p.contest?.why !== 'hunt' ? `高薪挖角 ${wage(p.min)} 起` : p.contest ? '加入搶人' : '開條件搶人'}</button>}
-      {hired && !miss && <button className="chip" disabled={s.treasury < p.buyout} onClick={() => void buyOut(p)}>強制收買 {int(p.buyout)}</button>}
-      {p.company && p.status === 'bound' && <StirButton p={p} />}
+      {miss > 0 ? <Deal name="看條件" note={`還差 ${miss} 項`} onRun={() => void bidFor(p)} /> : !bound && <Deal name={b.mine ? '加價' : p.status === 'quit' ? '先預約' : hired && p.contest?.why !== 'hunt' ? '高薪挖角' : '出價搶人'} note={b.mine ? `你現在第 ${placeOf(b.rivals, b.mine.score)}` : `${wage(p.min)}／時起`} main onRun={() => void bidFor(p)} />}
+      {hired && !miss && <Deal name="強制收買" note={int(p.buyout)} short={p.buyout - s.treasury} main={bound} onRun={() => void buyOut(p)} />}
+      {p.company && bound && stir()}
     </>
   );
 }
 
+const RAID_FIRST = 5; // 先顯示幾位
+/** 對手公司的人才：每人一列，按鈕直接挖或挑撥；點臉看詳細。先列已經想走的，再列稀有度高的、便宜的。 */
+export function Raid({ crew }: { crew: ProView[] }) {
+  const s = useStore((x) => x.me!.studio), now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [n, setN] = useState(RAID_FIRST);
+  const rank = (p: ProView) => (p.why ? 3 : p.twin ? 2 : p.status === 'bound' ? 1 : 0), power = (p: ProView) => RARITY[talentById.get(p.talent)!.rarity].power, rows = [...crew].sort((a, b) => rank(a) - rank(b) || power(b) - power(a) || a.buyout - b.buyout || a.id - b.id);
+  return (
+    <section className="card poolcard raid"><header><b>搶它的人才<em>{crew.length} 位</em></b>{s && <small>公司現金 {int(s.treasury)}</small>}</header>
+      <ul className="poollist">{rows.slice(0, n).map((p) => { const t = talentById.get(p.talent)!, k = p.contest; return (
+        <li key={p.id} className={t.rarity}>
+          <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i></b>{p.twin ? <small>你已經有一位</small> : s && <span className="poolgood">每小時多賺 <strong>{signed(gainOf(p, s, now, Math.max(p.fair, p.min)))}</strong></span>}<small>{skillShort({ id: p.talent, star: p.star })}</small>{p.status !== 'bound' && <Status p={p} />}{k && <small>{k.offers.length > 0 && `${k.offers.length} 家在搶・`}剩 {span(k.until - now)}</small>}</span></button>
+          <span className="pooldo"><Moves p={p} /></span>
+        </li>
+      ); })}</ul>
+      {rows.length > n && <button className="more3" onClick={() => setN(rows.length)}>還有 {rows.length - n} 位</button>}
+    </section>
+  );
+}
 // ───────── 清單 ─────────
 
 /** 照「按下去會怎樣」分四段。 */
