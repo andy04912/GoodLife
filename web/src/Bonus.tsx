@@ -73,7 +73,7 @@ export function PersonBonus({ s, p, name }: { s: StudioView; p: Person; name: st
     title: `發獎金給${name}`, firm: s.id, perHour: personPay(s, p.d) + (p.up ?? 0), path: 'studio/bonus-one', body: { person: p.id }, leaving: Boolean(x), done: x ? `${name}決定留下來` : `${name}收到獎金了`,
     rows: (pct) => [...(x ? [['他的決定', '留下來']] as Rows : []), ['3 天內想離職的機率', less((BONUS.one.calm * pct) / 100)]],
   });
-  return <ul className="prolines"><Line icon="fin" name="獎金" note={x ? stayNote(x.level) : wait > 0 ? '三天一次' : '發了比較不會想離職'}><button className="chip" disabled={wait > 0 || (x ? x.level > 0 : false)} onClick={run}>{wait > 0 ? `${span(wait)}後` : '發獎金'}</button></Line></ul>;
+  return <ul className="prolines"><Line icon="fin" name="獎金" note={x ? stayNote(x.level) : wait > 0 ? '三天一次' : '較不會想離職'}><button className="chip" disabled={wait > 0 || (x ? x.level > 0 : false)} onClick={run}>{wait > 0 ? `${span(wait)}後` : '發獎金'}</button></Line></ul>;
 }
 /** 獎金還有效的時候，資料表多一行。 */
 export const calmRow = (b: Bonus | undefined, now: number): Rows => (b && now - b.at < BONUS.everyMs ? [['獎金：想離職的機率', less(b.calm)]] : []);
