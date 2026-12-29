@@ -24,7 +24,7 @@ import { Modals } from './Modal.tsx';
 import { NoteSkin } from './Note.tsx';
 import { canNote, setNote } from './skin.ts';
 import { Scene } from './Scene.tsx';
-import { FirmStrip, Side } from './Side.tsx';
+import { FirmStrip, Side, useFit } from './Side.tsx';
 import { Quote } from './Quote.tsx';
 import { panelGestures } from './gestures.ts';
 import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
@@ -38,6 +38,7 @@ function Hud() {
   const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone));
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
   useEffect(() => { const o = new ResizeObserver(() => document.documentElement.style.setProperty('--hud', `${Math.round(box.current!.getBoundingClientRect().bottom)}px`)); o.observe(box.current!); return () => o.disconnect(); }, [bar]); // 跑馬燈出現時整個往下移，高度沒變也要重量
+  useFit(box, bar);
   return (
     <header className="hud" ref={box}>
       <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><button className="helpbtn" onClick={openHelp} aria-label="玩法說明">?</button></div>
@@ -51,11 +52,13 @@ function Hud() {
       </button>
       <FirmStrip />
       <Side />
-      <BetaAlarm />
-      {swan && <p className="alarm">黑天鵝・{swan}</p>}
-      {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}，剩 {span(s.trouble.until - now)}</button>)}
-      {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}，剩 {span((s.wind?.until ?? s.warnUntil) - now)}</button>)}
-      {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}，剩 {span((s.debtUntil || s.loan.callUntil) - now)}</button>)}
+      <div className="alarms">
+        <BetaAlarm />
+        {swan && <p className="alarm">黑天鵝・{swan}</p>}
+        {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}><span>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}</span><em>剩 {span(s.trouble.until - now)}</em></button>)}
+        {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}</span><em>剩 {span((s.wind?.until ?? s.warnUntil) - now)}</em></button>)}
+        {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}</span><em>剩 {span((s.debtUntil || s.loan.callUntil) - now)}</em></button>)}
+      </div>
     </header>
   );
 }

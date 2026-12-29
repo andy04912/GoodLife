@@ -1,0 +1,72 @@
+/* 電腦版左側資訊欄。財產與公司的數字任何高度都要看得到，只有清單自己捲動。
+   data-fit 由 Side.tsx 的 useFit 依剩下的高度決定：0 最寬鬆，3 最緊湊，4 是真的放不下時整欄才捲動。 */
+@media (min-width: 961px) {
+  .hud { display: flex; flex-direction: column; max-height: calc((var(--full) - 40px) / var(--ui)); }
+  .hud > * { flex: none; }
+  .hud > .leftbar { flex: 0 1 auto; display: flex; flex-direction: column; }
+  .leftbar > * { flex: none; }
+  .leftbar > .stockcard { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .leftbar .stockcard ul { max-height: none; min-height: 0; } .leftbar > .stockcard:not(:has(ul)) { flex: none; }
+
+  /* 欄位對齊：兩張卡同寬，三欄等寬，數字的右緣都在同一條線上 */
+  .hud .purse, .leftbar .sidecard { padding-inline: 16px; }
+  .purse .legend { grid-template-columns: repeat(3, 1fr); } .purse .legend b { grid-column: 1 / -1; }
+  .leftbar .till { padding-right: 28px; }
+  .leftbar .flow3 { padding-left: 12px; }
+  .leftbar { --icon: 38px; } /* 圖示那一欄，含按鈕的左留白 */
+  .leftbar ul { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto auto; align-content: start; column-gap: 8px; margin: 0; }
+  .leftbar li, .leftbar .sidecard li button { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+  .leftbar .sidecard li button { gap: normal; padding-left: 10px; } .leftbar li button > b { grid-column: 2; }
+  .stockcard li button > span:last-child { grid-column: 3 / -1; } .leftbar li small { white-space: nowrap; }
+  .stockcard .sidehead { flex: none; } .stockcard li .gain { gap: 4px; width: 100%; }
+  .leftbar li:last-child { margin-bottom: 0; }
+
+  /* 警示：一則一行，時間靠右；很多則時自己捲動 */
+  .hud > .alarms:not(:empty) { display: grid; gap: 5px; max-height: 132px; overflow-y: auto; }
+  .alarms > .alarm { display: flex; justify-content: space-between; width: 100%; margin: 0; text-align: left; }
+  .alarm > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .alarm > em { flex: none; }
+
+  /* 1：縮小間距，總資產和未實現同一排 */
+  .hud:is([data-fit='1'], [data-fit='2'], [data-fit='3'], [data-fit='4']) {
+    gap: 8px;
+    .who .face1 { width: 42px; height: 42px; border-radius: 13px; } .who h1 { font-size: 20px; } .who h1 small, .who p { font-size: 12.5px; }
+    .purse { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; padding-block: 10px; } .purse > * { grid-column: 1 / -1; }
+    .purse strong { grid-column: 1; font-size: 30px; } .purse .pl { grid-column: 2; align-self: center; } .purse .pl > span { display: grid; justify-items: end; gap: 0; } .purse .pl small { font-size: 12px; } .purse .pl .gain { font-size: 14px; }
+    .today { padding-top: 5px; }
+    .leftbar { gap: 8px; } .sidecard { gap: 7px; padding-block: 9px; border-radius: 17px; } .sidehead { padding-block: 5px; }
+    .till { padding-block: 4px; } .till strong { font-size: 20px; }
+    .firmcard ul { max-height: 112px; } li { margin-bottom: 4px; } li button { padding-block: 3px; }
+    .alarms { max-height: 96px; }
+  }
+  /* 2：總資產的標題和數字同一排，拿掉今日與本週（資產頁看得到） */
+  .hud:is([data-fit='2'], [data-fit='3'], [data-fit='4']) {
+    gap: 7px;
+    .who { min-height: 30px; } .who .face1 { width: 30px; height: 30px; border-radius: 9px; } .who h1 { font-size: 17px; } .who h1 small, .who p { display: none; }
+    .who .gembtn, .who .helpbtn { position: static; } .who .gembtn { padding-block: 2px; }
+    .purse { position: relative; padding-block: 8px; padding-right: 28px; } .purse::after { content: '›'; position: absolute; right: 11px; top: 50%; transform: translateY(-54%); font-size: 20px; font-weight: 700; color: var(--warm); }
+    .purse .more2, .today { display: none; } .purse .top { grid-column: 1; align-self: center; } .purse strong { grid-column: 2; font-size: 25px; } .purse .pl { display: none; } .mix { height: 6px; }
+    .leftbar { gap: 7px; } .sidecard { gap: 6px; padding-block: 7px; }
+    .sidehead .logo { width: 26px !important; height: 26px !important; } .sidehead { min-height: 34px; padding-block: 3px; }
+    .firmcard .sidehead small { display: none; } .firmcard .cap b::before { content: '市值 '; font-weight: 450; font-size: 12.5px; color: var(--mute); }
+    .flow3 b { font-size: 15px; } .firmcard ul { max-height: 80px; } .alarms { max-height: 64px; } .alarm { padding-block: 2px; font-size: 14px; }
+  }
+  /* 3：公司現金和營收、支出、淨賺同一排；清單一檔一行 */
+  .hud:is([data-fit='3'], [data-fit='4']) {
+    gap: 6px;
+    .leftbar { --icon: 30px; gap: 6px; } .sidecard { gap: 5px; padding-block: 6px; }
+    .purse { padding-block: 6px; gap: 3px 10px; } .purse .legend b { font-size: 14px; } .legend small { font-size: 12.5px; }
+    .firmcard { grid-template-columns: 84px minmax(0, 1fr); } .firmcard > * { grid-column: 1 / -1; }
+    .till:not(:has(em)) { grid-column: 1; display: block; padding: 2px 0 2px 9px; } .till:not(:has(em)) + .flow3 { grid-column: 2; padding: 2px 0; }
+    .till small, .flow3 small { display: block; font-size: 12px; line-height: 1.4; } .till:has(em) small { display: inline; } :is(.till strong, .flow3 b) { display: block; font-size: 14.5px; line-height: 1.3; }
+    .stockcard .sidehead small:not(.cap *), .stockcard .cap > b { display: none; } /* 持股總值在總資產裡已經有 */
+    .sidehead { min-height: 28px; padding-block: 1px; } .sidehead b { font-size: 15px; }
+    li { margin-bottom: 3px; } li button { min-height: 25px; padding-block: 1px; font-size: 13px; } li button > :is(.logo, .emblem) { width: 20px !important; height: 20px !important; }
+    li small, .stockcard li .gain small { display: none; }
+    .stockcard li button > span:last-child { display: grid; grid-template-columns: subgrid; align-items: baseline; } .stockcard li .gain { font-size: 13px; }
+    .firmcard ul { max-height: 54px; } .alarms { max-height: 54px; }
+  }
+  /* 4：視窗小到連最緊湊都放不下：各公司清單收起來（合計還在，右邊可以切換），再不夠整欄才捲動 */
+  .hud[data-fit='4'] { overflow: hidden auto; .leftbar, .stockcard { flex: none; } .firmcard ul { display: none; } .stockcard ul { max-height: 82px; } }
+}
+/* 捲軸放在卡片的留白裡，不擠到右邊的數字 */
+@media (min-width: 961px) and (hover: hover) and (pointer: fine) { .leftbar ul { margin-right: -14px; padding-right: 2px; scrollbar-gutter: stable; } }
