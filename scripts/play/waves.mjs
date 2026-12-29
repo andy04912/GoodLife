@@ -8,7 +8,7 @@ const [port, kind, mode = 'pc'] = process.argv.slice(2), phone = mode === 'm', n
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ args: ['--disable-3d-apis'] }), c = await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: 2, locale: 'zh-TW', timezoneId: 'Asia/Taipei' }), p = await c.newPage(), errs = [];
 p.on('pageerror', (e) => errs.push(String(e)));
-await c.addInitScript(([n, t]) => { localStorage.setItem('low', '1'); localStorage.setItem('beta', '1:null'); if (n) { localStorage.setItem('skin', 'note'); localStorage.setItem('tone', t); } }, [note, mode === 'dark' ? 'dark' : 'light']);
+await c.addInitScript(([n, t]) => { localStorage.setItem('low', '1'); if (n) { localStorage.setItem('skin', 'note'); localStorage.setItem('tone', t); } }, [note, mode === 'dark' ? 'dark' : 'light']);
 const ok = (x, what) => { console.log(x ? '✔' : '✖', what); if (!x) process.exitCode = 1; }, shot = (n) => p.screenshot({ path: `${out}/${kind}-${mode}-${n}.png` });
 await p.goto(`http://127.0.0.1:${port}/`); await p.fill('[name=name]', '阿德'); await p.fill('[name=password]', 'password-1'); await p.click('.auth .cta'); await p.waitForSelector('.panel nav');
 for (let i = 0; i < 5; i++) { const x = p.locator('dialog[open] .acts button, .away button, .coach .link').last(); if (await x.isVisible().catch(() => false)) await x.click({ timeout: 1000 }).catch(() => {}); await p.waitForTimeout(300); }
