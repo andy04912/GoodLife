@@ -727,18 +727,20 @@ export class Game {
     need(p, '找不到這名員工', 404);
     return p;
   }
-  /** 把一名員工調到別的部門。 */
-  move(userId: number, personId: unknown, to: unknown) {
+  /** 把一名員工調到別的部門。own：公司現金不夠時，用個人現金補。 */
+  move(userId: number, personId: unknown, to: unknown, own = false) {
     const c = this.ownStudio(userId), p = this.personOf(c, personId), d = this.dept(to), cost = moveCost(c);
     need(p.d !== d, '他已經在這個部門了');
+    if (own) this.cover(userId, cost);
     this.spend(c, cost, `${personInfo(c.id, p.id).name}調到${DEPTS[d].name}`);
     p.d = d;
     this.recount(c);
     return { cost };
   }
   /** 請員工離職，空出座位；資遣費跟調職費一樣。 */
-  fire(userId: number, personId: unknown) {
+  fire(userId: number, personId: unknown, own = false) {
     const c = this.ownStudio(userId), p = this.personOf(c, personId), cost = moveCost(c);
+    if (own) this.cover(userId, cost);
     this.spend(c, cost, `${personInfo(c.id, p.id).name}的資遣費`);
     c.people = c.people.filter((x) => x !== p);
     c.leaving = c.leaving.filter((x) => x.id !== p.id);

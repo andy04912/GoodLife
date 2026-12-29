@@ -4,21 +4,21 @@ import type { AwayView, StudioView } from '../../shared/api.ts';
 import { LEAVE } from '../../shared/career.ts';
 import { CFG, DEPTS, DEPT_IDS, moveCost, payroll, personPay, revenue, type DeptId } from '../../shared/economy.ts';
 import { GOALS, TASK_BONUS, TASK_REWARD } from '../../shared/goals.ts';
-import { STAR, personInfo, talentById, type Member, type Rarity } from '../../shared/talents.ts';
+import { personInfo, talentById, type Member, type Rarity } from '../../shared/talents.ts';
 import { pullToClose } from './gestures.ts';
 import { report } from './Modal.tsx';
 import { Effects, NewsText } from './News.tsx';
 import { Todos } from './Decide.tsx';
 import { Why, signed } from './Why.tsx';
 import { Crew } from './Crew.tsx';
+import { Stars } from './Emblem.tsx';
+import { fund, gapOf } from './Hire.tsx';
 import { Pool } from './Pool.tsx';
 import { Facts2 } from './Table.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { ProDetail } from './Pro.tsx';
 import { act, int, load, set, span, useStore, wage } from './store.ts';
 import { Confirm } from './ui.tsx';
-
-const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n} 星`}>{'★'.repeat(n)}<i>{'★'.repeat(STAR.max - n)}</i></span>;
 
 /** 卡片外框；一般員工是 N，人才依稀有度變色。 */
 function Card({ rarity, face, name, sub, star, dim, away, badge, onClick, big }: { rarity: Rarity | 'N'; face: string | null; name: string; sub: string; star?: number; dim?: boolean; away?: boolean; badge?: ReactNode; onClick?: () => void; big?: boolean }) {
@@ -89,16 +89,19 @@ export function hiring(s: StudioView, joining: Member[], now: number) {
 export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiring({ ...s, team: s.team.filter((k) => k.id !== m.id) }, [m], now); return x.gain - x.pay; };
 
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
-  const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cost = moveCost(s), poor = s.treasury < cost, face = usePersonFace(s.id, id);
+  const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cash = useStore((k) => k.me!.cash), cost = moveCost(s), gap = gapOf(s, cost), short = Math.ceil(gap - cash), poor = short > 0, face = usePersonFace(s.id, id); // gap：公司現金不夠的部分，用個人現金補；short：補了還是不夠
   if (!p) return <div className="prox"><p>他已經離職了。</p><button className="cta big" onClick={close}>關閉</button></div>;
   const { name, quirk } = personInfo(s.id, id), x = s.leaving.find((k) => k.id === id);
   const run = async (path: string, body: object, done: string) => { setBusy(true); const r = await act(path, { person: id, ...body }); setBusy(false); if (r) { close(); void report(done); } };
+  const move = async (d: DeptId) => { const pay = await fund(s, cost, '調職費'); if (pay) void run('studio/move', { to: d, ...pay }, `${name}調到${DEPTS[d].name}`); };
+  const bill = [...(cost > gap ? [{ text: `公司現金 −${int(cost - gap)}（資遣費）`, tone: 'down' as const }] : []), ...(gap ? [{ text: `個人現金 −${int(gap)}（${cost > gap ? '補差額' : '資遣費'}）`, tone: 'down' as const }] : []), ...(gap && s.status === 'listed' ? [{ text: '補的錢依市價換成你的新股', tone: 'up' as const }] : [])];
   return (
     <div className="prox">
       <header className="prohead"><span className="proface">{face ? <img src={face} alt="" /> : <i>{name[0]}</i>}</span><div><h2>{name}</h2><p className="protags"><i>一般員工</i><i>{DEPTS[p.d].name}</i></p><p className="proquote">{quirk}</p></div><button className="shut" aria-label="關閉" onClick={close}>✕</button></header>
       <Facts2 rows={[['部門', DEPTS[p.d].name], ['薪水', `${wage(personPay(s, p.d) + (p.up ?? 0))}／時`], ['留人時加的薪水', p.up ? `+${wage(p.up)}／時` : null], ['戰力', '100'], ['狀態', x ? <i className={`lean l${x.level}`}>{LEAVE.names[x.level]}</i> : '正常']]} />
-      <section className="moveto"><h3>調到別的部門<small>公司現金 −{int(cost)}</small></h3><div>{DEPT_IDS.filter((d) => d !== p.d).map((d) => <button key={d} className="chip" disabled={busy || poor} onClick={() => void run('studio/move', { to: d }, `${name}調到${DEPTS[d].name}`)}>{DEPTS[d].name}</button>)}</div></section>
-      <div className="proexit"><Confirm className="chip danger" about={{ title: `請${name}離職？`, text: '離職後就找不回來了。', yes: '請他離職', danger: true, lines: [{ text: `公司現金 −${int(cost)}（資遣費）`, tone: 'down' }, { text: '空座位 +1', tone: 'up' }] }} disabled={busy || poor} onRun={() => void run('studio/fire', {}, `${name}離職了`)}>請他離職</Confirm></div>
+      {gap > 0 && <Facts2 rows={[['調職費、資遣費', int(cost)], ['公司現金', int(s.treasury)], ['個人現金', int(cash)], poor ? ['還差', <b className="fail">{int(short)}</b>] : ['用個人現金補', int(gap)]]} />}
+      <section className="moveto"><h3>調到別的部門<small>調職費 {int(cost)}</small></h3><div>{DEPT_IDS.filter((d) => d !== p.d).map((d) => <button key={d} className="chip" disabled={busy || poor} onClick={() => void move(d)}>{DEPTS[d].name}</button>)}</div></section>
+      <div className="proexit"><Confirm className="chip danger" about={{ title: `請${name}離職？`, text: '離職後就找不回來了。', yes: '請他離職', danger: true, lines: [...bill, { text: '空座位 +1', tone: 'up' }] }} disabled={busy || poor} onRun={() => void run('studio/fire', { own: gap > 0 }, `${name}離職了`)}>請他離職<small>{poor ? `還差 ${int(short)}` : `資遣費 ${int(cost)}`}</small></Confirm></div>
     </div>
   );
 }

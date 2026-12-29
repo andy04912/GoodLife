@@ -94,6 +94,7 @@ dialog .acts,.away .endbar{background:var(--night)!important;border-top:1px soli
 .app .deck .card3{display:flex!important;align-items:baseline;gap:8px;aspect-ratio:auto!important;overflow:visible!important;padding:2px 0!important;text-align:left}.app .deck .card3::after{display:none!important}
 .app .deck .card3 .face,.app .deck .card3:not(:has(.stars)) .rank{display:none!important}.app .deck .card3 :is(.plate,.rank){position:static!important;padding:0!important}.app .deck .card3 .rank{order:1;color:var(--mute)!important}
 .app .deck .card3 .plate b{font-size:14.5px!important;color:var(--go)!important}.app .deck .card3 .plate b::before{content:'['}.app .deck .card3 .plate b::after{content:']'}.app .deck .card3:hover b{text-decoration:underline}
+.app .deck .card3 .plate{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:0 6px}.app .proexit .chip small{display:inline!important;margin-left:6px}
 /* 選到的那一個 */
 .app .posts button>span:nth-child(2) b::before{content:'( ) ';color:var(--go)}.app .posts [aria-checked=true]>span:nth-child(2) b::before{content:'(•) '}
 .app :is([aria-pressed=true],[aria-current],.industries label:has(:checked)) b{text-decoration:underline;text-underline-offset:4px}
