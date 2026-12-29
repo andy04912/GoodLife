@@ -5,8 +5,8 @@ import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, 
 import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
 import { TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { fame, leaningOf, present, reason } from './career.ts';
-import { poached } from './delist.ts';
-import { need, type Company, type Game, type User } from './game.ts';
+import { poached, stirHit } from './delist.ts';
+import { GameError, need, type Company, type Game, type User } from './game.ts';
 
 /** 一份條件。user 是 null 代表電腦公司；fee 是先付的簽約金，沒被選上會退回；電腦公司的 pay 是行情的幾倍。分數每次重算。 */
 export interface Offer { user: number | null; company: number; pay: number; fee: number }
@@ -289,23 +289,35 @@ export function buyout(g: Game, userId: number, id: unknown) {
   g.event('talent', null, `「${c.name}」砸錢強制收買${name}`, c);
   return { cost, pay, loy };
 }
-/** 挑撥：放話讓他對現任老闆失望。忠誠度夠低時，合約就綁不住他。 */
-export function stir(g: Game, userId: number, id: unknown) {
-  const p = find(g, id), { u } = ready(g, userId, p), at = firmOf(g, p), why = stuck(g, p), home = g.studiosOf(userId).find((c) => c.status === 'listed') ?? null, name = nameOf(p);
+/** 現在能不能挑撥他（不看錢夠不夠），不能就丟出原因；可以的話回傳他上班的公司。不用請人，所以自己有同一位、有好幾間公司都沒關係。 */
+function mayStir(g: Game, u: User, p: Pro) {
+  const at = firmOf(g, p), why = stuck(g, p);
+  need(p.owner !== u.id, '他已經是你的人了');
+  need(p.owner === null || !g.shielded(u), '保護期間不能挖其他玩家的員工');
   need(at, '他現在沒有在上班');
   need(!why, why ?? '');
   g.needFighter(u);
+  need(p.stirs.filter((t) => g.meta.now - t < DAY).length < CAREER.stir.perDay, '他今天已經聽太多閒話了，明天再來');
+  return at;
+}
+/** 自己已經有同一位人才時，為什麼連挑撥都不行；可以挑撥就回傳 null。電腦公司的人挑撥了也沒好處，不給按。 */
+function noStir(g: Game, u: User, p: Pro) {
+  if (p.owner === null) return '你已經有一位了';
+  try { mayStir(g, u, p); return null; } catch (e) { if (e instanceof GameError) return e.message; throw e; }
+}
+/** 挑撥：放話讓他對現任老闆失望。忠誠度夠低時，合約就綁不住他。 */
+export function stir(g: Game, userId: number, id: unknown) {
+  const p = find(g, id), u = g.user(userId), at = mayStir(g, u, p), home = g.studiosOf(userId).find((c) => c.status === 'listed') ?? null, name = nameOf(p);
   p.stirs = p.stirs.filter((t) => g.meta.now - t < DAY);
-  need(p.stirs.length < CAREER.stir.perDay, '他今天已經聽太多閒話了，明天再來');
   g.spendEarned(u, stirCost(g, u, p), 'ad', at);
   const { rng } = g, [lo, hi] = CAREER.stir.hit as [number, number], hit = Math.round(lo + (hi - lo) * rng.uniform()), caught = rng.uniform() < CAREER.stir.caught;
   p.loy = Math.max(0, p.loy - hit);
   p.stirs.push(g.meta.now);
   if (caught) { fame(g, home, FAME.stir); g.event('expose', 'down', `${u.name}私下對「${at.name}」的員工放話，被人錄音了`, home); }
-  if (p.owner !== null && at.ownerId === p.owner) poached(g, at, userId, DOOM.stir, 'stir');
+  const effects = p.owner !== null && at.ownerId === p.owner ? poached(g, at, userId, DOOM.stir, 'stir') : [];
   if (p.owner !== null) g.notice(p.owner, caught ? `${u.name}在挑撥你的${name}，忠誠度掉到 ${Math.round(p.loy)}` : `有人在跟你的${name}說閒話，忠誠度掉到 ${Math.round(p.loy)}`, 'down', { tab: 'talent' });
   g.onUserChange(userId);
-  return { hit, caught, loy: Math.round(p.loy), open: !isBound(g, p) };
+  return { hit, caught, loy: Math.round(p.loy), open: !isBound(g, p), effects };
 }
 const stirCost = (g: Game, u: User, p: Pro) => { const c = firmOf(g, p); return stirFee(p.pay, c && c.kind === 'studio' ? talentValue(c, p.talent, starsOf(p)) : bestFirm(g, u, p).v * 0.5); };
 
@@ -558,13 +570,13 @@ export function prosStep(g: Game, prev: number) {
 // ───────── 給畫面看的資料 ─────────
 
 export function proView(g: Game, me: User, p: Pro): ProView {
-  const c = firmOf(g, p), boss = bossOf(g, p), own = p.owner === me.id, hired = p.at !== null || p.owner !== null, k = p.contest, best = bestFirm(g, me, p), stay = own || k?.why === 'poach' || (hired && statusOf(g, p) === 'open') ? stayOf(g, p) : null;
-  const why = own ? null : holds(g, me.id, p.talent) ? '你已經有一位了' : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? stuck(g, p) : null;
+  const c = firmOf(g, p), boss = bossOf(g, p), own = p.owner === me.id, hired = p.at !== null || p.owner !== null, k = p.contest, best = bestFirm(g, me, p), stay = own || k?.why === 'poach' || (hired && statusOf(g, p) === 'open') ? stayOf(g, p) : null, twin = !own && holds(g, me.id, p.talent);
+  const why = own ? null : twin ? noStir(g, me, p) : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? stuck(g, p) : null;
   return {
     id: p.id, talent: p.talent, star: starsOf(p), status: statusOf(g, p), care: careOf(p.talent), mine: own, company: c?.name ?? null, companyId: p.at, boss: boss?.name ?? null, pay: p.pay, happy: p.loy >= 50, term: p.term > g.meta.now ? p.term : 0, rest: p.rest, idle: p.owner !== null && p.at === null ? p.idle + CAREER.idleMs : 0, lock: p.lock,
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
     contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null })).sort((a, b) => b.score - a.score) },
-    buyout: own || !hired ? 0 : buyoutCost(g, me, p), stir: own || !c ? 0 : stirCost(g, me, p), worth: own ? 0 : hired ? round2(best.v) : 0,
+    buyout: own || !hired ? 0 : buyoutCost(g, me, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), twin, worth: own ? 0 : hired ? round2(best.v) : 0,
     ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
   };
 }
