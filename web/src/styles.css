@@ -45,6 +45,11 @@ html, body, #root { height: 100%; }
 body { overflow: hidden; color: var(--text); background: var(--night); font: 450 15px/1.55 var(--sans); font-variant-numeric: tabular-nums; }
 h1, h2, h3 { font-weight: 800; line-height: 1.25; } h2 { font-size: 23px; } h3 { font-size: 17px; }
 ul, ol { padding: 0; list-style: none; } fieldset { border: 0; padding: 0; min-width: 0; } em, i { font-style: normal; }
+/* 手機長按不選字、不跳出複製選單和圖片預覽，像一般 App；輸入框照樣能選字和貼上。電腦維持可以選字。iPhone 只認 -webkit- 開頭的寫法 */
+@media (pointer: coarse) {
+  html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } img { pointer-events: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+}
 button, input { font: inherit; color: inherit; } button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 small { font-size: 13.5px; color: var(--mute); }

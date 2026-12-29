@@ -3,6 +3,9 @@
 export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
   { date: '2026/12/30', list: [
+    '手機上長按不會再選到文字，輸入框照樣可以選字和貼上',
+  ] },
+  { date: '2026/12/30', list: [
     '所有視窗的右上角都有關閉，往下捲也看得到',
     '所有視窗的按鈕都固定在最下面，不會再蓋住內容',
     '人才和員工資料的「換人」「讓他離開」移到最下面，不用捲動就按得到',
