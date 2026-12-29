@@ -210,6 +210,7 @@ export interface Meta {
   told: number[]; // 最近講過的趣聞，避免太快重複
   serial: number; // 挖角、新聞與大戰的流水號
   earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
+  settle12: boolean; // 到職保護期從 48 小時縮短成 12 小時後，既有人才的保護期調整過了
   pros: Pro[]; // 城市裡所有的人才
   battles: Battle[];
   claims: Claim[];
@@ -294,7 +295,7 @@ export class Game {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [],
-    serial: 0, earners: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
+    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
@@ -861,14 +862,14 @@ export class Game {
   private makeOffer(c: Company) {
     const pool = GAMBLES.map((_, k) => k).filter((k) => (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
     const gamble = this.pick(pool);
-    c.offered = [...c.offered, gamble].slice(-10);
+    c.offered = [...c.offered, gamble].slice(-CFG.offerSkip);
     // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%
     c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: Math.round(Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24))) };
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
   }
-  private closeOffer(c: Company) {
-    const [a, b] = CFG.offerGapH;
+  private closeOffer(c: Company, missed = false) {
+    const [a, b] = missed ? CFG.offerMissH : CFG.offerGapH;
     c.offer = null;
     c.nextOffer = this.meta.now + (a + (b - a) * this.rng.uniform()) * HOUR;
     this.dirty.companies.add(c.id);
@@ -1327,7 +1328,7 @@ export class Game {
           this.onUserChange(c.ownerId!);
         }
         if (c.buffs.length && c.buffs.some((b) => b.until <= now)) { c.buffs = c.buffs.filter((b) => b.until > now); this.onUserChange(c.ownerId!); }
-        if (c.offer ? now >= c.offer.until : now >= c.nextOffer && this.studioOf(c.ownerId!) === c) c.offer ? this.closeOffer(c) : this.makeOffer(c); // 只有第一間公司會遇到突發事件
+        if (c.offer ? now >= c.offer.until : now >= c.nextOffer && this.studioOf(c.ownerId!) === c) c.offer ? this.closeOffer(c, true) : this.makeOffer(c); // 只有第一間公司會遇到突發事件
         if (c.debtUntil && now >= c.debtUntil) this.sweep(c);
         if (c.debtUntil && now >= c.debtUntil) { broke.push(c); continue; }
         bankStep(this, c, dt);
