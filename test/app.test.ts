@@ -7,6 +7,7 @@ import { DAY, HOUR } from '../shared/economy.ts';
 import { createApp } from '../server/app.ts';
 import { openEmbedded, openPostgres, type Db } from '../server/db.ts';
 import { makeRng } from '../server/game.ts';
+import { spawnBull, spawnSwan } from '../server/waves.ts';
 import { announce } from '../server/mega.ts';
 import { Store } from '../server/store.ts';
 
@@ -96,10 +97,10 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   assert.equal(JSON.stringify(m).includes('drift'), false);
   // 還沒發布的飆股與黑天鵝不能提前看到
   game.spawnSurge();
-  game.spawnSwan();
+  const waves = [game.meta.swan, game.meta.bull].map(Boolean); if (!waves[0]) spawnSwan(game); if (!waves[1]) spawnBull(game);
   const again = (await c.get('market')).data;
-  assert.deepEqual([again.hot, again.crises, again.swan], [m.hot, m.crises, m.swan]); // 前面的測試推進過時間，可能本來就有已發布的飆股
-  assert.equal('nextSwan' in again, false);
+  assert.deepEqual([again.hot, again.crises, again.swan, again.bull, again.wave], [m.hot, m.crises, m.swan, m.bull, m.wave]); // 前面的測試推進過時間，可能本來就有已發布的飆股
+  for (const k of ['nextSwan', 'nextBull', 'shock', 'endAt', 'falls', 'tide']) assert.equal(JSON.stringify(again).includes(k), false, k);
   // 大事件：揭曉前只有預告的內容，也看不到下一次的安排
   game.meta.drifts = []; game.meta.hot = []; game.meta.megaDone = null; game.meta.mega = null;
   assert.ok(announce(game, game.meta.now + HOUR));

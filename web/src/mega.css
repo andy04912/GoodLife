@@ -28,3 +28,6 @@ html[data-skin=note] .app .megashow strong { font-size: 17px !important; }
   html[data-skin=note] .app:has(.megabar) .panel { top: calc(var(--hud, 198px) + 8px) !important; }
 }
 p.toggle small { display: block; margin-top: 2px; } p.toggle .link { margin-top: 6px; }
+.app .blackswan:active { transform: translateY(-50%) !important; } /* 共用的按鈕縮小效果會蓋掉置中，按下去整條往下跳，點不到 */
+html[data-skin=note] .app .blackswan:active { transform: none !important; }
+@media (max-width: 960px) { .app:has(.strike) .alarm.wavy { display: none; } } /* 小手機看個股時，留位置給買賣欄位 */

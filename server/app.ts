@@ -77,10 +77,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   }
   const heat = () => Object.fromEntries(INDUSTRY_IDS.map((i) => [i, Math.round((game.meta.cycles[i] / INDUSTRIES[i].amp) * 10) / 10])) as MarketView['heat'];
 
-  /** 只公布已經發布消息的飆股與黑天鵝，不洩漏還沒發生的。 */
+  /** 只公布已經發布消息的飆股、黑天鵝與牛市，不洩漏還沒發生的。 */
   const mood = (): Mood => {
-    const { now, hot, swan, mega, megaDone } = game.meta;
-    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null, mega, megaDone: megaDone && now - megaDone.at < MEGA.showMs ? megaDone : null };
+    const { now, hot, swan, bull, wave, mega, megaDone } = game.meta;
+    return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null, bull: bull && bull.from <= now ? bull.name : null, wave: wave && now - wave.at < MEGA.showMs ? wave : null, mega, megaDone: megaDone && now - megaDone.at < MEGA.showMs ? megaDone : null };
   };
 
   /** 每秒呼叫一次。 */
@@ -222,7 +222,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const rows = (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 AND t > $2', [userId, since])).map((r) => r.data);
     const sum = (kind: string) => round2(rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0));
     // 大事件一天有十次左右，會把其他消息擠掉；跟自己持股有關的在 mine 裡
-    const major = `('swan','bust','crown','talent','battle','deal','gov','surge')`;
+    const major = `('swan','bull','bust','crown','talent','battle','deal','gov','surge')`;
     const mine = (await store.db.query(`SELECT data FROM logs WHERE user_id = $1 AND t > $2 AND data ? 'go' ORDER BY id DESC LIMIT 6`, [userId, since])).map((r) => r.data);
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {

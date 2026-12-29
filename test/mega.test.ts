@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { DAY, HOUR, MEGA, megaMove, megaPitch } from '../shared/economy.ts';
 import { openEmbedded } from '../server/db.ts';
 import { Game, makeRng } from '../server/game.ts';
-import { ODDS, announce, settleMega, skipMissed, swanStart } from '../server/mega.ts';
+import { ODDS, announce, settleMega, skipMissed } from '../server/mega.ts';
+import { clearStart } from '../server/waves.ts';
 import { Store } from '../server/store.ts';
 import { snap, whyChanged } from '../server/why.ts';
 
@@ -68,10 +69,10 @@ test('揭曉的漲跌一次到位，之後不會繼續漲或跌回來', () => {
 
 test('黑天鵝的崩跌會避開倒數，但不會因此變少；倒數中的股票不會同時飆漲、爆危機', () => {
   const { g } = world(4); g.advance(NOON + 45 * MINUTE); const m = g.meta.mega!;
-  assert.ok(swanStart(g, g.meta.now, 10 * MINUTE) > m.at); assert.ok(swanStart(g, g.meta.nextMega - 5 * MINUTE, 10 * MINUTE) > g.meta.nextMega + MEGA.leadMs); assert.equal(swanStart(g, m.at + 20 * MINUTE, 10 * MINUTE), m.at + 20 * MINUTE, '沒撞到就不動');
+  assert.ok(clearStart(g, g.meta.now, 10 * MINUTE) > m.at); assert.ok(clearStart(g, g.meta.nextMega - 5 * MINUTE, 10 * MINUTE) > g.meta.nextMega + MEGA.leadMs); assert.equal(clearStart(g, m.at + 20 * MINUTE, 10 * MINUTE), m.at + 20 * MINUTE, '沒撞到就不動');
   for (let i = 0; i < 60; i++) { assert.notEqual(g.spawnSurge()?.company.id, m.companyId); assert.notEqual(g.spawnCrisis()?.company.id, m.companyId); }
-  const c = world(6).g; let swans = 0, megas = 0; c.onEvent = (e) => { if (e.kind === 'mega' && e.move !== undefined) megas++; if (e.kind === 'swan' && e.tone === 'down') { swans++; assert.equal(c.meta.mega, null, '黑天鵝發生時沒有大事件在倒數'); } };
-  for (let i = 0; i < 40; i++) { c.meta.nextSwan = c.meta.now + 5 * HOUR * c.rng.uniform(); c.advance(c.meta.now + DAY); } assert.ok(swans >= 39, `${swans}`); assert.ok(megas > 370, `有凶兆時大事件照常舉辦：${megas}`);
+  const c = world(6).g; let swans = 0, megas = 0; c.onEvent = (e) => { if (e.kind === 'mega' && e.move !== undefined) megas++; if (/^黑天鵝・/.test(e.text)) { swans++; assert.equal(c.meta.mega, null, '黑天鵝發生時沒有大事件在倒數'); } };
+  for (let i = 0; i < 40; i++) { c.meta.nextBull = Infinity; c.meta.nextSwan = c.meta.now + 5 * HOUR * c.rng.uniform(); c.advance(c.meta.now + DAY); } assert.ok(swans >= 39, `${swans}`); assert.ok(megas > 370, `有凶兆時大事件照常舉辦：${megas}`);
 });
 
 test('持股的人會收到通知，離線報告寫得出大事件', () => {

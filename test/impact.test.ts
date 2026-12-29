@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { HOUR, INDUSTRIES, INDUSTRY_IDS, signedPct } from '../shared/economy.ts';
 import { MEDIA } from '../shared/arena.ts';
 import { Game, makeRng, type Company, type GameEvent } from '../server/game.ts';
+import { spawnSwan } from '../server/waves.ts';
 import { audit, buyAd } from '../server/politics.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4), MINUTE = 60_000;
@@ -54,7 +55,7 @@ test('財務危機每次都寫同一個範圍，看不出會跌到哪裡、會�
 });
 
 test('黑天鵝寫大盤跌多少；凶兆不寫', () => {
-  for (let seed = 1; seed < 9; seed++) { const { g, news } = world(seed); news.length = 0; g.spawnSwan(); const [down, calm] = g.meta.queue.filter((q) => q.kind === 'swan'); assert.match(down!.impact![0]!.text, /^大盤約 −\d+%$/); assert.equal(calm!.impact, undefined); for (const e of news) assert.equal(e.impact, undefined, e.text); }
+  for (let seed = 1; seed < 9; seed++) { const { g, news } = world(seed); news.length = 0; spawnSwan(g); const [down, ...more] = g.meta.queue.filter((q) => q.kind === 'swan'); assert.match(down!.impact![0]!.text, /^大盤約 −\d+%$/); assert.equal(more.length, 0, '反彈還是餘震，到時候才決定'); for (const e of news) assert.equal(e.impact, undefined, e.text); }
 });
 
 test('買新聞：沒被抓到只寫股價，被抓到寫出兩家公司；國稅局寫股價和營收', () => {

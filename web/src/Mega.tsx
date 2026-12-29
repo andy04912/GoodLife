@@ -1,6 +1,6 @@
 // 全服大事件：最上面的跑馬燈與倒數、揭曉時的橫幅、個股頁的說明。樣式在 mega.css。
 import { useEffect, useRef, useState } from 'react';
-import type { MegaDone } from '../../shared/api.ts';
+import type { MegaDone, WaveView } from '../../shared/api.ts';
 import { megaMove, megaPitch, signedPct } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
 import { PushOffer } from './push.tsx';
@@ -20,7 +20,8 @@ function Left({ at }: { at: number }) {
 
 /** 每一頁都看得到的跑馬燈。文字會跑，倒數固定在右邊。 */
 export function MegaBar() {
-  const mega = useStore((s) => s.mega), done = useStore((s) => s.megaDone), note = useStore((s) => s.note), x = mega ?? done;
+  const mega = useStore((s) => s.mega), done = useStore((s) => s.megaDone), wave = useStore((s) => s.wave), note = useStore((s) => s.note), x = mega ?? done;
+  if (wave && !mega && wave.at >= (done?.at ?? 0)) return <WaveBar wave={wave} />;
   if (!x) return null;
   const go = () => set({ sheet: x.companyId, tab: 'market', tall: true }), pitch = megaPitch(x.up, x.size), result = done && !mega ? `「${done.name}」股價 ${signedPct(done.move)}，${done.hit ? '照預告走' : '跟預告相反'}` : '';
   if (note) return <button className="megabar" onClick={go}>{result ? `公告：${result}` : <>公告：「{x.name}」{pitch}，{clock(x.at)} 公布，剩 <Left at={x.at} /></>}</button>;
@@ -30,6 +31,19 @@ export function MegaBar() {
       <b className="megatag">{result ? '揭曉' : '大事件'}</b>
       <span className="megarun"><span style={{ animationDuration: `${text.length * 0.9}s` }}>{[0, 1, 2, 3].map((i) => <i key={i} aria-hidden={i > 0}>{text}</i>)}</span></span>
       <span className="megaleft">{result ? '看這檔股票' : <><small>倒數</small><Left at={x.at} /></>}</span>
+    </button>
+  );
+}
+
+/** 黑天鵝與牛市：全部股票一起動，跑馬燈跟大事件同一個位置；大事件正在倒數時讓給倒數。 */
+function WaveBar({ wave }: { wave: WaveView }) {
+  const note = useStore((s) => s.note), go = () => set({ sheet: null, tab: 'market', tall: true }), move = `大盤約 ${signedPct(Math.round(wave.move * 100) / 100)}`, text = `${wave.text}！${move}`;
+  if (note) return <button className="megabar" onClick={go}>公告：{wave.text.split('：')[0]}，{move}</button>;
+  return (
+    <button className="megabar" onClick={go} aria-label={text}>
+      <b className="megatag">{wave.up ? '全部漲' : '全部跌'}</b>
+      <span className="megarun"><span style={{ animationDuration: `${text.length * 0.9}s` }}>{[0, 1, 2, 3].map((i) => <i key={i} aria-hidden={i > 0}>{text}</i>)}</span></span>
+      <span className="megaleft">看股市</span>
     </button>
   );
 }

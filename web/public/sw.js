@@ -17,7 +17,7 @@ const quietOk = /Chrome|Firefox/.test(navigator.userAgent), tabs = () => clients
 addEventListener('push', (e) => e.waitUntil((async () => {
   const n = e.data.json();
   if (quietOk && (await tabs()).some((c) => c.visibilityState === 'visible')) return;
-  await registration.showNotification(n.title, { body: n.body, tag: 'mega', renotify: true, icon: n.note ? '/icons/note-192.png' : '/icons/icon-192.png', data: { id: n.id } });
+  await registration.showNotification(n.title, { body: n.body, tag: n.tag ?? 'mega', renotify: true, icon: n.note ? '/icons/note-192.png' : '/icons/icon-192.png', data: { id: n.id } });
 })()));
 addEventListener('notificationclick', (e) => {
   e.notification.close();
