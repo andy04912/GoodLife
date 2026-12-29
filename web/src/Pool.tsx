@@ -5,7 +5,7 @@ import { CAREER, CARES, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance,
 import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
 import { RARITY, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
-import { TalentFace } from './Emblem.tsx';
+import { Stars, TalentFace } from './Emblem.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { TalentCard, netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
@@ -78,7 +78,7 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
 export function Who({ p }: { p: ProView }) {
   const s = useStore((x) => x.me?.studio ?? null), now = useStore((x) => x.now), t = talentById.get(p.talent)!, pay = p.mine || p.twin ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min);
   return (
-    <div className={`whois ${t.rarity}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p>
+    <div className={`whois ${t.rarity}`}><TalentFace id={p.talent} /><div><p><b>{t.name}</b><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i></p><Stars n={p.star} />
       <Facts2 rows={[['部門', DEPTS[t.dept].name], ['專長', skillShort({ id: p.talent, star: p.star })], [p.mine || p.twin ? '現在薪水' : p.direct ? '他要' : '行情', `${wage(pay)}／時`], ['每小時多賺', s && !p.mine && !p.twin ? signed(gainOf(p, s, now, pay)) : null]]} /></div></div>
   );
 }
@@ -116,7 +116,7 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
   );
   return (
     <div className="bidding">
-      <div className={`bidwho ${talentById.get(p.talent)!.rarity}`}><TalentFace id={p.talent} /><span><b>{name}</b><small>{p.contest ? `剩 ${span(p.contest.until - now)}決定` : `出價後 ${span(b.hired ? CAREER.poachMs : CAREER.huntMs)}決定`}</small><small>最在意{CARES[p.care].name}</small></span></div>
+      <div className={`bidwho ${talentById.get(p.talent)!.rarity}`}><TalentFace id={p.talent} /><span><b>{name}</b><Stars n={p.star} /><small>{p.contest ? `剩 ${span(p.contest.until - now)}決定` : `出價後 ${span(b.hired ? CAREER.poachMs : CAREER.huntMs)}決定`}</small><small>最在意{CARES[p.care].name}</small></span></div>
       <div className="bidnow"><b>現在的排名</b><ol className="bidrank">{ranks.map((x, i) => <li key={`${x.name}${i}`} className={x.mine ? 'me' : ''}><em>{i + 1}</em><span>{x.name}{x.mine && b.mine!.pay !== null && <small>你已出 {wage(b.mine!.pay)}／時</small>}</span><b>{x.score} 分</b></li>)}{!b.mine && <li className="none"><em>–</em><span>{s.name}</span><b>你還沒出價</b></li>}</ol></div>
       <div className="bidpay"><button className="chip" aria-label="薪水降低" disabled={pay <= b.low} onClick={() => setRaw(pay - step)}>−</button><span><b>{wage(pay)}</b><small>{b.mine ? '準備加到' : '準備出價'}／時</small></span><button className="chip" aria-label="薪水提高" disabled={pay >= b.top} onClick={() => setRaw(pay + step)}>＋</button></div>
       {place > 1 && b.beat === null && <p className="hint">光加薪贏不了，要先提高公司形象或讓員工休息。</p>}
