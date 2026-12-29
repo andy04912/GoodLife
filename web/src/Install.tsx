@@ -1,6 +1,7 @@
 // 安裝到主畫面：Android 與電腦版 Chrome 可以直接跳出安裝視窗；iPhone 只能教使用者自己加。
 import { useSyncExternalStore } from 'react';
 import { openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Points } from './Table.tsx';
 
 
@@ -22,7 +23,7 @@ export const teach = () => openModal({
       <img className="applogo" src="/icons/icon-192.png" alt="" />
       <ol className="howto"><li>按 Safari 的<b>分享</b>（方框加向上箭頭）。看不到的話，先打開網址旁邊的選單。</li><li>往下找<b>加入主畫面</b>。</li><li>按右上角的<b>加入</b>。</li></ol>
       <Points list={['從主畫面打開就是全螢幕', '第一次要再登入一次', '進度都在']} />
-      <div className="acts one"><button className="cta big" onClick={() => close(true)}>知道了</button></div>
+      <Foot kind="one"><button className="cta big" onClick={() => close(true)}>知道了</button></Foot>
     </>
   ),
 });

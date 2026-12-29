@@ -7,6 +7,7 @@ import { RARITY, STAR, might, skillText, talentById } from '../../shared/talents
 import { ProBonus } from './Bonus.tsx';
 import { ask, askAmount, report, tell } from './Modal.tsx';
 import { Bar, Moves, Status, asMember, capText, letGo, stateRows, useHave } from './Pool.tsx';
+import { Foot, Sheet } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
@@ -71,17 +72,16 @@ const Switch = ({ on, name, onClick }: { on: boolean; name: string; onClick: () 
 
 export function ProDetail({ id, close }: { id: number; close: () => void }) {
   const me = useStore((x) => x.me)!, pool = useStore((x) => x.pool), p = me.mates.find((x) => x.id === id) ?? pool.find((x) => x.id === id);
-  if (!p) return <div className="prox"><p>他已經離開這座城市了。</p><button className="cta big" onClick={close}>關閉</button></div>;
+  if (!p) return <Sheet title="人才資料" close={close}><p className="says">他已經離開這座城市了。</p><Foot kind="one"><button className="cta big" onClick={close}>知道了</button></Foot></Sheet>;
   return p.own ? <Mine p={p} close={close} /> : <Other p={p} close={close} />;
 }
 
-function Head({ p, close }: { p: ProView; close: () => void }) {
+function Head({ p }: { p: ProView }) {
   const t = talentById.get(p.talent)!, face = useTalentFace(p.talent);
   return (
     <header className={`prohead ${t.rarity}`}>
       <span className="proface">{face ? <img src={face} alt="" /> : <i>{t.name[0]}</i>}</span>
-      <div><h2>{t.name}</h2><Stars n={p.star} /><p className="protags"><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i><i>{DEPTS[t.dept].name}</i>{!p.mine && <Status p={p} />}</p><p className="proquote">「{t.quote}」</p></div>
-      <button className="shut" aria-label="關閉" onClick={close}>✕</button>
+      <div><Stars n={p.star} /><p className="protags"><i className={`rar ${t.rarity}`}>{RARITY[t.rarity].name}</i><i>{DEPTS[t.dept].name}</i>{!p.mine && <Status p={p} />}</p><p className="proquote">「{t.quote}」</p></div>
     </header>
   );
 }
@@ -90,11 +90,10 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
   const me = useStore((x) => x.me)!, s = me.studio, at = me.studios.find((x) => x.id === p.companyId) ?? null, c = useCare(p, at), [busy, setBusy] = useState(false), full = s ? headcount(s) >= seats(s.floors) : true;
   const run = async (path: string, done: string) => { setBusy(true); if (await act(path, { id: p.id })) { close(); void report(done); } setBusy(false); };
   return (
-    <div className="prox">
-      <Head p={p} close={close} />
+    <Sheet title={talentById.get(p.talent)!.name} close={close}><div className="prox">
+      <Head p={p} />
       {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to warn">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
       <Facts p={p} c={at ?? s} pay={p.pay} label="薪水／時" />
-      <button className="cta ghost swapbtn" disabled={busy} onClick={() => (at ? void openSwap(p) : openWait(p.id))}>{at ? '換人' : '換下別人'}</button>
       <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
       {at && capText(at.team, p.talent) && <p className="proskill"><b>專長已到上限</b>{capText(at.team, p.talent)}</p>}
       <ul className="prolines">
@@ -103,8 +102,14 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
         <Line icon="shield" name="保護" note={p.lock ? '別人動不了他' : `別人可以挖他（${c.used}／${CAREER.locks}）`}><Switch on={p.lock} name="保護" onClick={c.guard} /></Line>
         {at && <ProBonus p={p} at={at} />}
       </ul>
-      <div className="proexit">{s && at !== s && <button className="chip" disabled={busy || full} onClick={() => void run('studio/assign', `${c.name}到「${s.name}」上班了`)}>{full ? '座位滿了' : at ? '調來這間公司' : '請來上班'}</button>}{at && <button className="chip" disabled={busy} onClick={() => void run('studio/bench', `${c.name}先回家待命`)}>請他先回家</button>}<button className="chip danger" disabled={busy} onClick={() => void letGo(p).then((ok) => { if (ok) close(); })}>讓他離開</button></div>
     </div>
+      <Foot kind="proexit">
+        <button className="chip danger" disabled={busy} onClick={() => void letGo(p).then((ok) => { if (ok) close(); })}>讓他離開</button>
+        {at && <button className="chip" disabled={busy} onClick={() => void run('studio/bench', `${c.name}先回家待命`)}>請他先回家</button>}
+        {s && at !== s && <button className="chip" disabled={busy || full} onClick={() => void run('studio/assign', `${c.name}到「${s.name}」上班了`)}>{full ? '座位滿了' : at ? '調來這間公司' : '請來上班'}</button>}
+        <button className="cta swapbtn" disabled={busy} onClick={() => (at ? void openSwap(p) : openWait(p.id))}>{at ? '換人' : '換下別人'}</button>
+      </Foot>
+    </Sheet>
   );
 }
 
@@ -112,11 +117,12 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
 function Other({ p, close }: { p: ProView; close: () => void }) {
   const s = useStore((x) => x.me!.studio), now = useStore((x) => x.now), have = useHave(p.talent);
   return (
-    <div className="prox">
-      <Head p={p} close={close} />
+    <Sheet title={talentById.get(p.talent)!.name} close={close}><div className="prox">
+      <Head p={p} />
       <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
       <Facts2 rows={[['你已經有', have ? `${have}／${CAREER.same} 位` : null], ['專屬技能', skillText({ id: p.talent, star: p.star })], ['專長已到上限', s && capText(s.team, p.talent)], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
-      <div className="does"><Moves p={p} /></div>
     </div>
+      <Foot kind="does"><Moves p={p} /></Foot>
+    </Sheet>
   );
 }

@@ -9,6 +9,7 @@ import { PersonFace, TalentFace } from './Emblem.tsx';
 import { fund } from './Hire.tsx';
 import { tint } from './jsx/paint.ts';
 import { openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { Who, bidFor, gainOf, haggle, letGo, signAt } from './Pool.tsx';
 import { Seats } from './Swap.tsx';
@@ -52,11 +53,11 @@ export function Decision({ text, face, choices, miss, tip, until, close }: { unt
       <p className="timeleft">還有 {span(until - now)}可以決定</p>
       {miss && <Fate kind="miss" title={miss.title} list={miss.list} />}
       {tip && <Points list={tip.split(/[。；]/)} />}
-      <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className={c?.danger ? 'cta big risk' : 'cta big'} disabled={!c || busy} onClick={() => { setBusy(true); void Promise.resolve(c!.run()).finally(() => setBusy(false)); }}>{c ? c.yes : '先選一個'}</button></div>
+      <Foot><button className="cta big ghost" onClick={close}>先不決定</button><button className={c?.danger ? 'cta big risk' : 'cta big'} disabled={!c || busy} onClick={() => { setBusy(true); void Promise.resolve(c!.run()).finally(() => setBusy(false)); }}>{c ? c.yes : '先選一個'}</button></Foot>
     </div>
   );
 }
-const Gone = ({ close }: { close: () => void }) => <><p className="says">這件事已經過去了。</p><div className="acts one"><button className="cta big" onClick={close}>知道了</button></div></>;
+const Gone = ({ close }: { close: () => void }) => <><p className="says">這件事已經過去了。</p><Foot kind="one"><button className="cta big" onClick={close}>知道了</button></Foot></>;
 const NOTHING: Line[] = [{ text: '沒事，不用花錢' }];
 
 // ───────── 公司出狀況 ─────────
@@ -152,7 +153,7 @@ function WaitBox({ id, close }: { id: number; close: () => void }) {
       <Who p={p} />
       <p className="timeleft">還有 {span(p.idle - now)}可以決定</p>
       <Seats p={p} close={close} />
-      <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button>{full ? <button className="cta big" onClick={() => { close(); set({ card: null }); goTab('expand'); }}>去加蓋</button> : <button className="cta big" disabled={busy} onClick={() => void start()}>請他來上班</button>}</div>
+      <Foot><button className="cta big ghost" onClick={close}>先不決定</button>{full ? <button className="cta big" onClick={() => { close(); set({ card: null }); goTab('expand'); }}>去加蓋</button> : <button className="cta big" disabled={busy} onClick={() => void start()}>請他來上班</button>}</Foot>
     </div>
   );
 }

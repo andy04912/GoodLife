@@ -62,9 +62,10 @@ export function panelGestures(panel: HTMLElement, body: HTMLElement, o: { tall: 
 
 /** 視窗：捲到頂時往下拉就關閉，等於按取消。 */
 export function pullToClose(d: HTMLElement, close: () => void) {
+  let body: Element | null = null; // 手指放在會捲動的內容上才要看捲到哪；放在標題列或底部按鈕上隨時可以拉
   return track(d, {
-    start: (e) => narrow() && !busy(e.target, d),
-    lock: (dx, dy) => dy > 0 && dy > Math.abs(dx) * 1.2 && d.scrollTop <= 0,
+    start: (e) => { body = (e.target as Element).closest('.inside'); return narrow() && !busy(e.target, d); },
+    lock: (dx, dy) => dy > 0 && dy > Math.abs(dx) * 1.2 && (body?.scrollTop ?? 0) <= 0,
     move: (_, dy) => { d.style.transition = 'none'; d.style.transform = `translateY(${Math.max(0, dy)}px)`; },
     end: (_, dy, __, vy) => { d.style.transition = 'transform .2s'; d.style.transform = ''; if (dy > 110 || (vy > 0.5 && dy > 30)) close(); },
   });

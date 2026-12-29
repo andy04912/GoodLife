@@ -7,6 +7,7 @@ import { DEPTS, moveCost, teamWithout, type DeptId } from '../../shared/economy.
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { fund, gapOf } from './Hire.tsx';
 import { Effects, openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { asMember, skillShort, usePool } from './Pool.tsx';
 import { Facts2 } from './Table.tsx';
 import { TalentCard, earning, hiring, netOf, netOfPerson, withoutPerson } from './Talent.tsx';
@@ -35,7 +36,7 @@ function After({ out, lines, close }: { out: ProView; lines: { text: string; ton
       <Effects list={lines} />
       <div className="afterwho"><TalentFace id={out.talent} /><h3>{name}要怎麼辦？</h3></div>
       <Facts2 rows={[['在家等座位', `最多 ${span(CAREER.idleMs)}，沒班上就離開`], ['炒魷魚', out.contest?.offers.length ? '馬上去出價最高的那家' : '馬上離開，別人可以請他']]} />
-      <div className="acts"><button data-go className="cta big" disabled={busy} onClick={close}>在家等座位</button><button className="cta big risk" disabled={busy} onClick={() => void fire()}>炒魷魚</button></div>
+      <Foot kind="even"><button data-go className="cta big" disabled={busy} onClick={close}>在家等座位</button><button className="cta big risk" disabled={busy} onClick={() => void fire()}>炒魷魚</button></Foot>
     </div>
   );
 }
@@ -109,11 +110,11 @@ function Candidates({ s, dept, now, note, run, no, facts, close }: { s: StudioVi
       <Picks title="其他公司的人才" list={away} close={close} />
       <Picks title="還沒簽約" list={fresh} first={4} close={close} />
       {!some && <p className="hint">現在沒有{DEPTS[dept].name}的人才能來換。</p>}
-      <div className={some ? 'acts one' : 'acts'}><button className="cta big ghost" onClick={close}>取消</button>{!some && <button className="cta big" onClick={() => { close(); set({ card: null }); goTab('talent'); }}>去人才池</button>}</div>
+      <Foot kind={some ? 'one' : ''}><button className="cta big ghost" onClick={close}>取消</button>{!some && <button className="cta big" onClick={() => { close(); set({ card: null }); goTab('talent'); }}>去人才池</button>}</Foot>
     </div>
   );
 }
-const Left = ({ close }: { close: () => void }) => <><p className="says">他已經不在這個座位上了。</p><div className="acts one"><button className="cta big" onClick={close}>知道了</button></div></>;
+const Left = ({ close }: { close: () => void }) => <><p className="says">他已經不在這個座位上了。</p><Foot kind="one"><button className="cta big" onClick={close}>知道了</button></Foot></>;
 /** 座位上的這位人才要換成誰。 */
 function Swap({ id, close }: { id: number; close: () => void }) {
   const me = useStore((x) => x.me)!, now = useMinute(), out = me.mates.find((x) => x.id === id), s = me.studios.find((x) => x.id === out?.companyId); // 他坐在哪間公司就換哪間，不看現在切到哪一間

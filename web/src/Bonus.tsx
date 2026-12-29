@@ -6,6 +6,7 @@ import { payroll, personPay } from '../../shared/economy.ts';
 import { talentById, type Bonus, type Person } from '../../shared/talents.ts';
 import { gapOf } from './Hire.tsx';
 import { openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { asMember } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, get, int, span, useStore } from './store.ts';
@@ -31,7 +32,7 @@ function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
       <input type="range" aria-label="獎金是一天薪水的百分之幾" aria-valuetext={`${pct}%，${int(cost)}`} min={1} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))} />
       <div className="quick">{[25, 50, 100].map((x) => <button type="button" key={x} className="chip" aria-pressed={pct === x} onClick={() => setPct(x)}>{x}%</button>)}</div>
       <Facts2 rows={[...(cost > gap ? [['公司現金', `−${int(cost - gap)}`]] as Rows : []), ...(gap ? [['個人現金補', `−${int(gap)}`]] as Rows : []), ...(low ? [['他的決定', '還是想走，要 100%']] as Rows : rows)]} />
-      <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button data-go className="cta big" disabled={busy || short > 0 || low} onClick={() => void give()}>{short > 0 ? `還差 ${int(short)}` : `發 ${int(cost)}`}</button></div>
+      <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button data-go className="cta big" disabled={busy || short > 0 || low} onClick={() => void give()}>{short > 0 ? `還差 ${int(short)}` : `發 ${int(cost)}`}</button></Foot>
     </div>
   );
 }

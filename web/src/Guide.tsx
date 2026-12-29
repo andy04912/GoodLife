@@ -8,6 +8,7 @@ import { TROUBLE } from '../../shared/trouble.ts';
 import { MEGA, CFG } from '../../shared/economy.ts';
 import { openBeta } from './Beta.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, get, inCompany, livePending, set, useStore, type Me, type Tab } from './store.ts';
 
@@ -149,7 +150,7 @@ export const openHelp = () => void openModal({
     <>
       <button className="tip betatip" onClick={openBeta}>公測中，進度都會保留<em>看說明</em></button>
       <div className="topics">{TOPICS.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary>{x}</details>)}</div>
-      <div className="acts"><button className="cta big ghost" onClick={() => close(true)}>關閉</button><button className="cta big" onClick={() => { close(true); if (!get().me?.studio) report('先開一間公司，教學會帶著你走'); else set({ replay: 1 }); }}>重看教學</button></div>
+      <Foot><button className="cta big ghost" onClick={() => close(true)}>關閉</button><button className="cta big" onClick={() => { close(true); if (!get().me?.studio) report('先開一間公司，教學會帶著你走'); else set({ replay: 1 }); }}>重看教學</button></Foot>
     </>
   ),
 });

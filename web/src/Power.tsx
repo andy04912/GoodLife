@@ -5,6 +5,7 @@ import { ARENA, DEAL, DOG_MIN, GEMS, GOV, MEDIA, PARTIES, favorOf, groupTitle, t
 import { Emblem } from './Emblem.tsx';
 import { LogoMark } from './Logo.tsx';
 import { ask, askAmount, openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, big, change, favor, get, int, manage, set, span, useArena, useStore } from './store.ts';
 import { Delta, Icon } from './ui.tsx';
@@ -80,8 +81,7 @@ function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; clos
       <input autoFocus aria-label="捐獻金額" inputMode="numeric" value={raw} placeholder={`1,000～${int(max)}`} onChange={(e) => setRaw(e.target.value.replace(/\D/g, ''))} />
       <div className="quick">{[0.25, 0.5, 1].map((r) => <button key={r} className="chip" disabled={max * r < GOV.donateMin} onClick={() => setRaw(String(Math.floor(max * r)))}>{r === 1 ? '捐到上限' : `${r * 100}%`}</button>)}</div>
       <Facts2 rows={[['這週還能捐', int(g.room)], [g.ruling === party ? '馬上換到人情約' : '選贏後換到人情約', n > 0 && `${(g.ruling === party ? gain : gain * times).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', '沒用完的人情剩一半']]} />
-      <div className="acts even"><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></div>
-      <button className="link" onClick={() => close(false)}>先不要</button>
+      <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></Foot>
     </div>
   );
 }

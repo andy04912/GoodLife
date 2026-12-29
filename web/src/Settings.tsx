@@ -2,6 +2,7 @@
 import { openHelp } from './Guide.tsx';
 import { InstallButton } from './Install.tsx';
 import { openModal, tell } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { PushToggle } from './push.tsx';
 import { RELEASES, VERSION } from './releases.ts';
 import { renameUser } from './Rename.tsx';
@@ -19,7 +20,7 @@ const openReleases = () => void openModal({
   body: (close) => (
     <>
       <div className="releases">{RELEASES.map((r, i) => <section key={VERSION - i}><h3>第 {VERSION - i} 版<small>{r.date}</small></h3><Points list={r.list} /></section>)}</div>
-      <div className="acts one"><button className="cta big ghost" onClick={() => close(true)}>關閉</button></div>
+      <Foot kind="one"><button className="cta big ghost" onClick={() => close(true)}>關閉</button></Foot>
     </>
   ),
 });
@@ -43,7 +44,7 @@ function Settings({ close }: { close: (ok: boolean) => void }) {
         <button onClick={openReleases}>目前版本<em>第 {VERSION} 版，看更新紀錄 ›</em></button>
         <button onClick={() => { close(true); void logout(); }}>登出<em>›</em></button>
       </div>
-      <div className="acts one"><button className="cta big ghost" onClick={() => close(true)}>關閉</button></div>
+      <Foot kind="one"><button className="cta big ghost" onClick={() => close(true)}>關閉</button></Foot>
     </>
   );
 }

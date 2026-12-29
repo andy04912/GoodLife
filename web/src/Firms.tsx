@@ -5,10 +5,11 @@ import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { ask, openModal, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { act, goTab, int, manage, set, span, useStore } from './store.ts';
 import { HEAT, heatLevel } from './ui.tsx';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 /** 公司切換列；只有一間而且還不能開第二間時不顯示。 */
 export function Switcher() {
@@ -25,15 +26,15 @@ export function Switcher() {
 /** 成立集團後，每間公司大約多多少。 */
 const Preview = () => { const list = useStore((s) => s.me!.studios); return <ul className="effects small">{list.map((c) => <li key={c.id} className="plus"><i aria-hidden="true">＋</i><span>{`「${c.name}」營收 +${Math.round(groupPct(c, list.filter((x) => x !== c)) * 1000) / 10}%`}</span></li>)}</ul>; };
 function GroupForm({ close, start }: { close: (ok: boolean) => void; start: { name: string; logo: Logo } | null }) {
-  const [name, setName] = useState(start?.name ?? ''), [logo, setLogo] = useState<Logo>(start?.logo ?? { i: 'crown', c: 1, s: 2 }), [busy, setBusy] = useState(false);
+  const form = useId(), [name, setName] = useState(start?.name ?? ''), [logo, setLogo] = useState<Logo>(start?.logo ?? { i: 'crown', c: 1, s: 2 }), [busy, setBusy] = useState(false);
   const save = async () => { setBusy(true); if (await act('group/set', { name, logo })) { report(start ? '集團資料改好了' : `「${groupTitle(name.trim())}」成立！`); close(true); } setBusy(false); };
   return (
-    <form className="amount" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form id={form} className="amount" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {!start && <div className="says">旗下公司的營收互相加成<Facts2 rows={[['相關產業', '最多 +12%'], ['同產業', '+6%'], ['其他產業', '+3%'], ['規模太小的公司', '加成打折']]} /></div>}
       {!start && <Preview />}
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setLogo)}><LogoMark logo={logo} size={64} /><span><b>集團標誌</b><small>圖案、顏色、外框都能換</small></span><em>設計</em></button>
       <input autoFocus aria-label="集團名稱" value={name} maxLength={8} placeholder="集團名稱，2 到 8 個字" onChange={(e) => setName(e.target.value)} />
-      <div className="acts"><button type="button" className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big" disabled={busy || [...name.trim()].length < 2}>{start ? '儲存' : `成立（${int(GROUP.cost)}）`}</button></div>
+      <Foot><button type="button" className="cta big ghost" onClick={() => close(false)}>取消</button><button form={form} className="cta big" disabled={busy || [...name.trim()].length < 2}>{start ? '儲存' : `成立（${int(GROUP.cost)}）`}</button></Foot>
     </form>
   );
 }
@@ -79,7 +80,7 @@ export function explain(s: StudioView, morale: number, heat: number, now: number
           <li className="sum"><span>每小時淨賺</span><b>+{int(Math.max(0, total - pay))}</b></li>
         </ul>
         <p className="hint">限時加成只影響收成，不會影響股價。</p>
-        <div className="acts one"><button autoFocus className="cta big" onClick={() => close(true)}>看懂了</button></div>
+        <Foot kind="one"><button autoFocus className="cta big" onClick={() => close(true)}>看懂了</button></Foot>
       </>
     ),
   });

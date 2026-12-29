@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { LOGO_COLORS, LOGO_ICONS, LOGO_SHAPES, type Logo } from '../../shared/logos.ts';
 import { openModal } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 
 export function LogoMark({ logo, size = 42 }: { logo: Logo; size?: number }) {
   const id = useId(), [a, b] = LOGO_COLORS[logo.c]!, shape = LOGO_SHAPES[logo.s]![1], icon = LOGO_ICONS[logo.i]![1], y = logo.s === 2 ? 18 : 21;
@@ -25,7 +26,7 @@ function Picker({ start, onDone, close }: { start: Logo; onDone: (l: Logo) => vo
       <div className="colors" role="group" aria-label="顏色">{LOGO_COLORS.map(([a, b], c) => <button key={c} aria-label={`顏色 ${c + 1}`} aria-pressed={l.c === c} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} onClick={() => setL({ ...l, c })} />)}</div>
       <div className="shapes" role="group" aria-label="外框">{LOGO_SHAPES.map(([name], s) => <button key={s} aria-label={name} aria-pressed={l.s === s} onClick={() => setL({ ...l, s })}><LogoMark logo={{ ...l, s }} size={42} /></button>)}</div>
       <div className="icons" role="group" aria-label="圖案">{Object.entries(LOGO_ICONS).map(([i, [name, d]]) => <button key={i} aria-label={name} title={name} aria-pressed={l.i === i} onClick={() => setL({ ...l, i })}><svg viewBox="0 0 256 256" aria-hidden="true"><path d={d} fill="currentColor" /></svg></button>)}</div>
-      <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big" onClick={() => { onDone(l); close(true); }}>就用這個</button></div>
+      <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big" onClick={() => { onDone(l); close(true); }}>就用這個</button></Foot>
     </div>
   );
 }

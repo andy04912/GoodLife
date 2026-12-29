@@ -3,6 +3,7 @@ import type { ArenaView } from '../../shared/api.ts';
 import { ARENA, GOV, PARTIES, type PartyId } from '../../shared/arena.ts';
 import { HOUR } from '../../shared/economy.ts';
 import { openModal } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { int } from './store.ts';
 import { Facts2 } from './Table.tsx';
 
@@ -24,7 +25,7 @@ export const openVote = (g: ArenaView['gov'], cost: (n: number) => number) => vo
         <section><h3>人情可以用來</h3><Facts2 rows={[['檢舉對手逃稅', `${cost(GOV.audit)} 點`], ['找靠山擋檢舉', `${cost(GOV.shield)} 點`], ['拿政府標案', `${cost(GOV.contract)} 點`], ['請政府紓困，延後還款', `${cost(GOV.bailout)} 點`]]} /></section>
         <section><h3>每次選完</h3><Facts2 rows={[['捐款紀錄', '歸零'], ['沒用完的人情', `剩 ${GOV.keep * 100}%`]]} /></section>
       </div>
-      <div className="acts one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></div>
+      <Foot kind="one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></Foot>
     </>
   ),
 });

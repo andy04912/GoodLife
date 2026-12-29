@@ -5,6 +5,7 @@ import { CAREER, CARES, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance,
 import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
 import { RARITY, SKILL_CAP, skillRaw, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
+import { Foot } from './Sheet.tsx';
 import { Stars, TalentFace } from './Emblem.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { TalentCard, netOf } from './Talent.tsx';
@@ -75,7 +76,7 @@ function Haggle({ p, s, close }: { p: ProView; s: StudioView; close: (ok: boolea
         <p>開價 <b className="offerpay">{wage(pay)}</b>／時</p><input type="range" aria-label="開價" min={CAREER.haggle * 100} max={100} value={rate} onChange={(e) => setRate(Number(e.target.value))} />
         <p className="odds">成功率 <b>{Math.round(chance * 100)}%</b></p></div>
       <Facts2 rows={[['占他要的薪水', `${rate}%`], ['還能談', `${left} 次`], ['全部失敗', '他不再跟你談'], ['殺越低', '來了之後越不忠心']]} />
-      <div className="acts"><button className="cta big ghost" onClick={() => close(false)}>先不談</button><button className="cta big" disabled={busy} onClick={() => void go()}>就這個價</button></div>
+      <Foot><button className="cta big ghost" onClick={() => close(false)}>先不談</button><button className="cta big" disabled={busy} onClick={() => void go()}>就這個價</button></Foot>
     </div>
   );
 }
@@ -107,7 +108,7 @@ const placeOf = (rivals: { score: number }[], score: number) => 1 + rivals.filte
 /** 出價搶人：上面是現在真正的排名（只算已經出的價），下面按加減調整準備出的薪水，寫出價後會排第幾。 */
 function Bidding({ id, close }: { id: number; close: () => void }) {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), pool = usePool(), p = pool.find((x) => x.id === id) ?? me.bids.find((x) => x.id === id), s = me.studio!, [raw, setRaw] = useState<number | null>(null), [busy, setBusy] = useState(false);
-  if (!p) return <><p className="says">他已經做出決定了。</p><div className="acts one"><button className="cta big" onClick={close}>知道了</button></div></>;
+  if (!p) return <><p className="says">他已經做出決定了。</p><Foot kind="one"><button className="cta big" onClick={close}>知道了</button></Foot></>;
   const name = nameOf(p), b = bidOf(p, s, me.dog), miss = b.mine ? [] : wantsOf(p.talent, listing(s)).filter((w) => !w.ok), pay = Math.round(Math.min(b.top, Math.max(b.low, raw ?? b.start)) * 10) / 10, step = Math.max(0.1, p.fair * 0.05), score = b.score(pay), fee = b.fee(pay), short = fee > b.funds;
   const ranks = [...b.rivals.map((x) => ({ ...x, mine: false })), ...(b.mine ? [{ name: s.name, score: b.mine.score, mine: true }] : [])].sort((x, y) => y.score - x.score || Number(x.mine) - Number(y.mine)), place = placeOf(b.rivals, score);
   const go = async () => { setBusy(true); const r = await act<{ lead: boolean; score: number }>('talent/offer', { id: p.id, pay }); setBusy(false); if (r) { set({ card: null }); report(r.result.lead ? `出價了，你目前第一名（${r.result.score} 分）` : `出價了，${r.result.score} 分，還不是第一名`); close(); } };
@@ -117,17 +118,17 @@ function Bidding({ id, close }: { id: number; close: () => void }) {
       <p className="says">條件<b>全部打勾</b>，才能對他開價。</p>
       <Wants list={wantsOf(p.talent, listing(s))} />
       <Facts2 rows={[['到時候薪水約', `${wage(b.start)}／時`], ['先付簽約金約', int(b.fee(b.start))]]} />
-      <div className="acts one"><button className="cta big" onClick={close}>還差 {miss.length} 項，先去準備</button></div>
+      <Foot kind="one"><button className="cta big" onClick={close}>還差 {miss.length} 項，先去準備</button></Foot>
     </div>
   );
   return (
     <div className="bidding">
       <div className={`bidwho ${talentById.get(p.talent)!.rarity}`}><TalentFace id={p.talent} /><span><b>{name}</b><Stars n={p.star} /><small>{p.contest ? `剩 ${span(p.contest.until - now)}決定` : `出價後 ${span(b.hired ? CAREER.poachMs : CAREER.huntMs)}決定`}</small><small>最在意{CARES[p.care].name}</small></span></div>
-      <div className="bidnow"><b>現在的排名</b><ol className="bidrank">{ranks.map((x, i) => <li key={`${x.name}${i}`} className={x.mine ? 'me' : ''}><em>{i + 1}</em><span>{x.name}{x.mine && b.mine!.pay !== null && <small>你已出 {wage(b.mine!.pay)}／時</small>}</span><b>{x.score} 分</b></li>)}{!b.mine && <li className="none"><em>–</em><span>{s.name}</span><b>你還沒出價</b></li>}</ol>{b.mine && b.mine.back > 0 && <button className="cta ghost" disabled={busy || tooLate(p, now)} onClick={() => void dropBid(p).then((ok) => { if (ok) close(); })}>{tooLate(p, now) ? `最後 ${CAREER.holdMs / 3_600_000} 小時不能放棄` : `放棄，拿回 ${int(b.mine.back)}`}</button>}</div>
+      <div className="bidnow"><b>現在的排名</b><ol className="bidrank">{ranks.map((x, i) => <li key={`${x.name}${i}`} className={x.mine ? 'me' : ''}><em>{i + 1}</em><span>{x.name}{x.mine && b.mine!.pay !== null && <small>你已出 {wage(b.mine!.pay)}／時</small>}</span><b>{x.score} 分</b></li>)}{!b.mine && <li className="none"><em>–</em><span>{s.name}</span><b>你還沒出價</b></li>}</ol></div>
       <div className="bidpay"><button className="chip" aria-label="薪水降低" disabled={pay <= b.low} onClick={() => setRaw(pay - step)}>−</button><span><b>{wage(pay)}</b><small>{b.mine ? '準備加到' : '準備出價'}／時</small></span><button className="chip" aria-label="薪水提高" disabled={pay >= b.top} onClick={() => setRaw(pay + step)}>＋</button></div>
       {place > 1 && b.beat === null && <p className="hint">光加薪贏不了，要先提高公司形象或讓員工休息。</p>}
       <Facts2 rows={[['出價後排名', `第 ${place}`], ['出價後分數', `${score} 分`], ['先付簽約金', int(fee)], ['沒選上', '全額退還'], ['公司現金', int(s.treasury)]]} />
-      <div className="acts"><button className="cta big ghost" onClick={close}>取消</button><button className="cta big" disabled={busy || short} onClick={() => void go()}>{short ? `還差 ${int(fee - b.funds)}` : <>{b.mine ? '加到' : '出價'} {wage(pay)}<small>會排第 {place}</small></>}</button></div>
+      <Foot>{b.mine && b.mine.back > 0 ? <button className="cta big ghost" disabled={busy || tooLate(p, now)} onClick={() => void dropBid(p).then((ok) => { if (ok) close(); })}>放棄<small>{tooLate(p, now) ? `最後 ${CAREER.holdMs / 3_600_000} 小時不能放棄` : `拿回 ${int(b.mine.back)}`}</small></button> : <button className="cta big ghost" onClick={close}>取消</button>}<button className="cta big" disabled={busy || short} onClick={() => void go()}>{short ? `還差 ${int(fee - b.funds)}` : <>{b.mine ? '加到' : '出價'} {wage(pay)}<small>會排第 {place}</small></>}</button></Foot>
     </div>
   );
 }
@@ -283,7 +284,7 @@ function explainBrand(s: StudioView) {
         <ul className="bill">{brandParts(staffing(s)).map((x) => <li key={x.name} className={x.v < 0 ? 'down' : 'up'}><span>{x.name}</span><b>{x.v > 0 ? '+' : '−'}{Math.abs(x.v)}</b></li>)}<li className="sum"><span>平常的水準</span><b>{Math.round(brandGoal(staffing(s)))}</b></li></ul>
         <Facts2 rows={[['現在', `${Math.round(s.brand)}`], ['主動應徵', `平均一天 ${walkRate(s.brand).toFixed(1)} 人`], ['會加分', '好消息、形象廣告、全公司發獎金'], ['會扣分', '壞消息、被查稅、強制收買、背刺、挑撥被抓']]} />
         <div><b>形象越好</b><Points list={['搶人越有利', '人才開價越低', '人才越忠心', '越多人主動應徵']} /></div>
-        <div className="acts one"><button className="cta big" onClick={() => close(true)}>知道了</button></div>
+        <Foot kind="one"><button className="cta big" onClick={() => close(true)}>知道了</button></Foot>
       </>
     ),
   });
