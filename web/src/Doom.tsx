@@ -1,12 +1,11 @@
 // 市場信心、下市警告與下市後還債：自己的公司直接按按鈕自救，別人的公司看得到還差多少。
 import type { CompanyDetail, StudioView } from '../../shared/api.ts';
-import { talentById } from '../../shared/talents.ts';
 import { DOOM, WAYS, comboPower, type Way } from '../../shared/arena.ts';
 import { fund, gapOf } from './Hire.tsx';
 import { ask, report } from './Modal.tsx';
-import { Bar, usePool } from './Pool.tsx';
+import { Bar, Raid, usePool } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, int, set, span, useStore } from './store.ts';
+import { act, int, span, useStore } from './store.ts';
 
 /** 剩幾點信心；自己的公司越低越糟，對手的越低越好。mark：這時候要看的那條線。 */
 const Trust = ({ v, warned, foe }: { v: number; warned: boolean; foe?: boolean }) => {
@@ -59,9 +58,8 @@ export function Combos({ c }: { c: CompanyDetail }) {
     </div>
   );
 }
-/** 它的人才：點名字就能挑撥或挖走，放在出手的按鈕下面。 */
+/** 它的人才，放在出手的按鈕下面。 */
 export function Rivals({ c }: { c: CompanyDetail }) {
   const crew = usePool().filter((p) => p.companyId === c.id && p.boss);
-  if (!crew.length) return null;
-  return <div className="combos crewof"><small>挑撥或挖走它的人才</small><div className="crewpick">{crew.map((p) => <button key={p.id} className="chip" onClick={() => set({ card: { pro: p.id } })}>{talentById.get(p.talent)!.name}</button>)}</div></div>;
+  return crew.length > 0 && <Raid crew={crew} />;
 }

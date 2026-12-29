@@ -70,6 +70,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   if (!c.media || (mine && c.wind)) return null;
   const names = { none: '結盟', asked: '等對方答應', invited: '答應結盟', allied: '背刺盟友' };
   return (
+    <>
     <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>出手預算 {int(me.purse)}・人情 {favor(me.favor)}</small></header>
       {c.sale !== null && !mine && <button className="cta big deal2" onClick={() => void run(buy())}>買下這間公司<small>{int(c.sale.price)}</small></button>}
       {rival && !c.wind && <Doomed c={c} />}
@@ -81,7 +82,8 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
           {!c.wind && <>          <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
           <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}</>}
       </div>
-      {rival && <Rivals c={c} />}
     </section>
+    {rival && <Rivals c={c} />}
+    </>
   );
 }
