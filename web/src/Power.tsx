@@ -15,7 +15,7 @@ export function Power() {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), a = useArena(), ready = me.studios.some((s) => s.status === 'listed'), [view, setView] = useState<'war' | 'gov'>('war');
   return (
     <div className="stack">
-      <section className="warchest"><div><small>出手預算</small><strong>{int(me.purse)}</strong><small>分紅、股票獲利與賣公司的錢</small></div><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
+      <section className="warchest"><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
       {me.safeUntil > now && <div className="tip shield"><Icon name="shield" /><Facts2 rows={[['保護期剩', span(me.safeUntil - now)], ['別人', '不能攻擊你'], ['你', '不能出手']]} /></div>}
       {!ready && <div className="tip"><Facts2 rows={[[`上市滿 ${ARENA.listedMs / 3_600_000} 小時`, '可以買新聞、結盟、搶經營權'], ['還沒上市', '不會被攻擊']]} /></div>}
       <div className="seg"><button aria-pressed={view === 'war'} onClick={() => setView('war')}>商戰</button><button aria-pressed={view === 'gov'} onClick={() => setView('gov')}>政府</button></div>
@@ -47,13 +47,13 @@ export const Flags = ({ c }: { c: { open: boolean; battle: boolean; fans: boolea
 
 function Battle({ b }: { b: ArenaView['battles'][number] }) {
   const now = useNow(), { stake } = b, side = b.role === 'atk' ? 'atk' : b.role === 'def' ? 'def' : b.vote, pct = (x: number) => `${(x * 100).toFixed(1)}%`, idle = Math.max(0, 1 - stake.atk - stake.def - stake.retail);
-  const pay = async (s: 'atk' | 'def') => { const me = get().me!, n = await askAmount({ title: `幫${s === 'atk' ? b.attacker : b.defender}出宣傳費`, max: Math.min(b.room[s], me.cash, me.purse), yes: '出錢', text: <Points list={['散戶看宣傳費投票', '花四倍的錢，只多一倍效果', '雙方出多少，開票才公開']} /> }); if (n && await act('battle/campaign', { id: b.id, side: s, amount: n })) report('宣傳車出發了'); };
+  const pay = async (s: 'atk' | 'def') => { const me = get().me!, n = await askAmount({ title: `幫${s === 'atk' ? b.attacker : b.defender}出宣傳費`, max: Math.min(b.room[s], me.cash), yes: '出錢', text: <Points list={['散戶看宣傳費投票', '花四倍的錢，只多一倍效果', '雙方出多少，開票才公開']} /> }); if (n && await act('battle/campaign', { id: b.id, side: s, amount: n })) report('宣傳車出發了'); };
   return (
     <section className="battle"><header><LogoMark logo={b.logo} size={46} /><div><small>經營權大戰・剩 {span(b.until - now)}</small><h2>{b.company}</h2></div></header>
       <div className="versus"><span className={side === 'atk' ? 'on' : ''}><small>挑戰者</small><b>{b.attacker}</b><strong>{pct(stake.atk)}</strong></span><i>VS</i><span className={side === 'def' ? 'on' : ''}><small>現任老闆</small><b>{b.defender}</b><strong>{pct(stake.def)}</strong></span></div>
       <div className="tug" role="img" aria-label={`挑戰者 ${pct(stake.atk)}，散戶 ${pct(stake.retail)}，現任 ${pct(stake.def)}`}><i className="atk" style={{ flexGrow: stake.atk }} /><i className="mid" style={{ flexGrow: stake.retail }}>散戶 {pct(stake.retail)}</i>{idle > 0.005 && <i className="idle" style={{ flexGrow: idle }}>未表態 {pct(idle)}</i>}<i className="def" style={{ flexGrow: stake.def }} /></div>
       {b.role === 'holder' && <><Facts2 rows={[['你的票', pct(stake.mine)], ['投給', b.vote ? `${b.vote === 'atk' ? b.attacker : b.defender}（開票前都能改）` : '還沒選']]} /><div className="pair even"><button className="cta risk" aria-pressed={b.vote === 'atk'} onClick={() => void act('battle/vote', { id: b.id, side: 'atk' }).then((r) => r && report(`投給${b.attacker}了`))}>挺挑戰者</button><button className="cta" aria-pressed={b.vote === 'def'} onClick={() => void act('battle/vote', { id: b.id, side: 'def' }).then((r) => r && report(`投給${b.defender}了`))}>挺現任老闆</button></div></>}
-      {side ? <button className="cta ghost" onClick={() => void pay(side)}>出宣傳費爭取散戶{b.mySpend > 0 && <small>你已經出了 {int(b.mySpend)}</small>}</button> : b.role === 'none' && <p className="hint">買它的股票，就能投票決定誰當老闆。<button className="link" onClick={() => set({ sheet: b.companyId })}>去買</button></p>}
+      {side ? <button className="cta ghost" disabled={b.noPay !== null} onClick={() => void pay(side)}>出宣傳費爭取散戶{(b.noPay ?? (b.mySpend > 0 && `你已經出了 ${int(b.mySpend)}`)) && <small>{b.noPay ?? `你已經出了 ${int(b.mySpend)}`}</small>}</button> : b.role === 'none' && <p className="hint">買它的股票，就能投票決定誰當老闆。<button className="link" onClick={() => set({ sheet: b.companyId })}>去買</button></p>}
     </section>
   );
 }

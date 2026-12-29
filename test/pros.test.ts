@@ -16,7 +16,7 @@ function boss(g: Game, name: string, floors = 8) {
   const u = g.addUser(name), c = g.found(u.id, `${name}公司`, 'food');
   c.floors = floors; u.createdAt -= 30 * DAY; // 不在新人保護期
   for (let i = 0; i < 20; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
-  g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; c.brand = 90; c.nextTrouble = Infinity; u.purse = u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
+  g.recount(c); g.ipo(u.id, 0.2); c.listedAt -= 30 * DAY; c.treasury = 1e6; c.brand = 90; c.nextTrouble = Infinity; u.cash = 1e6; u.goals = GOALS.map((x) => x.id);
   return { u, c };
 }
 function rig<T>(g: Game, values: number[], fn: () => T): T { const old = g.rng.uniform; g.rng.uniform = () => (values.length ? values.shift()! : old()); try { return fn(); } finally { g.rng.uniform = old; } }
@@ -134,11 +134,11 @@ test('強制收買：很貴、對方不能留人、忠誠度低、公司形象�
   throws(() => pros.buyout(g, b.u.id, stage(g, 'einstein').id), /沒有工作/);
 });
 
-test('挑撥：忠誠度掉到夠低，合約就綁不住；一天最多兩次；要用出手預算', () => {
-  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs', a.c, { loy: 60 }), purse = b.u.purse;
-  const r = rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.ok(!r.caught && r.hit > 14); assert.ok(b.u.purse < purse); assert.match(notes(g, a.u), /有人在跟你的假伯斯說閒話/);
+test('挑撥：忠誠度掉到夠低，合約就綁不住；一天最多兩次；現金不夠就不行', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs', a.c, { loy: 60 }), cash = b.u.cash;
+  const r = rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.ok(!r.caught && r.hit > 14); assert.ok(b.u.cash < cash); assert.match(notes(g, a.u), /有人在跟你的假伯斯說閒話/);
   const brand = b.c.brand, r2 = rig(g, [0.9, 0], () => pros.stir(g, b.u.id, p.id)); assert.ok(r2.caught && r2.open); assert.ok(b.c.brand < brand); assert.match(notes(g, a.u), /乙在挑撥/); throws(() => pros.stir(g, b.u.id, p.id), /明天再來/);
-  assert.equal(pros.statusOf(g, p), 'open'); pros.offer(g, b.u.id, p.id, 200); p.contest = null; p.stirs = []; b.u.purse = 0; throws(() => pros.stir(g, b.u.id, p.id), /出手預算/);
+  assert.equal(pros.statusOf(g, p), 'open'); pros.offer(g, b.u.id, p.id, 200); p.contest = null; p.stirs = []; b.u.cash = 0; throws(() => pros.stir(g, b.u.id, p.id), /個人現金不夠/);
 });
 
 test('自己已經有同一位：不能請第二位，但可以直接挑撥；不能挑撥時寫出原因', () => {

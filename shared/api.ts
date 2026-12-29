@@ -55,7 +55,7 @@ export interface PactView { id: number; name: string; logo: Logo; boss: string; 
 /** 權謀頁的公開與個人資料。 */
 export interface ArenaView {
   gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; room: number; donors: { name: string; party: PartyId; amount: number }[] };
-  battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; mySpend: number; room: { atk: number; def: number } }[];
+  battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; noPay: string | null; mySpend: number; room: { atk: number; def: number } }[];
   claims: { companyId: number; company: string; from: string; qty: number; cost: number; until: number }[];
   traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息
   sales: { companyId: number; price: number }[];
@@ -162,8 +162,7 @@ export interface MeView {
   guide: GuideStep[] | null; // 新手教學完成的步驟；null＝教學結束了
   realized: number;
   dividends: number;
-  capital: number; // 本金：開局資金（含晚加入補助）、開業時的公司估值、東山再起金
-  aid: number; // 開局資金裡的晚加入補助；0＝沒有
+  capital: number; // 本金：開局的補助金、開業時的公司估值、東山再起金
   dayWorth: number; // 今天 00:00 的淨資產
   baseline: number; // 本週開始的淨資產
   networth: number;
@@ -171,7 +170,6 @@ export interface MeView {
   weekEnds: number;
   studios: StudioView[];
   safeUntil: number; // 保護期到什麼時候；0＝已經結束
-  purse: number; // 出手預算：可以花在新聞、獻金與大戰的錢
   dog: number; // 今天的黑馬加成
   favor: number;
   group: { name: string; logo: Logo } | null;
