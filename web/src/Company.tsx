@@ -12,6 +12,7 @@ import { Todos } from './Decide.tsx';
 import { Rescue } from './Doom.tsx';
 import { Safety, Switcher, explain } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
+import { BonusCard } from './Bonus.tsx';
 import { ask, report } from './Modal.tsx';
 import { Bar, Brand } from './Pool.tsx';
 import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
@@ -92,6 +93,7 @@ export function CompanyTab() {
       <Brand s={s} />
       <WorkHours s={s} />
       <Wages s={s} />
+      <BonusCard s={s} />
       {calmDown && <Safety s={s} />}
       <HarvestBar s={s} />
     </div>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
 import { ARENA, DOOM, LISTED } from '../../shared/arena.ts';
-import { CAREER, NEEDS } from '../../shared/career.ts';
+import { BONUS, CAREER, NEEDS } from '../../shared/career.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
 import { MEGA, CFG } from '../../shared/economy.ts';
 import { canNote, setNote } from './skin.ts';
@@ -131,6 +131,7 @@ const TOPICS: [string, ReactNode][] = [
   ['公司出狀況', <><Facts2 rows={[['多久一次', '平均一天三次'], ['處理時間', `${hours(TROUBLE.waitMs)}內`], ['放著不管', '罰錢，越罰越重'], ['處理方式', '花錢、自己扛、賭賭看']]} /><b>這樣比較容易出事</b><Points list={['員工太累', '公司形象太差', '公司現金放太多']} /></>],
   ['搶人才的方法', <><Facts2 rows={[['稀有，找工作中', '直接談薪水'], ['史詩、傳說', '達到條件才能開價'], ['開價後', `${hours(CAREER.huntMs)}，總分最高的得到`], ['想跳槽', '高薪挖角'], ['穩定在職', '強制收買，或先挑撥'], ['公司形象好', '人才自己上門']]} /><b>傳說的條件</b><Points list={['公司已上市', `大樓 ${NEEDS.SSR!.floors} 層`, `公司形象 ${NEEDS.SSR!.brand}`, '員工不太累']} /></>],
   ['留住人才', <><b>忠誠度會掉</b><Points list={['薪水比行情低', '工時太長']} /><b>想離職的時候</b><Facts2 rows={[['有點想走、很想走', '加薪留得住'], ['心意已決', '留不住'], ['開著自動留人', '沒空處理時，系統幫你加薪']]} /></>],
+  ['發獎金', <><Facts2 rows={[['發多少', '一天薪水的 1～100%'], ['多久一次', `${BONUS.everyMs / 86_400_000} 天`]]} /><b>全公司發（發滿 100%）</b><Points list={[`公司形象 +${BONUS.all.brand}`, `每位人才忠誠 +${BONUS.all.loy}`, `一般員工想離職的機率 −${BONUS.all.calm * 100}%，3 天`]} /><b>只發給一個人（發滿 100%）</b><Points list={[`人才：忠誠 +${BONUS.one.loy}`, '一般員工：3 天內不會想離職', '有點想走的人會留下來', '不影響公司形象']} /></>],
   ['手勢', <Facts2 rows={[['左右滑', '切換分頁'], ['股票頁往右滑', '返回'], ['面板上緣往上拉', '展開'], ['面板上緣往下拉', '收起'], ['視窗往下拉', '關掉']]} />],
   ['收成和離線', <Facts2 rows={[['按「收成」', '錢才入帳'], ['公司', '拿七成'], ['老闆和股東', '分三成'], ['離線', '也會累積，滿了就停']]} />],
   ['股票怎麼挑', <><Facts2 rows={[['餐飲、能源', '股價變動小，配得多'], ['生技、娛樂', '股價變動大，配得少'], ['其他產業', '在中間']]} /><Points list={['想放著領：挑配得多的', '想賺價差：低買高賣', '生技、娛樂比較容易倒閉', '股市頁按「分紅多」，從配最多的排起']} /></>],

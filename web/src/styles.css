@@ -454,3 +454,7 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 @media (max-width: 640px) { .chips:has(> li) { grid-template-columns: minmax(0, 1fr); } }
 @media (hover: none) { .stocks button:hover { transform: none; } } /* 手機點過的那一列不要往右偏 */
 .prox .does > .nope { align-content: center; }
+
+/* 發員工獎金 */
+.givebox { display: grid; gap: 12px; width: 100%; } .givepay { display: grid; justify-items: center; } .givepay strong { font: 800 34px/1.2 var(--num); color: var(--warm); } .givepay small { font-size: 14px; }
+.givebox input[type=range] { height: 44px; margin: 0; cursor: pointer; touch-action: pan-y; } .bonuscard .line .chip { min-width: 96px; text-align: center; }

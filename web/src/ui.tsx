@@ -30,6 +30,8 @@ const PATHS: Record<IconName, string> = {
   log: 'M6 4h12v16H6zM9 8.500h6M9 12h6M9 15.500h4',
 };
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
+/** 資料視窗裡的一列：圖示、名稱、說明，右邊放按鈕。 */
+export const Line = ({ icon, name, note, children }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: ReactNode; children: ReactNode }) => <li><span className="lineicon"><Icon name={icon} /></span><span><b>{name}</b><small>{note}</small></span>{children}</li>;
 
 export const Delta = ({ x }: { x: number }) => <span className={`delta ${tone(x)}`}>{arrow(x)} {pct(Math.abs(x)).replace('+', '')}</span>;
 

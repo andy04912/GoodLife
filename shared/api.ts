@@ -90,7 +90,7 @@ export interface ProView {
   company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
   fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; stir: number; stirHit: { trust: number; owe: number } | null; twin: boolean; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
   contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null; back: number }[] } | null; // back：我現在放棄可以拿回多少簽約金
-  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
+  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null; bonusAt: number }; // 自己的人才才看得到；bonusAt：最早什麼時候可以再發獎金；keep：加到多少可以留住
 }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
@@ -135,6 +135,7 @@ export interface StudioView extends Staffing {
   hours: Hours;
   adAt: number; // 最早什麼時候可以再打形象廣告
   adCost: number;
+  bonusAt: number; // 最早什麼時候可以再發全公司獎金
   raiseAt: number;
   totalProfit: number;
   factors: Factor[]; // 營收加減的明細

@@ -3,16 +3,17 @@
 import { HOUR, INDUSTRIES, INDUSTRY_IDS } from '../shared/economy.ts';
 import { Game, GameError, makeRng, type User } from '../server/game.ts';
 import * as money from '../server/money.ts';
-import { setHours } from '../server/career.ts';
+import { bonusAll, setHours } from '../server/career.ts';
+import { bonusPro, prosOf } from '../server/pros.ts';
 import { cope, grow, recruit } from './bot.ts';
 import * as shop from '../server/shop.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
-interface Bot { name: string; every: number; cards?: false; list?: false; pass?: true; whale?: true; loan?: true; firms?: true; fund?: true; stocks?: true; grind?: true; lazy?: true; hold?: true }
+interface Bot { name: string; every: number; cards?: false; list?: false; pass?: true; whale?: true; loan?: true; firms?: true; fund?: true; stocks?: true; grind?: true; lazy?: true; hold?: true; bonus?: true }
 const bots: Bot[] = [
   { name: '免費，6 小時上線一次', every: 6 }, { name: '免費，一天上線一次', every: 24 }, { name: '免費，不上市', every: 6, list: false }, { name: '免費，不找人才', every: 6, cards: false },
   { name: '月卡，6 小時一次', every: 6, pass: true }, { name: '月卡，一天一次', every: 24, pass: true }, { name: '重課，每天買滿', every: 6, pass: true, whale: true },
-  { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true }, { name: '輪流爆肝和休息', every: 6, grind: true }, { name: '免費，不處理狀況', every: 6, lazy: true }, { name: '只存股，分紅再買', every: 24, hold: true },
+  { name: '每次都借滿', every: 6, loan: true }, { name: '開滿公司組集團', every: 6, firms: true }, { name: '滿 7 天就賣創投', every: 6, fund: true }, { name: '只炒股', every: 6, stocks: true }, { name: '輪流爆肝和休息', every: 6, grind: true }, { name: '免費，不處理狀況', every: 6, lazy: true }, { name: '只存股，分紅再買', every: 24, hold: true }, { name: '獎金每次發滿', every: 6, bonus: true },
 ];
 function play(g: Game, u: User, b: Bot, h: number) {
   g.touch(u.id);
@@ -31,6 +32,7 @@ function play(g: Game, u: User, b: Bot, h: number) {
     if (b.cards !== false) recruit(g, u, c);
     if (b.grind) attempt(() => setHours(g, u.id, c.tired < 45 ? 3 : c.tired > 70 ? 0 : c.hours));
     if (b.loan) attempt(() => money.borrow(g, u.id, money.creditLeft(g, c)));
+    if (b.bonus) { attempt(() => bonusAll(g, u.id, 100)); for (const p of prosOf(g, u.id)) if (p.at === c.id) attempt(() => bonusPro(g, u.id, p.id, 100)); }
     grow(g, u, c);
     if (b.list !== false) attempt(() => g.ipo(u.id, 0.2));
     if (b.fund) attempt(() => money.sellToFund(g, u.id));

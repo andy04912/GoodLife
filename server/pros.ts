@@ -1,10 +1,10 @@
 // 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
 import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
-import { CAREER, DOG_SCORE, FAME, LEAVE, askPay, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
+import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
 import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, worthHiring } from '../shared/economy.ts';
 import { TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
-import { fame, leaningOf, present, reason } from './career.ts';
+import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
 import { GameError, need, type Company, type Game, type User } from './game.ts';
 
@@ -35,6 +35,7 @@ export interface Pro {
   no: Record<number, number>; // 每位玩家殺價失敗幾次
   stirs: number[]; // 最近被挑撥的時間
   study: number; // 上次進修的時間
+  bonus?: number; // 現在的老闆上次單獨發獎金給他的時間
   drops?: Record<number, number>; // 放棄過出價的玩家，到什麼時候才能再出價
 }
 export type ProStatus = 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest';
@@ -115,7 +116,7 @@ function cancel(g: Game, p: Pro, except: Offer | null = null) {
 export function leave(g: Game, p: Pro, rest: boolean) {
   const old = p.at, boss = p.owner;
   cancel(g, p);
-  Object.assign(p, { owner: null, at: null, term: 0, lock: false, idle: 0, eye: null, no: {}, loy: 60, rest: rest ? g.meta.now + CAREER.restMs : 0, free: g.meta.now, mood: newMood(g) });
+  Object.assign(p, { owner: null, at: null, term: 0, lock: false, idle: 0, eye: null, no: {}, bonus: 0, loy: 60, rest: rest ? g.meta.now + CAREER.restMs : 0, free: g.meta.now, mood: newMood(g) });
   sync(g, old);
   if (boss !== null) g.onUserChange(boss);
 }
@@ -123,7 +124,7 @@ const newMood = (g: Game) => round2(CAREER.mood[0]! + (CAREER.mood[1]! - CAREER.
 /** 到新公司報到；沒有座位就先在家待命。 */
 function join(g: Game, p: Pro, c: Company, pay: number, loy: number) {
   const old = p.at, boss = p.owner, room = c.kind === 'npc' || headcount(c) < seats(c.floors);
-  Object.assign(p, { owner: c.kind === 'npc' ? null : c.ownerId, at: room ? c.id : null, idle: room ? 0 : g.meta.now, pay: round2(pay), loy, term: g.meta.now + CAREER.termMs, since: g.meta.now, rest: 0, lock: false, quit: 0, contest: null, eye: null, no: {} });
+  Object.assign(p, { owner: c.kind === 'npc' ? null : c.ownerId, at: room ? c.id : null, idle: room ? 0 : g.meta.now, pay: round2(pay), loy, term: g.meta.now + CAREER.termMs, since: g.meta.now, rest: 0, lock: false, quit: 0, contest: null, eye: null, no: {}, bonus: 0 });
   if (old !== null) sync(g, old);
   if (room) sync(g, c.id);
   if (boss !== null) g.onUserChange(boss);
@@ -401,6 +402,19 @@ export function study(g: Game, userId: number, id: unknown) {
   grow(g, p, CAREER.study.hours);
   return { cost, star: starsOf(p), up: starsOf(p) > star };
 }
+/** 單獨發獎金：只加他的忠誠度。「有點想走」的人發滿 100% 會留下來；很想走、心意已決的要加薪或留不住。 */
+export function bonusPro(g: Game, userId: number, id: unknown, raw: unknown, own = false) {
+  const p = mine(g, userId, id), pct = checkPct(raw), c = firmOf(g, p), stays = p.quit > 0, cost = bonusCost(p.pay, pct);
+  need(c && c === g.ownStudio(userId), '他要在這間公司上班才能領獎金');
+  need(g.meta.now - (p.bonus ?? 0) >= BONUS.everyMs, '同一個人三天發一次獎金');
+  if (stays) checkStay(p.level ?? 0, pct);
+  payBonus(g, userId, c, cost, `發獎金給${nameOf(p)}（一天薪水的 ${pct}%）`, own);
+  const loy = bonusGain(BONUS.one.loy, pct, p.loy);
+  if (stays) { for (const o of p.contest?.offers ?? []) if (o.user !== null) g.notice(o.user, `${nameOf(p)}被原公司慰留了，簽約金退回`, 'down', { tab: 'talent' }); cancel(g, p); }
+  p.loy = round2(p.loy + loy); p.bonus = g.meta.now;
+  sync(g, p.at);
+  return { cost, loy, stay: stays };
+}
 function grow(g: Game, p: Pro, hours: number) {
   const star = starsOf(p);
   p.xp = round2(p.xp + hours);
@@ -607,6 +621,6 @@ export function proView(g: Game, me: User, p: Pro): ProView {
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
     contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null, back: o.user === me.id && payer(g, o) ? o.fee : 0 })).sort((a, b) => b.score - a.score) },
     buyout: own || !hired ? 0 : buyoutCost(g, me, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), twin, worth: own ? 0 : hired ? round2(best.v) : 0, wait: waitOf(g, me.id, p),
-    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
+    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, bonusAt: (p.bonus ?? 0) + BONUS.everyMs, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
   };
 }

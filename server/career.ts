@@ -1,7 +1,7 @@
 // 公司形象與工時。
-import { CAREER, HOURS, LEAVE, brandGoal, overtime, restless, type Hours, type Leaning } from '../shared/career.ts';
-import { DAY, HOUR, personPay, round2 } from '../shared/economy.ts';
-import { personInfo } from '../shared/talents.ts';
+import { BONUS, CAREER, HOURS, LEAVE, bonusCost, bonusGain, brandGoal, overtime, restless, type Hours, type Leaning } from '../shared/career.ts';
+import { DAY, HOUR, payroll, personPay, round2 } from '../shared/economy.ts';
+import { personInfo, type Bonus } from '../shared/talents.ts';
 import { need, type Company, type Game } from './game.ts';
 
 /** 公司形象馬上加減，之後會慢慢回到平常的水準。 */
@@ -30,6 +30,49 @@ export function imageAd(g: Game, userId: number) {
   fame(g, c, CAREER.adGain);
   return { cost, brand: Math.round(c.brand) };
 }
+
+// ───────── 員工獎金 ─────────
+
+export const checkPct = (v: unknown) => { need(typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 100, '獎金要在薪水的 1～100% 之間'); return v; };
+/** 從公司現金付獎金；own：不夠的用個人現金補。其他條件都要先檢查完才呼叫。 */
+export function payBonus(g: Game, userId: number, c: Company, cost: number, why: string, own: boolean) {
+  if (own) g.cover(userId, cost);
+  need(c.treasury >= cost, `公司現金不夠，需要 ${cost.toLocaleString('zh-TW')}`);
+  g.fund(c, -cost, why);
+}
+/** 全公司發獎金：公司形象與每個人的忠誠度都加；一般員工比較不會想離職。已經提離職的人還是要另外處理。 */
+export function bonusAll(g: Game, userId: number, raw: unknown, own = false) {
+  const c = g.ownStudio(userId), pct = checkPct(raw), cost = bonusCost(payroll(c), pct), { now } = g.meta;
+  need(c.people.length + c.team.length, '公司還沒有員工');
+  need(now - c.bonus.at >= BONUS.everyMs, '全公司獎金三天發一次');
+  payBonus(g, userId, c, cost, `全公司發獎金（一天薪水的 ${pct}%）`, own);
+  const brand = bonusGain(BONUS.all.brand, pct, c.brand);
+  c.bonus = { at: now, calm: (BONUS.all.calm * pct) / 100 };
+  for (const p of g.meta.pros) if (p.owner === userId && p.at === c.id) p.loy = round2(p.loy + bonusGain(BONUS.all.loy, pct, p.loy));
+  fame(g, c, brand);
+  return { cost, brand };
+}
+/** 單獨發給一般員工：這段時間比較不會想離職；「有點想走」的人發滿 100% 會留下來。 */
+export function bonusPerson(g: Game, userId: number, id: unknown, raw: unknown, own = false) {
+  const c = g.ownStudio(userId), p = c.people.find((k) => k.id === id), pct = checkPct(raw), { now } = g.meta;
+  need(p, '找不到這名員工');
+  const x = c.leaving.find((k) => k.id === p.id), cost = bonusCost(personPay(c, p.d) + (p.up ?? 0), pct), { name } = personInfo(c.id, p.id);
+  need(now - (p.bonus?.at ?? 0) >= BONUS.everyMs, '同一個人三天發一次獎金');
+  if (x) checkStay(x.level, pct);
+  payBonus(g, userId, c, cost, `發獎金給${name}（一天薪水的 ${pct}%）`, own);
+  p.bonus = { at: now, calm: (BONUS.one.calm * pct) / 100 };
+  c.leaving = c.leaving.filter((k) => k !== x);
+  g.touchCompany(c);
+  return { cost, stay: Boolean(x) };
+}
+/** 想離職的人：只有「有點想走」可以用獎金留，而且要發滿。 */
+export function checkStay(level: Leaning, pct: number) {
+  need(level < 2, '他心意已決，發獎金也留不住');
+  need(level < 1, '他很想走，要加薪才留得住');
+  need(pct === 100, '他有點想走，要發 100% 才留得住');
+}
+/** 獎金讓他想離職的機率剩幾成。 */
+const calmLeft = (b: Bonus | undefined, now: number) => (b && now - b.at < BONUS.everyMs ? 1 - b.calm : 1);
 
 /** 疲勞與形象慢慢靠近平常的水準。 */
 export function careerStep(g: Game, prev: number) {
@@ -72,8 +115,11 @@ function staffStep(g: Game, c: Company, prev: number) {
     g.notice(c.ownerId!, `${who}離職了${x.level < 2 ? '，因為沒有人慰留他' : ''}`, 'down', { tab: 'company', firm: c.id });
   }
   const staying = c.people.filter((p) => !c.leaving.some((x) => x.id === p.id));
-  if (!hours || staying.length < 2 || !present(g, c.ownerId) || g.rng.uniform() >= 1 - Math.exp((-(staying.length ** 0.75) * LEAVE.staff * restless(c) * hours) / 24)) return;
-  const p = g.pick(staying), level = leaningOf(g, c), up = level === 2 ? 0 : Math.max(0.5, Math.round((personPay(c, p.d) + (p.up ?? 0)) * LEAVE.up[level]! * 10) / 10);
+  if (!hours || staying.length < 2 || !present(g, c.ownerId)) return;
+  const odds = staying.map((p) => calmLeft(p.bonus, now) * calmLeft(c.bonus, now)), sum = odds.reduce((n, x) => n + x, 0); // 領過獎金的人比較不會想走
+  if (g.rng.uniform() >= 1 - Math.exp((-(staying.length ** 0.75) * (sum / staying.length) * LEAVE.staff * restless(c) * hours) / 24)) return;
+  let at = g.rng.uniform() * sum;
+  const p = staying.find((_, i) => (at -= odds[i]!) < 0) ?? staying.at(-1)!, level = leaningOf(g, c), up = level === 2 ? 0 : Math.max(0.5, Math.round((personPay(c, p.d) + (p.up ?? 0)) * LEAVE.up[level]! * 10) / 10);
   c.leaving.push({ id: p.id, until: now + LEAVE.waitMs, level, why: reason(g, c, level, c.wage === 0), up });
   g.touchCompany(c);
   g.notice(c.ownerId!, `${personInfo(c.id, p.id).name}想離職（${LEAVE.names[level]}）${level < 2 ? '，加薪可以留住他' : ''}`, 'down', { tab: 'company', firm: c.id });
