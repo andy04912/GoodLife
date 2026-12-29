@@ -8,13 +8,14 @@ import {
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
+import { addBuy, gainView } from './gains.ts';
 import { personInfo, skillSum, talentById, type Bonus } from '../shared/talents.ts';
 import { AID, openingCash, ARENA, BANK, BOOST_CAP, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
 import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
 import { BUST, GAMBLES, NEWCOMERS, TIERS, type Choice, type Tier } from './gambles.ts';
-import type { Buff, Effect, Factor, Harvest, Impact, MegaDone, MegaView, WaveView } from '../shared/api.ts';
+import type { Buff, Effect, Factor, GainView, Harvest, Impact, MegaDone, MegaView, WaveView } from '../shared/api.ts';
 import { megaStep, settleMega } from './mega.ts';
 import { WAVE, bullPerMs, waveStep, type Bull, type Shock } from './waves.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
@@ -153,7 +154,9 @@ export const userDefaults = () => ({
 
 export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
 
-export interface Holding { qty: number; cost: number }
+/** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
+export type Bought = [first: number, last: number] | null;
+export interface Holding { qty: number; cost: number; bought: Bought }
 export interface Order {
   id: number;
   userId: number;
@@ -186,6 +189,7 @@ export interface LedgerRow {
   price: number;
   cost?: number | null; // 賣出、收購、倒閉時，這些股份當初買進的成本；null 是舊紀錄推不出來
   quote?: number; // 賣出當下的股價；和 price 的差距就是大量交易費
+  bought?: Bought; // 賣出、收購、倒閉時，這些股份是什麼時候買的
 }
 /** 公司紀錄：公司現金的進出，以及發生在玩家身上的事。 */
 export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
@@ -531,7 +535,7 @@ export class Game {
     return n;
   }
   holding = (userId: number, companyId: number): Holding =>
-    this.holdings.get(userId)?.get(companyId) ?? { qty: 0, cost: 0 };
+    this.holdings.get(userId)?.get(companyId) ?? { qty: 0, cost: 0, bought: null };
   private userOrders = (userId: number) => [...this.orders.values()].filter((o) => o.userId === userId);
   lockedQty = (userId: number, companyId: number) =>
     this.userOrders(userId).reduce((s, o) => s + (o.companyId === companyId && o.side === 'sell' ? o.qty : 0), 0);
@@ -978,7 +982,7 @@ export class Game {
       if (!h) continue;
       this.setHolding(uid, c.id, 0, 0);
       this.user(uid).realized = round2(this.user(uid).realized - h.cost);
-      this.credit(uid, 0, 'bust', c, h.qty, 0, { cost: h.cost });
+      this.credit(uid, 0, 'bust', c, h.qty, 0, { cost: h.cost, bought: h.bought });
     }
     const listed = c.status === 'listed', beaten = c.wind;
     breakPacts(this, c);
@@ -1134,7 +1138,7 @@ export class Game {
       if (!h) continue;
       this.setHolding(uid, out.id, 0, 0);
       this.user(uid).realized = round2(this.user(uid).realized + h.qty * price - h.cost);
-      this.credit(uid, round2(h.qty * price), 'buyout', out, h.qty, price, { cost: h.cost });
+      this.credit(uid, round2(h.qty * price), 'buyout', out, h.qty, price, { cost: h.cost, bought: h.bought });
     }
     out.status = 'retired';
     this.live.m.delete(out.id);
@@ -1157,7 +1161,8 @@ export class Game {
     need(!banned(this, userId, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
     const qty = int(rawQty, '請輸入股數');
     const price = execPrice(this.price(c), side, qty, this.float(c), this.prior(userId, c.id, side));
-    const gross = round2(price * qty), fee = round2(gross * CFG.fee), realized = u.realized;
+    const gross = round2(price * qty), fee = round2(gross * CFG.fee);
+    let sale: GainView | undefined;
     if (side === 'buy') {
       const { available, cap } = this.buyLimit(userId, c);
       need(qty <= available, `市場上只剩 ${available.toLocaleString('zh-TW')} 股`);
@@ -1167,10 +1172,10 @@ export class Game {
     } else {
       const free = this.holding(userId, c.id).qty - this.lockedQty(userId, c.id);
       need(qty <= free, `可賣的只有 ${free.toLocaleString('zh-TW')} 股`);
-      this.fillSell(userId, c, qty, price, gross - fee);
+      sale = this.fillSell(userId, c, qty, price, gross - fee);
     }
     this.count(userId, 'trade');
-    return { side, qty, price, fee, profit: round2(u.realized - realized), total: round2(side === 'buy' ? gross + fee : gross - fee) };
+    return { side, qty, price, fee, sale, total: round2(side === 'buy' ? gross + fee : gross - fee) };
   }
 
   private fills = new Map<string, { t: number; qty: number }[]>(); // 最近一小時的成交，只用來算滑價
@@ -1186,16 +1191,17 @@ export class Game {
   private fillBuy(userId: number, c: Company, qty: number, price: number, total: number) {
     this.filled(userId, c.id, 'buy', qty);
     const h = this.holding(userId, c.id);
-    this.setHolding(userId, c.id, h.qty + qty, round2(h.cost + total));
+    this.setHolding(userId, c.id, h.qty + qty, round2(h.cost + total), addBuy(h, this.meta.now));
     this.credit(userId, -round2(total), 'buy', c, qty, price);
   }
-  private fillSell(userId: number, c: Company, qty: number, price: number, total: number) {
+  private fillSell(userId: number, c: Company, qty: number, price: number, total: number): GainView {
     this.filled(userId, c.id, 'sell', qty);
     const h = this.holding(userId, c.id), u = this.user(userId);
     const gain = round2(total - (h.cost * qty) / h.qty);
     u.realized = round2(u.realized + gain);
-    this.setHolding(userId, c.id, h.qty - qty, round2(h.cost * (1 - qty / h.qty)));
-    this.credit(userId, round2(total), 'sell', c, qty, price, { cost: round2(round2(total) - gain), quote: this.price(c) });
+    this.setHolding(userId, c.id, h.qty - qty, round2(h.cost * (1 - qty / h.qty)), h.bought);
+    this.credit(userId, round2(total), 'sell', c, qty, price, { cost: round2(round2(total) - gain), quote: this.price(c), bought: h.bought });
+    return gainView(this.dirty.ledger.at(-1)!, c.name);
   }
 
   placeOrder(userId: number, companyId: number, side: unknown, rawQty: unknown, rawLimit: unknown) {
@@ -1259,20 +1265,21 @@ export class Game {
         if (o.qty <= cap) this.fillBuy(o.userId, c, o.qty, price, gross + fee);
       } else if (price >= o.limit) {
         this.dropOrder(o);
-        this.fillSell(o.userId, c, o.qty, price, gross - fee);
+        const gain = Math.round(this.fillSell(o.userId, c, o.qty, price, gross - fee).gain!);
+        this.notice(o.userId, `「${c.name}」到價賣出 ${o.qty.toLocaleString('zh-TW')} 股，這筆${gain < 0 ? '賠' : '賺'} ${Math.abs(gain).toLocaleString('zh-TW')}`, gain < 0 ? 'down' : 'up', { tab: 'assets' });
       }
     }
   }
 
-  setHolding(userId: number, companyId: number, qty: number, cost: number) {
+  setHolding(userId: number, companyId: number, qty: number, cost: number, bought: Bought = null) {
     let m = this.holdings.get(userId);
     if (!m) this.holdings.set(userId, (m = new Map()));
-    if (qty > 0) m.set(companyId, { qty, cost });
+    if (qty > 0) m.set(companyId, { qty, cost, bought });
     else m.delete(companyId);
     this.dirty.holdings.add(`${userId}:${companyId}`);
   }
 
-  credit(userId: number, amount: number, kind: LedgerRow['kind'], c: Company | null, qty = 0, price = 0, extra: Pick<LedgerRow, 'cost' | 'quote'> = {}) {
+  credit(userId: number, amount: number, kind: LedgerRow['kind'], c: Company | null, qty = 0, price = 0, extra: Pick<LedgerRow, 'cost' | 'quote' | 'bought'> = {}) {
     const u = this.user(userId);
     u.cash = round2(u.cash + amount);
     if (kind === 'dividend') u.dividends = round2(u.dividends + amount);

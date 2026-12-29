@@ -1,12 +1,13 @@
 // 個股頁：走勢圖、買賣、股東。
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { Candle2, CompanyDetail } from '../../shared/api.ts';
+import type { Candle2, CompanyDetail, GainView } from '../../shared/api.ts';
 import { CFG, INDUSTRIES, execPrice, payoutOf, round2, slipFor, tradeBill } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Doomed } from './Doom.tsx';
 import { Flags } from './Power.tsx';
+import { GainFacts, gainTitle } from './Gains.tsx';
 import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
@@ -76,8 +77,9 @@ function Trade({ c, price, held, cost, locked, done }: { c: CompanyDetail; price
     if (byLimit) {
       if (await act('order', { ...body, limit: lim })) report(`掛單成功：${lim.toFixed(2)} ${buy ? '以下買進' : '以上賣出'}`);
     } else {
-      const r = await act<{ total: number; profit: number }>('trade', body);
-      if (r) { const { total, profit } = r.result; report(buy ? `買進 ${int(q)} 股，共付 ${int(total)}` : `賣出 ${int(q)} 股，這筆${profit >= 0 ? '賺' : '賠'} ${int(Math.abs(profit))}`, !buy && profit < 0); }
+      const r = await act<{ total: number; sale?: GainView }>('trade', body), sale = r?.result.sale;
+      if (sale) report(gainTitle(sale), sale.gain! < 0, { text: <GainFacts x={sale} /> });
+      else if (r) report(`買進 ${int(q)} 股，共付 ${int(r.result.total)}`);
     }
     setQty('');
     setBusy(false);
