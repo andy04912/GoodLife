@@ -2,7 +2,7 @@
 import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
-import { CFG, DAY, HOUR, WAGES, headcount, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring } from '../shared/economy.ts';
 import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
@@ -390,16 +390,31 @@ export function swap(g: Game, userId: number, id: unknown, toId: unknown, pay: u
   const out = mine(g, userId, id), c = g.ownStudio(userId), p = find(g, toId);
   need(out.at === c.id, '他不在這間公司上班');
   need(p.at !== c.id || p.owner !== userId, '他已經在這間公司上班了');
-  if (p.owner !== userId) {
-    const { u } = ready(g, userId, p), ask = askFor(g, u, p);
-    need(direct(g, userId, p), '他現在不能直接簽約');
-    need(typeof pay === 'number' && pay >= ask, `他的開價變成每小時 ${ask}，請再選一次`);
-    sign(g, userId, p.id, ask);
-  }
+  if (p.owner !== userId) signAsked(g, userId, p, pay);
   const old = p.at === c.id ? null : p.at; // 剛簽約的人如果先坐了空位，被換下來的人還是回家等
   Object.assign(p, { at: c.id, idle: 0 });
   Object.assign(out, { at: old, idle: old === null ? g.meta.now : 0 });
   sync(g, old); sync(g, c.id);
+}
+function signAsked(g: Game, userId: number, p: Pro, pay: unknown) {
+  const { u } = ready(g, userId, p), ask = askFor(g, u, p);
+  need(direct(g, userId, p), '他現在不能直接簽約');
+  need(typeof pay === 'number' && pay >= ask, `他的開價變成每小時 ${ask}，請再選一次`);
+  sign(g, userId, p.id, ask);
+}
+/** 一般員工的座位換成人才：付資遣費請他離職，人才坐他的位子。人才原本在自己別間公司的話，那邊會空出一個座位。
+ *  own：公司現金不夠時，用個人現金補。錢和人都先檢查過才動手，免得簽了約、位子卻沒空出來。 */
+export function swapStaff(g: Game, userId: number, personId: unknown, toId: unknown, pay: unknown, own: boolean) {
+  const c = g.ownStudio(userId), p = find(g, toId), cost = moveCost(c);
+  need(c.people.some((x) => x.id === personId), '找不到這名員工', 404);
+  need(p.at !== c.id || p.owner !== userId, '他已經在這間公司上班了');
+  if (own) g.lack(userId, cost); else need(c.treasury >= cost, '公司現金不夠');
+  if (p.owner !== userId) signAsked(g, userId, p, pay);
+  g.fire(userId, personId, own);
+  const old = p.at === c.id ? null : p.at;
+  Object.assign(p, { at: c.id, idle: 0 });
+  sync(g, old); sync(g, c.id);
+  return { cost };
 }
 export function raise(g: Game, userId: number, id: unknown, pay: unknown) {
   const p = mine(g, userId, id);

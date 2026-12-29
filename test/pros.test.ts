@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA } from '../shared/arena.ts';
 import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, signingOf, starOf, wantsOf } from '../shared/career.ts';
-import { DAY, HOUR, INDUSTRY_IDS, floorTimeMs, headcount, newStaffing, round2, seats, studioRate, talentValue, trainCost } from '../shared/economy.ts';
+import { DAY, HOUR, INDUSTRY_IDS, floorTimeMs, headcount, moveCost, newStaffing, round2, seats, studioRate, talentValue, trainCost } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { SKILL_CAP, TALENTS, basePay, skillSum, type Member } from '../shared/talents.ts';
 import { Game, GameError, makeRng, type User } from '../server/game.ts';
@@ -106,6 +106,22 @@ test('座位上的人才直接換人：在家等的補上、兩間公司互換�
   // 自己的兩間公司：互換座位，沒有人回家
   other.c.ownerId = u.id; his.owner = u.id; pros.syncAll(g); const at = c.id;
   g.at(at, () => pros.swap(g, u.id, m.id, his.id, undefined)); assert.deepEqual([team(), other.c.team.map((x) => x.pro), m.idle, his.idle], [[his.id], [m.id], 0, 0]);
+});
+
+test('一般員工的座位換成人才：付資遣費請他離職，人才坐他的位子；錢不夠或簽不成就什麼都不變', () => {
+  const g = world(), { u, c } = boss(g, '甲', 7), a = stage(g, 'cat', null, { owner: u.id, idle: g.meta.now }); while (headcount(c) < seats(c.floors)) { c.people.push({ id: c.nextPerson++, d: 'hr' }); g.recount(c); }
+  const used = headcount(c), cost = moveCost(c), out = c.people.at(-1)!, snap = () => [c.people.length, c.team.length, c.treasury, u.cash];
+  c.treasury = 1e6; const before = snap(); throws(() => pros.swapStaff(g, u.id, -1, a.id, undefined, false), /找不到這名員工/);
+  c.treasury = 0; u.cash = 0; throws(() => pros.swapStaff(g, u.id, out.id, a.id, undefined, false), /公司現金不夠/); throws(() => pros.swapStaff(g, u.id, out.id, a.id, undefined, true), /還是不夠/); assert.equal(a.at, null); assert.equal(c.people.length, before[0]);
+  c.treasury = 1e6; pros.swapStaff(g, u.id, out.id, a.id, undefined, false); assert.deepEqual([a.at, a.idle, headcount(c), c.people.includes(out), c.treasury], [c.id, 0, used, false, 1e6 - cost], '座位滿了也能換');
+  throws(() => pros.swapStaff(g, u.id, c.people[0]!.id, a.id, undefined, false), /已經在這間公司/);
+  // 還沒簽約的：錢先檢查，不會簽了約位子卻沒空出來；公司現金不夠用個人現金補
+  const n = stage(g, 'gossip', null), ask = pros.askFor(g, u, n), next = c.people.at(-1)!; c.treasury = 0;
+  throws(() => pros.swapStaff(g, u.id, next.id, n.id, ask, true), /還是不夠/); assert.equal(n.owner, null); u.cash = 1e6; throws(() => pros.swapStaff(g, u.id, next.id, n.id, ask * 0.9, true), /開價變成/); assert.deepEqual([n.owner, c.people.includes(next), u.cash], [null, true, 1e6]);
+  pros.swapStaff(g, u.id, next.id, n.id, ask, true); assert.deepEqual([n.owner, n.at, headcount(c), c.people.includes(next)], [u.id, c.id, used, false]); assert.ok(u.cash < 1e6);
+  // 從自己別間公司調來：那邊空出一個座位
+  const other = boss(g, '乙'), his = stage(g, 'engineer', other.c); throws(() => pros.swapStaff(g, u.id, c.people[0]!.id, his.id, 1e5, true), /不能直接簽約/); other.c.ownerId = u.id; his.owner = u.id; pros.syncAll(g); c.treasury = 1e6;
+  g.at(c.id, () => pros.swapStaff(g, u.id, c.people[0]!.id, his.id, undefined, false)); assert.deepEqual([his.at, other.c.team.length, headcount(c)], [c.id, 0, used]);
 });
 
 test('挖角：條件比現在好才會走，原老闆可以加薪留人，也可以自動留人', () => {

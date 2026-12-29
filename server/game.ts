@@ -693,11 +693,16 @@ export class Game {
 
   /** 公司現金不夠時，用老闆的個人現金補上差額。要先確認其他條件都符合才呼叫，免得錢投了事情卻沒做成。 */
   cover(userId: number, cost: number) {
+    const amount = this.lack(userId, cost);
+    if (amount > 0) this.inject(userId, amount);
+  }
+  /** 要用個人現金補多少；補了還是不夠就擋下來。只檢查，不動錢。 */
+  lack(userId: number, cost: number) {
     const c = this.ownStudio(userId), gap = Math.ceil(cost - c.treasury);
-    if (gap <= 0) return;
+    if (gap <= 0) return 0;
     const amount = c.status === 'listed' ? Math.max(gap, Math.ceil(Math.max(this.price(c), this.average(c)))) : gap; // 上市公司至少要買一股
     need(this.user(userId).cash >= amount, '公司現金加上你的現金還是不夠');
-    this.inject(userId, amount);
+    return amount;
   }
   private spend(c: Company, cost: number, what: string) {
     need(c.treasury >= cost, '公司現金不夠');
