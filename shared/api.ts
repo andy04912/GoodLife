@@ -157,6 +157,7 @@ export interface StudioView extends Staffing {
 }
 export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
 export interface MeView {
+  director?: { until: number; claimedDay?: number };
   id: number;
   name: string;
   cash: number;

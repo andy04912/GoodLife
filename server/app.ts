@@ -1,3 +1,4 @@
+import { stagePayments } from './stage-payments.ts';
 // HTTP API、登入與每秒推播。
 import { handle, troubleView } from './troubles.ts';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -59,6 +60,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const push = createPush(store.db, opts.origin, opts.post), pushMega = push.watch(game);
 
   game.onEvent = (e) => broadcast('news', e);
+  const connected = new Set<number>();
+  game.isConnected = id => connected.has(id);
   game.onGoal = (id, name, reward) => { for (const [res, uid] of streams) if (uid === id) send(res, 'goal', { name, reward }); };
   game.onUserChange = (id) => void changed.add(id);
   game.onNotice = (row) => { for (const [res, uid] of streams) if (uid === row.userId) send(res, 'notice', { text: row.text, tone: row.tone, go: row.go }); };
@@ -131,6 +134,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       studios: game.studiosOf(userId).map(studioView),
       safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, dog: u.dog, favor: u.favor, group: u.group, slotFee: slotFee(game, u),
       guard: u.guard, mates: prosOf(game, userId).map((p) => proView(game, u, p)), bids: game.meta.pros.filter((p) => p.eye?.user === userId || p.contest?.offers.some((o) => o.user === userId)).map((p) => proView(game, u, p)),
+      director: u.member ? { until: u.member.until + (u.member.queuedGold ? 30 * DAY : 0), claimedDay:u.memberClaim } : undefined,
       players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
       orders: [...game.orders.values()].filter((o) => o.userId === userId),
@@ -372,6 +376,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return { result: result ?? null, me: meView(userId) };
   };
 
+  const stage = stagePayments(store, !!opts.production, game, act);
   const actions: Record<string, (uid: number, b: any) => unknown> = {
     'studio/found': (u, b) => void game.found(u, b.name, b.industry, b.motto ?? '', b.logo),
     'studio/rally': (u, b) => rally(game, u, b.own === true),
@@ -467,6 +472,13 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         return {};
       }
       if (path === 'user/rename') return rename(uid, b.name);
+      if (path === 'ecpay/checkout') {
+        guard('checkout:' + uid);
+        fail('checkout:' + uid);
+        return stage.checkout(uid,b);
+      }
+      if (path === 'ecpay/claim') return stage.claim(uid);
+      if (stage.enabled && path === 'shop/pass') throw new GameError('請改用董事會員');
       if (path === 'shop/redeem') return redeem(uid, b.code);
       if (Object.hasOwn(actions, path)) return act(uid, () => game.at(b.at, () => actions[path]!(uid, b))); // at：對哪一間公司做
       throw new GameError('沒有這個功能', 404);
@@ -475,6 +487,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const uid = await currentUser(req);
     const id = Number(query.get('id'));
     switch (path) {
+      case 'ecpay/history': return stage.overview(uid);
       case 'me': return meView(uid);
       case 'away': return away(uid);
       case 'today': { const u = game.user(uid); return { from: u.dayWorth, to: game.networth(uid), why: await why(u, u.day, 'day') }; }
@@ -506,7 +519,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     res.write('retry: 2000\n\n');
     if (game.meta.now - game.user(uid).seen.t >= 10 * MINUTE) unread.set(uid, Date.now() + 15_000);
     streams.set(res, uid);
-    res.on('close', () => streams.delete(res));
+    connected.add(uid);
+    res.on('close', () => {
+      streams.delete(res);
+      if (![...streams.values()].includes(uid)) connected.delete(uid);
+    });
   }
 
   async function serveStatic(res: ServerResponse, path: string) {
@@ -536,6 +553,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       if (opts.production && opts.origin && String(req.headers['cf-visitor'] ?? '').includes('"http"')) {
         res.writeHead(301, { Location: opts.origin + url.pathname });
         return void res.end();
+      }
+      if (url.pathname === '/api/ecpay/notify' && req.method === 'POST') {
+        await stage.notify(req);
+        res.writeHead(200, { 'Content-Type':'text/plain' });
+        return void res.end('1|OK');
       }
       if (url.pathname === '/api/stream' && req.method === 'GET') return await stream(req, res);
       if (url.pathname.startsWith('/api/')) {

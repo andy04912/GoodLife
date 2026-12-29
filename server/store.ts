@@ -25,6 +25,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS logs (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, data jsonb NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS logs_user ON logs (user_id, id DESC)`,
   `CREATE TABLE IF NOT EXISTS gem_ledger (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), t bigint NOT NULL, amount integer NOT NULL, why text NOT NULL)`,
+  `ALTER TABLE gem_ledger ADD COLUMN IF NOT EXISTS paid_delta integer NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS sandbox_orders (
+    id text PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id), sku text NOT NULL,
+    name text NOT NULL, price integer NOT NULL CHECK (price > 0), gems integer NOT NULL,
+    created bigint NOT NULL, trade text UNIQUE, paid_at bigint)`,
+  `CREATE INDEX IF NOT EXISTS sandbox_owner ON sandbox_orders(user_id, created DESC)`,
   `CREATE TABLE IF NOT EXISTS codes (code_hash text PRIMARY KEY, gems integer NOT NULL, note text NOT NULL DEFAULT '', created_at bigint NOT NULL, used_by integer REFERENCES users(id), used_at bigint)`,
   `CREATE TABLE IF NOT EXISTS push (endpoint text PRIMARY KEY, user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE, p256dh text NOT NULL, auth text NOT NULL, note boolean NOT NULL, t bigint NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL)`,
@@ -132,7 +138,7 @@ export class Store {
     if (d.events.length) add(`INSERT INTO events (id, t, data) SELECT (x->>'id')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) x`, json(d.events));
     if (d.ledger.length) add(`INSERT INTO ledger (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.ledger));
     if (d.logs.length) add(`INSERT INTO logs (user_id, t, data) SELECT (x->>'userId')::int, (x->>'t')::bigint, x FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a(x, n) ORDER BY n`, json(d.logs));
-    for (const x of d.gems) add('INSERT INTO gem_ledger (user_id, t, amount, why) VALUES ($1,$2,$3,$4)', x.userId, x.t, x.amount, x.why);
+    for (const x of d.gems) add('INSERT INTO gem_ledger (user_id, t, amount, why, paid_delta) VALUES ($1,$2,$3,$4,$5)', x.userId, x.t, x.amount, x.why, x.paid ?? 0);
     for (const w of d.weeks) add('INSERT INTO weeks (week, rank, user_id, name, growth, networth) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', w.week, w.rank, w.userId, w.name, w.growth, w.networth);
     if (d.worths.length) add(`INSERT INTO worth (user_id, t, cash, stocks, company) SELECT (x->>'userId')::int, (x->>'t')::bigint, (x->>'cash')::float8, (x->>'stocks')::float8, (x->>'company')::float8 FROM jsonb_array_elements($1::jsonb) x ON CONFLICT DO NOTHING`, json(d.worths));
     const candles = withLive ? [...d.candles, ...game.live.m.values(), ...game.live.h.values()] : d.candles;

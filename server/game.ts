@@ -1,3 +1,4 @@
+import { active, splitSpend, tiers, type Membership } from '../shared/commerce.ts';
 // 遊戲核心：全部狀態放在記憶體，同步計算；變動記在 dirty，由 store.ts 依序寫進資料庫。
 // 每個動作先檢查完所有條件才開始改狀態，所以丟出錯誤時狀態一定沒變。
 import {
@@ -35,6 +36,10 @@ const MEME_SHARE = 0.42, SWAY = [0.35, 0.45] as const; // 新聞對景氣的推�
 const MEME_BIAS = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, MEMES.reduce((n, m) => n + (m.hit[i] ?? 0), 0) / MEMES.length])) as Record<IndustryId, number>;
 
 export interface User {
+  paidGems?: number;
+  member?: Membership;
+  memberClaim?: number;
+  founder?: boolean;
   id: number;
   name: string;
   cash: number;
@@ -293,11 +298,12 @@ export const newDirty = () => ({
   weeks: [] as WeekRow[],
   worths: [] as WorthRow[],
   logs: [] as LogRow[],
-  gems: [] as { userId: number; t: number; amount: number; why: string }[],
+  gems: [] as { userId: number; t: number; amount: number; paid?: number; why: string }[],
 });
 export type Dirty = ReturnType<typeof newDirty>;
 
 export class Game {
+  isConnected: (id: number) => boolean = () => false;
   users = new Map<number, User>();
   companies = new Map<number, Company>();
   holdings = new Map<number, Map<number, Holding>>();
@@ -474,9 +480,12 @@ export class Game {
     this.dirty.users.add(u.id);
   }
   /** 鑽石進出都記在帳本，跟餘額在同一筆交易寫入。 */
-  addGems(u: User, amount: number, why: string) {
+  addGems(u: User, amount: number, why: string, purchased = 0) {
+    const paid = amount < 0 ? -splitSpend(u.gems, u.paidGems ?? 0, -amount) : purchased;
+    need(Number.isSafeInteger(amount) && u.gems + amount >= 0 && purchased >= 0 && purchased <= Math.max(amount, 0), '鑽石數量無效');
+    if (paid) u.paidGems = (u.paidGems ?? 0) + paid;
     u.gems += amount;
-    this.dirty.gems.push({ userId: u.id, t: this.meta.now, amount, why });
+    this.dirty.gems.push({ userId: u.id, t: this.meta.now, amount, paid, why });
     this.dirty.users.add(u.id);
   }
   /** 公司現金進出，順便記錄。count：flow＝算進收入或支出；back＝退回先前的支出；none＝借還款這類不算收支的錢。 */
@@ -1371,8 +1380,10 @@ export class Game {
           this.at(c.id, () => this.collect(c.ownerId!, true)); c.ema = c.ema * emaKeep + this.steady(c) * (1 - emaKeep); c.works *= emaKeep; }
         else {
         const h = Math.max(0, Math.min(now, full) - prev) / HOUR, wages = rate > 0 ? payroll(c) : revenue(c, this.cycle(c.industry) * this.boost(c)) * this.morale(c); // 賺不夠發薪水時，營收全部拿去發薪水
-        c.pending += rate * h;
-        c.tally.income += (rate + wages) * h;
+        const member = c.ownerId == null ? undefined : active(this.users.get(c.ownerId)?.member, now);
+        const bonus = member && !this.isConnected(c.ownerId!) ? Math.max(0, rate) * h * tiers[member.tier].bonus / 100 : 0;
+        c.pending += rate * h + bonus;
+        c.tally.income += (rate + wages) * h + bonus;
         c.tally.spent += wages * h;
         c.works *= emaKeep;
         c.ema = c.ema * emaKeep + this.steady(c) * (now > full ? CFG.idleRate : 1) * (1 - emaKeep);

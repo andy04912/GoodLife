@@ -1,3 +1,4 @@
+import { dayIndex as directorDay } from '../../shared/economy.ts';
 import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { NewsView } from '../../shared/api.ts';
 import { groupTitle } from '../../shared/arena.ts';
@@ -35,6 +36,7 @@ const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['ma
 
 function Hud() {
   const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), bull = useStore((s) => s.bull), note = useStore((s) => s.note);
+  const claimReady = me.director && me.director.until > now && me.director.claimedDay !== directorDay(now);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
   const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone ?? s.wave));
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
@@ -42,7 +44,7 @@ function Hud() {
   useFit(box, bar);
   return (
     <header className="hud" ref={box}>
-      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><GearButton /></div>
+      <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className={claimReady ? 'gembtn c-wallet--ready' : 'gembtn'} title={claimReady ? '今日董事獎勵可領取' : '鑽石商店'} onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽${claimReady ? '，今日董事獎勵可領取' : ''}`}><Gem n={me.gems} /></button><GearButton /></div>
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
         <span className="top"><small>總資產</small><em className="more2">看明細</em></span>
         <strong><Rolling value={total} /></strong>
