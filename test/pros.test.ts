@@ -132,6 +132,18 @@ test('挑撥：忠誠度掉到夠低，合約就綁不住；一天最多兩次�
   assert.equal(pros.statusOf(g, p), 'open'); pros.offer(g, b.u.id, p.id, 200); p.contest = null; p.stirs = []; b.u.purse = 0; throws(() => pros.stir(g, b.u.id, p.id), /出手預算/);
 });
 
+test('自己已經有同一位：不能請第二位，但可以直接挑撥；不能挑撥時寫出原因', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'million', a.c, { loy: 70 }), see = () => pros.proView(g, b.u, p);
+  assert.ok(!see().twin); g.meta.pros.push({ ...structuredClone(p), id: 9999, owner: b.u.id, at: b.c.id });
+  assert.ok(see().twin && see().why === null); throws(() => pros.offer(g, b.u.id, p.id, 500), /已經有一位/); throws(() => pros.buyout(g, b.u.id, p.id), /已經有一位/);
+  const hit = see().stirHit!.trust, trust = a.c.trust, r = rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.ok(hit > 0); assert.equal(trust - a.c.trust, hit, '畫面寫的和實際掉的一樣'); assert.match(r.effects[0]!.text, /市場信心剩/); assert.equal(p.owner, a.u.id);
+  p.loy = 20; assert.equal(pros.statusOf(g, p), 'open'); assert.equal(see().why, null, '想跳槽時一樣能挑撥'); rig(g, [0.9, 0.99], () => pros.stir(g, b.u.id, p.id)); assert.match(see().why!, /明天再來/); p.stirs = [];
+  b.u.cash = 1e7; g.found(b.u.id, '乙分店', 'tech'); assert.equal(g.studiosOf(b.u.id).length, 2); assert.equal(see().why, null, '有兩間公司也一樣');
+  p.lock = true; assert.match(see().why!, /鎖定/); p.lock = false; p.since = g.meta.now; assert.match(see().why!, /剛到職/); p.since = 0;
+  const at = b.c.listedAt; b.c.listedAt = g.meta.now; assert.match(see().why!, /才能出手/); throws(() => pros.stir(g, b.u.id, p.id), /才能出手/); b.c.listedAt = at;
+  p.at = null; assert.match(see().why!, /沒有在上班/); p.owner = null; p.at = g.active().find((c) => c.kind === 'npc')!.id; assert.match(see().why!, /已經有一位/);
+});
+
 test('離職：太累或薪水低會提；慰留、預約、沒人要就休息一天', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.guard = false; const p = stage(g, 'million', a.c, { pay: 0.5, loy: 12, term: 0 });
   for (let i = 0; i < 90 && !p.quit; i++) g.advance(g.meta.now + HOUR); assert.ok(p.quit > 0.5); assert.equal(pros.statusOf(g, p), 'quit'); assert.match(notes(g, a.u), /想離職/); p.level = 0; // 程度是抽的；心意已決留不住的情況在下一個測試

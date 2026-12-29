@@ -17,13 +17,17 @@ export function comboFor(g: Game, c: Company, by: number): Combo {
   const { now } = g.meta, sum = (list: Foe[]) => list.reduce((n, f) => n + f.n, 0), today = c.foes.filter((f) => now - f.t < DAY);
   return { used: [...new Set(c.foes.filter((f) => f.by === by && now - f.t < DOOM.comboMs).map((f) => f.way))], mine: sum(today.filter((f) => f.by === by)), all: sum(today) };
 }
+/** 這一招現在實際會打掉多少：已經算進搭配加成、每天的上限和剩下的信心。 */
+function blast(g: Game, c: Company, by: number, points: number, way: Way) {
+  const blow = blowOf(comboFor(g, c, by), way, points), n = c.wind ? blow : Math.min(blow, c.trust);
+  return { n, owe: c.wind ? Math.round((c.wind.base * n) / 100) : 0 };
+}
 /** 攻擊成功：上市公司掉信心；已經下市的公司，股東催得更急，要還的錢變多。回傳寫給出手的人看的結果。 */
 export function hurt(g: Game, c: Company, by: number, points: number, way: Way) {
   if (c.kind !== 'studio' || !c.ownerId || c.ownerId === by || !isTarget(c)) return [];
-  const blow = blowOf(comboFor(g, c, by), way, points), n = c.wind ? blow : Math.min(blow, c.trust);
+  const { n, owe: more } = blast(g, c, by, points, way);
   c.foes.push({ by, t: g.meta.now, n, way });
   if (c.wind) {
-    const more = Math.round((c.wind.base * n) / 100);
     c.wind.owe += more;
     g.notice(c.ownerId, `有人繼續打「${c.name}」，股東催得更急，要還的錢多了 ${money(more)}`, 'down', { tab: 'company', firm: c.id });
     g.touchCompany(c);
@@ -40,8 +44,16 @@ export function hurt(g: Game, c: Company, by: number, points: number, way: Way) 
 }
 /** 人才被挖走或被挑撥，市場信心也會掉；保護期內，或還不能出手的人做的不算。 */
 export function poached(g: Game, c: Company, by: number, points: number = DOOM.poach, way: Way = 'poach') {
-  try { g.needFight(g.user(by), c); } catch (e) { if (e instanceof GameError) return; throw e; }
-  hurt(g, c, by, points, way);
+  return canHit(g, c, by) ? hurt(g, c, by, points, way) : [];
+}
+function canHit(g: Game, c: Company, by: number) {
+  try { g.needFight(g.user(by), c); return true; } catch (e) { if (e instanceof GameError) return false; throw e; }
+}
+/** 出手前先給玩家看：挑撥會讓這家公司掉多少市場信心，或多還多少錢；影響不到時回傳 null。 */
+export function stirHit(g: Game, c: Company, by: number) {
+  if (c.kind !== 'studio' || !c.ownerId || c.ownerId === by || !canHit(g, c, by)) return null;
+  const { n, owe } = blast(g, c, by, DOOM.stir, 'stir');
+  return c.wind ? { trust: 0, owe } : { trust: Math.round(n * 10) / 10, owe: 0 };
 }
 /** 信心回升；回到安全線以上，警告就解除。 */
 export function restore(g: Game, c: Company, points: number) {

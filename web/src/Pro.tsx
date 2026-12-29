@@ -109,7 +109,7 @@ function Other({ p, close }: { p: ProView; close: () => void }) {
   return (
     <div className="prox">
       <Head p={p} close={close} />
-      <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
+      <Facts p={p} c={p.twin ? null : s} pay={p.twin ? p.pay : p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.twin ? '薪水／時' : p.direct ? '他要／時' : '行情／時'} />
       <Facts2 rows={[['專屬技能', skillText({ id: p.talent, star: p.star })], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
       <div className="does"><Moves p={p} /></div>
     </div>
