@@ -98,7 +98,7 @@ export function SellCard({ s }: { s: StudioView }) {
   return (
     <section className="card"><header><b>賣公司</b><small>估價 {int(s.sale.price)}</small></header>
       {wait > 0 ? <p className="hint">{span(wait)}後才能賣。</p> : <>{s.sale.on ? <p className="hint">掛牌中，任何人都能買下你的全部股份。</p> : <Facts2 rows={[['賣給玩家', `估價的 ${(1 - DEAL.tax) * 100}%，等人買`], ['賣給創投', `估價的 ${DEAL.fund * 100}%，馬上成交`]]} />}
-        <div className="pair even"><button className={s.sale.on ? 'cta ghost' : 'cta'} onClick={() => void list()}>{s.sale.on ? '取消掛牌' : '掛牌出售'}</button><button className="cta ghost" onClick={() => void fund()}>賣給創投<small>{int(s.sale.price * DEAL.fund)}</small></button></div></>}
+        <div className="pair even"><button className={s.sale.on ? 'cta ghost' : 'cta'} onClick={() => void list()}>{s.sale.on ? '取消掛牌' : '掛牌出售'}<small>{int(s.sale.price * (1 - DEAL.tax))}</small></button><button className="cta ghost" onClick={() => void fund()}>賣給創投<small>{int(s.sale.price * DEAL.fund)}</small></button></div></>}
     </section>
   );
 }
