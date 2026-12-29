@@ -28,8 +28,8 @@ test('人才池：傳說各一位、史詩看玩家人數、隨時有稀有人�
   const g = world(3); for (let i = 0; i < 5; i++) g.addUser(`玩家${i}`); g.advance(g.meta.now + 60_000);
   for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 3, t.name);
   const hunting = () => g.meta.pros.filter((p) => TALENTS.find((t) => t.id === p.talent)!.rarity === 'R' && pros.statusOf(g, p) === 'hunt').length;
-  assert.ok(hunting() >= 7); assert.ok(g.meta.pros.filter((p) => p.at !== null).length > 10, '開城時很多人已經有工作');
-  g.advance(g.meta.now + 10 * DAY, 30 * 60_000); assert.ok(hunting() >= 7); assert.ok(g.meta.pros.length < 90, `${g.meta.pros.length}`);
+  assert.ok(hunting() >= 10); assert.ok(g.meta.pros.filter((p) => p.at !== null).length > 10, '開城時很多人已經有工作');
+  g.advance(g.meta.now + 10 * DAY, 30 * 60_000); assert.ok(hunting() >= 10); assert.ok(g.meta.pros.length < 90, `${g.meta.pros.length}`);
 });
 
 test('放著不管，人才池自己會動：電腦公司會搶人，也有人想跳槽或離職', () => {

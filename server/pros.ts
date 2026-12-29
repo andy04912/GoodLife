@@ -539,7 +539,7 @@ export function fillPool(g: Game, first = false) {
   const hunting = pros.filter((p) => rarityOf(p) === 'R' && statusOf(g, p) === 'hunt'), dept = (p: Pro) => talentById.get(p.talent)!.dept, add = (d?: string) => { const same = TALENTS.filter((t) => t.rarity === 'R' && (!d || t.dept === d) && !hunting.some((p) => p.talent === t.id)); if (same.length) hunting.push(spawn(g, g.pick(same).id, { xp: xp() * (rng.uniform() < 0.5 ? 1 : 0) })); };
   while (hunting.filter((p) => dept(p) === 'sales').length < 2) add('sales');
   while (hunting.filter((p) => dept(p) === 'rd').length < 1) add('rd');
-  while (hunting.length < 7) add();
+  while (hunting.length < CAREER.hunting) add();
 }
 /** 離開城市：找工作太久、又不缺人的稀有人才。 */
 function thin(g: Game) {
