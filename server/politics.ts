@@ -129,7 +129,7 @@ export const newGov = (t: number): Gov => ({ ruling: 'chill', term: nextElection
 const giftOf = (g: Game, id: number) => (g.meta.gov.gifts[id] ??= { chill: 0, grind: 0, early: { chill: 0, grind: 0 } });
 /** 躺著賺黨目前的民調。 */
 export const poll = (g: Game) => {
-  const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + 20_000); }, 0);
+  const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + GOV.swayHalf); }, 0);
   return Math.min(0.9, Math.max(0.1, 0.5 + lean));
 };
 /** 這週還能捐多少；現金夠不夠付款時才看。 */
@@ -156,7 +156,7 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   return { gain: round2(gain) };
 }
 function elect(g: Game) {
-  const { gov } = g.meta, share = Math.min(0.95, Math.max(0.05, poll(g) + (g.rng.uniform() - 0.5) * 0.2)), winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
+  const { gov } = g.meta, share = Math.min(0.95, Math.max(0.05, poll(g) + (g.rng.uniform() - 0.5) * 2 * GOV.swing)), winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
   for (const u of g.users.values()) if (u.favor) { u.favor = round2(u.favor * GOV.keep); g.dirty.users.add(u.id); }
   if (flip) for (const [id, x] of Object.entries(gov.gifts)) if (x[winner] > 0) {
     const u = g.user(Number(id)), worth = g.networth(u.id), early = favorOf(x.early[winner], worth), gain = round2(early * GOV.underdogWin + favorOf(x[winner], worth) - early);
@@ -169,7 +169,7 @@ function elect(g: Game) {
   gov.ruling = winner;
   gov.gifts = {};
   gov.term = nextElection(g.meta.now + HOUR);
-  g.event('gov', 'up', `${PARTIES[winner].name}以 ${pct}% ${flip ? '拿下政權' : '繼續執政'}：${PARTIES[winner].perks.join('、')}`);
+  g.event('gov', 'up', `${PARTIES[winner].name}以 ${pct}% ${flip ? '拿下政權' : '繼續執政'}：${PARTIES[winner].perks.map((x) => x.join(' ')).join('、')}`);
   for (const id of g.users.keys()) g.onUserChange(id);
 }
 /** 花掉人情；黑馬少花一點。 */

@@ -116,7 +116,7 @@ dialog .bidrank{gap:0!important}dialog .bidrank li{min-height:28px!important;pad
 .app .coach{transform:none!important;left:22px!important;right:auto!important;top:auto!important;bottom:44px!important;width:330px!important}
 /* 能按但沒有方括號的，也要看得出來 */
 .app :is(.move b,.chips button span,.combo button,.quick button,.purse .more2,.whybtn,.hirebig b,.firms .add,.firms .add *,.betatip em,.card.mine em,.more3,.sidehead b,.todos li b,.stocks b,.moves b){color:var(--go)!important}
-.app .hud :is(.gembtn,.gembtn *,.helpbtn){color:var(--go)!important}
+.app .hud :is(.gembtn,.gembtn *,.helpbtn),.app .info2{color:var(--go)!important}
 .app .chips button small{color:var(--mute)!important}
 .app .firms [aria-pressed=true]>span{text-decoration:underline;text-underline-offset:4px}
 .plot .area{fill:none!important}.plot .grid{stroke:var(--line)}.plot :is(.cross,.avg path){stroke:var(--mute)}.plot .avg text{fill:var(--text)}.plot .nowdot{stroke:var(--night)}.app .tipbox{background:var(--night)!important;border-color:var(--edge)}
@@ -127,7 +127,7 @@ input::placeholder{color:var(--mute)!important}
 .app .pickbtn::after{content:'▾';width:auto;height:auto;margin:0 0 0 auto;border:0;transform:none;color:var(--mute)}.app .pickbtn b{font-size:15px!important}.app .pickbtn span{color:var(--mute)!important}
 .app .picklist{padding:4px;border:1px solid var(--edge);border-radius:8px!important;background:var(--night)!important;box-shadow:0 8px 24px var(--shadow)!important}.app .picklist [role=option]{min-height:30px;padding:0 12px 0 8px;font-size:14.5px;font-weight:400;cursor:default}.app .picklist [role=option]::before{content:'';width:16px;height:auto;margin:0;border:0;transform:none}.app .picklist [aria-selected=true]::before{content:'✓'}.app .picklist .on{background:var(--soft)!important}
 /* 對齊：格子的底色拿掉以後，內縮也要拿掉，每一行才會從同一條線開始、在同一條線結束 */
-.app :is(.kv>div,.tiles div,.vitals button,.factors section,.warchest,.lord,.battle,.tip,.safety,.till,.hirebig,.ranks li,.goals li,.parthead,.poll button,.perks i,.move,.hirebig,.chips button,.fund,.grid2 .go),dialog :is(.kv>div,.effects li,.tiles div,.profacts>*,.proskill,.loyal,.prolines li,.fate,.why section,.bill,.whois,.wants li,.bidrank li){padding-left:0!important;padding-right:0!important}
+.app :is(.kv>div,.tiles div,.vitals button,.factors section,.warchest,.lord,.battle,.tip,.safety,.till,.hirebig,.ranks li,.goals li,.parthead,.poll button,.move,.hirebig,.chips button,.fund,.grid2 .go),dialog :is(.kv>div,.effects li,.tiles div,.profacts>*,.proskill,.loyal,.prolines li,.fate,.why section,.bill,.whois,.wants li,.bidrank li){padding-left:0!important;padding-right:0!important}
 .app .tablecard{padding-inline:0!important}.app .tablecard>:is(header,.hint){margin-inline:0!important}.app .grid2 :is(th.wide,td.wide,th.wide button){padding-left:0!important}
 .app :is(.stocks li>button,.holds>li>button,.info,.logs li>*,.feed li>*){padding-left:0!important}.app .rows>li{padding-left:0!important}.app .logs>li:not(:has(>button)){padding-right:28px!important}.app .feed li>div{padding-right:28px!important}
 .app .todos li>button>span:not(.face1,.mark2){display:flex!important;align-items:baseline}.app .todos button small{line-height:inherit!important}
@@ -141,6 +141,8 @@ input::placeholder{color:var(--mute)!important}
 .app .cta.two{display:grid!important;grid-template-columns:8px 5em 5em 6em auto;justify-items:end;align-items:baseline}.app .cta.two>*{margin-left:0!important}.app .cta.two::after{justify-self:start}.app .cta.two>small:first-child{justify-self:start}.app .rescue .cta.two{grid-template-columns:8px 5em 4em 6em auto}
 .opt::before{flex:none;width:26px}.app .posts button>span:nth-child(2) b::before{display:inline-block;width:26px}
 .app .hirebig>i{width:auto!important}
+/* 政府區兩黨的好處：沒有底色時，中間要隔開才分得出左右 */
+.app .poll{column-gap:40px!important}.app .poll .perk{border-top-color:var(--line)!important}
 /* 視窗很窄（貼半邊螢幕）：摘要移到上面，頁籤留在面板頂端 */
 @media (max-width:960px){
   .app .hud{left:16px!important;right:16px!important;top:86px!important;width:auto!important;display:block!important}.app .hud .purse{display:flex!important;gap:4px 18px!important;flex-wrap:wrap;align-items:baseline;border:0!important;padding:0 0 4px!important}.purse::after{display:none!important}.hud .strip .gembtn{margin:0!important}.hud .strip .helpbtn{position:static!important}
