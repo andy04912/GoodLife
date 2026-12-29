@@ -23,7 +23,7 @@ export const gainTitle = (x: GainView) => `${KIND[x.kind]}　${x.company}`;
 export function GainFacts({ x }: { x: GainView }) {
   const sold = x.kind === 'sell', out = sold ? '賣出' : x.kind === 'bust' ? '倒閉' : '收購', bill = tradeBill(x.quote ?? x.price, x.price, 'sell', x.qty), n = net(x); // 和下單前的明細同一套算法
   const [first, last] = x.bought ? x.bought.map(at) : [], many = first !== last;
-  return <>
+  return <div className="gainfacts">
     <Facts2 rows={[
       ['買入價格', x.cost === null ? '沒有紀錄' : (x.cost / x.qty).toFixed(2)],
       [`${out}價格`, x.kind !== 'bust' && (x.quote ?? x.price).toFixed(2)],
@@ -33,14 +33,14 @@ export function GainFacts({ x }: { x: GainView }) {
       ['股數', `${int(x.qty)} 股`],
       ['已實現損益', x.cost === null ? '沒有紀錄' : `${sign(n)}${cash(n)}${x.cost > 0 ? ` (${rate(n, x.cost)})` : ''}`],
     ]} />
-    <div className="gainsum"><Facts2 rows={[
+    <Facts2 rows={[
       ['股票金額', sold && int(bill.stock)],
       ['手續費', sold && bill.fee > 0 && `−${int(bill.fee)}`],
       ['大量交易費', sold && bill.big > 0 && `−${int(bill.big)}`],
       ['實收', cash(x.amount)],
       ['買入成本', x.cost !== null && cash(x.cost)],
-    ]} /></div>
-  </>;
+    ]} />
+  </div>;
 }
 const open = (x: GainView) => void openModal({
   title: gainTitle(x),
