@@ -6,7 +6,6 @@ import { BONUS, CAREER, NEEDS } from '../../shared/career.ts';
 import { SKILL_CAP } from '../../shared/talents.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
 import { MEGA, CFG } from '../../shared/economy.ts';
-import { canNote, setNote } from './skin.ts';
 import { openBeta } from './Beta.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
@@ -99,7 +98,7 @@ export function Coach() {
   if (paused) return <button className="coachpill" onClick={() => setPaused(false)}>繼續教學 {at + 1}／{GUIDE.length}</button>;
   const quit = async () => {
     if (replay !== null) return set({ replay: null });
-    if (await ask({ title: '結束新手教學？', text: '之後隨時可以按左上角的「？」重看。', yes: '結束教學', no: '繼續學', lines: [{ text: `沒做完就拿不到 ${GUIDE_REWARD} 鑽`, tone: 'down' }] })) await act('guide/end');
+    if (await ask({ title: '結束新手教學？', text: '之後可以在「設定」的「玩法說明」重看。', yes: '結束教學', no: '繼續學', lines: [{ text: `沒做完就拿不到 ${GUIDE_REWARD} 鑽`, tone: 'down' }] })) await act('guide/end');
   };
   return (
     <>
@@ -136,7 +135,7 @@ const TOPICS: [string, ReactNode][] = [
   ['手勢', <Facts2 rows={[['左右滑', '切換分頁'], ['股票頁往右滑', '返回'], ['面板上緣往上拉', '展開'], ['面板上緣往下拉', '收起'], ['視窗往下拉', '關掉']]} />],
   ['收成和離線', <Facts2 rows={[['按「收成」', '錢才入帳'], ['公司', '拿七成'], ['老闆和股東', '分三成'], ['離線', '也會累積，滿了就停']]} />],
   ['股票怎麼挑', <><Facts2 rows={[['餐飲、能源', '股價變動小，配得多'], ['生技、娛樂', '股價變動大，配得少'], ['其他產業', '在中間']]} /><Points list={['想放著領：挑配得多的', '想賺價差：低買高賣', '生技、娛樂比較容易倒閉', '股市頁按「分紅多」，從配最多的排起']} /></>],
-  ['大事件', <><Facts2 rows={[['多久一次', '兩三個小時，時間不固定'], ['預告', `揭曉前 ${MEGA.leadMs / 60_000} 分鐘`], ['很有機率', '照預告走'], ['些微機率', `反過來，幅度 ${MEGA.flip} 倍`]]} /><Points list={['要不要賭一把，由你決定', '到「紀錄」頁最下面，可以打開通知']} /></>],
+  ['大事件', <><Facts2 rows={[['多久一次', '兩三個小時，時間不固定'], ['預告', `揭曉前 ${MEGA.leadMs / 60_000} 分鐘`], ['很有機率', '照預告走'], ['些微機率', `反過來，幅度 ${MEGA.flip} 倍`]]} /><Points list={['要不要賭一把，由你決定', '到「設定」可以打開通知']} /></>],
   ['黑天鵝和牛市', <><b>黑天鵝：全部股票一起跌</b><Points list={['來得很突然，看到快報時已經跌完', '之後可能反彈，也可能再跌一段', '剩下的會慢慢補回來']} /><b>牛市：全部股票一起漲</b><Points list={['會慢慢漲，什麼時候結束沒人知道', '結束的時候會跌回一段']} /><b>你的公司</b><Points list={['上市的公司，股價也會一起漲跌', '賺的錢不變', '不會因為黑天鵝被銀行催收，也不會因此下市']} /></>],
   ['數字的顏色', <Facts2 rows={[['對你有利', <b className="plus">紅色</b>], ['對你不利', <b className="minus">綠色</b>], ['股價', '漲紅跌綠'], ['其他數字', '一般顏色']]} />],
   ['上市之後', <><Facts2 rows={[['上市條件', `大樓 ${CFG.ipoFloors} 層`], ['上市滿', `${hours(ARENA.listedMs)}，可以用權謀`]]} /><b>權謀可以做的事</b><Points list={['買新聞影響股價', '檢舉查稅', '搶經營權', '別人也能這樣對你']} /></>],
@@ -148,7 +147,6 @@ export const openHelp = () => void openModal({
   body: (close) => (
     <>
       <button className="tip betatip" onClick={openBeta}>公測中，進度都會保留<em>看說明</em></button>
-      {canNote() && <button className="tip betatip" onClick={() => { const on = !get().note; close(true); setNote(on); if (on) void tell('已經換成記事本', [{ text: '按 Esc：馬上變成會議紀錄', tone: 'up' }, { text: '再按 Esc：回到剛剛的畫面', tone: 'up' }, { text: '按 F11：全螢幕，看不到網址', tone: 'up' }, { text: '上方「檢視」：換深色或淺色', tone: 'up' }]); }}>{get().note ? '現在是記事本外觀' : '上班不方便？換成記事本外觀'}<em>{get().note ? '換回原本的' : '換外觀'}</em></button>}
       <div className="topics">{TOPICS.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary>{x}</details>)}</div>
       <div className="acts"><button className="cta big ghost" onClick={() => close(true)}>關閉</button><button className="cta big" onClick={() => { close(true); if (!get().me?.studio) report('先開一間公司，教學會帶著你走'); else set({ replay: 1 }); }}>重看教學</button></div>
     </>

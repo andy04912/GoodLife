@@ -25,7 +25,7 @@ export const openBeta = () => void openModal({
     </>
   ),
 });
-/** 這台裝置看過以前「結束後會清空」的公告（記成「季數:結束時間」），就更正一次；新玩家不會看到。之後可以從「？」再打開。 */
+/** 這台裝置看過以前「結束後會清空」的公告（記成「季數:結束時間」），就更正一次；新玩家不會看到。之後可以從「設定」的「玩法說明」再打開。 */
 export function BetaNews() {
   useEffect(() => {
     if (!recall('beta')?.includes(':')) return;

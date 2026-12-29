@@ -26,6 +26,6 @@ await play('阿德', async ({ p, shot, me, tab, until, ok }) => {
 await play('小魚', async ({ p, shot, me, tab, until, ok }) => {
   await tab(1); await p.waitForSelector('.rescue.danger'); await shot('要還債'); const a = (await me()).studios[0].wind.owe;
   await p.click('.rescue .cta'); await p.waitForSelector('.modal .acts'); await shot('確認還錢'); await p.click('.modal .acts .cta:last-child'); await until((m) => m.studios[0].wind.owe < a, '還錢'); await ok(); await shot('還了一部分');
-  await p.click('.seg button:has-text("加蓋與募資")'); await p.waitForSelector('text=先還清股東的錢'); await tab(7); await shot('快報'); await p.click('.helpbtn:visible'); await p.click('summary:has-text("把對手打到倒閉")'); await shot('說明');
+  await p.click('.seg button:has-text("加蓋與募資")'); await p.waitForSelector('text=先還清股東的錢'); await tab(7); await shot('快報'); await p.click('.gearbtn:visible'); await p.click('.prefs button:has-text("玩法說明")'); await p.click('summary:has-text("把對手打到倒閉")'); await shot('說明');
 });
 console.log(bad ? `${bad} 個問題` : `下市畫面（${mode}）沒有問題`); await b.close(); process.exit(bad ? 1 : 0);
