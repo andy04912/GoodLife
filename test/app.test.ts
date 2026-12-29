@@ -268,7 +268,7 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   const c = g1.found(u.id, '老公司', 'food');
   await s2.commit(g1, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
   // 還原成第一版的格式
-  for (const k of ['guard', 'met', 'favor', 'gems', 'dog', 'used', 'safeUntil', 'deals', 'sold', 'skipped', 'taught']) await d2.query(`UPDATE users SET data = data - '${k}'`);
+  for (const k of ['guard', 'met', 'favor', 'gems', 'dog', 'used', 'safeUntil', 'rescuedAt', 'deals', 'sold', 'skipped', 'taught']) await d2.query(`UPDATE users SET data = data - '${k}'`);
   await d2.query(`UPDATE users SET data = jsonb_set(data, '{stats}', (data->'stats') - 'poach' - 'ad')`);
   for (const k of ['loan', 'repaid', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs', 'tally', 'brand', 'tired', 'hours', 'brandAt', 'trouble', 'nextTrouble', 'troubled', 'slack', 'due', 'leaving']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
   await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
