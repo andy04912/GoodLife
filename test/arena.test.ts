@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, round2, seats } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, payroll, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
 import { Game, GameError, broken, makeRng, type Company, type User } from '../server/game.ts';
@@ -644,4 +644,45 @@ test('全部收成：每間公司的還款加起來；自動收成也會記進�
   for (const x of [c, d]) { g.at(x.id, () => money.borrow(g, u.id, 1000)); x.pending = 1000; }
   assert.deepEqual(g.collectAll(u.id).loan, { paid: 420, repaid: 420, owed: 1580 });
   d.pending = 1000; g.at(d.id, () => g.collect(u.id, true)); assert.equal(d.repaid, 420);
+});
+
+// ───────── 發員工獎金 ─────────
+
+test('全公司發獎金：付一天薪水的幾成，形象和每位人才的忠誠照比例加，三天一次', () => {
+  const g = world(), a = boss(g, '甲'), p = stage(g, 'million', a.c, { loy: 60 }), out = stage(g, 'curie', null); a.c.treasury = 1e6; a.c.brand = 50;
+  const cost = Math.round(payroll(a.c) * 24 * 0.5);
+  for (const bad of [0, 101, 1.5, -5, '50', null, NaN]) throws(() => career.bonusAll(g, a.u.id, bad), /1～100%/);
+  career.bonusAll(g, a.u.id, 50);
+  assert.equal(a.c.treasury, 1e6 - cost); assert.equal(a.c.brand, 55); assert.equal(p.loy, 65); assert.equal(out.loy, 60, '不是自己的人不會加');
+  throws(() => career.bonusAll(g, a.u.id, 1), /三天發一次/); assert.equal(a.c.treasury, 1e6 - cost, '沒發成就不扣錢');
+  a.c.bonus.at -= 3 * DAY; a.c.brand = 97; p.loy = 99; career.bonusAll(g, a.u.id, 100); assert.equal(a.c.brand, 100); assert.equal(p.loy, 100);
+});
+
+test('單獨發獎金：只加那個人的忠誠，公司形象和別人不變；換老闆後重新算', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'million', a.c, { loy: 50, pay: 10 }), q = stage(g, 'curie', a.c, { loy: 50 }); a.c.treasury = 1e6; const { brand } = a.c;
+  assert.deepEqual(pros.bonusPro(g, a.u.id, p.id, 25), { cost: 60, loy: 5, stay: false });
+  assert.equal(p.loy, 55); assert.equal(q.loy, 50); assert.equal(a.c.brand, brand); assert.equal(a.c.treasury, 1e6 - 60);
+  throws(() => pros.bonusPro(g, a.u.id, p.id, 100), /三天發一次/); throws(() => pros.bonusPro(g, b.u.id, p.id, 100), /./);
+  pros.leave(g, p, false); assert.equal(p.bonus, 0);
+  a.c.treasury = 10; const cash = a.u.cash; throws(() => pros.bonusPro(g, a.u.id, q.id, 100), /公司現金不夠/); assert.equal(q.loy, 50);
+  pros.bonusPro(g, a.u.id, q.id, 100, true); assert.equal(q.loy, 70); assert.ok(a.u.cash < cash, '不夠的用個人現金補');
+});
+
+test('想離職的人：有點想走發滿 100% 才留得住，很想走和心意已決留不住，留不住不扣錢', () => {
+  const g = world(), a = boss(g, '甲'), p = stage(g, 'million', a.c, { loy: 30, pay: 10 }); a.c.treasury = 1e6;
+  const quit = (level: 0 | 1 | 2) => Object.assign(p, { quit: 12, level, contest: { why: 'quit', until: g.meta.now + HOUR, offers: [] } });
+  for (const [level, re] of [[1, /加薪才留得住/], [2, /心意已決/]] as const) { quit(level); throws(() => pros.bonusPro(g, a.u.id, p.id, 100), re); }
+  quit(0); throws(() => pros.bonusPro(g, a.u.id, p.id, 99), /100%/); assert.equal(a.c.treasury, 1e6);
+  pros.bonusPro(g, a.u.id, p.id, 100); assert.equal(p.quit, 0); assert.equal(p.contest, null); assert.equal(p.pay, 10, '薪水不變'); assert.equal(p.loy, 50);
+  const [x, y] = a.c.people, lean = (id: number, level: 0 | 1 | 2) => ({ id, level, until: g.meta.now + HOUR, why: '', up: 1 }); a.c.leaving = [lean(x!.id, 0), lean(y!.id, 1)]; const { brand } = a.c, fund = a.c.treasury;
+  throws(() => career.bonusPerson(g, a.u.id, x!.id, 50), /100%/); throws(() => career.bonusPerson(g, a.u.id, y!.id, 100), /加薪/); throws(() => career.bonusPerson(g, a.u.id, 9999, 100), /找不到/); assert.equal(a.c.treasury, fund);
+  assert.equal(career.bonusPerson(g, a.u.id, x!.id, 100).stay, true); assert.deepEqual(a.c.leaving.map((k) => k.id), [y!.id]); assert.equal(a.c.brand, brand);
+});
+
+test('一般員工領了 100% 獎金，三天內不會想離職，之後恢復；全公司發滿少一半', () => {
+  const run = (set: (c: Company, now: number) => void) => { const g = world(), a = boss(g, '甲'); let n = 0; for (let i = 0; i < 60 * 24; i++) { a.c.tired = 100; a.c.leaving = []; a.c.trouble = null; g.touch(a.u.id); set(a.c, g.meta.now); g.advance(g.meta.now + HOUR); n += a.c.leaving.length; } return n; };
+  const usual = run(() => {}), half = run((c, now) => { c.bonus = { at: now, calm: 0.5 }; });
+  assert.equal(run((c, now) => { for (const p of c.people) p.bonus = { at: now, calm: 1 }; }), 0);
+  assert.ok(run((c, now) => { for (const p of c.people) p.bonus = { at: now - 3 * DAY - HOUR, calm: 1 }; }) > 0, '過期就恢復');
+  assert.ok(half > usual * 0.3 && half < usual * 0.72, `${half}／${usual}`);
 });

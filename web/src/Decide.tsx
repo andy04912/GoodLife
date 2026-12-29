@@ -1,11 +1,12 @@
 // 要玩家決定的事：頁面上只列清單，點開才看詳細。每個選項的結果都一條一條列出來，看完再選。
 import { useState, type ReactNode } from 'react';
 import type { DecideResult, HandleResult, LeaveView, OfferView, ProView, StudioView, TroubleView } from '../../shared/api.ts';
-import { LEAVE } from '../../shared/career.ts';
+import { BONUS, LEAVE, bonusCost, bonusGain } from '../../shared/career.ts';
 import { DEPTS, headcount, personPay, seats } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { calm } from './effects.ts';
 import { PersonFace, TalentFace } from './Emblem.tsx';
+import { fund } from './Hire.tsx';
 import { tint } from './jsx/paint.ts';
 import { openModal, report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
@@ -97,13 +98,19 @@ export const openOffer = (s: StudioView) => void openModal({ title: s.offer!.tit
 
 // ───────── 一般員工想離職 ─────────
 
+/** 「有點想走」的人，發一天薪水的獎金就會留下來。 */
+const stayBonus = (s: StudioView, pay: number, name: string, o: { path: string; body: object; loy?: number; close: () => void }) => {
+  const cost = bonusCost(pay, 100);
+  return { label: '發獎金留人', yes: '發獎金', sure: [{ text: `公司現金 −${int(cost)}，一天的薪水` }, ...(o.loy ? [{ text: `忠誠 +${o.loy}` }] : []), { text: '他會留下來' }], run: async () => { const own = await fund(s, cost, '獎金'); if (own && await act(o.path, { ...o.body, ...own, at: s.id, pct: 100 })) { o.close(); void report(`${name}決定留下來`, false, { list: [{ text: `獎金 ${int(cost)}`, tone: 'up' }] }); } } };
+};
 export const Level = ({ v }: { v: 0 | 1 | 2 }) => <i className={`lean l${v}`}>{LEAVE.names[v]}</i>;
 function LeaveBox({ firm, id, close }: { firm: number; id: number; close: () => void }) {
-  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), x = s?.leaving.find((k) => k.id === id), p = s?.people.find((k) => k.id === id);
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), x = s?.leaving.find((k) => k.id === id), p = s?.people.find((k) => k.id === id), now = useStore((k) => k.now);
   if (!s || !x || !p) return <Gone close={close} />;
   const { name } = personInfo(s.id, id), pay = personPay(s, p.d) + (p.up ?? 0);
   return <Decision close={close} until={x.until} face={<div className="whois"><PersonFace companyId={s.id} id={id} /><div><p><b>{name}</b><Level v={x.level} /></p><small>{DEPTS[p.d].name}・一般員工</small><small>{x.why}</small></div></div>} miss={{ title: '時間到沒處理', list: [{ text: '員工 −1' }, ...(x.level < 2 ? [{ text: '公司形象 −1' }] : [])] }} choices={[
     { label: '加薪留人', yes: '加薪留人', off: x.level === 2 ? '他心意已決' : undefined, sure: x.level === 2 ? [{ text: '加多少都留不住' }] : [{ text: `薪水 ${wage(pay)} → ${wage(pay + x.up)}，每小時` }, { text: '他會留下來' }], run: async () => { if (await act('studio/keep', { person: id, at: s.id })) { close(); void report(`${name}決定留下來`, false, { list: [{ text: `薪水 ${wage(pay)} → ${wage(pay + x.up)}，每小時`, tone: 'up' }] }); } } },
+    ...(x.level === 0 && (p.bonus?.at ?? 0) + BONUS.everyMs <= now ? [stayBonus(s, pay, name, { path: 'studio/bonus-one', body: { person: id }, close })] : []),
     { label: x.level === 2 ? '祝福他離開' : '讓他走', yes: '讓他走', danger: x.level < 2, sure: [{ text: '員工 −1' }, { text: '空座位 +1' }, { text: '自己要走的，不用付資遣費' }], run: async () => { if (await act('studio/release', { person: id, at: s.id })) { close(); void report(`${name}離職了`, false, { text: '你祝福他一路順風。' }); } } },
   ]} />;
 }
@@ -114,11 +121,12 @@ const openLeave = (s: StudioView, x: LeaveView) => void openModal({ title: `${pe
 const nameOf = (p: ProView) => talentById.get(p.talent)!.name;
 /** 自己的人才想離職，或別家在挖他。 */
 function MateBox({ id, close }: { id: number; close: () => void }) {
-  const me = useStore((x) => x.me)!, p = me.mates.find((k) => k.id === id), k = p?.contest;
+  const me = useStore((x) => x.me)!, now = useStore((x) => x.now), p = me.mates.find((k) => k.id === id), k = p?.contest;
   if (!p || !k) return <Gone close={close} />;
-  const own = p.own!, name = nameOf(p), quit = own.quit > 0, firm = quit && own.level === 2, pay = quit ? own.quit : own.keep && own.keep > p.pay ? own.keep : 0, top = k.offers[0], safe = !quit && own.keep !== null && !pay, auto = me.guard && !firm && pay > 0;
+  const own = p.own!, name = nameOf(p), quit = own.quit > 0, firm = quit && own.level === 2, pay = quit ? own.quit : own.keep && own.keep > p.pay ? own.keep : 0, top = k.offers[0], safe = !quit && own.keep !== null && !pay, home = me.studios.find((x) => x.id === p.companyId), auto = me.guard && !firm && pay > 0;
   return <Decision close={close} until={k.until} face={<Who p={p} />} text={quit ? own.why && `${own.why}。` : <Facts2 rows={[['別家最高', `${top?.score ?? 0} 分`], ['他給你', `${p.stay ?? 0} 分`], ['結果', '分數高的得到他']]} />} miss={{ title: '時間到沒處理', list: auto ? [{ text: '自動留人會試著幫你加薪' }] : safe ? [{ text: '他會留下來' }] : [{ text: '人才 −1' }] }} choices={[
     { label: '加薪留人', yes: '加薪留人', off: firm ? '他心意已決' : safe ? '不用加薪' : !pay ? '加薪也留不住' : undefined, sure: pay && !firm ? [{ text: `薪水 ${wage(p.pay)} → ${wage(pay)}，每小時` }, { text: '他會留下來' }] : [{ text: safe ? '他目前比較想留下來' : '加多少都留不住' }], run: async () => { if (await act(quit ? 'talent/stay' : 'talent/raise', { id: p.id, pay })) { close(); void report(`人才「${name}」決定留下來`, false, { list: [{ text: `薪水 ${wage(p.pay)} → ${wage(pay)}，每小時`, tone: 'up' }] }); } } },
+    ...(quit && own.level === 0 && home && own.bonusAt <= now ? [stayBonus(home, p.pay, name, { path: 'talent/bonus', body: { id: p.id }, loy: bonusGain(BONUS.one.loy, 100, own.loy), close })] : []),
     { label: '讓他走', yes: '讓他走', danger: true, sure: [{ text: '人才 −1' }, { text: k.offers.length ? '他馬上去分數最高的那一家' : '他回到人才池，別人可以請他' }], run: async () => { if (await letGo(p)) close(); } },
   ]} />;
 }
