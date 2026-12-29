@@ -33,6 +33,7 @@ export function borrow(g: Game, userId: number, rawAmount: unknown) {
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能借錢');
   need(amount >= BANK.min, `最少借 ${BANK.min.toLocaleString('zh-TW')}`);
   need(amount <= creditLeft(g, c), `最多還能借 ${creditLeft(g, c).toLocaleString('zh-TW')}`);
+  if (!c.loan) c.repaid = 0; // 上一筆還清了，重新算
   c.loan = round2(c.loan + amount);
   g.fund(c, amount, '向銀行借款', 'none');
   g.count(userId, 'borrow');
@@ -49,13 +50,15 @@ export function repay(g: Game, userId: number, rawAmount: unknown) {
 export function setAutoPay(g: Game, userId: number, on: unknown) {
   g.ownStudio(userId).autoPay = on === true;
 }
-/** 用公司現金還款。 */
+/** 用公司現金還款；回傳還了多少。 */
 export function pay(g: Game, c: Company, amount: number, why: string) {
   const paid = Math.min(amount, c.loan);
   g.fund(c, -paid, why, 'none');
   c.loan = round2(c.loan - paid);
+  c.repaid = round2(c.repaid + paid);
   if (c.loan < 0.01) c.loan = 0;
   if (c.callUntil && debtRatio(g, c) <= BANK.safeAt) { c.callUntil = 0; g.notice(c.ownerId!, `${c.name}還款後恢復正常，銀行停止催收`, 'up', { tab: 'bank' }); }
+  return round2(paid);
 }
 /** 計息、催收與斷頭。 */
 export function bankStep(g: Game, c: Company, dt: number) {
@@ -78,7 +81,9 @@ export function bankStep(g: Game, c: Company, dt: number) {
     const want = Math.ceil((c.loan - collateral(g, c) * BANK.safeAt) / price), n = Math.min(most, Math.max(0, want));
     if (n > 0) {
       c.founderShares -= n;
-      c.loan = Math.max(0, round2(c.loan - n * price));
+      const paid = Math.min(c.loan, n * price);
+      c.loan = round2(c.loan - paid);
+      c.repaid = round2(c.repaid + paid);
       g.listVersion++;
       g.notice(c.ownerId!, `銀行賣掉你 ${n.toLocaleString('zh-TW')} 股「${c.name}」抵債，你的持股剩 ${((c.founderShares / c.shares) * 100).toFixed(1)}%`, 'down', { tab: 'bank' });
       g.event('crisis', 'down', `${c.name}還不出錢，銀行賣掉老闆的股份抵債`, c);
@@ -153,6 +158,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
   c.offer = null;
   c.forSale = false;
   c.dealAt = g.meta.now;
+  c.repaid = 0; // 新老闆從接手時的欠款開始算
   freshStart(c);
   breakPacts(g, c);
   if (buyer) { // 新老闆原本買的股票併進老闆股份
