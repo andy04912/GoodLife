@@ -50,6 +50,8 @@ node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與
 
 ## 部署
 
+**每次上線都要在 `web/src/releases.ts` 最上面加一筆更新紀錄**：`date` 寫台北的上線日期，`list` 一行一件事，寫玩家看得懂的白話。玩家在齒輪「設定」看得到。第幾版＝總共上線過幾次，會自己算。好幾個 PR 一起上線算同一版，寫在同一筆；拿掉某一項就刪掉那一行；拖到隔天才上線要改日期。
+
 `deploy/k3s/goodlife.yaml` 是 VPS Master 的設定。合併到 `main` 後，CI 會測試、建置映像、用正式機的資源上限實際啟動並重啟一次，再推到私有 GHCR。
 
 PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機的每日備份靠它找到資料庫。
