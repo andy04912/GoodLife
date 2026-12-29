@@ -13,6 +13,8 @@ export const CAREER = {
   huntMs: 6 * HOUR, // 史詩和傳說找工作時，公開搶人多久
   poachMs: 8 * HOUR, // 挖別人的員工時，對方有多久可以加薪留人
   lateMs: 10 * 60_000, // 最後這段時間有人出價，就再延長這麼久
+  holdMs: HOUR, // 做決定前這段時間不能放棄出價，免得有人喊高價嚇跑別人，最後一刻才收手
+  dropMs: DAY, // 放棄之後，多久內不能再對同一個人出價
   eyeMs: 6 * HOUR, // 主動應徵的人等你多久
   restMs: DAY, // 離職後休息多久
   idleMs: DAY, // 簽了卻沒上班，多久後離開

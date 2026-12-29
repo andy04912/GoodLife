@@ -199,3 +199,28 @@ test('保護期：找工作的人和電腦公司的人都請得到，只有其�
   const held = stage(g, 'million', a.c, { term: 0 }); for (const f of [() => pros.offer(g, n.u.id, held.id, 500), () => pros.buyout(g, n.u.id, held.id), () => pros.stir(g, n.u.id, held.id)]) throws(f, /保護期間不能挖其他玩家的員工/);
   Object.assign(held, { quit: 30, contest: { why: 'quit', until: g.meta.now + HOUR, offers: [] } }); throws(() => pros.offer(g, n.u.id, held.id, 500), /保護期間不能挖其他玩家的員工/);
 });
+
+test('放棄搶人：簽約金一毛不差退回，由下一名遞補，24 小時內不能再出價', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs'), fair = pros.fairFor(g, a.u, p), view = (u: User) => pros.proView(g, u, p), money0 = a.c.treasury, spent = a.c.tally.spent;
+  throws(() => pros.drop(g, a.u.id, p.id), /沒有在搶他/);
+  pros.offer(g, b.u.id, p.id, fair); pros.offer(g, a.u.id, p.id, fair * 1.2); pros.offer(g, a.u.id, p.id, fair * 1.4); // 加價過一次，也只退實際付的
+  const until = p.contest!.until, paid = money0 - a.c.treasury, mine = view(a.u).contest!.offers.find((o) => o.mine)!; assert.ok(paid > 0); assert.equal(mine.back, paid); assert.equal(view(a.u).contest!.offers.find((o) => !o.mine)!.back, 0, '看不到別人付多少');
+  assert.deepEqual(pros.drop(g, a.u.id, p.id), { back: paid, company: '甲公司' }); assert.equal(a.c.treasury, money0); assert.equal(a.c.tally.spent, spent, '收支也還原');
+  throws(() => pros.drop(g, a.u.id, p.id), /沒有在搶他/); assert.equal(a.c.treasury, money0, '不能退兩次');
+  assert.equal(p.contest!.offers.length, 1); assert.equal(p.contest!.until, until, '時間不變'); assert.match(notes(g, b.u), /「甲公司」放棄搶人才/);
+  throws(() => pros.offer(g, a.u.id, p.id, fair * 1.6), /放棄過他，24 小時後/); assert.equal(view(a.u).wait, g.meta.now + CAREER.dropMs); assert.equal(view(b.u).wait, 0);
+  quiet(g, CAREER.huntMs - CAREER.holdMs + 60_000); throws(() => pros.drop(g, b.u.id, p.id), /1 小時不能放棄/); quiet(g, CAREER.holdMs); assert.equal(p.owner, b.u.id, '遞補的人得到他'); assert.equal(a.c.treasury >= money0, true);
+});
+
+test('放棄搶人：只有自己在搶就結束；挖角會告訴老闆；提離職的人照樣等時間到', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs'), fair = pros.fairFor(g, a.u, p);
+  pros.offer(g, a.u.id, p.id, fair); pros.drop(g, a.u.id, p.id); assert.equal(p.contest, null); assert.equal(pros.statusOf(g, p), 'hunt'); throws(() => pros.offer(g, a.u.id, p.id, fair), /放棄過他/); quiet(g, CAREER.dropMs + 60_000); pros.offer(g, a.u.id, p.id, fair); assert.equal(p.contest!.offers.length, 1, '隔天可以再搶');
+  const q = stage(g, 'million', a.c, { term: 0, loy: 60, pay: 20 }), cash = b.c.treasury; pros.offer(g, b.u.id, q.id, 60); pros.drop(g, b.u.id, q.id); assert.equal(q.contest, null); assert.equal(q.owner, a.u.id); assert.equal(q.pay, 20); assert.equal(b.c.treasury, cash); assert.match(notes(g, a.u), /「乙公司」放棄挖你的人才/);
+  const r = stage(g, 'engineer', a.c, { pay: 30 }); a.u.guard = false; Object.assign(r, { quit: 36, level: 1, contest: { why: 'quit', until: g.meta.now + CAREER.quitMs, offers: [] } }); pros.offer(g, b.u.id, r.id, 60); pros.drop(g, b.u.id, r.id); assert.equal(pros.statusOf(g, r), 'quit'); assert.equal(r.quit, 36); assert.equal(r.contest!.offers.length, 0);
+});
+
+test('放棄搶人：公司負債時退款先補負債；公司換老闆後不能放棄拿錢', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'jobs'); pros.offer(g, a.u.id, p.id, pros.fairFor(g, a.u, p));
+  const { fee } = p.contest!.offers[0]!; Object.assign(a.c, { treasury: -100, debtUntil: g.meta.now + DAY }); pros.drop(g, a.u.id, p.id); assert.equal(a.c.treasury, round2(fee - 100)); assert.equal(a.c.debtUntil, 0);
+  const q = stage(g, 'curie'); a.c.treasury = 1e6; pros.offer(g, a.u.id, q.id, pros.fairFor(g, a.u, q) * 1.2); const left = a.c.treasury; a.c.ownerId = b.u.id; assert.equal(pros.proView(g, a.u, q).contest!.offers[0]!.back, 0); throws(() => pros.drop(g, a.u.id, q.id), /不是你的了/); assert.equal(a.c.treasury, left);
+});
