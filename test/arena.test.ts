@@ -181,8 +181,8 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   assert.equal(a.c.ownerId, b.u.id);
   assert.ok(Math.abs(a.u.cash - cash - price * (1 - DEAL.tax)) < 0.02);
   assert.equal(g.holding(b.u.id, a.c.id).qty, 0, '原本的持股併進老闆股份');
-  assert.ok(!pros.holds(g, a.u.id, 'jobs') && jobs.owner === b.u.id && pros.starsOf(jobs) === 5, '人才跟著公司走，星等不變');
-  assert.deepEqual(a.c.team.map((m) => m.id), ['jobs']); assert.equal(million.owner, null, '新老闆已經有同一位，多的那位回到市場');
+  assert.ok(jobs.owner === b.u.id && pros.starsOf(jobs) === 5, '人才跟著公司走，星等不變');
+  assert.deepEqual(a.c.team.map((m) => m.id).sort(), ['jobs', 'million']); assert.ok(million.owner === b.u.id && other.owner === b.u.id && other.at === b.c.id, '新老闆已經有一位一樣的，也照樣跟著公司走');
   throws(() => g.at(a.c.id, () => money.setForSale(g, b.u.id, true)), /3 天後/);
   assert.equal(money.slotFee(g, a.u), 0, '賣光了可以重新開始');
 });
@@ -537,16 +537,15 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
     assert.equal(broken(g), null, `第 ${h} 小時`);
     for (const u of us) {
       assert.ok(u.cash >= -0.01, `${u.name} 現金 ${u.cash}`); assert.ok(u.gems >= 0 && u.favor >= 0);
-      const list = g.studiosOf(u.id), team = list.flatMap((c) => c.team.map((m) => m.id));
+      const list = g.studiosOf(u.id), team = list.flatMap((c) => c.team.map((m) => m.pro));
       assert.equal(new Set(team).size, team.length, '同一位人才不會同時在兩間公司');
-      for (const id of team) assert.ok(pros.holds(g, u.id, id), `${id} 不在 ${u.name} 手上`);
-      const own = pros.prosOf(g, u.id); assert.equal(new Set(own.map((p) => p.talent)).size, own.length, '同一位玩家不會有兩位一樣的人才'); for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
+      const own = pros.prosOf(g, u.id); for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.pro === p.id && m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
       assert.ok(list.length <= SLOTS.length);
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
     for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
-    // 八位玩家各自請滿 12 種稀有人才就有 96 位，加上史詩、傳說、電腦公司和找工作的，大約 160～180 位；跑 50 天也不會再變多
-    assert.ok(g.meta.pros.length < 195, `人才池越來越大 ${g.meta.pros.length}`);
+    // 稀有人才可以一直請，玩家手上的人數只受座位限制；城市裡沒有玩家老闆的人（找工作、休息、電腦公司）平常六七十位，有公司倒閉時會多一批，兩天內散掉
+    const loose = g.meta.pros.filter((p) => p.owner === null).length; assert.ok(loose < 250, `人才池越來越大 ${loose}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);
   }
   const s = us.map((u) => u.stats), sum = (k: keyof (typeof s)[number]) => s.reduce((a, x) => a + x[k], 0);

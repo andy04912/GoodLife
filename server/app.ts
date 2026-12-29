@@ -11,7 +11,7 @@ import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, ro
 import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, ownerPrice, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
-import { assign, bench, buyout, drop, letGo, offer, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
+import { assign, bench, buyout, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
@@ -485,7 +485,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       };
       case 'news': return (await store.db.query('SELECT data FROM events ORDER BY id DESC LIMIT 60')).map((r) => r.data);
       case 'push': return { key: await push.publicKey() };
-      case 'pool': return game.meta.pros.map((p) => proView(game, game.user(uid), p));
+      case 'pool': return poolView(game, game.user(uid));
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));
       case 'gains': return gainsOf(store.db, game, uid);

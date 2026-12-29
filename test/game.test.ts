@@ -851,7 +851,7 @@ test('每位人才都直接讓公司每小時多賺，扣掉薪水還是賺；�
   for (const c of [firm(1, 1, 0, 1), firm(3, 9, 3, 2), firm(8, 24, 10, 5)]) for (const t of TALENTS) {
     if (NEEDS[t.rarity] && c.floors < NEEDS[t.rarity]!.floors) continue; // 請不到的不用算
     for (const star of [1, 5]) {
-      const top = t.rarity === 'R' ? CAREER.mood[1]! * 1.25 : 1, pay = fairPay(c, t.id, star) * top, full = { ...c, team: [{ id: t.id, star, pay }] }; // 稀有的算最貴的開價：形象 0、最貪心
+      const top = t.rarity === 'R' ? CAREER.mood[1]! * 1.25 : 1, pay = fairPay(c, { id: t.id, star }) * top, full = { ...c, team: [{ id: t.id, star, pay }] }; // 稀有的算最貴的開價：形象 0、最貪心
       assert.ok(studioRate(full) > studioRate(c), `${t.name} ${star} 星在 ${c.floors} 層的公司沒有多賺`);
       const by = earnings(full, 1.1); assert.ok(Math.abs(DEPT_IDS.reduce((n, d) => n + by[d], 0) - revenue(full, 1.1)) < 1e-6); assert.ok(by[t.dept] > 0);
     }
