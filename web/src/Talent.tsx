@@ -18,6 +18,7 @@ import { Pool } from './Pool.tsx';
 import { Facts2 } from './Table.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { ProDetail } from './Pro.tsx';
+import { openSwapStaff } from './Swap.tsx';
 import { act, int, load, set, span, useStore, wage } from './store.ts';
 import { Confirm } from './ui.tsx';
 
@@ -89,6 +90,13 @@ export function hiring(s: StudioView, joining: Member[], now: number) {
 /** 有這位人才在，公司每小時多賺多少，已經扣掉他的薪水。 */
 export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiring({ ...s, team: teamWithout(s.team, m.pro) }, [m], now); return x.gain - x.pay; };
 
+/** 公司少了這位一般員工之後的樣子。 */
+export const withoutPerson = (s: StudioView, id: number): StudioView => { const p = s.people.find((x) => x.id === id); return p ? { ...s, people: s.people.filter((x) => x !== p), dept: { ...s.dept, [p.d]: { ...s.dept[p.d], n: s.dept[p.d].n - 1 } } } : s; };
+/** 公司每小時賺的錢，已經扣掉薪水；只用來比較換人前後。 */
+export const earning = (s: StudioView, now: number) => revenue(s, s.cycle) * (s.moraleUntil > now ? CFG.payCutOutput : 1) - payroll(s);
+/** 一般員工每小時帶來多少，和人才的 netOf 同一個算法：有他和沒有他差多少，已經扣掉薪水。 */
+export const netOfPerson = (s: StudioView, id: number, now: number) => earning(s, now) - earning(withoutPerson(s, id), now);
+
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
   const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cash = useStore((k) => k.me!.cash), cost = moveCost(s), gap = gapOf(s, cost), short = Math.ceil(gap - cash), poor = short > 0, face = usePersonFace(s.id, id), now = useStore((k) => k.now); // gap：公司現金不夠的部分，用個人現金補；short：補了還是不夠
   if (!p) return <div className="prox"><p>他已經離職了。</p><button className="cta big" onClick={close}>關閉</button></div>;
@@ -99,7 +107,8 @@ function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () =
   return (
     <div className="prox">
       <header className="prohead"><span className="proface">{face ? <img src={face} alt="" /> : <i>{name[0]}</i>}</span><div><h2>{name}</h2><p className="protags"><i>一般員工</i><i>{DEPTS[p.d].name}</i></p><p className="proquote">{quirk}</p></div><button className="shut" aria-label="關閉" onClick={close}>✕</button></header>
-      <Facts2 rows={[['部門', DEPTS[p.d].name], ['薪水', `${wage(personPay(s, p.d) + (p.up ?? 0))}／時`], ['留人時加的薪水', p.up ? `+${wage(p.up)}／時` : null], ['戰力', '100'], ['狀態', x ? <i className={`lean l${x.level}`}>{LEAVE.names[x.level]}</i> : '正常'], ...calmRow(p.bonus, now)]} />
+      <Facts2 rows={[['每小時帶來', signed(netOfPerson(s, id, now))], ['部門', DEPTS[p.d].name], ['薪水', `${wage(personPay(s, p.d) + (p.up ?? 0))}／時`], ['留人時加的薪水', p.up ? `+${wage(p.up)}／時` : null], ['戰力', '100'], ['狀態', x ? <i className={`lean l${x.level}`}>{LEAVE.names[x.level]}</i> : '正常'], ...calmRow(p.bonus, now)]} />
+      <button className="cta ghost swapbtn" disabled={busy} onClick={() => void openSwapStaff(s, p)}>換人</button>
       <PersonBonus s={s} p={p} name={name} />
       {gap > 0 && <Facts2 rows={[['調職費、資遣費', int(cost)], ['公司現金', int(s.treasury)], ['個人現金', int(cash)], poor ? ['還差', <b className="fail">{int(short)}</b>] : ['用個人現金補', int(gap)]]} />}
       <section className="moveto"><h3>調到別的部門<small>調職費 {int(cost)}</small></h3><div>{DEPT_IDS.filter((d) => d !== p.d).map((d) => <button key={d} className="chip" disabled={busy || poor} onClick={() => void move(d)}>{DEPTS[d].name}</button>)}</div></section>
