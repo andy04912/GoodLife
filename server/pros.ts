@@ -373,6 +373,23 @@ export function bench(g: Game, userId: number, id: unknown) {
   p.at = null; p.idle = g.meta.now;
   sync(g, old);
 }
+/** 座位上的人才直接換成另一位：在家等的來坐他的位子，他回家等；在別間公司上班的，兩人互換。
+ *  還沒簽約的人，先照 pay（畫面上寫的開價）簽下來再換；開價漲了就不簽，免得玩家多付。 */
+export function swap(g: Game, userId: number, id: unknown, toId: unknown, pay: unknown) {
+  const out = mine(g, userId, id), c = g.ownStudio(userId), p = find(g, toId);
+  need(out.at === c.id, '他不在這間公司上班');
+  need(p.at !== c.id || p.owner !== userId, '他已經在這間公司上班了');
+  if (p.owner !== userId) {
+    const { u } = ready(g, userId, p), ask = askFor(g, u, p);
+    need(direct(g, userId, p), '他現在不能直接簽約');
+    need(typeof pay === 'number' && pay >= ask, `他的開價變成每小時 ${ask}，請再選一次`);
+    sign(g, userId, p.id, ask);
+  }
+  const old = p.at === c.id ? null : p.at; // 剛簽約的人如果先坐了空位，被換下來的人還是回家等
+  Object.assign(p, { at: c.id, idle: 0 });
+  Object.assign(out, { at: old, idle: old === null ? g.meta.now : 0 });
+  sync(g, old); sync(g, c.id);
+}
 export function raise(g: Game, userId: number, id: unknown, pay: unknown) {
   const p = mine(g, userId, id);
   need(typeof pay === 'number' && Number.isFinite(pay) && pay <= 1e5 && round2(pay) > p.pay, `要比現在的 ${p.pay} 高`);

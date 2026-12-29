@@ -149,7 +149,7 @@ function WaitBox({ id, close }: { id: number; close: () => void }) {
   return (
     <div className="decide">
       <Who p={p} />
-      <p className="says">{full ? '座位滿了，要先加蓋才能請他來上班。' : '他已經是你的人，但是還沒開始上班。'}</p>
+      <p className="says">{full ? '座位滿了。可以加蓋，或點公司裡的人才，直接換成他。' : '他已經是你的人，但是還沒開始上班。'}</p>
       <p className="timeleft">還有 {span(p.idle - now)}可以決定</p>
       <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className="cta big" disabled={full || busy} onClick={() => void start()}>請他來上班</button></div>
     </div>
@@ -170,7 +170,7 @@ const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
   const face = (p: ProView) => <TalentFace id={p.talent} />, show = (title: string, body: (close: () => void) => ReactNode) => void openModal({ title, body: (close) => body(() => close(false)) });
   return [
     ...mates.filter((p) => p.contest).map((p) => ({ key: `m${p.id}`, mark: face(p), title: p.own!.quit ? `${nameOf(p)}想離職` : `有人在挖${nameOf(p)}`, kind: p.own!.quit ? `你的人才・${LEAVE.names[p.own!.level]}` : '你的人才', left: p.contest!.until, hot: true, open: () => show(p.own!.quit ? '他想離職' : '有人在挖他', (c) => <MateBox id={p.id} close={c} />) })),
-    ...mates.filter((p) => p.idle).map((p) => ({ key: `w${p.id}`, mark: face(p), title: `${nameOf(p)}在等座位`, kind: '你的人才・還沒上班', left: p.idle, open: () => show('他在家等座位', (c) => <WaitBox id={p.id} close={c} />) })),
+    ...mates.filter((p) => p.idle).map((p) => ({ key: `w${p.id}`, mark: face(p), title: nameOf(p), kind: '在等座位・還沒上班', left: p.idle, open: () => show('他在家等座位', (c) => <WaitBox id={p.id} close={c} />) })),
     ...bids.filter((p) => p.walk).map((p) => ({ key: `a${p.id}`, mark: face(p), title: `${nameOf(p)}來應徵`, kind: '主動應徵・比行情便宜', left: p.walk, open: () => show('有人主動來應徵', (c) => <WalkBox id={p.id} close={c} />) })),
     ...bids.filter((p) => !p.walk && p.contest).map((p) => { const k = p.contest!, mine = k.offers.find((o) => o.mine), lead = k.offers[0]?.mine; return { key: `b${p.id}`, mark: face(p), title: `正在搶${nameOf(p)}`, kind: lead ? `你 ${mine?.score ?? 0} 分，目前最高` : `你 ${mine?.score ?? 0} 分，最高 ${k.offers[0]?.score ?? 0} 分`, left: k.until, hot: !lead, open: () => bidFor(p) }; }),
   ];

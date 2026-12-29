@@ -12,7 +12,7 @@ import { battleStakes, billing, borrow, buyCompany, callLine, campaign, cashOut,
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { BONUS } from '../shared/career.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
-import { assign, bench, bonusPro, buyout, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, toggleLock } from './pros.ts';
+import { assign, bench, bonusPro, buyout, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
@@ -387,6 +387,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/fire': (u, b) => game.fire(u, b.person, b.own === true),
     'studio/assign': (u, b) => assign(game, u, b.id),
     'studio/bench': (u, b) => bench(game, u, b.id),
+    'studio/swap': (u, b) => swap(game, u, b.id, b.to, b.pay),
     'talent/sign': (u, b) => sign(game, u, b.id, b.pay),
     'talent/sign-many': (u, b) => signMany(game, u, b.ids),
     'talent/offer': (u, b) => offer(game, u, b.id, b.pay),

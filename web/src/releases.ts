@@ -2,6 +2,7 @@
 // 寫法：一行一件事，寫玩家看得懂的白話；不寫 PR 編號、程式名詞，也不寫玩家不該知道的機率。date 是台北的上線日期。
 export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
+  { date: '2026/12/29', list: ['公司裡的人才可以直接換成另一位，再決定換下來的人在家或炒魷魚'] },
   { date: '2026/12/29', list: [
     '改成公測，帳號和進度都會保留',
     '同一位人才可以請好幾位，每種最多 5 位',
