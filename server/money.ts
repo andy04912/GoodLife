@@ -317,6 +317,16 @@ export function battleStakes(g: Game, b: Battle) {
   const c = g.company(b.companyId), side = (s: 'atk' | 'def') => Object.entries(b.votes).reduce((n, [uid, v]) => n + (v === s ? g.ownQty(Number(uid), c) : 0), 0), max = Math.round(marketCap(g, c) * DEAL.campaignCap);
   return { stake: { atk: (g.ownQty(b.attacker, c) + side('atk')) / c.shares, def: (c.founderShares + side('def')) / c.shares, retail: Math.max(0, g.float(c) - g.heldTotal(c.id)) / c.shares }, room: { atk: max, def: max } };
 }
+/** 唯一的公司被搶走，總資產不到東山再起金就補到那個數。要在股份變回一般持股之後才算，免得多發。
+ *  公司現金會跟著公司給贏家，所以兩個人可以先把錢投進公司再互相搶，一直領補助；用領取間隔和「補助金不能付給其他玩家」擋住。 */
+function backUp(g: Game, u: User, c: Company) {
+  if (g.studiosOf(u.id).length || (u.rescuedAt && g.meta.now - u.rescuedAt < DEAL.rescueMs)) return;
+  const gift = g.comeback(u, c);
+  if (!gift) return;
+  u.rescuedAt = g.meta.now;
+  u.aid = Math.min(round2(u.aid + gift), g.networth(u.id));
+  g.notice(u.id, `你的總資產不到 ${CFG.comeback.toLocaleString('zh-TW')}，補給你 ${Math.round(gift).toLocaleString('zh-TW')} 東山再起金。現在可以免費開一間新公司`, 'up', { tab: 'company' });
+}
 function settle(g: Game, b: Battle) {
   const c = g.companies.get(b.companyId), u = g.user(b.attacker);
   if (!c || c.status !== 'listed' || c.kind !== 'studio' || !c.ownerId) return;
@@ -340,6 +350,7 @@ function settle(g: Game, b: Battle) {
   g.count(u.id, 'conquer');
   g.notice(u.id, `你贏了！得票 ${pct}%，「${c.name}」連同人才都是你的了。48 小時內可以加價一成買下原老闆的股份`, 'up', { tab: 'power' });
   g.notice(old.id, `「${c.name}」和裡面的人才被${u.name}搶走了。你的 ${kept.toLocaleString('zh-TW')} 股還在，變成一般持股`, 'down', { tab: 'assets' });
+  backUp(g, old, c);
   g.event('battle', 'down', `變天了！${u.name}以 ${pct}% 得票搶下「${c.name}」`, c);
 }
 /** 贏家加價一成，買下原老闆剩下的股份。 */

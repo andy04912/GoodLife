@@ -1,17 +1,12 @@
-// 排行榜、快報、帳本與設定。
+// 排行榜、快報與帳本。
 import { useEffect, useState } from 'react';
 import type { LedgerView, LogView, NewsView, RankingView } from '../../shared/api.ts';
 import { weekStart } from '../../shared/economy.ts';
 import { LEAGUES, groupTitle } from '../../shared/arena.ts';
 import { LogoMark } from './Logo.tsx';
-import { openHelp } from './Guide.tsx';
-import { InstallButton } from './Install.tsx';
-import { renameUser } from './Rename.tsx';
 import { Effects, NewsText } from './News.tsx';
-import { PushToggle } from './push.tsx';
-import { canNote, setNote } from './skin.ts';
 import { Facts2 } from './Table.tsx';
-import { ago, big, int, load, logout, manage, set, setLow, useStore, type Tab } from './store.ts';
+import { ago, big, int, load, manage, set, useStore, type Tab } from './store.ts';
 import { BossFace } from './Emblem.tsx';
 import { Delta } from './ui.tsx';
 
@@ -52,15 +47,11 @@ export function Ranking() {
 }
 
 export function Log() {
-  const [view, setView] = useState<'news' | 'logs' | 'ledger'>('news'), low = useStore((s) => s.low), note = useStore((s) => s.note), name = useStore((s) => s.me!.name);
+  const [view, setView] = useState<'news' | 'logs' | 'ledger'>('news');
   return (
     <div className="stack">
       <div className="seg"><button aria-pressed={view === 'news'} onClick={() => setView('news')}>城市快報</button><button aria-pressed={view === 'logs'} onClick={() => setView('logs')}>公司紀錄</button><button aria-pressed={view === 'ledger'} onClick={() => setView('ledger')}>個人帳本</button></div>
       <div key={view} className="stack">{view === 'news' ? <News /> : view === 'logs' ? <Logs /> : <Ledger />}</div>
-      <div className="card"><header><b>{name}</b><span className="links"><button className="link" aria-label="改玩家名稱" onClick={() => renameUser(name)}>改名</button><InstallButton /><button className="link" onClick={openHelp}>玩法說明</button><button className="link" onClick={() => void logout()}>登出</button></span></header>
-        <label className="toggle"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />省電模式<small>停止動畫並降低畫質</small><small>手機發燙時可以開</small></label>
-        <PushToggle />
-        {(note || canNote()) && <label className="toggle"><input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} />記事本外觀<small>看起來像文字檔</small><small>按 Esc：變成會議紀錄</small><small>上方「檢視」：換深色或淺色</small></label>}</div>
     </div>
   );
 }

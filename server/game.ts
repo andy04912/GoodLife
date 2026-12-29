@@ -52,6 +52,7 @@ export interface User {
   aid: number; // 補助金：開局拿到的錢（舊帳號只記超過 10 萬的部分）；不能付給其他玩家，也不能拿來搶經營權
   dayWorth: number; // 今天 00:00 的淨資產
   safeUntil: number; // 倒閉後的保護期
+  rescuedAt: number; // 上次因為公司被搶走，領到東山再起金的時間
   met: string[]; // 合作過的人才
   guard: boolean; // 自動加薪留人
   poachedAt: number; // 上次被挖走人的時間
@@ -148,7 +149,7 @@ export interface Company extends Staffing {
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({
   safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
-  sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
+  rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
 export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
@@ -964,6 +965,15 @@ export class Game {
     this.dirty.companies.add(c.id);
   }
 
+  /** 東山再起金：看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領。回傳補了多少。 */
+  comeback(u: User, c: Company) {
+    const gift = round2(CFG.comeback - this.networth(u.id));
+    if (gift <= 0) return 0;
+    this.grant(u, gift);
+    this.credit(u.id, gift, 'comeback', c);
+    return gift;
+  }
+
   /** 公司倒閉：下市、股票歸零；老闆領東山再起金重新開始。 */
   goBust(c: Company, text: string) {
     for (const o of [...this.orders.values()]) if (o.companyId === c.id) this.dropOrder(o);
@@ -998,9 +1008,7 @@ export class Game {
       if (u.insured) { u.insured = false; u.saved = { floors: c.floors, people: c.people.length }; this.notice(u.id, '破產保險生效：下一間公司會保留一半的樓層與員工', 'up', { tab: 'company' }); }
       if (!this.studiosOf(u.id).length) u.group = null;
       this.dirty.users.add(u.id);
-      // 看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領
-      const gift = round2(CFG.comeback - this.networth(u.id));
-      if (gift > 0) { this.grant(u, gift); this.credit(u.id, gift, 'comeback', c); }
+      this.comeback(u, c);
       u.aid = Math.min(u.aid, this.networth(u.id)); // 補助賠光了就不用再扣
       this.onUserChange(u.id);
     }

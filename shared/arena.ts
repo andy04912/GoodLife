@@ -74,6 +74,7 @@ export const DEAL = {
   launchFee: 0.02, // 發動挑戰的宣傳費，占市值
   battleMs: 12 * HOUR, // 開戰後多久開票；改了只影響之後開打的，進行中的照原訂時間
   takeMs: 2 * DAY, takePremium: 0.1, // 贏家多久內可以加價幾成，買下原老闆的全部股份
+  rescueMs: 7 * DAY, // 公司被搶走的東山再起金，同一個人多久最多領一次
   restMs: DAY, // 一場打完後休息多久
   loserMs: 7 * DAY, // 輸掉的挑戰者多久不能再挑戰同一家
   campaignCap: 0.05, // 每一邊的宣傳費上限，占市值

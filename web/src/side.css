@@ -42,7 +42,7 @@
   .hud:is([data-fit='2'], [data-fit='3'], [data-fit='4']) {
     gap: 7px;
     .who { min-height: 30px; } .who .face1 { width: 30px; height: 30px; border-radius: 9px; } .who h1 { font-size: 17px; } .who h1 small, .who p { display: none; }
-    .who .gembtn, .who .helpbtn { position: static; } .who .gembtn { padding-block: 2px; }
+    .who .gembtn { padding-block: 2px; } .who .gearbtn { width: 28px; height: 28px; }
     .purse { position: relative; padding-block: 8px; padding-right: 28px; } .purse::after { content: '›'; position: absolute; right: 11px; top: 50%; transform: translateY(-54%); font-size: 20px; font-weight: 700; color: var(--warm); }
     .purse .more2, .today { display: none; } .purse .top { grid-column: 1; align-self: center; } .purse strong { grid-column: 2; font-size: 25px; } .purse .pl { display: none; } .mix { height: 6px; }
     .leftbar { gap: 7px; } .sidecard { gap: 6px; padding-block: 7px; }

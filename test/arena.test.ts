@@ -297,6 +297,30 @@ test('經營權大戰：持股加盟友加宣傳費，贏了換老闆，原老�
   assert.ok(r.cost >= kept * g.price(a.c) * 1.09 && Math.abs(a.u.cash - cash - r.cost) < 0.02);
   throws(() => money.claimShares(g, b.u.id, a.c.id), /過期/);
 });
+test('唯一的公司被搶走，總資產不到 3 萬就補到 3 萬；股份先算進去，7 天最多一次', () => {
+  const lose = (g: Game, a: ReturnType<typeof boss>, b: ReturnType<typeof boss>, cash: number, kept: number) => { // 老闆只剩 kept 這麼多錢的股份
+    money.launch(g, b.u.id, a.c.id); const bt = g.meta.battles[0]!;
+    g.advance(bt.until - 1000); a.c.founderShares = Math.floor(kept / g.price(a.c)); a.u.cash = cash; a.u.aid = 0; g.advance(bt.until + 1000);
+    assert.equal(a.c.ownerId, b.u.id);
+  };
+  const { g, a, b } = arenaFight(), capital = a.u.capital, growth = () => a.u.capital - capital;
+  lose(g, a, b, 1000, 10_000);
+  const gift = growth();
+  assert.ok(gift > 18_000 && gift < 20_000, `股份也算進總資產，只補差額：${gift}`);
+  assert.ok(Math.abs(g.networth(a.u.id) - CFG.comeback) < 1); assert.ok(Math.abs(a.u.cash - 1000 - gift) < 1);
+  assert.equal(a.u.rescuedAt, g.meta.now); assert.ok(a.u.safeUntil > g.meta.now); assert.match(notes(g, a.u), /東山再起金。現在可以免費開一間新公司/);
+  assert.ok(g.dirty.ledger.some((r) => r.userId === a.u.id && r.kind === 'comeback'));
+  assert.ok(Math.abs(a.u.aid - gift) < 1, '算補助金，不能付給其他玩家'); throws(() => g.needOwn(a.u, 25_000), /補助金不能付給其他玩家/);
+  assert.equal(g.found(a.u.id, '東山再起', 'tech').ownerId, a.u.id, '開新公司免費'); assert.equal(broken(g), null);
+
+  // 7 天內再被搶走不補，滿 7 天才補
+  for (const [ago, paid] of [[DEAL.rescueMs - DAY, false], [DEAL.rescueMs + DAY, true]] as const) {
+    const x = arenaFight(); x.a.u.rescuedAt = x.g.meta.now - ago; lose(x.g, x.a, x.b, 1000, 0); assert.equal(x.g.networth(x.a.u.id) > 29_999, paid);
+  }
+  // 身家夠的、還有其他公司的不補
+  const rich = arenaFight(); lose(rich.g, rich.a, rich.b, 40_000, 0); assert.equal(rich.a.u.cash, 40_000); assert.equal(rich.a.u.rescuedAt, 0);
+  const two = arenaFight(); two.g.found(two.a.u.id, '第二間', 'food'); lose(two.g, two.a, two.b, 1000, 0); assert.equal(two.a.u.cash, 1000); assert.equal(two.a.u.rescuedAt, 0);
+});
 test('經營權大戰：守住之後挑戰者 7 天內不能再來；老闆過半就搶不走', () => {
   const { g, a, b, ally } = arenaFight();
   money.launch(g, b.u.id, a.c.id);
