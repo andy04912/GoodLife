@@ -152,7 +152,7 @@ function WaitBox({ id, close }: { id: number; close: () => void }) {
       <Who p={p} />
       <p className="timeleft">還有 {span(p.idle - now)}可以決定</p>
       <Seats p={p} close={close} />
-      <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button><button className="cta big" disabled={full || busy} onClick={() => void start()}>{full ? '座位滿了' : '請他來上班'}</button></div>
+      <div className="acts"><button className="cta big ghost" onClick={close}>先不決定</button>{full ? <button className="cta big" onClick={() => { close(); set({ card: null }); goTab('expand'); }}>去加蓋</button> : <button className="cta big" disabled={busy} onClick={() => void start()}>請他來上班</button>}</div>
     </div>
   );
 }

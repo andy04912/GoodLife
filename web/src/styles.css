@@ -474,3 +474,4 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 /* 換人：自己的人才和還沒簽約的分兩段；換好之後決定被換下來的人 */
 .swap { display: grid; gap: 14px; width: 100%; } .swap h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 6px; font-size: 17px; } .swap h3 small { font-size: 13.5px; color: var(--mute); } .swap .poolwho { text-align: left; }
 .after { display: grid; gap: 14px; width: 100%; } .after .acts { grid-template-columns: 1fr 1fr; } .afterwho { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 4px; } .afterwho h3 { margin: 0; font-size: 18px; } .afterwho .face1 { width: 52px; height: 52px; border-radius: 15px; }
+.swap .poolgood strong { font-size: 21px; margin-left: 4px; } .swap > .kv dd { font-size: 21px; } .whois.own .kv > :first-child dd { font-size: 21px; }

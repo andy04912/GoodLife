@@ -25,7 +25,7 @@ const STRONG: Record<DeptId, string[]> = { sales: ['帶進的營收越多'], rd:
 function Facts({ p, c, pay, label }: { p: ProView; c: StudioView | null; pay: number; label: string }) {
   const t = talentById.get(p.talent)!, m = asMember(p), n = might(m), net = useStore((x) => (c ? netOf(c, { ...m, pay }, x.now) : null));
   const explain = () => void tell('戰力是什麼？', [...STRONG[t.dept].map((x) => ({ text: `戰力越高，${x}`, tone: 'up' as const })), ...(p.star < STAR.max ? [{ text: `升到 ${p.star + 1} 星，戰力變成 ${might({ ...m, star: p.star + 1 })}`, tone: 'up' as const }] : [])], { text: <Facts2 rows={[['一般員工', '100'], [t.name, `${n}`], ['等於', `${(n / 100).toFixed(1)} 個員工一起做`]]} /> });
-  return <dl className="profacts"><div><dt>{label}</dt><dd>{wage(pay)}</dd></div>{net !== null && <div><dt>每小時多賺</dt><dd>{signed(net)}</dd></div>}<button type="button" onClick={explain}><span>戰力<i>?</i></span><b>{n}</b></button></dl>;
+  return <dl className="profacts"><div><dt>{label}</dt><dd>{wage(pay)}</dd></div>{net !== null && <div><dt>{p.mine ? '每小時帶來' : '每小時多賺'}</dt><dd>{signed(net)}</dd></div>}<button type="button" onClick={explain}><span>戰力<i>?</i></span><b>{n}</b></button></dl>;
 }
 
 /** 保護：別的公司動不了他；名額有限，要選最重要的人。 */
