@@ -416,7 +416,7 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .modal h2, .about p, .
 .crewsum { grid-template-columns: repeat(4, 1fr); } .crewsum dd { font-size: 17px; white-space: nowrap; } .moveto h3 { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; } .moveto h3 small { font-size: 13px; } .moveto > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; } .moveto .chip { min-height: 42px; text-align: center; justify-content: center; }
 @media (max-width: 460px) { .crewsum { grid-template-columns: 1fr 1fr; } } @media (max-width: 380px) { .pname { grid-template-columns: 32px minmax(0, 1fr); gap: 7px; } .pname .face1 { width: 32px; height: 32px; } .pname b { font-size: 13.5px; } .grid2 td, .grid2 th { padding-inline: 4px; } .grid2 td > b { font-size: 14px; } }
 
-/* 刪檔封測的公告 */
+/* 公測的說明 */
 .betanote { display: grid; gap: 2px; padding: 11px 15px; border-radius: 14px; background: rgb(255 201 144 / .13); border: 1px solid rgb(255 201 144 / .38); font-size: 15px; line-height: 1.5; } .betanote b { font-size: 16px; color: var(--warm); }
 .betatip { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 10px; text-align: left; } .betatip em { flex: none; font-style: normal; font-weight: 700; color: var(--warm); }
 @media (max-height: 740px) { .auth { gap: 8px; padding: 16px 20px calc(16px + var(--home)); } .auth .intro { display: none; } .auth h1 { font-size: 30px; } .auth h1 small { font-size: 16px; } .brandmark img { width: 56px; } .betanote { padding: 8px 13px; font-size: 14px; } }

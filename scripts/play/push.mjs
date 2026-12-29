@@ -8,7 +8,7 @@ const base = `http://127.0.0.1:${process.argv[2]}`, b = await chromium.launch({ 
 const c = await b.newContext({ locale: 'zh-TW', timezoneId: 'Asia/Taipei', viewport: { width: 1440, height: 900 } });
 await c.addInitScript(() => {
   if (!location.host) return;
-  localStorage.setItem('low', '1'); localStorage.setItem('beta', '1:null');
+  localStorage.setItem('low', '1');
   const bin = (k) => Uint8Array.from(atob(k.replaceAll('-', '+').replaceAll('_', '/')), (x) => x.charCodeAt(0)).buffer, old = localStorage.getItem('fake'), pub = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
   const make = (key) => ({ endpoint: 'https://fcm.googleapis.com/send/fake', options: { applicationServerKey: bin(key) }, getKey: (k) => (k === 'auth' ? new Uint8Array(16).buffer : bin(pub)), unsubscribe: async () => { sub = null; localStorage.removeItem('fake'); } });
   let sub = old && make(old);
