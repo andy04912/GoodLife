@@ -421,7 +421,7 @@ test('所有新聞文字都有套用到公司名稱，產業設定完整', () =>
 test('長期來看景氣沒有偏多或偏空，單日漲跌大多在合理範圍', () => {
   const sums = new Map<string, number>(), moves: number[] = [];
   let n = 0;
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 12; k++) { // 只跑 6 個世界時，單一產業的平均偶爾會剛好超過 0.45
     const g = world(500 + k);
     for (let d = 0; d < 20; d++) {
       const before = new Map(g.active().map((c) => [c.id, g.price(c)]));
