@@ -141,6 +141,8 @@ input::placeholder{color:var(--mute)!important}
 .app .cta.two{display:grid!important;grid-template-columns:8px 5em 5em 6em auto;justify-items:end;align-items:baseline}.app .cta.two>*{margin-left:0!important}.app .cta.two::after{justify-self:start}.app .cta.two>small:first-child{justify-self:start}.app .rescue .cta.two{grid-template-columns:8px 5em 4em 6em auto}
 .opt::before{flex:none;width:26px}.app .posts button>span:nth-child(2) b::before{display:inline-block;width:26px}
 .app .hirebig>i{width:auto!important}
+/* 政府區兩黨的好處：沒有底色時，中間要隔開才分得出左右 */
+.app .poll{column-gap:40px!important}.app .poll .perk{border-top-color:var(--line)!important}
 /* 視窗很窄（貼半邊螢幕）：摘要移到上面，頁籤留在面板頂端 */
 @media (max-width:960px){
   .app .hud{left:16px!important;right:16px!important;top:86px!important;width:auto!important;display:block!important}.app .hud .purse{display:flex!important;gap:4px 18px!important;flex-wrap:wrap;align-items:baseline;border:0!important;padding:0 0 4px!important}.purse::after{display:none!important}.hud .strip .gembtn{margin:0!important}.hud .strip .helpbtn{position:static!important}
@@ -160,5 +162,3 @@ input::placeholder{color:var(--mute)!important}
   .hud:is([data-fit='3'],[data-fit='4']){.stockcard li .gain{padding-left:12px!important}.purse,.sidecard{padding-block:3px!important}.till strong{font-size:14.5px!important}.sidehead{min-height:24px}.app & li button{min-height:22px!important;padding-block:0!important}li{margin-bottom:0!important}}
 }
 }
-/* 政府區兩黨的好處：沒有底色時，中間要隔開才分得出左右 */
-.app .poll{column-gap:40px!important}.app .poll .perk{border-top-color:var(--line)!important}
