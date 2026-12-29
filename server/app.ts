@@ -6,9 +6,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { ARENA, BANK, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
+import { ARENA, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import { battleStakes, billing, borrow, buyCompany, campaign, cashOut, claimShares, collateral, contestable, creditLeft, debtRatio, launch, loanRate, needLaunch, ownerPrice, repay, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
+import { battleStakes, billing, borrow, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { BONUS } from '../shared/career.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
@@ -117,7 +117,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), bonusAt: s.bonus.at + BONUS.everyMs, raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     trust: s.trust, warnUntil: s.warnUntil, rally: { cost: s.status === 'listed' ? rallyCost(game, s) : 0, at: s.rallyAt + DOOM.rallyMs }, wind: s.wind && { until: s.wind.until, owe: s.wind.owe }, relistAt: s.relistAt,
-    loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), ratio: debtRatio(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt, fall: s.loan > 0 ? Math.max(0, 1 - s.loan / BANK.callAt / Math.max(1, collateral(game, s))) : 0 },
+    loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), base: round2(creditBase(game, s)), cap: creditCap(game, s), stop: creditStop(game, s), call: callLine(game, s), safe: safeLine(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt },
     issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashValue: s.status === 'listed' ? ownerPrice(game, s) * s.shares : 0, cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
     sale: { on: s.forSale, price: s.status === 'listed' ? salePrice(game, s) : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
     pacts: pactsOf(game, s).map(({ p, other }) => ({ id: other.id, name: other.name, logo: other.logo, boss: other.ownerId ? game.user(other.ownerId).name : '', ok: p.ok, mine: p.by === s.id, share: other.ownerId ? game.holding(other.ownerId, s.id).qty / Math.max(1, s.shares) : 0 })),

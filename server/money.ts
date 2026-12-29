@@ -19,19 +19,28 @@ export interface Claim { companyId: number; buyer: number; from: number; until: 
 // ───────── 銀行 ─────────
 
 const kind = (c: Company) => (c.status === 'listed' ? 'listed' as const : 'private' as const);
-/** 抵押品價值：上市看 24 小時均價（不算黑天鵝與牛市），沒上市看估值；都已經扣掉欠款。離線不打折，睡一覺不會被催收。 */
-export const collateral = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.calmAverage(c) : g.fairValue(c)) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
+/** 借款額度看的公司價值：上市看 24 小時平均市值（不算黑天鵝與牛市），沒上市看估值。銀行頁會直接列出來，不要再加別的東西。 */
+export const creditBase = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.calmAverage(c) : g.fairValue(c));
+/** 催收看的公司價值：再把離線折價加回來，睡一覺不會被催收。只用在催收，不影響能借多少。 */
+export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
-/** 負債、催收中或剛接手的公司借不到錢。 */
-export const creditLeft = (g: Game, c: Company) => c.debtUntil || c.callUntil || c.wind || g.meta.now - c.dealAt < BANK.newOwnerMs ? 0 : Math.max(0, Math.floor(collateral(g, c) * BANK.limit[kind(c)] - c.loan));
+/** 為什麼現在不能借；可以借就是 null。 */
+export const creditStop = (g: Game, c: Company) => c.debtUntil || c.callUntil ? '公司正在負債或被催收，不能再借' : c.wind ? '正在還股東的錢，銀行不借' : g.meta.now - c.dealAt < BANK.newOwnerMs ? '剛接手的公司 7 天內不能借錢' : null;
+/** 總共最多借多少，包含已經欠的。 */
+export const creditCap = (g: Game, c: Company) => Math.floor(creditBase(g, c) * BANK.limit[kind(c)]);
+/** 還能借多少＝最多能借 − 已經欠的。已經超過的人不用馬上還，只是不能再借。 */
+export const creditLeft = (g: Game, c: Company) => creditStop(g, c) ? 0 : Math.max(0, creditCap(g, c) - Math.ceil(c.loan));
+/** 欠到多少會被催收、催收後要還到多少以下。 */
+export const callLine = (g: Game, c: Company) => Math.floor(collateral(g, c) * BANK.callAt);
+export const safeLine = (g: Game, c: Company) => Math.floor(collateral(g, c) * BANK.safeAt);
 export const loanRate = (g: Game, c: Company) => BANK.daily[kind(c)] * (g.meta.gov.ruling === 'chill' ? GOV.loan : 1);
 
 export function borrow(g: Game, userId: number, rawAmount: unknown) {
   const c = g.ownStudio(userId), amount = int(rawAmount, '請輸入借款金額');
-  need(!c.debtUntil && !c.callUntil, '公司正在負債或被催收，不能再借');
-  need(!c.wind, '正在還股東的錢，銀行不借');
-  need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能借錢');
+  const stop = creditStop(g, c);
+  need(!stop, stop ?? '');
   need(amount >= BANK.min, `最少借 ${BANK.min.toLocaleString('zh-TW')}`);
+  need(c.loan <= creditCap(g, c), `欠款超過額度，還到 ${creditCap(g, c).toLocaleString('zh-TW')} 以下才能再借`);
   need(amount <= creditLeft(g, c), `最多還能借 ${creditLeft(g, c).toLocaleString('zh-TW')}`);
   if (!c.loan) c.repaid = 0; // 上一筆還清了，重新算
   c.loan = round2(c.loan + amount);
@@ -67,7 +76,7 @@ export function bankStep(g: Game, c: Company, dt: number) {
   if (c.wind) return; // 先還股東的錢，這段時間銀行不催收
   const ratio = debtRatio(g, c);
   if (!c.callUntil) {
-    if (ratio > BANK.callAt) { c.callUntil = g.meta.now + BANK.callMs; g.notice(c.ownerId!, `銀行催收「${c.name}」：欠款已經是公司價值的 ${Math.round(ratio * 100)}%，一天內要還到 ${BANK.safeAt * 100}% 以下`, 'down', { tab: 'bank' }); g.onUserChange(c.ownerId!); }
+    if (ratio > BANK.callAt) { c.callUntil = g.meta.now + BANK.callMs; g.notice(c.ownerId!, `銀行催收「${c.name}」：欠款超過催收線，一天內要還到 ${safeLine(g, c).toLocaleString('zh-TW')} 以下`, 'down', { tab: 'bank' }); g.onUserChange(c.ownerId!); }
     return;
   }
   if (ratio <= BANK.safeAt) { c.callUntil = 0; g.notice(c.ownerId!, `「${c.name}」的價值回升，銀行停止催收`, 'up', { tab: 'bank' }); return; }

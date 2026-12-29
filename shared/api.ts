@@ -139,7 +139,8 @@ export interface StudioView extends Staffing {
   raiseAt: number;
   totalProfit: number;
   factors: Factor[]; // 營收加減的明細
-  loan: { owed: number; rate: number; left: number; ratio: number; callUntil: number; autoPay: boolean; bailoutAt: number; fall: number }; // fall：股價再跌多少會被催收
+  /** 借款：base（24 小時平均市值或估值）× 成數＝cap，cap − owed＝left。stop：為什麼不能借。call、safe：欠到多少會被催收、要還到多少以下。 */
+  loan: { owed: number; rate: number; base: number; cap: number; left: number; stop: string | null; call: number; safe: number; callUntil: number; autoPay: boolean; bailoutAt: number };
   issue: number; // 增資用的公司價值：現價與 24 小時均價取低
   cashValue: number; // 套現用的公司價值：再跟目前人馬的價值取最低
   cashAt: number; // 最早什麼時候可以套現；只有剛接手的公司要等

@@ -50,10 +50,10 @@ export function GroupCard() {
 export function Safety({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), owed = s.loan.owed, rows: [string, string, [string, () => void] | null, [string, string][]?][] = [];
   if (s.debtUntil > now) rows.push(['danger', '公司現金是負的', ['投入現金', () => goTab('expand')], [['公司現金', int(s.treasury)], ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]]);
-  if (s.loan.callUntil > now) rows.push(['danger', '銀行催收中', ['去還款', () => goTab('bank')], [['剩', span(s.loan.callUntil - now)], ['要還到', '公司價值的六成以下']]]);
+  if (s.loan.callUntil > now) rows.push(['danger', '銀行催收中', ['去還款', () => goTab('bank')], [['剩', span(s.loan.callUntil - now)], ['要還到', `${int(s.loan.safe)} 以下`]]]);
   if (s.battle) rows.push(['warn', '經營權大戰進行中，快去拉票', ['去看戰況', () => goTab('power')]]);
   if (s.fansUntil > now) rows.push(['good', '全城聲援中，沒人能打你', null, [['剩', span(s.fansUntil - now)]]]);
-  if (owed > 0 && s.loan.callUntil <= now) rows.push([s.loan.fall < 0.2 ? 'warn' : 'good', '有貸款', ['銀行', () => goTab('bank')], [['欠款', int(owed)], ['公司價值再跌多少會被催收', `${Math.round(s.loan.fall * 100)}%`]]]);
+  if (owed > 0 && s.loan.callUntil <= now) rows.push([owed > s.loan.call * 0.8 ? 'warn' : 'good', '有貸款', ['銀行', () => goTab('bank')], [['欠款', int(owed)], ['欠到多少會被催收', int(s.loan.call)]]]);
   if (s.status === 'listed' && s.ownership < 0.5) rows.push(['warn', '別人可以挑戰經營權', null, [['你的持股', `${(s.ownership * 100).toFixed(0)}%`]]]);
   if (!rows.length && (s.wind || s.warnUntil)) return null; // 上面的自救卡片已經寫了
   if (!rows.length) rows.push(['good', s.status === 'listed' && s.trust < 99.5 ? '沒有欠債' : '安全，沒有欠債', null]);
