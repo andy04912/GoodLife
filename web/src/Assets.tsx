@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { StudioView, WorthPoint } from '../../shared/api.ts';
 import { groupTitle } from '../../shared/arena.ts';
-import { CFG, shortStop } from '../../shared/economy.ts';
+import { CFG, LEVER, leverAt, shortStop } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
 import { Gains } from './Gains.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LogoMark } from './Logo.tsx';
 import { Facts2 } from './Table.tsx';
 import { openToday } from './Why.tsx';
-import { act, change, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, positions, set, spentOn, tone, useSparks, useStore } from './store.ts';
+import { act, change, countOf, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, positions, set, spentOn, tone, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -45,7 +45,7 @@ export function Assets() {
         <MixBar tall />
         {head('cash', '現金', PARTS[0][2], cash, '隨時可以用')}
         {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
-        {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length + me.shorts.length ? <>未實現 <Diff v={paper} base={cost} /></> : '還沒有持股')}
+        {head('stocks', '股票', PARTS[1][2], stocks, countOf(me) ? <>未實現 <Diff v={paper} base={cost} /></> : '還沒有持股')}
         {open === 'stocks' && <Holdings />}
         {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${groupTitle(me.group.name)}，` : ''}${me.studios.length} 間` : '還沒開公司')}
         {open === 'company' && <Firms />}
@@ -78,17 +78,17 @@ function Firms() {
 
 function Holdings() {
   const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices), sparks = useSparks();
-  if (!me.holdings.length && !me.shorts.length) return <p className="hint pad">還沒買股票。<button className="link" onClick={() => set({ tab: 'market', sheet: null })}>去股市看看</button></p>;
+  if (!countOf(me)) return <p className="hint pad">還沒買股票。<button className="link" onClick={() => set({ tab: 'market', sheet: null })}>去股市看看</button></p>;
   const rows = positions(me, prices).map((h) => ({ ...h, c: companies.find((x) => x.id === h.companyId) })).filter((h) => h.c);
   return (
     <ul className="holds">
       {rows.map((h) => { const v = h.value, c = h.c!; return (
-        <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}>
+        <li key={`${h.companyId}${h.tag}`}><button onClick={() => set({ sheet: h.companyId })}>
           <Emblem c={c} />
-          <span className="who2"><b>{c.name}{h.short && <i className="held shorted">做空</i>}</b><small>{int(h.qty)} 股・均 <span className="quote">{h.each.toFixed(2)}</span></small></span>
+          <span className="who2"><b>{c.name}{h.tag && <i className={h.lever?.dir === 1 ? 'held longed' : 'held shorted'}>{h.tag}</i>}</b><small>{int(h.qty)} 股・均 <span className="quote">{h.each.toFixed(2)}</span></small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
-          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>
+          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.lever ? <><small>押金 {int(h.cost)}</small><small>自動平倉 {leverAt(h.lever, LEVER.keep).toFixed(2)}</small></> : h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>
         </button></li>); })}
       {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small><span className="quote">{o.limit.toFixed(2)}</span> {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
     </ul>

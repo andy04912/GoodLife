@@ -11,7 +11,7 @@ const MOST = 100, OUT = `('sell', 'buyout', 'bust')`;
 export const addBuy = (h: Pick<Holding, 'qty' | 'bought'>, t: number): Bought => (h.qty ? h.bought && [h.bought[0], t] : [t, t]);
 
 /** 賣出、收購、倒閉的一筆。賣出後跳出的結果和資產頁都用這一份，數字才會一樣。 */
-export const gainView = (r: LedgerRow, company: string): GainView => ({ t: r.t, kind: r.kind as GainView['kind'], company, amount: r.amount, gain: typeof r.cost === 'number' ? round2(r.amount - r.cost) : null, qty: r.qty, price: r.price, quote: r.quote ?? null, cost: r.cost ?? null, bought: r.bought ?? null, ...(r.short && { short: r.short }) });
+export const gainView = (r: LedgerRow, company: string): GainView => ({ t: r.t, kind: r.kind as GainView['kind'], company, amount: r.amount, gain: typeof r.cost === 'number' ? round2(r.amount - r.cost) : null, qty: r.qty, price: r.price, quote: r.quote ?? null, cost: r.cost ?? null, bought: r.bought ?? null, ...(r.short && { short: r.short }), ...(r.lever && { lever: r.lever }) });
 
 /** 舊紀錄沒有記成本和買進時間：把同一人同一檔的買賣從頭算一次。算完的持股要和現在的持股一致才可信，對不起來就回傳 null，不猜。 */
 export function replay(rows: Old[], now: Pick<Holding, 'qty' | 'cost'>): { sales: Map<number, { cost: number; bought: Bought }>; bought: Bought } | null {
@@ -44,7 +44,7 @@ export async function fillCosts(db: Db, g: Game) {
 export async function gainsOf(db: Db, g: Game, userId: number): Promise<GainView[]> {
   const name = (id: number | null) => g.companies.get(id ?? 0)?.name ?? '';
   const [out, paid] = await Promise.all([
-    db.query(`SELECT data FROM ledger WHERE user_id = $1 AND data->>'kind' IN ('cover', 'sell', 'buyout', 'bust') ORDER BY id DESC LIMIT ${MOST}`, [userId]),
+    db.query(`SELECT data FROM ledger WHERE user_id = $1 AND data->>'kind' IN ('cover', 'unlever', 'sell', 'buyout', 'bust') ORDER BY id DESC LIMIT ${MOST}`, [userId]),
     db.query(`SELECT (data->>'companyId')::int AS company, (t + ${TAIPEI}) / ${DAY} AS day, max(t) AS t, sum((data->>'amount')::float8) AS amount FROM ledger WHERE user_id = $1 AND data->>'kind' = 'dividend' GROUP BY 1, 2 ORDER BY 2 DESC, 4 DESC LIMIT ${MOST}`, [userId]),
   ]);
   const list: GainView[] = [

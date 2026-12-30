@@ -5,7 +5,7 @@ import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
 import { Facts2 } from './Table.tsx';
-import { change, int, liveParts, load, set, spentOn, tone, useSparks, useStore, yieldOf, yieldText } from './store.ts';
+import { countOf, change, int, liveParts, load, set, spentOn, tone, useSparks, useStore, yieldOf, yieldText } from './store.ts';
 import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
@@ -69,5 +69,5 @@ function Sales() {
 /** 持股摘要，細節在資產頁。 */
 function Mine() {
   const me = useStore((s) => s.me)!, stocks = useStore((s) => Math.round(liveParts(s).stocks)), cost = spentOn(me);
-  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {me.holdings.length + me.shorts.length} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <span className="todaypx">未實現 <Diff v={stocks - cost} base={cost} /></span>}<em>看明細 ›</em></button>;
+  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {countOf(me)} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <span className="todaypx">未實現 <Diff v={stocks - cost} base={cost} /></span>}<em>看明細 ›</em></button>;
 }

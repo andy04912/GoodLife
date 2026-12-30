@@ -503,3 +503,8 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
   .typing .card:has(.numbox:focus-within) > .cta { position: sticky; bottom: -10px; z-index: 1; min-height: 50px; box-shadow: 0 12px 0 1px #101a2e; } .typing .card:has(.numbox:focus-within) > .cta:disabled { background: #35415e; } .typing .trade { gap: 9px; } .typing .trade .kv.two > div:not(:last-child:nth-child(odd)) { display: flex; flex-wrap: nowrap; padding: 4px 9px; } .typing .trade .kv.two :is(dt, dd) { font-size: 13px; white-space: nowrap; }
   .typing dialog:is(.modal, .detail)[open] { inset-block: calc(var(--vt) + 6px) calc(var(--kb) + 6px); max-height: calc(var(--full) - var(--vt) - var(--kb) - 12px); }
 }
+
+/* 槓桿：和一般買賣同一張卡片切換；六種倍數手機排兩列、電腦排一列 */
+.dealbox { container-type: inline-size; display: grid; gap: 11px; min-width: 0; } .times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .times .chip { min-width: 0; padding-inline: 6px; text-align: center; font-family: var(--num); } .times .chip[aria-pressed=true] { background: var(--blue); }
+.levered { display: grid; gap: 12px; } .trade .kv dd small { display: block; margin: 0; padding: 0; text-align: inherit; } .held.longed { background: #a8322c; } .held:is(.longed, .shorted) { white-space: nowrap; }
+@container (min-width: 560px) { .times { grid-template-columns: repeat(6, 1fr); } }

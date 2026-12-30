@@ -29,13 +29,13 @@ import { GearButton } from './Settings.tsx';
 import { PayBack } from './Pay.tsx';
 import { Quote } from './Quote.tsx';
 import { panelGestures } from './gestures.ts';
-import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
+import { countOf, big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
 import { Delta, HEAT, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const TABS: [Tab, string][] = [['company', '公司'], ['talent', '人才'], ['market', '股市'], ['power', '權謀'], ['assets', '資產'], ['rank', '排行'], ['log', '紀錄']];
 
 function Hud() {
-  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (s.me!.holdings.length + s.me!.shorts.length ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), bull = useStore((s) => s.bull), note = useStore((s) => s.note);
+  const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), paper = useStore((s) => (countOf(s.me!) ? Math.round(livePaper(s)) : null)), now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), online = useStore((s) => s.online), swan = useStore((s) => s.swan), bull = useStore((s) => s.bull), note = useStore((s) => s.note);
   const heat = useStore((s) => (s.me?.studio && s.heat ? s.heat[s.me.studio.industry] : 0));
   const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone ?? s.wave));
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變

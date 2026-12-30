@@ -1,6 +1,6 @@
 // 總資產為什麼變多或變少：逐項列出來，加起來剛好等於變動的總數。
 import type { WhyGroup, WhyLine } from '../shared/api.ts';
-import { CFG, INDUSTRIES, shortWorth } from '../shared/economy.ts';
+import { CFG, INDUSTRIES, leverWorth, shortWorth } from '../shared/economy.ts';
 import type { Company, Game, LedgerRow, User } from './game.ts';
 
 /** 某個時間點的資產。held：持股的股數與股價；firms：自己的公司。 */
@@ -8,6 +8,7 @@ export interface Snap {
   t: number; worth: number; cash: number; stocks: number; company: number;
   held: Record<number, [number, number]>;
   short?: Record<number, number>; // 空單現在值多少；舊紀錄沒有
+  lever?: Record<number, number>; // 槓桿單現在值多少；舊紀錄沒有
   firms: Record<number, { shares: number; price: number; money: number; stake: number; rate: number }>;
   rough?: boolean; // 從歷史紀錄回推的，說不出股價是被什麼推動的
 }
@@ -21,8 +22,9 @@ export function snap(g: Game, userId: number): Snap {
   const p = g.worthParts(userId), held: Snap['held'] = {}, firms: Snap['firms'] = {};
   for (const [id, h] of g.holdings.get(userId) ?? []) held[id] = [h.qty, g.price(g.company(id))];
   const short = Object.fromEntries(Object.entries(g.user(userId).shorts).map(([id, s]) => [id, shortWorth(s, g.price(g.company(Number(id))))]));
+  const lever = Object.fromEntries(Object.entries(g.user(userId).levers).map(([id, l]) => [id, leverWorth(l, g.price(g.company(Number(id))))]));
   for (const c of g.studiosOf(userId)) firms[c.id] = { shares: c.status === 'listed' ? c.founderShares : 0, price: c.status === 'listed' ? g.price(c) : 0, money: moneyOf(c), stake: g.stake(c), rate: g.rate(c) };
-  return { t: g.meta.now, worth: g.networth(userId), ...p, held, short, firms };
+  return { t: g.meta.now, worth: g.networth(userId), ...p, held, short, lever, firms };
 }
 
 const pct = (x: number) => `${x >= 0 ? '+' : '−'}${(Math.abs(x) * 100).toFixed(1)}%`, int = (n: number) => Math.round(n).toLocaleString('zh-TW');
@@ -33,7 +35,7 @@ function tidy(name: string, key: WhyGroup['key'], total: number, lines: WhyLine[
   return { key, name, amount, lines: out.filter((x) => x.amount) };
 }
 
-const CASH: Partial<Record<LedgerRow['kind'], string>> = { dividend: '股票分紅', collect: '公司收成，分給你的', bonus: '月卡多給的分紅', buy: '買進股票', sell: '賣出股票', short: '付做空押金', cover: '做空結束，拿回的錢', inject: '投進公司', buyback: '買回自家股票', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', fee: '手續費', comeback: '東山再起金', buyout: '下市收購' };
+const CASH: Partial<Record<LedgerRow['kind'], string>> = { dividend: '股票分紅', collect: '公司收成，分給你的', bonus: '月卡多給的分紅', buy: '買進股票', sell: '賣出股票', short: '付做空押金', cover: '做空結束，拿回的錢', lever: '付槓桿押金', unlever: '槓桿平倉，拿回的錢', inject: '投進公司', buyback: '買回自家股票', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', fee: '手續費', comeback: '東山再起金', buyout: '下市收購' };
 export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway>, rows: Pick<LedgerRow, 'kind' | 'amount'>[], news: { companyId: number | null; text: string; move?: number }[]): WhyGroup[] {
   const now = snap(g, u.id), out: WhyGroup[] = [];
   // 個人現金：看帳本
@@ -49,6 +51,10 @@ export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway
   for (const id of new Set([...Object.keys(from.short ?? {}), ...Object.keys(now.short ?? {})])) {
     const a = from.short?.[Number(id)] ?? 0, b = now.short?.[Number(id)] ?? 0;
     moves.push({ text: `${g.companies.get(Number(id))?.name ?? '股票'}（做空）`, companyId: Number(id), amount: b - a, note: !a ? '新的空單，含押金' : !b ? '空單結束了' : '跌了賺，漲了賠' });
+  }
+  for (const id of new Set([...Object.keys(from.lever ?? {}), ...Object.keys(now.lever ?? {})])) {
+    const a = from.lever?.[Number(id)] ?? 0, b = now.lever?.[Number(id)] ?? 0;
+    moves.push({ text: `${g.companies.get(Number(id))?.name ?? '股票'}（槓桿）`, companyId: Number(id), amount: b - a, note: !a ? '新的槓桿單，含押金' : !b ? '槓桿單結束了' : '賺賠都放大' });
   }
   const big = moves.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)), few = big.slice(0, 4), more = big.slice(4);
   if (more.length) few.push({ text: `另外 ${more.length} 檔`, amount: more.reduce((n, x) => n + x.amount, 0) });

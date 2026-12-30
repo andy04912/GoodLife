@@ -40,7 +40,7 @@ function Stocks() {
   return (
     <section className="sidecard stockcard">
       <button className="sidehead" onClick={() => set({ tab: rows.length ? 'assets' : 'market', sheet: null, tall: true })}><span><b>我的持股</b><small>{rows.length ? `${rows.length} 檔` : '還沒有，去股市看看'}</small></span>{rows.length > 0 && <span className="cap"><b>{int(total)}</b><small>未實現 <Diff v={total - cost} /></small></span>}</button>
-      {rows.length > 0 && <ul>{rows.map(({ h, c, v }) => <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId, tall: true })}><Emblem c={c!} size={28} /><b>{c!.name}{h.short && <i className="held shorted">做空</i>}<small>今天 <Delta x={change(c!, prices[h.companyId])} /></small></b><span>{int(v)}<Diff v={v - h.cost} base={h.cost} /></span></button></li>)}</ul>}
+      {rows.length > 0 && <ul>{rows.map(({ h, c, v }) => <li key={`${h.companyId}${h.tag}`}><button onClick={() => set({ sheet: h.companyId, tall: true })}><Emblem c={c!} size={28} /><b>{c!.name}{h.tag && <i className={h.lever?.dir === 1 ? 'held longed' : 'held shorted'}>{h.tag}</i>}<small>今天 <Delta x={change(c!, prices[h.companyId])} /></small></b><span>{int(v)}<Diff v={v - h.cost} base={h.cost} /></span></button></li>)}</ul>}
     </section>
   );
 }
