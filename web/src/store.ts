@@ -121,6 +121,7 @@ export async function act<T = unknown>(path: string, body: object = {}): Promise
     return r;
   } catch (e) {
     void report((e as Error).message, true);
+    void refreshMe(); // 被擋下來多半是畫面上的數字舊了，換成新的再讓他按一次
     return null;
   }
 }

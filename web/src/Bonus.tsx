@@ -18,9 +18,9 @@ interface Give { title: string; firm: number; perHour: number; path: string; bod
 const less = (x: number) => `−${Math.round(x * 1000) / 10}%`;
 
 function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
-  const floor = g.leaving ? 100 : g.floor ?? 1, [raw, setRaw] = useState(String(bonusCost(g.perHour, Math.max(50, floor)))), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
+  const floor = g.leaving ? 100 : g.floor ?? 1, day = g.perHour * BONUS.hours, full = bonusCost(g.perHour, 100), least = Math.min(full, Math.ceil((day * floor) / 100 - 1e-6)), [raw, setRaw] = useState(String(Math.max(least, bonusCost(g.perHour, 50)))), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
   if (!s) return null;
-  const day = g.perHour * BONUS.hours, full = bonusCost(g.perHour, 100), least = Math.min(full, Math.ceil((day * floor) / 100)), typed = Number(raw), fits = typed >= least && typed <= full, pct = typed >= full ? 100 : Math.max(floor, Math.min(100, (typed / day) * 100)); // 伺服器收的是一天薪水的百分之幾
+  const typed = Number(raw), fits = typed >= least && typed <= full, pct = typed >= full ? 100 : Math.max(floor, Math.min(100, (typed / day) * 100)); // 伺服器收的是一天薪水的百分之幾
   const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = Math.ceil(gap - cash), rows = g.rows(pct);
   const give = async () => {
     setBusy(true);
@@ -74,7 +74,7 @@ export function ProBonus({ p, at }: { p: ProView; at: StudioView }) {
 
 /** 一般員工資料：單獨發給他。 */
 export function PersonBonus({ s, p, name }: { s: StudioView; p: Person; name: string }) {
-  const now = useStore((x) => x.now), floor = Math.max(1, Math.round((calmNow(p.bonus, now) / BONUS.one.calm) * 100)), x = s.leaving.find((k) => k.id === p.id);
+  const now = useStore((x) => x.now), floor = Math.max(1, (calmNow(p.bonus, now) / BONUS.one.calm) * 100), x = s.leaving.find((k) => k.id === p.id);
   const run = () => openGive({
     title: `發獎金給${name}`, firm: s.id, perHour: personPay(s, p.d) + (p.up ?? 0), path: 'studio/bonus-one', body: { person: p.id }, leaving: Boolean(x), floor, done: x ? `${name}決定留下來` : `${name}收到獎金了`,
     rows: (pct) => [...(x ? [['他的決定', '留下來']] as Rows : []), [`${LAST} 天內想離職的機率`, less((BONUS.one.calm * pct) / 100)]],
