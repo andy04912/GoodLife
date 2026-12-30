@@ -499,7 +499,7 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 
 /* 手機鍵盤打開（viewport.ts）：面板和視窗只用鍵盤上面看得到的那一塊，買賣按鈕固定在鍵盤上緣 */
 @media (max-width: 960px) {
-  .typing .panel:not(.auth) { z-index: 4; top: var(--vt); bottom: var(--kb); height: auto; border-radius: 0; transition: none; } .typing .panel nav, .typing .grip, .typing .coachpill { display: none; } .typing .body { padding-top: 10px; }
-  .typing .trade > .cta.big { position: sticky; bottom: -8px; z-index: 1; min-height: 50px; } .typing .trade { gap: 10px; } .typing .trade .cta:disabled { background: #35415e; }
+  html.typing .app .panel:not(.auth) { padding-top: max(0px, var(--notch) - var(--vt)); z-index: 4; top: var(--vt); bottom: var(--kb); height: auto; border-radius: 0; transition: none; } .typing .panel nav, .typing .grip, .typing .coachpill { display: none; } .typing .body { padding-top: 10px; }
+  .typing .card:has(.numbox:focus-within) > .cta { position: sticky; bottom: -10px; z-index: 1; min-height: 50px; box-shadow: 0 12px 0 1px #101a2e; } .typing .card:has(.numbox:focus-within) > .cta:disabled { background: #35415e; } .typing .trade { gap: 9px; } .typing .trade .kv.two > div:not(:last-child:nth-child(odd)) { display: flex; flex-wrap: nowrap; padding: 4px 9px; } .typing .trade .kv.two :is(dt, dd) { font-size: 13px; white-space: nowrap; }
   .typing dialog:is(.modal, .detail)[open] { inset-block: calc(var(--vt) + 6px) calc(var(--kb) + 6px); max-height: calc(var(--full) - var(--vt) - var(--kb) - 12px); }
 }

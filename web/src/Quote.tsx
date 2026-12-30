@@ -72,7 +72,7 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
   const max = side === 'cover' ? short!.qty : side === 'short' ? Math.min(c.short.room, Math.floor(cash / price)) : !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
   const slip = slipFor(q + 2 * c.prior[look], c.float), unit = byLimit ? round2(lim / (buy ? 1 + slip : 1 - slip)) : price; // 掛單要等股價好到付得起大量交易費才會成交
-  const deal = byLimit ? lim : execPrice(price, look, q, c.float, c.prior[look]), bill = tradeBill(unit, deal, look, q), sign = buy ? '+' : '−', ready = q > 0 && unit > 0, go = useRef<HTMLButtonElement>(null);
+  const deal = byLimit ? lim : execPrice(price, look, q, c.float, c.prior[look]), bill = tradeBill(unit, deal, look, q), sign = buy ? '+' : '−', ready = q > 0 && q <= max && unit > 0, go = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, side, byLimit]); // 輸入股數後，試算和按鈕自動捲進畫面
   const submit = async (e: FormEvent) => {
     e.preventDefault();

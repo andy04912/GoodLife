@@ -16,7 +16,7 @@ export interface NumFieldProps {
   min?: number;
   max?: number; // 沒寫就沒有上限
   unit?: string; // 寫在數字後面，例如「股」；金額可以不寫
-  note?: ReactNode; // 名稱右邊的說明；沒寫就寫上限
+  note?: ReactNode; // 名稱右邊的說明；沒寫就寫範圍
   decimals?: number;
   quick?: readonly QuickPick[];
   autoFocus?: boolean;
@@ -24,7 +24,7 @@ export interface NumFieldProps {
 }
 export function NumField({ label, value, onChange, min = 1, max = Infinity, unit = '', note, decimals = 0, quick, autoFocus, className = '' }: NumFieldProps) {
   const id = useId(), box = useRef<HTMLInputElement>(null), caret = useRef<number | null>(null), [draft, setDraft] = useState<string | null>(null); // draft：注音、拼音還在選字，先不要改他打的字
-  const n = Number(value), wrong = value === '' ? null : n > max ? (max < min ? null : `最多 ${show(max)}${unit && ` ${unit}`}`) : n < min ? `最少 ${show(min)}${unit && ` ${unit}`}` : null;
+  const n = Number(value), wrong = value === '' ? null : n > max ? (max < min ? null : `超過了，最多 ${show(max)}${unit && ` ${unit}`}`) : n < min ? `不夠，最少 ${show(min)}${unit && ` ${unit}`}` : null;
   const take = (e: HTMLInputElement) => { caret.current = cleanNumber(e.value.slice(0, e.selectionStart ?? e.value.length), decimals).length; setDraft(null); onChange(cleanNumber(e.value, decimals)); };
   // 加上千分位後，游標要留在同一個數字後面
   useLayoutEffect(() => {
@@ -37,9 +37,9 @@ export function NumField({ label, value, onChange, min = 1, max = Infinity, unit
   });
   return (
     <div className={`num ${className}`.trim()}>
-      <label htmlFor={id}><b>{label}</b><small>{note ?? (Number.isFinite(max) && `最多 ${show(Math.max(0, max))}${unit && ` ${unit}`}`)}</small></label>
+      <label htmlFor={id}><b>{label}</b><small>{note ?? (Number.isFinite(max) && `${min > 1 && max >= min ? `${show(min)}～` : '最多 '}${show(Math.max(0, max))}${unit && ` ${unit}`}`)}</small></label>
       <div className="numbox">
-        <input ref={box} id={id} autoFocus={autoFocus} inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" placeholder="輸入數字" value={draft ?? commas(value)} aria-invalid={wrong !== null} aria-describedby={wrong ? `${id}-w` : undefined}
+        <input ref={box} id={id} autoFocus={autoFocus} data-quiet={autoFocus ? undefined : ''} inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" placeholder="輸入數字" value={draft ?? commas(value)} aria-invalid={wrong !== null} aria-describedby={wrong ? `${id}-w` : undefined}
           onFocus={(e) => e.target.select()} onChange={(e) => { if ((e.nativeEvent as InputEvent).isComposing) setDraft(e.target.value); else take(e.target); }} onCompositionEnd={(e) => take(e.currentTarget)} />
         {unit && <span>{unit}</span>}
       </div>

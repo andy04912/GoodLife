@@ -35,7 +35,10 @@ export function watchKeyboard() {
     root.style.setProperty('--vt', `${now ? Math.round(view.offsetTop) : 0}px`);
     root.style.setProperty('--kb', `${now ? Math.max(0, Math.round(hidden - view.offsetTop)) : 0}px`);
     root.classList.toggle('typing', now);
-    if (now && !open) requestAnimationFrame(() => (e!.closest('.num') ?? e)!.scrollIntoView({ block: 'start' }));
+    if (now && !open) requestAnimationFrame(() => { // 只捲動內容那一塊；scrollIntoView 會連外層不能捲的框一起推走
+      const box = e.closest('.body, .inside'), at = e.closest('.num') ?? e;
+      if (box) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - 10;
+    });
     open = now;
   };
   view.addEventListener('resize', measure);
