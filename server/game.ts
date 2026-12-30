@@ -201,7 +201,7 @@ export interface LedgerRow {
   short?: { open: number; paid: number; end: ShortEnd }; // 空單結束時才有，見 GainView
 }
 /** 公司紀錄：公司現金的進出，以及發生在玩家身上的事。 */
-export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
+export interface LogRow { userId: number; t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number; pro?: number } }
 export interface Candle { companyId: number; res: 'm' | 'h'; t: number; o: number; h: number; l: number; c: number }
 export interface WorthRow { userId: number; t: number; cash: number; stocks: number; company: number }
 export interface WeekRow { week: number; rank: number; userId: number; name: string; growth: number; networth: number }
