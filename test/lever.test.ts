@@ -88,7 +88,7 @@ test('突發抉擇挑中的股票：贏的人漲完前不能開；公開前別�
 });
 test('補助金不能拿來開；自己賺到的部分可以；開公司的估值不算', () => {
   { const g = world(), u = player(g, '新人', 1e5); u.aid = 1e5; g.found(u.id, '新人公司', 'food'); assert.ok(g.ownWorth(u) > 2000); throws(() => open(g, u.id, npc(g), 1, 100, 1000), /補助金/); }
-  const g = world(), u = player(g); u.aid = 1e6; assert.equal(leverView(g, u, npc(g)).ok, false); throws(() => open(g, u.id, npc(g), 1, 5), /補助金/); u.cash += 1500; assert.equal(leverView(g, u, npc(g)).own, 1500); open(g, u.id, npc(g), 1, 5); throws(() => open(g, u.id, npc(g, 1), 1, 5), /補助金/);
+  const g = world(), u = player(g); u.aid = 1e6; assert.equal(leverView(g, u, npc(g)).ok, false); throws(() => open(g, u.id, npc(g), 1, 5), /補助金/); u.cash += LEVER.founding + 1500; assert.equal(leverView(g, u, npc(g)).own, 1500); open(g, u.id, npc(g), 1, 5); throws(() => open(g, u.id, npc(g, 1), 1, 5), /補助金/);
 });
 test('每人和全部人合計都有上限；不影響股價，也不占市場上的股數', () => {
   const g = world(), c = npc(g), lp = c.lp, max = leverRoom(g, c), p = g.price(c), full = Math.floor((max * p) / 10), n = Math.round(LEVER.total / LEVER.cap);

@@ -16,10 +16,10 @@ export function leverRoom(g: Game, c: Company) {
   const float = g.float(c), all = leversOn(g, c.id).reduce((n, x) => n + x.l.qty, 0);
   return Math.max(0, Math.floor(Math.min(float * LEVER.cap, float * LEVER.total - all)));
 }
-/** 領過補助金的人能拿多少當押金：現金加股票，超過補助金的部分；沒領過是 null。不算自己公司的估值：開一間公司就有估值，會把補助金洗成自己的錢。 */
-const spare = (g: Game, u: User) => { const p = g.worthParts(u.id); return Math.floor(p.cash + p.stocks - u.aid - Object.values(u.levers).reduce((n, l) => n + l.margin, 0)); };
+/** 領過補助金的人能拿多少當押金：全部身家扣掉補助金，再扣掉開公司就有的估值；沒領過是 null。不扣的話，開一間公司就能把補助金洗成自己的錢。 */
+const spare = (g: Game, u: User) => Math.floor(g.networth(u.id) - u.aid - LEVER.founding - Object.values(u.levers).reduce((n, l) => n + l.margin, 0));
 export const leverOwn = (g: Game, u: User) => (u.aid ? Math.max(0, spare(g, u)) : null);
-const shortOf = (g: Game, u: User) => `補助金不能拿來開槓桿。現金加股票再多 ${num(1 - spare(g, u))} 就能開`;
+const shortOf = (g: Game, u: User) => `補助金不能拿來開槓桿。再賺 ${num(1 - spare(g, u))} 就能開`;
 /** 現在最高幾倍：大事件倒數中的那一檔會降低。 */
 export const leverMost = (g: Game, c: Company) => (g.meta.mega?.companyId === c.id ? LEVER.mega : Math.max(...LEVER.times));
 
