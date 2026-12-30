@@ -13,6 +13,7 @@ import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate,
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
+import { closeLever, leverView, openLever, leverOff } from './lever.ts';
 import { coverShort, openShort, shortView } from './short.ts';
 import type { PayConfig } from './ecpay.ts';
 import { createPay } from './pay.ts';
@@ -136,7 +137,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   function meView(userId: number): MeView {
     const u = game.user(userId);
     return {
-      id: u.id, name: u.name, cash: u.cash, crowns: u.crowns, busts: u.busts,
+      id: u.id, name: u.name, cash: u.cash, owed: u.owed, leverOff: leverOff(game, u), crowns: u.crowns, busts: u.busts,
       tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
@@ -145,6 +146,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
       shorts: Object.entries(u.shorts).map(([id, s]) => ({ companyId: Number(id), ...s })),
+      levers: Object.entries(u.levers).map(([id, l]) => ({ companyId: Number(id), ...l })),
       orders: [...game.orders.values()].filter((o) => o.userId === userId),
     };
   }
@@ -166,7 +168,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const pact = game.studiosOf(viewer).flatMap((s) => pactsOf(game, s).filter((x) => x.other === c)).at(0)?.p, home = game.studiosOf(viewer).find((s) => s.status === 'listed');
     const dirty = game.meta.ads.some((a) => a.buyer === c.ownerId && a.known && game.meta.now - a.t < DAY); // 只算已經曝光的，不洩漏誰買過新聞
     return {
-      ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
+      ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
       banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
       combo: comboFor(game, c, viewer),
@@ -458,6 +460,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/ipo': (u, b) => game.ipo(u, b.pct),
     'studio/raise': (u, b) => game.raise(u, b.pct),
     trade: (u, b) => (b.side === 'short' ? openShort(game, u, b.companyId, b.qty, b.seen) : b.side === 'cover' ? coverShort(game, u, b.companyId, b.qty, b.seen) : game.trade(u, b.companyId, b.side, b.qty, b.seen)),
+    'lever/open': (u, b) => openLever(game, u, b.companyId, b),
+    'lever/close': (u, b) => closeLever(game, u, b.companyId),
     order: (u, b) => void game.placeOrder(u, b.companyId, b.side, b.qty, b.limit),
     'order/cancel': (u, b) => game.cancelOrder(u, b.id),
   };

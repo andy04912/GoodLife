@@ -1,11 +1,12 @@
 // 個股頁：走勢圖、買賣、股東。
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Candle2, CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
 import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Short } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Doomed } from './Doom.tsx';
+import { LeverTrade, Levered } from './Lever.tsx';
 import { Flags } from './Power.tsx';
 import { GainFacts, gainTitle } from './Gains.tsx';
 import { MegaCard } from './Mega.tsx';
@@ -24,7 +25,7 @@ export function Quote({ id }: { id: number }) {
   useEffect(refresh, [id, me]);
   const back = <button className="link back" onClick={() => set({ sheet: null })}>‹ 返回</button>;
   if (!c) return <div className="stack">{back}<p>這家公司已經下市了。</p></div>;
-  const mine = me.holdings.find((h) => h.companyId === id), short = me.shorts.find((x) => x.companyId === id);
+  const mine = me.holdings.find((h) => h.companyId === id), short = me.shorts.find((x) => x.companyId === id), lever = me.levers.find((x) => x.companyId === id);
   return (
     <div className="stack">
       {back}
@@ -42,7 +43,8 @@ export function Quote({ id }: { id: number }) {
             <small className="hint">照昨天公布的獲利估算，公司把獲利的 {Math.round(payoutOf(c) * 100)}% 分給股東。</small></section>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {short && <Shorted c={c} s={short} price={price} />}
-          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}
+          {lever && <Levered c={c} l={lever} price={price} done={refresh} />}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Deal c={detail} price={price} done={refresh} open={Boolean(lever)}><Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} /></Deal>}
           {detail && <Strike c={detail} done={refresh} />}
           {detail && detail.holders.length > 0 && <><h3>股東</h3><ul className="holders">{detail.holders.map((h, i) => <li key={i}><span>{h.name}{h.owner && '（老闆）'}</span><i style={{ width: `${Math.max(1, h.pct * 100)}%` }} /><b>{(h.pct * 100).toFixed(h.pct < 0.01 ? 2 : 1)}%</b></li>)}</ul></>}
         </>
@@ -59,6 +61,13 @@ function Shorted({ c, s, price }: { c: CompanyView; s: Short; price: number }) {
       <div className="line"><span><small>押金 {int(s.margin)}</small><b>現在拿回 {int(v)}</b></span><span className="px"><small>未實現</small><Diff v={v - s.margin} base={s.margin} /></span></div>
       <Facts2 rows={[['自動回補價', shortStop(s).toFixed(2)], ['每天要付約', int(shortDaily(c, price, s.qty))], ['已經付了', s.paid >= 1 && int(s.paid)]]} /></section>
   );
+}
+
+/** 一般買賣和槓桿，同一張卡片切換；已經有槓桿單時，平倉在上面那張卡片，這裡只留一般買賣。 */
+function Deal({ c, price, done, open, children }: { c: CompanyDetail; price: number; done: () => void; open: boolean; children: ReactNode }) {
+  const [lever, setLever] = useState(false);
+  if (open) return children;
+  return <div className="dealbox"><div className="seg" role="group" aria-label="買賣方式"><button type="button" aria-pressed={!lever} onClick={() => setLever(false)}>一般買賣</button><button type="button" aria-pressed={lever} onClick={() => setLever(true)}>槓桿，最高 100 倍</button></div>{lever ? <LeverTrade c={c} price={price} done={done} /> : children}</div>;
 }
 
 type Side = 'buy' | 'sell' | 'short' | 'cover';

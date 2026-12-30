@@ -3,6 +3,7 @@
 import { HOUR, MEGA, megaMove, megaPitch, signedPct } from '../shared/economy.ts';
 import { MEGAS } from './content.ts';
 import type { Game } from './game.ts';
+import { cutForMega, leversOn } from './lever.ts';
 import { shortsOn } from './short.ts';
 
 const MINUTE = 60_000;
@@ -52,6 +53,7 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   g.urgent = true;
   const c = g.companies.get(m.companyId);
   if (c?.status !== 'listed') { g.event('mega', null, `大事件取消：「${m.name}」已經不在市場上`); return null; }
+  cutForMega(g, c);
   const hit = g.rng.uniform() < ODDS.hit, move = megaMove(m.up, m.size, hit), log = Math.log(1 + move), from = g.price(c);
   c.lp += log;
   c.fund *= 1 + move;
@@ -65,6 +67,7 @@ export function settleMega(g: Game): { id: number; move: number } | null {
     if (h) g.dirty.logs.push({ userId: uid, t: meta.now, text: `大事件揭曉：你持有的「${c.name}」股價 ${signedPct(move)}，市值 ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, amount: null, tone: move > 0 ? 'up' : 'down', companyId: c.id, go: { sheet: c.id } });
   }
   for (const { u, s } of shortsOn(g, c.id)) { const diff = Math.round(s.qty * (from - to)); g.dirty.logs.push({ userId: u.id, t: meta.now, text: `大事件揭曉：你做空的「${c.name}」股價 ${signedPct(move)}，空單 ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, amount: null, tone: diff >= 0 ? 'up' : 'down', companyId: c.id, go: { sheet: c.id } }); }
+  for (const { u, l } of leversOn(g, c.id)) { const diff = Math.round(l.dir * l.qty * (to - from)); g.dirty.logs.push({ userId: u.id, t: meta.now, text: `大事件揭曉：你開槓桿的「${c.name}」股價 ${signedPct(move)}，槓桿單 ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, amount: null, tone: diff >= 0 ? 'up' : 'down', companyId: c.id, go: { sheet: c.id } }); }
   return { id: c.id, move: log };
 }
 

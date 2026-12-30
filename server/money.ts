@@ -1,6 +1,7 @@
 // 銀行、買賣公司、經營權大戰與集團。
+import { needClear } from './owe.ts';
 import { BANK, BUYBACK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
-import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, LEVER, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { onSales } from './impact.ts';
 import { MOST, int, need, needSeen, newTally, type Company, type Game, type User } from './game.ts';
@@ -126,6 +127,7 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
   need(![...g.users.values()].some((x) => x !== u && x.group?.name === name), '已經有同名的集團');
   if (!u.group) {
     need(g.studiosOf(userId).length >= 2, '要有兩間以上的公司才能成立集團');
+    needClear(u);
     need(u.cash >= GROUP.cost, '個人現金不夠');
     g.credit(userId, -GROUP.cost, 'fee', null);
   }
@@ -208,11 +210,10 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
   g.event('deal', 'up', `${u.name}買下「${c.name}」，成為新老闆`, c);
   return { price };
 }
-/** 賣給創投：立刻成交，公司之後由電腦經營。 */
-export function sellToFund(g: Game, userId: number) {
-  const u = g.user(userId), c = g.ownStudio(userId);
-  needSellable(g, c);
-  const got = round2(salePrice(g, c) * DEAL.fund), worth = present(g, c);
+/** 創投接手上市公司：之後由電腦經營，人才回到市場。 */
+function toFund(g: Game, c: Company) {
+  const worth = present(g, c);
+  g.meta.claims = g.meta.claims.filter((k) => k.companyId !== c.id);
   handOver(g, c, null);
   c.kind = 'npc';
   c.fund = c.report = Math.max(100, worth / CFG.peDays / g.cycle(c.industry));
@@ -221,6 +222,13 @@ export function sellToFund(g: Game, userId: number) {
   c.treasury = c.pending = c.works = 0;
   c.debtUntil = c.callUntil = c.buildUntil = 0;
   c.buffs = [];
+}
+/** 賣給創投：立刻成交，公司之後由電腦經營。 */
+export function sellToFund(g: Game, userId: number) {
+  const u = g.user(userId), c = g.ownStudio(userId);
+  needSellable(g, c);
+  const got = round2(salePrice(g, c) * DEAL.fund);
+  toFund(g, c);
   u.sold++;
   g.credit(userId, got, 'sold', c);
   g.count(userId, 'deal');
@@ -282,6 +290,7 @@ export function buyBack(g: Game, userId: number, pct: unknown, qty?: unknown, se
   // 畫面上選的是整數百分比，散戶手上差幾股湊不滿也能成交
   need(n > 0 && want - most <= c.shares * 0.0002, `現在最多只能再買回 ${((most / c.shares) * 100).toFixed(1)}%`);
   const cost = round2(n * price);
+  needClear(u);
   need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
   c.founderShares += n;
   c.tally.put += cost;
@@ -289,6 +298,67 @@ export function buyBack(g: Game, userId: number, pct: unknown, qty?: unknown, se
   g.event('raise', 'up', `${u.name}自掏腰包買回「${c.name}」${share(n, c)} 的股份，持股變成 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
   g.touchCompany(c);
   return { qty: n, cost, ownership: c.founderShares / c.shares };
+}
+
+// ───────── 槓桿賠不出來，賣自己的公司 ─────────
+// 使用者 2026-12-30：「我覺得應該是直接就把公司的股份賣掉啊」。上市的賣股份給散戶，價錢和老闆套現一樣；沒上市的沒有股份可以賣，先拿公司現金，不夠就整間賣給創投。
+
+/** 沒上市的公司，創投願意付多少：估值扣掉開公司就有的 3 萬，再打 75 折。開張滿 7 天才有人買：新公司頭幾個小時估值就會漲好幾倍，不擋的話一直免費開、一直賣就能賺。 */
+const privatePrice = (g: Game, c: Company, cash = 0) => g.meta.now - c.foundedAt < DEAL.listedMs ? 0 : round2(Math.max(0, present(g, c) - cash - LEVER.founding) * DEAL.fund);
+const tillOf = (c: Company) => (c.wind ? 0 : Math.floor(Math.max(0, c.treasury)));
+const fighting = (g: Game, c: Company) => g.meta.battles.some((b) => b.companyId === c.id); // 經營權大戰期間最多賣到剩 15%，開票後再賣
+/** 這間公司現在賣掉能拿多少來還。 */
+export const cashable = (g: Game, c: Company) => (c.status === 'listed' ? Math.max(0, c.founderShares - (fighting(g, c) ? part(c, CFG.founderFloor) : 0)) * ownerPrice(g, c) * (1 - CASHOUT.tax) : tillOf(c) + privatePrice(g, c, tillOf(c)));
+/** 賣老闆的股份來還，最少留 keep 股；回傳賣了幾股。 */
+function sellStake(g: Game, u: User, c: Company, keep: number) {
+  const price = ownerPrice(g, c), n = price > 0 ? Math.min(c.founderShares - keep, Math.ceil(u.owed / (price * (1 - CASHOUT.tax)))) : 0;
+  if (n <= 0) return 0;
+  const got = round2(n * price * (1 - CASHOUT.tax));
+  c.founderShares -= n;
+  c.tally.mine += got;
+  g.credit(u.id, got, 'sold', c, n, round2(price));
+  return n;
+}
+/** 賣到夠還為止。先保住經營權：每間上市公司先賣到剩 15%，再拿沒上市公司的現金，還不夠才從便宜的開始整間放手。 */
+export function sellFirms(g: Game, u: User) {
+  const firms = g.studiosOf(u.id).sort((a, b) => cashable(g, a) - cashable(g, b));
+  for (const c of firms) if (u.owed && c.status === 'listed') {
+    const n = sellStake(g, u, c, part(c, CFG.founderFloor));
+    if (!n) continue;
+    g.notice(u.id, `槓桿賠的錢不夠付，賣掉你 ${num(n)} 股「${c.name}」，你的持股剩 ${share(c.founderShares, c)}`, 'down', { tab: 'company', firm: c.id });
+    g.event('raise', 'down', `${u.name}開槓桿賠錢，「${c.name}」${share(n, c)} 的股份被賣掉，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
+    g.touchCompany(c);
+  }
+  for (const c of firms) if (u.owed && c.status === 'private') {
+    if (c.pending >= 1 && !c.wind) g.at(c.id, () => g.collect(u.id)); // 先收成，能少賣就少賣
+    const n = Math.min(tillOf(c), Math.ceil(u.owed));
+    if (!n) continue;
+    g.fund(c, -n, '拿去付槓桿賠的錢', 'none');
+    c.tally.mine += n;
+    g.credit(u.id, n, 'collect', c);
+    g.notice(u.id, `槓桿賠的錢不夠付，從「${c.name}」拿了 ${num(n)} 公司現金`, 'down', { tab: 'company', firm: c.id });
+  }
+  for (const c of firms) if (u.owed && !fighting(g, c)) {
+    if (c.status === 'listed') {
+      const price = g.price(c);
+      if (!sellStake(g, u, c, 0)) continue;
+      const kept = c.founderShares;
+      toFund(g, c);
+      if (kept) { const h = g.holding(u.id, c.id); g.setHolding(u.id, c.id, h.qty + kept, round2(h.cost + kept * price), addBuy(h, g.meta.now)); } // 剩下的變成一般持股，和經營權大戰輸了一樣
+      g.notice(u.id, `你的持股不到 ${CFG.founderFloor * 100}%，「${c.name}」由創投接手${kept ? `。你剩下的 ${num(kept)} 股變成一般持股` : ''}`, 'down', { tab: 'assets' });
+      g.event('deal', 'down', `${u.name}開槓桿賠掉了「${c.name}」，之後由電腦經營`, c);
+    } else {
+      const got = privatePrice(g, c);
+      if (got <= 0) continue;
+      handOver(g, c, null);
+      Object.assign(c, { status: 'retired', loan: 0, callUntil: 0, debtUntil: 0, wind: null });
+      g.listVersion++;
+      g.credit(u.id, got, 'sold', c);
+      g.notice(u.id, `槓桿賠的錢不夠付，「${c.name}」整間賣給創投，賣了 ${num(Math.round(got))}`, 'down', { tab: 'assets' });
+      g.event('deal', 'down', `${u.name}開槓桿賠掉了「${c.name}」，創投買走併進自己的公司`, c);
+    }
+  }
+  if (firms.length && !g.studiosOf(u.id).length) backUp(g, u, firms[0]!);
 }
 
 // ───────── 經營權大戰 ─────────
@@ -368,7 +438,7 @@ function backUp(g: Game, u: User, c: Company) {
   const gift = g.comeback(u, c);
   if (!gift) return;
   u.rescuedAt = g.meta.now;
-  u.aid = Math.min(round2(u.aid + gift), g.networth(u.id));
+  u.aid = Math.max(0, Math.min(round2(u.aid + gift), g.networth(u.id)));
   g.notice(u.id, `你的總資產不到 ${CFG.comeback.toLocaleString('zh-TW')}，補給你 ${Math.round(gift).toLocaleString('zh-TW')} 東山再起金。現在可以免費開一間新公司`, 'up', { tab: 'company' });
 }
 function settle(g: Game, b: Battle) {

@@ -85,6 +85,36 @@ export const shortWorth = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>, p
 /** 股價漲到多少會自動回補。 */
 export const shortStop = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>) => Math.max(0, (s.margin * (1 - SHORT.keep) + s.open - s.paid) / s.qty);
 
+/** 槓桿的數值。只有電腦公司能開；押金以外的錢都是跟系統借的。使用者 2026-12-30：「要可以欠債，槓桿就是高風險高報酬」，所以賠超過押金要付，賺錢沒有上限。改完跑 node scripts/lever.ts，看有沒有變成穩賺。 */
+export const LEVER = {
+  times: [2, 5, 10, 20, 50, 100], // 使用者 2026-12-30：最高 100 倍
+  fee: 0.001, // 開倉、平倉各收一次，占股票金額多少
+  daily: 0.06, // 借錢的費用，每天占股票金額多少，照持有的時間算。股票放著平均會慢慢漲，太低的話高倍數抱著就穩賺
+  lose: 0.9, // 所有槓桿單合計賠到個人資產的幾成，就全部強制平倉。使用者 2026-12-30：「賠到個人資產90%可以吧？不用特別設定」
+  part: 3, // 全部押金加起來，最多是個人資產的幾分之一。大事件一口氣反著跳 15% 時，20 倍剛好賠光全部，再多就變成賠的有底、賺的沒底
+  founding: 30_000, // 沒上市的公司賣給創投時，估值先扣掉這麼多：公司一開張就有兩三萬的估值
+  cap: 0.2, // 一個人在同一檔最多開到流通股的幾成
+  total: 0.4, // 全部玩家加起來最多幾成
+  mega: 20, // 大事件倒數中最高幾倍；最多反著跳 15%，押金又最多三分之一，20 倍剛好賠光，倍數再高就變成賠的有底、賺的沒底
+  fast: [[1, 0.015], [3, 0.025], [10, 0.04]], // 幾分鐘內漲跌超過多少，就先不能開
+  tide: 0.009, // 大盤五分鐘內漲跌超過多少，也先不能開
+  adMs: 0.5 * HOUR, // 被買新聞後多久不能開；股價會反應 20 分鐘
+  omenMs: 2.5 * HOUR, // 出現黑天鵝凶兆後多久不能開；凶兆到發生最久約兩個多小時
+  loud: 0.06, // 快報寫的獲利、產業營收影響有這麼大，就先不能順著消息開
+  loudMs: 8 * HOUR, // 多久後才能順著開；股價要好幾個小時才反應完
+} as const;
+/** 一張槓桿單。dir：1 做多、-1 做空；entry：開倉時的股價；paid：付過的手續費與借錢費用；fed：費用算到什麼時候。 */
+export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; fed: number; warned: boolean }
+type LeverSum = Pick<Lever, 'dir' | 'qty' | 'margin' | 'entry' | 'paid'>;
+/** 照某個股價平倉，扣掉平倉手續費後拿回多少；負的是要再付多少。 */
+export const leverWorth = (l: LeverSum, price: number) => l.margin - l.paid + l.dir * l.qty * (price - l.entry) - l.qty * price * LEVER.fee;
+/** 股價到多少，拿回的錢會剛好是押金的 k 倍。 */
+export const leverAt = (l: LeverSum, k: number) => Math.max(0, (l.margin * k - l.margin + l.paid + l.dir * l.qty * l.entry) / (l.qty * (l.dir - LEVER.fee)));
+/** 這張單賠到 loss 就強制平倉的股價；0 是賠不到那麼多。 */
+export const leverStop = (l: LeverSum, loss: number) => leverAt(l, 1 - loss / l.margin);
+/** 押金、倍數換成股數；不滿一股的不算。 */
+export const leverQty = (margin: number, times: number, price: number) => Math.floor((margin * times) / price);
+
 /** 全服大事件裡玩家看得到的數字。機率、間隔與幅度在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。 */
 export const MEGA = {
   leadMs: 0.5 * HOUR, // 提前多久預告

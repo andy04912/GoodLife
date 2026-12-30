@@ -1,6 +1,6 @@
 // 前後端共用的資料格式。
 import type { Pack } from './sale.ts';
-import type { IndustryId, Short, Staffing } from './economy.ts';
+import type { IndustryId, Lever, Short, Staffing } from './economy.ts';
 import type { AdId, Combo, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
@@ -41,6 +41,7 @@ export interface CompanyDetail extends CompanyView {
   holders: { name: string; pct: number; owner: boolean }[];
   available: number;
   short: Can & { room: number }; // 能不能做空、還能做空幾股
+  lever: Can & { room: number; most: number; shut: 0 | 1 | -1; own: number }; // 能不能開槓桿、還能開到幾股、現在最高幾倍、剛有大消息先不能開的方向、賠得起的押金最多多少
   prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
   banned: boolean; // 你剛買過它的新聞，暫時不能交易
   sale: { price: number; rate: number; talents: number; lost: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數、你到上限所以不會過來的人才數
@@ -197,6 +198,9 @@ export interface MeView {
   gemsUsed: Record<string, number>; // 今天各項目用過幾次
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   shorts: (Short & { companyId: number })[]; // 空單
+  owed: number; // 槓桿欠款
+  leverOff: number; // 算槓桿最多賠多少時，總資產要先扣掉多少：補助金，還有公司賣掉時拿不到的部分
+  levers: (Lever & { companyId: number })[]; // 槓桿單
   orders: OrderView[];
 }
 /** 消息的一項影響，例如「股價 −8%」。companyId：影響的是哪一家公司，只有寫出公司名稱時才有。 */
@@ -223,7 +227,7 @@ export interface RankingView {
 }
 export interface LedgerView {
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever';
   amount: number;
   company: string;
   qty: number;
@@ -232,7 +236,7 @@ export interface LedgerView {
 /** 已實現損益的一筆；分紅是同一家公司一天的合計。 */
 export interface GainView {
   t: number;
-  kind: 'sell' | 'buyout' | 'bust' | 'dividend' | 'cover';
+  kind: 'sell' | 'buyout' | 'bust' | 'dividend' | 'cover' | 'unlever';
   company: string;
   amount: number; // 實際拿到的錢
   gain: number | null; // 賺賠；舊紀錄推不出成本時是 null
@@ -242,6 +246,7 @@ export interface GainView {
   cost: number | null; // 這些股份的買進成本
   bought: [first: number, last: number] | null; // 第一次與最後一次買進的時間；舊紀錄查不到時是 null
   short?: { open: number; paid: number; end: 'self' | 'auto' | 'bust' | 'delist' | 'retire' | 'boss' }; // 空單才有：cost 是押金，bought 是做空的時間，price 是買回的價格；open：賣掉拿到的錢；paid：付過的費用；end：怎麼結束的
+  lever?: Pick<Lever, 'dir' | 'times' | 'entry' | 'paid'> & { end: 'self' | 'auto' | 'mega' | 'ad' | 'bust' | 'retire'; owed: number }; // 槓桿單才有：owed 是現金不夠付、變成欠款的錢，cost 是押金，price 是平倉的股價，paid 是全部費用
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number; pro?: number } }

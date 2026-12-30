@@ -1,5 +1,6 @@
 // 做空：先借股票來賣，之後買回來還。跌了賺、漲了賠。數值在 shared/economy.ts 的 SHORT。
 // 押金和賣股票的錢都鎖在空單裡，所以最多賠光押金，玩家不會因為做空欠錢；股價不受玩家買賣影響，做空也一樣。
+import { needClear } from './owe.ts';
 import type { Can, GainView } from '../shared/api.ts';
 import { CFG, DAY, SHORT, execPrice, round2, shortStop, shortWorth, type Short } from '../shared/economy.ts';
 import { gainView } from './gains.ts';
@@ -39,6 +40,7 @@ export function shortView(g: Game, u: User, c: Company): Can & { room: number } 
 /** 做空：押金等於股票金額。 */
 export function openShort(g: Game, userId: number, companyId: number, rawQty: unknown, seen?: unknown) {
   const u = g.user(userId), c = g.company(companyId);
+  needClear(u);
   needShort(g, u, c);
   const qty = int(rawQty, '股數要是 1 以上的整數', MOST), room = shortRoom(g, u, c), now = g.price(c), margin = round2(now * qty);
   needSeen(now, seen, 'down');

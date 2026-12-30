@@ -47,7 +47,7 @@ body{background:var(--night)!important;font-weight:400!important}
 .app :is(.cta,.chip,.link,.seg button,.wages>button,.ranges button),dialog :is(.cta,.chip,.link){border:0!important;padding:1px 4px!important;min-height:25px!important;height:auto!important;width:auto!important;font-size:14.5px!important;color:var(--go)!important;white-space:nowrap}.app :is(.cta,.chip,.link) *,dialog .cta *{color:inherit!important;font-size:inherit!important;display:inline!important}
 :is(.cta,.chip,.link,.ranges button)::before{content:'['}:is(.cta,.chip,.link,.ranges button)::after{content:']'}
 .app :is(.cta,.chip,.link):hover{text-decoration:underline}.app :is(.cta,.chip):disabled{color:var(--off)!important}
-.seg{padding:0!important;justify-content:start}.seg button{flex:none!important;padding-right:16px!important}.app .seg [aria-pressed=true],.app .ranges [aria-pressed=true],.app .wages [aria-current]{color:var(--text)!important;text-decoration:underline;text-underline-offset:4px}
+.seg{padding:0!important;justify-content:start}.seg button{flex:none!important;padding-right:16px!important}.app .seg [aria-pressed=true],.app .times [aria-pressed=true],.app .ranges [aria-pressed=true],.app .wages [aria-current]{color:var(--text)!important;text-decoration:underline;text-underline-offset:4px}
 .alarm{padding:2px 0!important;margin:0!important;color:var(--alarm)!important}.app .alarm *{color:var(--alarm)!important}.alarm::before{content:'! '}
 .app .harvest{position:sticky!important;bottom:-30px!important;margin:0 0 -30px!important;padding:8px 0!important;background:var(--night)!important}
 .info{grid-template-columns:minmax(0,1fr) auto!important}

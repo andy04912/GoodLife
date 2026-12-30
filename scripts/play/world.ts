@@ -9,6 +9,7 @@ import { CFG, DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
 import { payConfig } from '../../server/ecpay.ts';
+import { sellOff } from '../../server/owe.ts';
 import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
@@ -98,6 +99,8 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   // 主角的稀有人才留幾個空位（少一位換給合約快到期的人），才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
   for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 8)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
+  if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
+  if (process.env.SOLD) { Object.assign(c!, { owed: g.worthParts(c!.id).stocks + 100_000, cash: 0 }); sellOff(g, c!); } // SOLD=1：大寶槓桿賠光現金和股票，公司股份被賣掉一部分
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
   fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));
@@ -108,7 +111,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
   // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
-  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null });
+  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null, tips: [], omenAt: 0 }); // 剛有大消息或凶兆時不能開槓桿，先清掉
   if (process.env.WAVE) {
     g.meta.mega = null;
     g.meta.drifts = []; g.meta.queue = [];

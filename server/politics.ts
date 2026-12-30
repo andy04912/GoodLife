@@ -1,10 +1,12 @@
 // 買新聞、政府與結盟。
+import { needClear } from './owe.ts';
 import type { AdQuote, Effect } from '../shared/api.ts';
 import { ADS, AD_IDS, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
 import { DAY, HOUR, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { AD_LINES } from './content.ts';
+import { cutForAd } from './lever.ts';
 import { hurt, restore } from './delist.ts';
 import { grow, onPrice, onSales } from './impact.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
@@ -56,6 +58,7 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
   need(room >= ad.hit[0] / 2, '今天剩下的版面放不下這個方案，換小一點的');
   const cost = adCost(id, cap(g, home), cap(g, c));
   if (gem) g.payGems(u, 'ad', gemAd(id, cost)); else { need(u.cash >= cost * 2, `要準備兩倍現金 ${(cost * 2).toLocaleString('zh-TW')}，被抓包時一半是罰款`); g.pay(u, cost, 'ad', c); }
+  cutForAd(g, c);
   const again = recent(g, c, up, MEDIA.capMs).filter((a) => a.buyer === userId).length, force = c.kind === 'npc' || own ? 1 : upset(cap(g, home), cap(g, c));
   const hit = Math.min(room, (ad.hit[0] + (ad.hit[1] - ad.hit[0]) * g.rng.uniform()) * teamwork(g, c, up, userId) * MEDIA.repeat ** again * force * (gem && up ? 1.25 : 1)), caught = g.rng.uniform() < ad.caught;
   g.meta.ads.push({ id: ++g.meta.serial, t: g.meta.now, buyer: userId, target: c.id, up, hit, caught, known: caught });
@@ -111,6 +114,7 @@ function struck(g: Game, c: Company) {
 export function investigate(g: Game, userId: number) {
   const c = g.ownStudio(userId), u = g.user(userId), list = g.meta.ads.filter((a) => a.target === c.id && !a.up && !a.known && a.buyer !== userId && g.meta.now - a.t < DAY);
   need(list.length, '這一天沒有查不到來源的壞消息');
+  needClear(u);
   need(u.cash >= MEDIA.detective, '個人現金不夠');
   g.credit(userId, -MEDIA.detective, 'fee', c);
   if (g.rng.uniform() >= MEDIA.reveal) return { found: null, left: list.length };

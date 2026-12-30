@@ -1,5 +1,6 @@
 // 手機與電腦的推播通知（Web Push）：沒開遊戲也收得到大事件、黑天鵝與牛市。加密照 RFC 8291，身分驗證照 RFC 8292，不用額外套件。
 // 金鑰第一次用到時自動產生並存在資料庫，不用設定環境變數，也不會出現在存放庫裡。推播失敗只留紀錄，不影響遊戲。
+import { leversOn } from './lever.ts';
 import { shortsOn } from './short.ts';
 import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type webcrypto } from 'node:crypto';
 import { HOUR, megaMove, megaPitch, round2, signedPct } from '../shared/economy.ts';
@@ -111,11 +112,12 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
           shown = done.id;
           const mine = new Map([...game.holdings].flatMap(([uid, held]) => { const h = held.get(done.companyId); return h ? [[uid, Math.round(h.qty * (done.to - done.from))] as const] : []; }));
           for (const { u, s } of shortsOn(game, done.companyId)) mine.set(u.id, Math.round(s.qty * (done.from - done.to)));
+          for (const { u, l } of leversOn(game, done.companyId)) mine.set(u.id, (mine.get(u.id) ?? 0) + Math.round(l.dir * l.qty * (done.to - done.from)));
           if (!quiet(now) && mine.size) await send(await rows([...mine.keys()]), (s) => {
             const diff = mine.get(s.userId)!;
             return s.note
               ? { title: '工作紀錄', body: '公告有結果了', id: done.companyId, note: true }
-              : { title: `揭曉：「${done.name}」${signedPct(done.move)}`, body: `${done.text}。你${game.user(s.userId).shorts[done.companyId] ? '的空單' : '的持股'} ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, id: done.companyId, note: false };
+              : { title: `揭曉：「${done.name}」${signedPct(done.move)}`, body: `${done.text}。你${game.user(s.userId).shorts[done.companyId] ? '的空單' : game.user(s.userId).levers[done.companyId] ? '在這檔' : '的持股'} ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, id: done.companyId, note: false };
           }, 3600);
         }
       } catch (e) { console.error('推播失敗：', (e as Error).message); }
