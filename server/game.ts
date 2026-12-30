@@ -882,11 +882,12 @@ export class Game {
   // ───────── 突發抉擇、負債與倒閉 ─────────
 
   private makeOffer(c: Company) {
-    const pool = GAMBLES.map((_, k) => k).filter((k) => (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
+    const { seen } = this.user(c.ownerId!), small = this.meta.now - seen.t < CFG.offerAwayMs && this.rng.uniform() < CFG.offerSmall;
+    const pool = GAMBLES.map((_, k) => k).filter((k) => Boolean(GAMBLES[k]!.small) === small && (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
     const gamble = this.pick(pool);
     c.offered = [...c.offered, gamble].slice(-CFG.offerSkip);
     // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%
-    c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: Math.round(Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24))) };
+    c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24))) };
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
   }
@@ -901,17 +902,17 @@ export class Game {
     if (!c.offer) return null;
     const { gamble, until, base } = c.offer, g = GAMBLES[gamble]!;
     return {
-      title: g.title, text: g.text, until,
+      title: g.title, text: g.text, until, small: Boolean(g.small),
       choices: g.choices.map((x) => {
         const { tier, label } = x, t = TIERS[tier], loss = Math.round(base * t.loss);
-        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain * this.luck(c)), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > 0 && loss > c.treasury, win: this.extras(c, x, true), lose: tier === 'safe' ? [] : this.extras(c, x, false) };
+        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain * this.luck(c)), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > 0 && loss > c.treasury, win: this.extras(c, x, true, g.small), lose: tier === 'safe' ? [] : this.extras(c, x, false, g.small) };
       }),
     };
   }
 
   /** 金額以外的效果，寫成看得懂的句子；選之前和揭曉時用同一份。 */
-  private extras(c: Company, x: Choice, win: boolean): Effect[] {
-    const out: Effect[] = [], change = win ? x.boost : x.bane, hype = TIERS[x.tier].hype * (win ? 1 : -1.2), sign = (n: number) => `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) * 100)}%`;
+  private extras(c: Company, x: Choice, win: boolean, small = false): Effect[] {
+    const out: Effect[] = [], change = win ? x.boost : x.bane, hype = small ? 0 : TIERS[x.tier].hype * (win ? 1 : -1.2), sign = (n: number) => `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) * 100)}%`;
     if (change) out.push({ text: `營收 ${sign(change[0])}，持續 ${change[1]} 小時`, tone: win ? 'up' : 'down' });
     if (win && x.picks) out.push({ text: `${x.picks} 檔股票會真的上漲，選完就告訴你是哪${x.picks > 1 ? '幾檔' : '一檔'}`, tone: 'up' });
     if (c.status === 'listed' && hype) out.push({ text: `自家股價 ${sign(hype)}`, tone: win ? 'up' : 'down' });
@@ -936,7 +937,7 @@ export class Game {
     const { gamble, base } = c.offer, g = GAMBLES[gamble]!;
     if (choice === null) { this.closeOffer(c); return null; }
     need(typeof choice === 'number' && Number.isInteger(choice) && g.choices[choice], '沒有這個選項');
-    const pick = g.choices[choice]!, tier: Tier = pick.tier, t = TIERS[tier];
+    const pick = g.choices[choice]!, tier: Tier = pick.tier, t = g.small ? { ...TIERS[tier], hype: 0 } : TIERS[tier]; // 小事不影響自家股價
     const win = this.rng.uniform() < this.chance(c, tier), delta = Math.round(base * (win ? t.gain * this.luck(c) : -t.loss));
     c.treasury = round2(c.treasury + delta);
     if (delta > 0) c.tally.income += delta; else c.tally.spent -= delta;
@@ -954,11 +955,11 @@ export class Game {
     const hype = c.status === 'listed' ? t.hype * (win ? 1 : -1.2) : 0, impact = [...(change ? [onSales(change[0], { hours: change[1] })] : []), ...(hype ? [onPrice(grow(hype), { about: true })] : [])];
     const text = (win ? pick.win : pick.lose!).replace('{p}', picks.map((p) => `「${p.c.name}」`).join('')), tone = win ? 'up' as const : 'down' as const;
     if (picks.length) this.meta.queue.push({ t: this.meta.now + 5 * MINUTE, kind: 'gamble', tone, text: `${c.name}${text}`, companyId: picks[0]!.c.id, impact: picks.map((p) => onPrice((1 + p.pct) ** (4 / 15) - 1, { of: p.c })) }); // 發布時漲了十五分鐘裡的四分鐘
-    else if (tier !== 'safe') this.event('gamble', tone, `${c.name}${text}`, c, { impact });
+    else if (tier !== 'safe' && !g.small) this.event('gamble', tone, `${c.name}${text}`, c, { impact });
     const effects: Effect[] = [
       { text: `公司現金 ${delta >= 0 ? '+' : '−'}${Math.abs(delta).toLocaleString('zh-TW')}`, tone },
       ...picks.map((p) => ({ text: `${p.c.name}未來 15 分鐘約漲 ${Math.round(p.pct * 100)}%`, tone: 'up' as const, companyId: p.c.id })),
-      ...this.extras(c, { ...pick, picks: 0 }, win),
+      ...this.extras(c, { ...pick, picks: 0 }, win, g.small),
       ...(quit ? [{ text: `員工 −${quit}`, tone: 'down' as const }] : []),
     ];
     this.log(userId, `${g.title}・${pick.label}：${text.replace(/^的/, '')}`, c, delta);

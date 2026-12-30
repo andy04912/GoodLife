@@ -49,9 +49,12 @@ export const CFG = {
   surgesPerDay: 3,
   surgeReal: 0.4, // 飆股裡真的有利多的比例
   offerTtlMs: 6 * HOUR, // 突發抉擇的有效時間
-  offerGapH: [1.5, 3.5], // 處理完上一次抉擇後，隔幾小時再來一次（一直在線平均一天八到十次）
+  offerGapH: [1, 2.2], // 處理完上一次抉擇後，隔幾小時再來一次
+  offerSmall: 0.6, // 抉擇裡小事的比例；小事的賭注是平常的 offerSmallBet 倍
+  offerSmallBet: 0.4,
+  offerAwayMs: 3 * HOUR, // 離開這麼久的人，等著他的一定是大機會；不然不常上線的人只會變少
   offerMissH: [0.3, 1], // 沒看到就過期的，隔這麼久就再來；不常上線的人一打開遊戲，多半有一個在等
-  offerSkip: 20, // 最近出現過的這麼多題先不重複；每種產業都有 30 題
+  offerSkip: 24, // 最近出現過的這麼多題先不重複；每種產業都有 30 題大機會、30 題小事，要比 30 少
   debtMs: 24 * HOUR, // 負債多久沒補上就倒閉
   comeback: 30_000, // 東山再起金：全部身家（不只現金）補到這個數
   slipMs: HOUR, // 滑價累計多久內的成交
