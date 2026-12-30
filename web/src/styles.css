@@ -507,5 +507,5 @@ html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6p
 
 /* 槓桿：和一般買賣同一張卡片切換；六種倍數手機排兩列、電腦排一列 */
 .dealbox { container-type: inline-size; display: grid; gap: 11px; min-width: 0; } .times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .times .chip { min-width: 0; padding-inline: 6px; text-align: center; font-family: var(--num); } .times .chip[aria-pressed=true] { background: var(--blue); }
-.levered { display: grid; gap: 12px; } .levertrade .kv dd small { display: block; margin: 0; padding: 0; text-align: inherit; } .held.longed { background: #a8322c; } .held:is(.longed, .shorted) { white-space: nowrap; } small > .held { margin: 0; padding: 0 5px; font-size: 11px; font-style: normal; }
+.levered { display: grid; gap: 12px; } .levertrade .kv dd small { display: block; margin: 0; padding: 0; text-align: inherit; } .held.longed { background: #a8322c; } .held:is(.longed, .shorted) { white-space: nowrap; } small > .held { margin: 0; padding: 0 5px; font-size: 12px; font-style: normal; }
 @container (min-width: 560px) { .dealbox .times { grid-template-columns: repeat(6, 1fr); } }

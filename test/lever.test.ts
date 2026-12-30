@@ -52,7 +52,8 @@ test('欠款：收入先還一半，過期全部還；還清以前不能再投�
   const g = world(), u = player(g, '甲', 0), v = player(g, '乙', 1e6), c = npc(g), f = g.found(u.id, '甲公司', 'food'); u.owed = 1000; u.oweUntil = g.meta.now + OWE.graceMs; const worth = g.networth(u.id);
   g.credit(u.id, 400, 'collect', f); assert.deepEqual([u.cash, u.owed], [200, 800]); near(g.networth(u.id), worth + 400);
   for (const fn of [() => open(g, u.id, c, 1, 2, 10), () => g.trade(u.id, c.id, 'buy', 1), () => g.placeOrder(u.id, c.id, 'buy', 1, 1), () => openShort(g, u.id, c.id, 1), () => g.inject(u.id, 1), () => g.pay(u, 1, 'ad', null), () => g.needOwn(u, 1)]) throws(fn, /槓桿欠款/);
-  f.debtUntil = g.meta.now + HOUR; g.inject(u.id, 1); f.debtUntil = 0; // 救快倒的公司可以
+  { const t = f.treasury; f.treasury = -1; f.debtUntil = g.meta.now + HOUR; throws(() => g.inject(u.id, 50), /最多只能投 1 進公司/); g.inject(u.id, 1); assert.equal(f.debtUntil, 0); f.treasury = t; } // 救快倒的公司可以，但只能補到剛好
+  throws(() => g.lack(u.id, f.treasury + 5), /槓桿欠款/);
   throws(() => repayOwed(g, u.id, 500), /現金不夠/); throws(() => repayOwed(g, u.id, -1), /金額/); repayOwed(g, u.id, 100); assert.deepEqual([u.cash, u.owed], [99, 700]);
   g.meta.now = u.oweUntil; g.credit(u.id, 300, 'dividend', c); assert.deepEqual([u.cash, u.owed], [99, 400]); g.credit(u.id, 1000, 'sell', c); assert.deepEqual([u.cash, u.owed, u.oweUntil], [699, 0, 0]); g.trade(u.id, c.id, 'buy', 1); throws(() => repayOwed(g, v.id, 1), /沒有/);
 });
@@ -61,8 +62,13 @@ test('欠款過期：賣掉股票、結束空單和掛單來還，現金留 3 �
   oweHour(g); near(u.owed, 1e7 * (1 + OWE.daily / 24), 1); assert.equal(g.holding(u.id, c.id).qty, 100);
   g.meta.now += HOUR; const worth = g.networth(u.id); oweHour(g); assert.equal(g.holding(u.id, c.id).qty, 0); assert.deepEqual(u.shorts, {}); assert.equal(g.userOrders(u.id).length, 0); assert.ok(u.cash <= 40_000 && u.cash >= 30_000 - 1); assert.ok(u.owed < 1e7); assert.ok(g.networth(u.id) < worth && g.networth(u.id) > worth - 1e7 * 0.002); assert.equal(broken(g), null);
 });
+test('欠款過期：現金夠就只用現金，不賣股票；不夠就賣到夠還為止', () => {
+  const g = world(), u = player(g, '甲', 2e6), c = npc(g); g.trade(u.id, c.id, 'buy', 500); const p = g.price(c); u.owed = 1000; u.oweUntil = g.meta.now; oweHour(g); assert.equal(u.owed, 0); assert.equal(g.holding(u.id, c.id).qty, 500);
+  u.cash = 30_000; u.owed = p * 100; u.oweUntil = g.meta.now; oweHour(g); assert.equal(u.owed, 0); const left = g.holding(u.id, c.id).qty; assert.ok(left > 380 && left < 400, `${left}`);
+});
 test('公司倒閉、東山再起金都洗不掉欠款；補助金不會因為欠債多給', () => {
   const g = world(), u = player(g, '甲', 0), f = g.found(u.id, '甲公司', 'food'); u.owed = 50_000; u.oweUntil = g.meta.now + HOUR; g.goBust(f, '{c}倒了'); assert.equal(u.owed, 50_000); near(u.cash, 30_000); assert.equal(u.aid, 0);
+  g.found(u.id, '甲二公司', 'food'); g.inject(u.id, 20_000); u.cash = 50_000; throws(() => g.inject(u.id, 10_001), /最多只能投/); g.inject(u.id, 1); u.cash = 30_000; // 東山再起金可以拿去重開，再多就不行
   g.meta.now += 2 * HOUR; oweHour(g); near(u.cash, 30_000); assert.ok(u.owed > 50_000);
 });
 test('一多一空：兩個小號加起來賺不到；開不起賠不起的單，錢搬走就馬上強制平倉', () => {

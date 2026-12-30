@@ -19,7 +19,7 @@ import type { Buff, Effect, Factor, GainView, Harvest, Impact, MegaDone, MegaVie
 import { megaStep, settleMega } from './mega.ts';
 import { WAVE, bullPerMs, waveStep, type Bull, type Shock } from './waves.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
-import { needClear, oweHour, skim } from './owe.ts';
+import { needClear, needPut, oweHour, putIn, skim } from './owe.ts';
 import { leverFees, leverStep, leversOn, settleLevers } from './lever.ts';
 import { chargeShorts, settleShorts, shortFees, shortStep, shortsOn } from './short.ts';
 import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './delist.ts';
@@ -74,6 +74,7 @@ export interface User {
   shorts: Record<number, Short>; // 空單，用公司編號查；結束就刪掉
   levers: Record<number, Lever>; // 槓桿單，用公司編號查；結束就刪掉
   owed: number; // 槓桿欠款；規則在 owe.ts
+  oweKit: number; // 欠款期間還能投進公司的東山再起金
   oweUntil: number; // 欠款最晚什麼時候要還清；沒有欠款是 0
   skipped: string[]; // 新手教學略過的步驟
   taught: boolean; // 新手教學結束了
@@ -161,7 +162,7 @@ export interface Company extends Staffing {
 export const userDefaults = () => ({
   safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
-  realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, oweUntil: 0, skipped: [] as string[], taught: false });
+  realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, oweUntil: 0, oweKit: 0, skipped: [] as string[], taught: false });
 
 export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
@@ -493,7 +494,7 @@ export class Game {
   }
   /** 出手付費（買新聞、獻金、挑撥、經營權大戰）：現金夠就行。擋小號靠 needFighter：要有上市滿 12 小時的公司。 */
   pay(u: User, amount: number, kind: LedgerRow['kind'], c: Company | null) {
-    needClear(u);
+    if (kind !== 'battle' || c?.ownerId !== u.id) needClear(u); // 守自己的公司可以
     need(u.cash >= amount, `需要 ${Math.ceil(amount).toLocaleString('zh-TW')}，個人現金不夠`);
     this.credit(u.id, -amount, kind, c);
   }
@@ -713,8 +714,8 @@ export class Game {
   inject(userId: number, rawAmount: unknown) {
     const u = this.user(userId), c = this.ownStudio(userId);
     const amount = int(rawAmount, '金額要是 1 以上的整數', MOST);
-    if (!c.debtUntil && !c.wind) needClear(u); // 救公司可以，不然錢藏進公司就不用還
     need(u.cash >= amount, '現金不夠');
+    putIn(u, c, amount);
     c.treasury = round2(c.treasury + amount);
     c.tally.put += amount;
     this.clearDebt(c);
@@ -732,6 +733,7 @@ export class Game {
   lack(userId: number, cost: number) {
     const c = this.ownStudio(userId), gap = Math.ceil(cost - c.treasury);
     if (gap <= 0) return 0;
+    needPut(this.user(userId), c, gap); // 先擋，不然後面簽了約才發現不能付
     need(this.user(userId).cash >= gap, '公司現金加上你的現金還是不夠');
     return gap;
   }
@@ -1008,6 +1010,7 @@ export class Game {
     if (gift <= 0) return 0;
     this.grant(u, gift);
     this.credit(u.id, gift, 'comeback', c);
+    if (u.owed) u.oweKit = gift; // 欠債的人也要能重開公司
     return gift;
   }
 
@@ -1530,7 +1533,7 @@ export class Game {
   /** 黑馬加成：跟三天內上線過的玩家平均比，每天算一次。 */
   private markDogs() {
     const now = this.meta.now, live = [...this.users.values()].filter((u) => now - u.seen.t < DOG_ACTIVE), average = live.reduce((n, u) => n + this.networth(u.id), 0) / Math.max(1, live.length);
-    for (const u of this.users.values()) u.dog = live.length >= 3 && live.includes(u) ? dogBonus(this.networth(u.id), average) : 0;
+    for (const u of this.users.values()) u.dog = live.length >= 3 && live.includes(u) ? dogBonus(this.networth(u.id) + u.owed, average) : 0;
   }
 
   /** 每天 00:00 選城主。只有頭銜沒有獎勵，免得兩個人輪流刷。 */
@@ -1563,7 +1566,7 @@ export class Game {
     });
     for (const u of this.users.values()) {
       const worth = this.networth(u.id);
-      u.baseline = worth > 0 ? worth : CFG.comeback; // 欠債欠到總資產是負的，成長率會算錯
+      u.baseline = u.owed || worth <= 0 ? Math.max(worth, CFG.comeback) : worth; // 欠債欠到總資產接近 0 或是負的，成長率會算錯
       u.baselineAt = this.meta.now;
       this.dirty.users.add(u.id);
     }

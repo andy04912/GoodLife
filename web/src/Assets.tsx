@@ -18,9 +18,9 @@ const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], [
 /** 三段式組成長條；寬度就是比例。 */
 export function MixBar({ tall }: { tall?: boolean }) {
   const cash = useStore((s) => Math.round(liveParts(s).cash)), stocks = useStore((s) => Math.round(liveParts(s).stocks)), company = useStore((s) => Math.round(liveParts(s).company));
-  const v = { cash, stocks, company }, total = Math.max(1, cash + stocks + company);
+  const v = { cash, stocks, company }, total = Math.max(1, Math.max(0, cash) + Math.max(0, stocks) + Math.max(0, company)); // 欠債時現金可能是負的，不畫
   return (
-    <div className={tall ? 'mix tall' : 'mix'} role="img" aria-label={PARTS.map(([k, l]) => `${l} ${Math.round((v[k] / total) * 100)}%`).join('、')}>
+    <div className={tall ? 'mix tall' : 'mix'} role="img" aria-label={PARTS.map(([k, l]) => `${l} ${Math.max(0, Math.round((v[k] / total) * 100))}%`).join('、')}>
       {PARTS.map(([k, , c]) => v[k] > 0 && <i key={k} style={{ flexGrow: v[k] / total, background: c }}>{tall && v[k] / total > 0.13 && `${Math.round((v[k] / total) * 100)}%`}</i>)}
     </div>
   );
@@ -33,7 +33,7 @@ function Owed() {
   return (
     <section className="card owed"><header><b>槓桿欠款</b><strong className="minus">{int(Math.ceil(me.owed))}</strong></header>
       <Facts2 rows={[['還款期限', left > 0 ? `剩 ${span(left)}` : '已經過期'], ['每天利息', int(me.owed * OWE.daily)], ['收入自動還款', left > 0 ? `${OWE.share * 100}%` : '全部']]} />
-      <Points list={[left > 0 ? '過期沒還清，會賣掉你的股票來還' : '你的股票會賣掉來還', '還清以前不能買股票、做空、開槓桿']} />
+      <Points list={[left > 0 ? '過期沒還清，會用你的現金和股票來還，只留 3 萬現金' : '會用你的現金和股票來還，只留 3 萬現金', '還清以前不能投資，也不能把錢投進公司或付給別人']} />
       <button className="cta big" disabled={max < 1} onClick={() => void pay()}>{max < 1 ? '現在沒有現金' : '還款'}</button></section>
   );
 }
