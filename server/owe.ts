@@ -1,8 +1,9 @@
-// 槓桿欠款：賠掉的錢先扣現金，不夠就賣股票，再不夠的記在玩家身上，之後的收入全部拿去還。沒有利息，也沒有期限。
-// 欠款跟著人，不跟著公司：公司倒閉、被搶走、重開都還在。總資產會扣掉欠款。公司不會被拿去抵債。
+// 槓桿賠掉的錢先扣現金，不夠就賣股票，再不夠就賣自己公司的股份（money.ts 的 sellFirms）。
+// 股價一次跳太多、賠超過全部資產時，剩下的才變成欠款：記在玩家身上，之後的收入全部拿去還，沒有利息和期限，公司倒閉也還在。
 import type { Company, Game, LedgerRow, User } from './game.ts';
 import { round2 } from '../shared/economy.ts';
 import { need } from './game.ts';
+import { sellFirms } from './money.ts';
 import { coverShort } from './short.ts';
 
 export const num = (n: number) => Math.ceil(n).toLocaleString('zh-TW');
@@ -27,13 +28,14 @@ export function skim(g: Game, u: User, amount: number, kind: LedgerRow['kind']) 
   if (!u.owed) g.notice(u.id, '槓桿欠款還清了，可以再投資了', 'up', { tab: 'assets' });
   g.dirty.users.add(u.id);
 }
-/** 賣股票來還，賣到夠還為止；再不夠就結束空單。賣到的錢進現金時會自動拿去還。 */
+/** 賣股票來還，賣到夠還為止；再不夠就結束空單，最後賣自己的公司。賣到的錢進現金時會自動拿去還。 */
 export function sellOff(g: Game, u: User) {
   const each = (id: string | number, fn: (c: Company) => void) => { if (u.owed) try { fn(g.company(Number(id))); } catch { /* 剛買過新聞、停止交易的先跳過，下個小時再試 */ } };
   if (!u.owed) return;
   for (const o of g.userOrders(u.id)) g.dropOrder(o);
   for (const [id, h] of [...(g.holdings.get(u.id) ?? [])]) each(id, (c) => { const qty = Math.min(h.qty - g.lockedQty(u.id, c.id), Math.ceil((u.owed * 1.06) / g.price(c))); if (c.status === 'listed' && qty > 0) g.trade(u.id, c.id, 'sell', qty); }); // 多賣一點，付手續費和大量交易費
   for (const [id, s] of Object.entries(u.shorts)) each(id, (c) => coverShort(g, u.id, c.id, s.qty));
+  if (u.owed) sellFirms(g, u);
 }
-/** 每小時：上次賣不掉的股票再試一次。 */
+/** 每小時：上次賣不掉的股票、公司再試一次。 */
 export function oweHour(g: Game) { for (const u of g.users.values()) sellOff(g, u); }

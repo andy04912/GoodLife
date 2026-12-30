@@ -1,11 +1,12 @@
 // 槓桿：放一筆押金，賺賠照押金的好幾倍算，做多做空都可以。數值在 shared/economy.ts 的 LEVER。
 // 這是跟系統對賭的單子，不是真的股票：沒有分紅、沒有投票權、不占股數，也不會推動股價。
-// 所有單子合計賠到個人資產的 90% 就全部強制平倉：押金先賠，再扣現金、賣股票，不夠的變成欠款（server/owe.ts）。賺錢沒有上限。
-// 個人資產就是畫面上的總資產（現金、股票、自己的公司，扣掉欠款），隨時照現在的算：開倉後把錢給別人，會提早強制平倉。
+// 所有單子合計賠到個人資產的 90% 就全部強制平倉：押金先賠，再扣現金、賣股票、賣自己公司的股份（server/owe.ts）。賺錢沒有上限。
+// 個人資產就是畫面上的總資產（現金、股票、自己的公司，扣掉欠款），公司照現在賣得掉的價錢算，不然會賠到付不出來；隨時照現在的算：開倉後把錢給別人，會提早強制平倉。
 import type { Can, GainView } from '../shared/api.ts';
 import { DAY, HOUR, LEVER, leverStop, leverQty, leverWorth, round2, type Lever } from '../shared/economy.ts';
 import { gainView } from './gains.ts';
 import { GameError, int, MOST, need, needSeen, type Company, type Game, type LeverEnd, type User } from './game.ts';
+import { cashable } from './money.ts';
 import { charge, needClear, sellOff } from './owe.ts';
 import { banned } from './politics.ts';
 
@@ -19,8 +20,8 @@ export function leverRoom(g: Game, c: Company) {
   return Math.max(0, Math.floor(Math.min(float * LEVER.cap, float * LEVER.total - all)));
 }
 /** 真的賠得起多少：全部身家（槓桿單照現在的賺賠算）；領過補助金的人扣掉補助金，再扣掉開公司就有的估值，不扣的話開一間公司就能把補助金洗成自己的錢。 */
-export const leverOff = (u: User) => (u.aid ? u.aid + LEVER.founding : 0);
-const means = (g: Game, u: User) => g.networth(u.id) - leverOff(u);
+export const leverOff = (g: Game, u: User) => (u.aid ? u.aid + LEVER.founding : 0) + g.studiosOf(u.id).reduce((n, c) => n + Math.max(0, g.stake(c) - cashable(g, c)), 0);
+const means = (g: Game, u: User) => g.networth(u.id) - leverOff(g, u);
 /** 一張單現在賺賠多少；全部單子合計賺賠多少。 */
 const pnl = (g: Game, id: string | number, l: Lever) => leverWorth(l, g.price(g.company(Number(id)))) - l.margin;
 const paperOf = (g: Game, u: User) => Object.entries(u.levers).reduce((n, [id, l]) => n + pnl(g, id, l), 0);
@@ -98,7 +99,7 @@ function close(g: Game, u: User, c: Company, price: number, end: LeverEnd): Gain
   if (rest) {
     sellOff(g, u);
     lever.owed = Math.min(rest, u.owed);
-    g.notice(u.id, u.owed ? `槓桿賠的錢，現金和股票都不夠付，還欠 ${num(u.owed)}。之後的收入會全部拿來還` : '槓桿賠的錢，現金不夠付，賣了你的股票來還', 'down', { tab: 'assets' });
+    g.notice(u.id, u.owed ? `槓桿賠的錢還不夠付，欠 ${num(u.owed)}。之後的收入會全部拿來還` : '槓桿賠的錢，現金不夠付，賣了你的資產來還', 'down', { tab: 'assets' });
   }
   return gainView(row, c.name);
 }
@@ -113,15 +114,15 @@ const told = (g: Game, u: User, c: Company, gain: number, why: string) => g.noti
 
 /** 公司倒閉、讓出席位：照指定的價格結束。 */
 export function settleLevers(g: Game, c: Company, price: number, end: 'bust' | 'retire') {
-  for (const { u } of leversOn(g, c.id)) told(g, u, c, close(g, u, c, price, end).gain!, end === 'bust' ? '倒閉了' : '下市了');
+  for (const { u } of leversOn(g, c.id)) if (u.levers[c.id]) told(g, u, c, close(g, u, c, price, end).gain!, end === 'bust' ? '倒閉了' : '下市了');
 }
 /** 大事件揭曉前一刻：倍數太高的先照現價平倉。 */
 export function cutForMega(g: Game, c: Company) {
-  for (const { u, l } of leversOn(g, c.id)) if (l.times > LEVER.mega) told(g, u, c, close(g, u, c, g.price(c), 'mega').gain!, `大事件要揭曉，超過 ${LEVER.mega} 倍的先結束`);
+  for (const { u, l } of leversOn(g, c.id)) if (u.levers[c.id] && l.times > LEVER.mega) told(g, u, c, close(g, u, c, g.price(c), 'mega').gain!, `大事件要揭曉，超過 ${LEVER.mega} 倍的先結束`);
 }
 /** 有人買這家公司的新聞：股價還沒動之前全部照現價平倉。不然先用小號開好槓桿，再花小錢買新聞，就是穩賺。 */
 export function cutForAd(g: Game, c: Company) {
-  for (const { u } of leversOn(g, c.id)) told(g, u, c, close(g, u, c, g.price(c), 'ad').gain!, '股價突然要大動');
+  for (const { u } of leversOn(g, c.id)) if (u.levers[c.id]) told(g, u, c, close(g, u, c, g.price(c), 'ad').gain!, '股價突然要大動');
 }
 /** 借錢的費用：照持有的時間算，算到現在。 */
 function feed(g: Game, l: Lever, price: number) { l.paid += (l.qty * price * LEVER.daily * (g.meta.now - l.fed)) / DAY; l.fed = g.meta.now; }
@@ -131,7 +132,7 @@ export function leverFees(g: Game) {
 }
 /** 全部照現價平倉；賺的先平，拿回的錢才能付賠的。 */
 function closeAll(g: Game, u: User, why: string) {
-  for (const [id, l] of Object.entries(u.levers).sort((a, b) => pnl(g, ...b) - pnl(g, ...a))) { const c = g.company(Number(id)); told(g, u, c, close(g, u, c, g.price(c), 'auto').gain!, `${side(l)} ${l.times} 倍，${why}`); }
+  for (const [id, l] of Object.entries(u.levers).sort((a, b) => pnl(g, ...b) - pnl(g, ...a))) if (u.levers[Number(id)]) { const c = g.company(Number(id)); told(g, u, c, close(g, u, c, g.price(c), 'auto').gain!, `${side(l)} ${l.times} 倍，${why}`); }
 }
 /** 領東山再起金之前：有單子賠超過押金的先全部結清，不然補助會照負的身家算，等於系統幫忙付賠的錢。 */
 export const cutForBust = (g: Game, u: User) => { if (Object.values(u.levers).length && Object.entries(u.levers).some(([id, l]) => pnl(g, id, l) < -l.margin)) closeAll(g, u, '你的公司沒了'); };
@@ -143,7 +144,7 @@ export function leverStep(g: Game) {
     for (const [id, l] of Object.entries(u.levers)) if (!l.warned && pnl(g, id, l) <= -l.margin) {
       l.warned = true;
       g.dirty.users.add(u.id);
-      g.notice(u.id, `你${side(l)}的「${g.company(Number(id)).name}」${l.times} 倍，押金賠光了。再賠會扣你的現金，不夠就賣股票、欠債，合計賠到 ${num(leverLimit(g, u))} 才強制平倉`, 'down', { sheet: Number(id) });
+      g.notice(u.id, `你${side(l)}的「${g.company(Number(id)).name}」${l.times} 倍，押金賠光了。再賠會扣你的現金，不夠就賣你的股票和公司股份，合計賠到 ${num(leverLimit(g, u))} 才強制平倉`, 'down', { sheet: Number(id) });
     }
   }
 }

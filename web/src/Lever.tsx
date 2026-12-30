@@ -54,7 +54,7 @@ export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number
       {most < 100 && <p className="hint">大事件倒數中，這檔最高 {most} 倍。</p>}
       <NumField className="margin" label="押金" min={min} max={max} value={raw} onChange={setRaw} quick={quickOf(max)} />
       {ready ? <Facts2 two rows={[['股票金額', int(stock)], ['開倉手續費', `−${int(stock * LEVER.fee)}`], ['押金賠光', leverAt(l, 0) > 0 && move(leverAt(l, 0))], ['強制平倉', stop > 0 && move(stop)], ['最多會賠', int(worst)], ['每漲跌 1%', int(stock * 0.01)], ['每小時利息', int((stock * LEVER.daily) / 24)]]} />
-        : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', '押金賠光就扣現金，不夠就賣股票，再不夠就欠債', `最多賠到總資產的 ${LEVER.lose * 100}%，就強制平倉（補助金不算）`]} />}
+        : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', '押金賠光就扣現金，不夠就賣你的股票，再不夠就賣你公司的股份', `最多賠到總資產的 ${LEVER.lose * 100}%，就強制平倉（補助金不算）`]} />}
       <button ref={go} className={`cta big ${dir > 0 ? 'buy' : 'sell'}`} disabled={busy || !ready}>{nameOf(dir)} {times} 倍</button>
     </form>
   );
