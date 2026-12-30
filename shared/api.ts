@@ -92,7 +92,7 @@ export interface ProView {
   company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
   fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; buyoutPay: number; bought: number; calm: number; stir: number; canStir: boolean; stirHit: { trust: number; owe: number } | null; full: string | null; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
   contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null; back: number }[] } | null; // back：我現在放棄可以拿回多少簽約金
-  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
+  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null; end: { pay: number | null } | null }; // 自己的人才才看得到；keep：加到多少可以留住；end：合約一天內到期、忠誠度又不夠自動續約，pay 是自動留人到時會付的薪水，null＝不會續約
 }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
@@ -238,6 +238,6 @@ export interface GainView {
   short?: { open: number; paid: number; end: 'self' | 'auto' | 'bust' | 'delist' | 'retire' | 'boss' }; // 空單才有：cost 是押金，bought 是做空的時間，price 是買回的價格；open：賣掉拿到的錢；paid：付過的費用；end：怎麼結束的
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
-export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number } }
+export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number; pro?: number } }
 /** 一次收成的結果；全部收成時是每間加起來。treasury 是扣掉還款、罰款後，公司現金真正多了多少；income 含月卡多給的。 */
 export interface Harvest { profit: number; treasury: number; income: number; due: number; wind: number; loan: { paid: number; repaid: number; owed: number } | null }
