@@ -95,10 +95,10 @@ test('倒閉整筆賺到；打到下市照股東拿回的價格；換老闆時�
 test('存檔讀回來一樣；舊存檔沒有空單也能開；離線報告和資產加得起來', async () => {
   const db = await openEmbedded(), s = new Store(db), g = await s.load(Date.now(), makeRng(3)), u = player(g), c = npc(g, 2);
   await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'a', 'a', 'a', JSON.stringify(u)] }]);
-  const from = snap(g, u.id); openShort(g, u.id, c.id, 100); g.advance(g.meta.now + 3 * HOUR); await s.commit(g, [], true);
+  c.lp = c.mean; const from = snap(g, u.id); openShort(g, u.id, c.id, 100); g.advance(g.meta.now + 3 * HOUR); await s.commit(g, [], true);
   const g2 = await new Store(db).load(g.meta.now, makeRng(4)); assert.deepEqual(g2.user(u.id).shorts, u.shorts); near(g2.networth(u.id), g.networth(u.id));
   const list = whyChanged(g, u, from, new Map(), g.dirty.ledger.concat((await db.query('SELECT data FROM ledger WHERE user_id = $1', [u.id])).map((r) => r.data)), []); assert.ok(Math.abs(list.reduce((n, x) => n + x.amount, 0) - (g.networth(u.id) - from.worth)) <= 2); assert.ok(list[1]!.lines.some((x) => /做空/.test(x.text)));
   coverShort(g, u.id, c.id, 100); await s.commit(g); const rows = await gainsOf(db, g, u.id); assert.equal(rows[0]!.kind, 'cover'); assert.equal(rows[0]!.short!.end, 'self');
   await db.query(`UPDATE users SET data = data - 'shorts'`); await db.query(`UPDATE companies SET data = data - 'lendAt'`);
-  const g3 = await new Store(db).load(g.meta.now, makeRng(5)); assert.deepEqual(g3.user(u.id).shorts, {}); assert.equal(broken(g3), null); g3.advance(g3.meta.now + HOUR); openShort(g3, u.id, npc(g3).id, 1);
+  const g3 = await new Store(db).load(g.meta.now, makeRng(5)); assert.deepEqual(g3.user(u.id).shorts, {}); assert.equal(broken(g3), null); g3.advance(g3.meta.now + HOUR); const x = npc(g3); x.lp = x.mean; openShort(g3, u.id, x.id, 1);
 });

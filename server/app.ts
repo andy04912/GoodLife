@@ -14,6 +14,8 @@ import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, s
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { coverShort, openShort, shortView } from './short.ts';
+import type { PayConfig } from './ecpay.ts';
+import { createPay } from './pay.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
 import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
@@ -29,6 +31,8 @@ export interface AppOptions {
   origin?: string; // 正式網址；沒設定時用 Host 標頭比對
   staticDir?: string;
   post?: Post; // 測試用：代替真的送出推播
+  pay?: PayConfig | null; // 綠界；沒有就不賣鑽石
+  ask?: typeof fetch; // 測試用：代替真的去問綠界
 }
 
 const SESSION_MS = 30 * DAY;
@@ -56,7 +60,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const unread = new Map<number, number>(); // 離線報告還沒拿走的人；等到這個時間為止，先不要更新他最後在線的紀錄
   const changed = new Set<number>();
   const failures = new Map<string, { n: number; until: number }>();
-  const push = createPush(store.db, opts.origin, opts.post), pushMega = push.watch(game);
+  const push = createPush(store.db, opts.origin, opts.post), pushMega = push.watch(game), pay = createPay(game, store, opts.pay ?? null, opts.ask);
+  const csp = opts.pay ? `${CSP} https://*.ecpay.com.tw` : CSP; // 付款表單要送到綠界；form-action 在 CSP 的最後一項
 
   game.onEvent = (e) => broadcast('news', e);
   game.onGoal = (id, name, reward) => { for (const [res, uid] of streams) if (uid === id) send(res, 'goal', { name, reward }); };
@@ -92,6 +97,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
     notify();
     void pushMega();
+    void pay.work();
   }
   function notify() {
     if (!changed.size) return;
@@ -475,6 +481,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         return {};
       }
       if (path === 'user/rename') return rename(uid, b.name);
+      if (path === 'pay/start') {
+        guard(`pay:${uid}`, 20);
+        fail(`pay:${uid}`); // 不是失敗，只是算次數：10 分鐘最多 20 張訂單
+        return pay.start(uid, b.pack, opts.origin ?? origin);
+      }
       if (path === 'shop/redeem') return redeem(uid, b.code);
       if (Object.hasOwn(actions, path)) return act(uid, () => game.at(b.at, () => actions[path]!(uid, b))); // at：對哪一間公司做
       throw new GameError('沒有這個功能', 404);
@@ -502,6 +513,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       case 'pool': return poolView(game, game.user(uid));
       case 'ledger': return (await store.db.query('SELECT data FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100', [uid]))
         .map((r) => ({ ...r.data, company: game.companies.get(r.data.companyId)?.name ?? '' }));
+      case 'pay': return pay.view(uid);
       case 'gains': return gainsOf(store.db, game, uid);
       case 'logs': return (await store.db.query('SELECT data FROM logs WHERE user_id = $1 ORDER BY id DESC LIMIT 120', [uid])).map((r) => r.data);
       default: throw new GameError('沒有這個功能', 404);
@@ -532,7 +544,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
       ...(opts.production && { 'Strict-Transport-Security': 'max-age=31536000' }),
-      'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
     });
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   }
@@ -546,6 +558,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         return void res.end();
       }
       if (url.pathname === '/api/stream' && req.method === 'GET') return await stream(req, res);
+      if (url.pathname === '/api/pay/notify' && req.method === 'POST') { // 綠界的伺服器送來的，沒有登入也沒有 Origin，靠檢查碼確認
+        const answer = await pay.notify(Object.fromEntries(new URLSearchParams(await readText(req))));
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        return void res.end(answer);
+      }
       if (url.pathname.startsWith('/api/')) {
         const data = JSON.stringify(await api(req, res, url.pathname.slice(5), url.searchParams));
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -568,13 +585,17 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   };
 }
 
-async function readBody(req: IncomingMessage): Promise<any> {
+async function readText(req: IncomingMessage) {
   let text = '';
   req.setEncoding('utf8');
   for await (const chunk of req) {
     text += chunk;
     if (text.length > 10_000) throw new GameError('資料太大', 413);
   }
+  return text;
+}
+async function readBody(req: IncomingMessage): Promise<any> {
+  const text = await readText(req);
   try {
     const b = JSON.parse(text || '{}');
     if (b && typeof b === 'object' && !Array.isArray(b)) return b;

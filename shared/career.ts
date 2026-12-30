@@ -34,6 +34,7 @@ export const CAREER = {
   quitAt: 25, breakAt: 10, // 忠誠度低於 quitAt 又沒有合約就可能離職；低於 breakAt 連合約都不管了
   openAt: 40, // 低於這個忠誠度，合約綁不住人，別人可以直接挖
   renewAt: 45, // 合約到期時，忠誠度夠高就自動續約
+  remindMs: DAY, // 忠誠度不夠自動續約的人，合約到期前多久提醒老闆
   quitMs: 12 * HOUR, // 提離職後，老闆有多久可以慰留
   quitHours: 10, // 平均多少小時會提離職
   stir: { hours: 24, min: 1500, hit: [14, 24], caught: 0.35 }, // 挑撥：花費、忠誠度掉多少、被抓機率。不限次數（使用者 2026-12-30：「不限制。有錢就挑」），被抓到才扣自己公司的形象（FAME.stir）
@@ -62,11 +63,14 @@ export const LEAVE = {
   names: ['有點想走', '很想走', '心意已決'],
   staff: 0.02, // 一般員工每人每天想離職的機率（不累、標準薪水、形象普通時）；人越多增加得越慢
   pro: 0.025, // 人才因為個人因素想離職的機率（每人每天）
+  calm: 80, // 人才忠誠度到這裡，就不會因為個人因素想離職
   waitMs: 12 * HOUR, // 給老闆多久決定
   up: [0.25, 0.6], // 留一般員工要加幾成薪水
   ask: [1.1, 1.3], // 留人才要加到現在薪水的幾倍
   awayMs: 3 * DAY, // 老闆超過這麼久沒上線，不再有新的人想走
 };
+/** 人才每天因為個人因素想離職的機率：忠誠度越高越少，到 LEAVE.calm 就完全不會。照畫面上的整數算，才不會寫著 80 還走。 */
+export const proItch = (loy: number) => (Math.round(loy) >= LEAVE.calm ? 0 : LEAVE.pro * (1.6 - loy / 80));
 /** 一般員工想離職的機率倍數：累、薪水低、形象差都會提高。 */
 export const restless = (c: { tired: number; brand: number; wage: number }) => (1 + Math.max(0, c.tired - 25) / 18) * [1.3, 0.8, 0.5][c.wage]! * (1.35 - c.brand / 140);
 

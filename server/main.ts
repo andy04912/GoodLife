@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { createApp } from './app.ts';
+import { payConfig } from './ecpay.ts';
 import { openEmbedded, openPostgres } from './db.ts';
 import { skipMissed } from './mega.ts';
 import { Store } from './store.ts';
@@ -29,8 +30,11 @@ skipMissed(game, Date.now());
 game.advance(Date.now());
 await store.commit(game, [], true);
 
+const { pay, why } = payConfig(env, production);
+console.log(pay ? `綠界付款：已開啟${pay.stage ? '（測試商店）' : ''}` : `綠界付款：關閉（${why}）`); // scripts/ecpay-setup.sh 會找這一行
+
 const app = createApp(game, store, {
-  inviteCode, production, origin: env.APP_ORIGIN, staticDir: env.SERVE_STATIC === 'false' ? undefined : resolve('dist'),
+  inviteCode, production, pay, origin: env.APP_ORIGIN, staticDir: env.SERVE_STATIC === 'false' ? undefined : resolve('dist'),
 });
 
 let ticks = 0;

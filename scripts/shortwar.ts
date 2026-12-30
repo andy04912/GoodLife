@@ -47,7 +47,7 @@ for (const target of ['玩家公司', '外面七成', '電腦公司'].filter((x)
       if (h % 6 === 0 && h < days * 24 - (days > 1 ? 24 : 0)) STYLES[style](g, a, c); // 買過新聞要等 24 小時才能回補
       g.advance(t1 + (h + 2) * HOUR, 5 * 60_000);
     }
-    for (const u of gang) if (u.shorts[c.id]) if (!attempt(() => coverShort(g, u.id, c.id, u.shorts[c.id]!.qty))) { g.advance(g.meta.now + DAY, 5 * 60_000); attempt(() => coverShort(g, u.id, c.id, u.shorts[c.id]!.qty)); }
+    for (const u of gang) if (u.shorts[c.id]) if (!attempt(() => coverShort(g, u.id, c.id, u.shorts[c.id]!.qty))) { g.advance(g.meta.now + DAY, 5 * 60_000); if (u.shorts[c.id]) attempt(() => coverShort(g, u.id, c.id, u.shorts[c.id]!.qty)); }
     const ids = new Set(gang.map((u) => u.id)), rows = g.dirty.ledger.filter((x) => ids.has(x.userId)), got = rows.filter((x) => x.kind === 'cover').reduce((s, x) => s + x.amount - x.cost!, 0), spent = paid - rows.filter((x) => ['ad', 'fine', 'donate'].includes(x.kind)).reduce((s, x) => s + x.amount, 0);
     const key = `${target}${days}|${r}`; if (style === '不出手') base.set(key, got); const extra = got - (base.get(key) ?? 0); more += extra;
     gain += got; cost += spent; margin += m; n++; win += Number(extra > spent); out += Number(c.status !== 'listed'); nets.push(extra - spent);

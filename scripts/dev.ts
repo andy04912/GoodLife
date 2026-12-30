@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 
 const api = spawn(process.execPath, ['--watch', 'server/main.ts'], {
   stdio: 'inherit',
-  env: { INVITE_CODE: 'goodlife-dev', ...process.env, SERVE_STATIC: 'false' },
+  env: { INVITE_CODE: 'goodlife-dev', ECPAY_STAGE: 'true', ...process.env, SERVE_STATIC: 'false' },
 });
 const vite = await createServer();
 await vite.listen();
