@@ -148,7 +148,9 @@ export interface StudioView extends Staffing {
   loan: { owed: number; rate: number; base: number; cap: number; left: number; stop: string | null; call: number; safe: number; callUntil: number; autoPay: boolean; bailoutAt: number };
   issue: number; // 增資用的公司價值：現價與 24 小時均價取低
   cashValue: number; // 套現用的公司價值：再跟目前人馬的價值取最低
-  back: { price: number; most: number; stop: string | null }; // 買回散戶的股票：每股多少、現在最多買幾成；stop：為什麼不能買
+  shares: number; // 總股數；沒上市是 0
+  out: { least: number; most: number }; // 套現一次最少、最多賣幾股
+  back: { price: number; least: number; most: number; stop: string | null }; // 買回散戶的股票：每股多少、一次最少與現在最多買幾股；stop：為什麼不能買
   cashAt: number; // 最早什麼時候可以套現；只有剛接手的公司要等
   sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
   pacts: PactView[];

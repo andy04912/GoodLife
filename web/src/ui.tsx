@@ -73,5 +73,3 @@ export const HeatBar = ({ z }: { z: number }) => <span className="heat" aria-hid
 export function Confirm({ children, about, onRun, disabled, className = 'cta' }: { children: ReactNode; about: Ask; onRun: () => void; disabled?: boolean; className?: string }) {
   return <button type="button" className={className} disabled={disabled} onClick={() => void ask(about).then((ok) => { if (ok) onRun(); })}>{children}</button>;
 }
-
-export const Quick = ({ onPick, last = '全部' }: { onPick: (r: number) => void; last?: string }) => <>{[0.25, 0.5, 1].map((r) => <button type="button" key={r} onClick={() => onPick(r)}>{r === 1 ? last : `${r * 100}%`}</button>)}</>;

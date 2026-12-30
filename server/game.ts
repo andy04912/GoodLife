@@ -2,7 +2,7 @@
 // 每個動作先檢查完所有條件才開始改狀態，所以丟出錯誤時狀態一定沒變。
 import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
-  dayIndex, decay, execPrice, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
+  dayIndex, decay, execPrice, maxBuy, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
   SHORT, shortWorth, type DeptId, type IndustryId, type Short, type Staffing, type Wage, payoutOf,
 } from '../shared/economy.ts';
@@ -271,10 +271,20 @@ export class GameError extends Error {
 export function need(ok: unknown, message: string, status?: number): asserts ok {
   if (!ok) throw new GameError(message, status);
 }
+/** 一次最多可以輸入多大的數字：再大，乘上股價就算不準了。 */
+export const MOST = 1e12;
 export const int = (v: unknown, message: string, max = 1e9): number => {
   need(typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= max, message);
   return v;
 };
+
+/** 玩家按下去的那一刻，價格可能已經和畫面上的不一樣。seen：他看到的價格；worse：往哪邊動對他不利；room：容許差幾成。
+ *  往有利的方向變就照新價格成交；seen 沒帶（舊畫面）就不檢查。 */
+export function needSeen(price: number, seen: unknown, worse: 'up' | 'down', room = 0.02) {
+  if (seen === undefined) return;
+  need(typeof seen === 'number' && Number.isFinite(seen) && seen > 0, '價格不對，請重新整理');
+  need(worse === 'up' ? price <= seen * (1 + room) : price >= seen * (1 - room), `價格剛剛變成 ${price.toFixed(2)}，看一下再按一次`);
+}
 
 /** 比對名字用：全形半形、大小寫不同都算同一個。登入帳號也用這個，改了舊玩家會登不進來。 */
 export const nameKey = (s: string) => s.normalize('NFKC').toLowerCase();
@@ -686,7 +696,7 @@ export class Game {
   /** 老闆投入個人現金：純粹給公司錢，上市後也不發新股（使用者 2026-12-30），想提高持股要用 money.ts 的 buyBack。 */
   inject(userId: number, rawAmount: unknown) {
     const u = this.user(userId), c = this.ownStudio(userId);
-    const amount = int(rawAmount, '請輸入注資金額');
+    const amount = int(rawAmount, '金額要是 1 以上的整數', MOST);
     need(u.cash >= amount, '現金不夠');
     c.treasury = round2(c.treasury + amount);
     c.tally.put += amount;
@@ -1168,12 +1178,13 @@ export class Game {
     return { available: float - this.heldTotal(c.id), cap: Math.floor(float * CFG.holdCap) - mine };
   }
 
-  trade(userId: number, companyId: number, side: unknown, rawQty: unknown) {
+  trade(userId: number, companyId: number, side: unknown, rawQty: unknown, seen?: unknown) {
     const u = this.user(userId), c = this.listed(companyId);
     need(side === 'buy' || side === 'sell', '請選擇買進或賣出');
     need(c.ownerId !== userId, '老闆不能買賣自家股票');
     need(!banned(this, userId, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
-    const qty = int(rawQty, '請輸入股數');
+    const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
+    needSeen(this.price(c), seen, side === 'buy' ? 'up' : 'down');
     const price = execPrice(this.price(c), side, qty, this.float(c), this.prior(userId, c.id, side));
     const gross = round2(price * qty), fee = round2(gross * CFG.fee);
     let sale: GainView | undefined;
@@ -1182,7 +1193,7 @@ export class Game {
       need(!u.shorts[c.id], '你正在做空這檔股票，先回補才能買進');
       need(qty <= available, `市場上只剩 ${available.toLocaleString('zh-TW')} 股`);
       need(qty <= cap, `每人最多持有流通股的 ${CFG.holdCap * 100}%，你還能買 ${Math.max(0, cap).toLocaleString('zh-TW')} 股`);
-      need(u.cash >= gross + fee, '現金不夠');
+      need(u.cash >= gross + fee, `現金不夠，照現在的股價最多買 ${maxBuy(u.cash, this.price(c), this.float(c), Math.min(available, cap), this.prior(userId, c.id, 'buy')).toLocaleString('zh-TW')} 股`);
       this.fillBuy(userId, c, qty, price, gross + fee);
     } else {
       const free = this.holding(userId, c.id).qty - this.lockedQty(userId, c.id);
@@ -1223,7 +1234,7 @@ export class Game {
     const u = this.user(userId), c = this.listed(companyId);
     need(side === 'buy' || side === 'sell', '請選擇買進或賣出');
     need(c.ownerId !== userId, '老闆不能買賣自家股票');
-    const qty = int(rawQty, '請輸入股數');
+    const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
     need(typeof rawLimit === 'number' && rawLimit > 0 && rawLimit < 1e7, '請輸入價格');
     const limit = round2(rawLimit);
     need(limit > 0, '請輸入價格');

@@ -3,7 +3,7 @@ import { BANK, BUYBACK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle }
 import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { onSales } from './impact.ts';
-import { int, need, newTally, type Company, type Game, type User } from './game.ts';
+import { MOST, int, need, needSeen, newTally, type Company, type Game, type User } from './game.ts';
 import { allied, banned, breakPacts } from './politics.ts';
 import { freshStart } from './delist.ts';
 import { addBuy } from './gains.ts';
@@ -228,23 +228,31 @@ export function sellToFund(g: Game, userId: number) {
   return { got };
 }
 
+const num = (n: number) => n.toLocaleString('zh-TW');
+/** 占全部股數的幾成，無條件進位；減掉一點點，免得小數誤差多算一股。 */
+const part = (c: Company, x: number) => Math.ceil(c.shares * x - 1e-6);
+const share = (n: number, c: Company) => `${Math.round((n / c.shares) * 1000) / 10}%`;
+/** 套現一次最少、最多賣幾股。 */
+export const cashRoom = (c: Company) => ({ least: part(c, CASHOUT.min), most: Math.max(0, Math.min(Math.floor(c.shares * CASHOUT.max), c.founderShares - part(c, CFG.founderFloor))) });
 /** 老闆套現：賣掉自己一部分股份給市場，錢進個人口袋；持股變少，更容易被搶經營權。 */
-export function cashOut(g: Game, userId: number, pct: unknown) {
+export function cashOut(g: Game, userId: number, pct: unknown, qty?: unknown, seen?: unknown) {
   const c = g.ownStudio(userId);
   need(c.status === 'listed', '上市後才能賣老闆的股份');
-  need(typeof pct === 'number' && pct >= CASHOUT.min && pct <= CASHOUT.max, `一次可以賣 ${CASHOUT.min * 100}% 到 ${CASHOUT.max * 100}% 的股份`);
+  const n = qty === undefined ? Math.floor(c.shares * Number(pct)) : int(qty, '股數要是 1 以上的整數', MOST), { least, most } = cashRoom(c);
+  need(qty !== undefined ? n >= least && n <= c.shares * CASHOUT.max : typeof pct === 'number' && pct >= CASHOUT.min && pct <= CASHOUT.max, qty !== undefined ? `一次可以賣 ${num(least)} 到 ${num(Math.floor(c.shares * CASHOUT.max))} 股` : `一次可以賣 ${CASHOUT.min * 100}% 到 ${CASHOUT.max * 100}% 的股份`);
   need(!c.debtUntil && !c.callUntil, '負債或被催收中不能套現');
   need(!c.warnUntil, '收到下市警告時不能套現');
   need(!c.forSale && !g.meta.battles.some((b) => b.companyId === c.id), '掛牌出售或經營權大戰期間不能套現');
   need(g.meta.now - c.dealAt >= DEAL.lockMs, '剛接手的公司 3 天後才能套現');
-  const n = Math.floor(c.shares * pct), price = ownerPrice(g, c);
+  const price = ownerPrice(g, c);
   need(price > 0, '公司現在不值錢，沒有人要買');
-  need((c.founderShares - n) / c.shares >= CFG.founderFloor, `賣完持股會低於 ${CFG.founderFloor * 100}%`);
+  needSeen(price, seen, 'down');
+  need(n <= most, `賣完持股會低於 ${CFG.founderFloor * 100}%${most >= least ? `，現在最多賣 ${num(most)} 股` : ''}`);
   const got = round2(n * price * (1 - CASHOUT.tax));
   c.founderShares -= n;
   c.tally.mine += got;
   g.credit(userId, got, 'sold', c, n, round2(price));
-  g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${Math.round(pct * 100)}% 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
+  g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${share(n, c)} 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
   g.touchCompany(c);
   return { got, ownership: c.founderShares / c.shares };
 }
@@ -259,14 +267,18 @@ const backMost = (g: Game, c: Company) => Math.max(0, Math.min(retailQty(g, c), 
 /** 公司現金是負的也可以買回（使用者 2026-12-30）：花的是老闆自己的錢，畫面會提醒沒補上就會倒閉。 */
 const backStop = (g: Game, c: Company) => c.callUntil ? '銀行催收中不能買回，先還銀行' : c.warnUntil ? '收到下市警告時不能買回' : c.forSale ? '掛牌出售中不能買回' : g.meta.battles.some((b) => b.companyId === c.id) ? '經營權大戰期間不能買回' : banned(g, c.ownerId!, c.id) ? '你剛買過自家的新聞，24 小時內不能買回' : g.float(c) < c.shares * (BUYBACK.float + BUYBACK.min) ? `外面至少要留 ${BUYBACK.float * 100}% 的股票，不能再買回` : retailQty(g, c) < c.shares * BUYBACK.min ? '散戶手上沒有股票可以買回了' : null;
 /** 現在能不能買回、每股多少、最多幾股。 */
-export const backRoom = (g: Game, c: Company) => ({ price: backPrice(g, c), most: backMost(g, c), stop: backStop(g, c) });
+export const backRoom = (g: Game, c: Company) => ({ price: backPrice(g, c), least: part(c, BUYBACK.min), most: backMost(g, c), stop: backStop(g, c) });
 /** 老闆用個人現金買回散戶的股票：總股數不變，錢付給散戶，不會進公司。其他玩家的股票動不到。 */
-export function buyBack(g: Game, userId: number, pct: unknown) {
+export function buyBack(g: Game, userId: number, pct: unknown, qty?: unknown, seen?: unknown) {
   const u = g.user(userId), c = g.ownStudio(userId);
   need(c.status === 'listed', '上市後才能買回股票');
-  need(typeof pct === 'number' && pct >= BUYBACK.min && pct <= 1, `一次最少買回 ${BUYBACK.min * 100}% 的股份`);
-  const { price, most, stop } = backRoom(g, c), want = Math.floor(c.shares * pct), n = Math.min(want, most);
+  const { price, least, most, stop } = backRoom(g, c), want = qty === undefined ? Math.floor(c.shares * Number(pct)) : int(qty, '股數要是 1 以上的整數', MOST);
+  need(qty !== undefined || (typeof pct === 'number' && pct >= BUYBACK.min && pct <= 1), `一次最少買回 ${BUYBACK.min * 100}% 的股份`);
   need(!stop, stop ?? '');
+  need(qty === undefined || want >= least, `一次最少買回 ${num(least)} 股`);
+  need(qty === undefined || want <= most, `現在最多只能再買回 ${num(most)} 股`);
+  needSeen(price, seen, 'up');
+  const n = Math.min(want, most);
   // 畫面上選的是整數百分比，散戶手上差幾股湊不滿也能成交
   need(n > 0 && want - most <= c.shares * 0.0002, `現在最多只能再買回 ${((most / c.shares) * 100).toFixed(1)}%`);
   const cost = round2(n * price);
@@ -274,7 +286,7 @@ export function buyBack(g: Game, userId: number, pct: unknown) {
   c.founderShares += n;
   c.tally.put += cost;
   g.credit(userId, -cost, 'buyback', c, n, price);
-  g.event('raise', 'up', `${u.name}自掏腰包買回「${c.name}」${Math.round(pct * 100)}% 的股份，持股變成 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
+  g.event('raise', 'up', `${u.name}自掏腰包買回「${c.name}」${share(n, c)} 的股份，持股變成 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
   g.touchCompany(c);
   return { qty: n, cost, ownership: c.founderShares / c.shares };
 }

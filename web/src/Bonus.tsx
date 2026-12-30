@@ -1,4 +1,4 @@
-// 發員工獎金：用滑桿選一天薪水的幾成，拖動時馬上寫出要付多少、加多少。全公司發和單獨發共用同一個視窗。
+// 發員工獎金：輸入要發多少錢，最多一天薪水；馬上寫出加多少。全公司發和單獨發共用同一個視窗。
 import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { BONUS, bonusCost, bonusGain, calmNow, fairPay, loyaltyGoal, type Leaning } from '../../shared/career.ts';
@@ -6,6 +6,7 @@ import { payroll, personPay } from '../../shared/economy.ts';
 import { talentById, type Bonus, type Person } from '../../shared/talents.ts';
 import { gapOf } from './Hire.tsx';
 import { openModal, report } from './Modal.tsx';
+import { NumField } from './NumField.tsx';
 import { Foot } from './Sheet.tsx';
 import { asMember } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
@@ -17,9 +18,10 @@ interface Give { title: string; firm: number; perHour: number; path: string; bod
 const less = (x: number) => `−${Math.round(x * 1000) / 10}%`;
 
 function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
-  const floor = g.leaving ? 100 : g.floor ?? 1, [pct, setPct] = useState(Math.max(50, floor)), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
+  const floor = g.leaving ? 100 : g.floor ?? 1, [raw, setRaw] = useState(String(bonusCost(g.perHour, Math.max(50, floor)))), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
   if (!s) return null;
-  const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = Math.ceil(gap - cash), low = pct < floor, rows = g.rows(pct);
+  const day = g.perHour * BONUS.hours, full = bonusCost(g.perHour, 100), least = Math.min(full, Math.ceil((day * floor) / 100)), typed = Number(raw), fits = typed >= least && typed <= full, pct = typed >= full ? 100 : Math.max(floor, Math.min(100, (typed / day) * 100)); // 伺服器收的是一天薪水的百分之幾
+  const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = Math.ceil(gap - cash), rows = g.rows(pct);
   const give = async () => {
     setBusy(true);
     const r = await act(g.path, { ...g.body, pct, own: gap > 0, at: g.firm });
@@ -28,11 +30,10 @@ function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
   };
   return (
     <div className="givebox">
-      <div className="givepay"><strong>{int(cost)}</strong><small>一天薪水的 {pct}%</small></div>
-      <input type="range" aria-label="獎金是一天薪水的百分之幾" aria-valuetext={`${pct}%，${int(cost)}`} min={1} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))} />
-      <div className="quick">{[25, 50, 100].map((x) => <button type="button" key={x} className="chip" aria-pressed={pct === x} onClick={() => setPct(x)}>{x}%</button>)}</div>
-      <Facts2 rows={[...(cost > gap ? [['公司現金', `−${int(cost - gap)}`]] as Rows : []), ...(gap ? [['個人現金補', `−${int(gap)}`]] as Rows : []), ...(low ? [g.leaving ? ['他的決定', '還是想走，要 100%'] : ['上次的獎金還有效', `要發 ${floor}% 以上`]] as Rows : rows)]} />
-      <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button data-go className="cta big" disabled={busy || short > 0 || low} onClick={() => void give()}>{short > 0 ? `還差 ${int(short)}` : `發 ${int(cost)}`}</button></Foot>
+      <NumField label="獎金" note={`一天薪水 ${int(full)}`} min={least} max={full} value={raw} onChange={setRaw} quick={[25, 50, 100].map((x) => [`${x}%`, bonusCost(g.perHour, x)] as const)} />
+      {fits ? <Facts2 rows={[...(cost > gap ? [['公司現金', `−${int(cost - gap)}`]] as Rows : []), ...(gap ? [['個人現金補', `−${int(gap)}`]] as Rows : []), ...rows]} />
+        : typed < least && floor > 1 && <Facts2 rows={[g.leaving ? ['他的決定', '還是想走，要發一天薪水'] : ['上次的獎金還有效', `要發 ${int(least)} 以上`]]} />}
+      <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button data-go className="cta big" disabled={busy || !fits || short > 0} onClick={() => void give()}>{!fits ? '發獎金' : short > 0 ? `還差 ${int(short)}` : `發 ${int(cost)}`}</button></Foot>
     </div>
   );
 }

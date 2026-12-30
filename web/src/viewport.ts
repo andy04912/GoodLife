@@ -19,3 +19,27 @@ export function fitScreen() {
   visualViewport?.addEventListener('resize', measure);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { measure(); setTimeout(measure, 600); } });
 }
+
+/**
+ * 手機鍵盤打開時，畫面高度不會變，只是下半部被蓋住，按鈕就看不到。
+ * 這裡把看得到的範圍告訴樣式（--vt 上緣、--kb 被鍵盤蓋住多高），styles.css 的 html.typing 讓面板和視窗只用那一塊，
+ * 再把正在輸入的欄位捲到最上面，下面剛好放得下試算和按鈕。
+ */
+export function watchKeyboard() {
+  const view = visualViewport, root = document.documentElement;
+  if (!view) return;
+  let open = false;
+  const measure = () => {
+    const e = document.activeElement, typing = e instanceof HTMLElement && e.matches('input:not([type=radio], [type=range], [type=checkbox]), textarea');
+    const hidden = innerHeight - view.height, now = typing && Math.abs(view.scale - 1) < 0.01 && hidden > 120; // 差一點點是網址列，不是鍵盤；放大畫面時不要動
+    root.style.setProperty('--vt', `${now ? Math.round(view.offsetTop) : 0}px`);
+    root.style.setProperty('--kb', `${now ? Math.max(0, Math.round(hidden - view.offsetTop)) : 0}px`);
+    root.classList.toggle('typing', now);
+    if (now && !open) requestAnimationFrame(() => (e!.closest('.num') ?? e)!.scrollIntoView({ block: 'start' }));
+    open = now;
+  };
+  view.addEventListener('resize', measure);
+  view.addEventListener('scroll', measure);
+  addEventListener('focusin', measure);
+  addEventListener('focusout', () => setTimeout(measure, 50)); // 換到下一個輸入框時，鍵盤不會收起來
+}

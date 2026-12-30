@@ -3,7 +3,7 @@
 import type { Can, GainView } from '../shared/api.ts';
 import { CFG, DAY, SHORT, execPrice, round2, shortStop, shortWorth, type Short } from '../shared/economy.ts';
 import { gainView } from './gains.ts';
-import { GameError, int, need, type Company, type Game, type ShortEnd, type User } from './game.ts';
+import { GameError, MOST, int, need, needSeen, type Company, type Game, type ShortEnd, type User } from './game.ts';
 import { banned } from './politics.ts';
 
 const num = (n: number) => Math.round(n).toLocaleString('zh-TW');
@@ -37,10 +37,11 @@ export function shortView(g: Game, u: User, c: Company): Can & { room: number } 
 }
 
 /** 做空：押金等於股票金額。 */
-export function openShort(g: Game, userId: number, companyId: number, rawQty: unknown) {
+export function openShort(g: Game, userId: number, companyId: number, rawQty: unknown, seen?: unknown) {
   const u = g.user(userId), c = g.company(companyId);
   needShort(g, u, c);
-  const qty = int(rawQty, '請輸入股數'), room = shortRoom(g, u, c), now = g.price(c), margin = round2(now * qty);
+  const qty = int(rawQty, '股數要是 1 以上的整數', MOST), room = shortRoom(g, u, c), now = g.price(c), margin = round2(now * qty);
+  needSeen(now, seen, 'down');
   need(qty <= room, room ? `現在最多再做空 ${room.toLocaleString('zh-TW')} 股` : '這檔股票已經借光了');
   need(u.cash >= margin, '現金不夠付押金');
   const price = execPrice(now, 'sell', qty, g.float(c), g.prior(userId, c.id, 'sell')), gross = round2(price * qty), old = u.shorts[c.id];
@@ -64,11 +65,12 @@ function close(g: Game, u: User, c: Company, qty: number, price: number, fee: nu
   return gainView(g.dirty.ledger.at(-1)!, c.name);
 }
 /** 回補：買回來還，拿回押金和賺賠。 */
-export function coverShort(g: Game, userId: number, companyId: number, rawQty: unknown) {
+export function coverShort(g: Game, userId: number, companyId: number, rawQty: unknown, seen?: unknown) {
   const u = g.user(userId), c = g.company(companyId), s = u.shorts[c.id];
   need(s, '你沒有做空這檔股票');
   need(!banned(g, userId, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
-  const qty = int(rawQty, '請輸入股數');
+  const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
+  needSeen(g.price(c), seen, 'up');
   need(qty <= s.qty, `你只做空了 ${s.qty.toLocaleString('zh-TW')} 股`);
   const price = execPrice(g.price(c), 'buy', qty, g.float(c), g.prior(userId, c.id, 'buy'));
   g.filled(userId, c.id, 'buy', qty);
