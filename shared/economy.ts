@@ -63,6 +63,24 @@ export const CFG = {
   minuteKeepMs: 3 * DAY,
 } as const;
 
+/** 做空的數值。押金固定等於股票金額，所以最多賠光押金。改完跑 node scripts/short.ts，看有沒有變成穩賺。 */
+export const SHORT = {
+  cap: 0.1, // 一個人最多做空流通股的幾成
+  total: 0.3, // 全部玩家加起來最多幾成
+  keep: 0.2, // 押金賠到剩幾成就自動回補
+  warn: 0.5, // 賠到剩幾成先通知一次
+  daily: 0.01, // 借股票的費用，每天占股票金額多少；公司發的分紅另外付
+  heat: 1.1, // 股價超過 24 小時均價的幾倍就借不到股票：漲多了通常會回落，擋住才不會穩賺
+  surgeMs: 3 * HOUR, // 飆漲結束後多久才借得到；真漲、炒作都一樣，不會透露是哪一種
+  savedMs: DAY, // 撐過財務危機、大反彈之後多久才借得到
+} as const;
+/** 一張空單。margin：押金；open：賣掉借來的股票拿到的錢（已扣手續費與大量交易費）；paid：付過的借股費用與分紅；at：第一次與最後一次做空的時間。 */
+export interface Short { qty: number; margin: number; open: number; paid: number; at: [first: number, last: number]; warned: boolean }
+/** 空單現在值多少＝押金＋賣掉的錢−費用−買回來要花的錢，最少是 0。 */
+export const shortWorth = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>, price: number) => Math.max(0, s.margin + s.open - s.paid - s.qty * price);
+/** 股價漲到多少會自動回補。 */
+export const shortStop = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>) => Math.max(0, (s.margin * (1 - SHORT.keep) + s.open - s.paid) / s.qty);
+
 /** 全服大事件裡玩家看得到的數字。機率、間隔與幅度在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。 */
 export const MEGA = {
   leadMs: 0.5 * HOUR, // 提前多久預告

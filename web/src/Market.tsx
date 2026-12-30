@@ -5,7 +5,7 @@ import { Emblem, Diff, Spark } from './Emblem.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { Flags } from './Power.tsx';
 import { Facts2 } from './Table.tsx';
-import { change, int, liveParts, load, set, tone, useSparks, useStore, yieldOf, yieldText } from './store.ts';
+import { change, int, liveParts, load, set, spentOn, tone, useSparks, useStore, yieldOf, yieldText } from './store.ts';
 import { Delta, HEAT, HeatBar, Tick, heatLevel } from './ui.tsx';
 
 export function Market() {
@@ -35,11 +35,11 @@ export function Market() {
 }
 
 function Row({ c }: { c: CompanyView }) {
-  const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), mega = useStore((s) => s.mega?.companyId === c.id), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), sparks = useSparks();
+  const price = useStore((s) => s.prices[c.id] ?? c.price), hot = useStore((s) => s.hot.includes(c.id)), crisis = useStore((s) => s.crises.includes(c.id)), mega = useStore((s) => s.mega?.companyId === c.id), held = useStore((s) => s.me!.holdings.some((h) => h.companyId === c.id)), shorted = useStore((s) => s.me!.shorts.some((x) => x.companyId === c.id)), sparks = useSparks();
   return (
     <li><button className={hot ? 'hot' : crisis ? 'crisis-row' : ''} onClick={() => set({ sheet: c.id })}>
       <Emblem c={c} />
-      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}</small><small>每天配 {yieldText(c, price)}</small>{mega && <i className="flag">大事件</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
+      <span className="who2"><b>{c.name}</b><small>{INDUSTRIES[c.industry].name}{c.owner && `・${c.owner}`}{held && <i className="held">持有</i>}{shorted && <i className="held shorted">做空</i>}</small><small>每天配 {yieldText(c, price)}</small>{mega && <i className="flag">大事件</i>}{hot && <i className="flag">飆漲中</i>}{crisis && <i className="flag dark">財務危機</i>}<Flags c={c} /></span>
       <Spark data={sparks[c.id]} now={price} />
       <span className="px"><span className={`quote ${tone(change(c, price))}`}><Tick v={price} /></span><Delta x={change(c, price)} /></span>
     </button></li>
@@ -68,6 +68,6 @@ function Sales() {
 
 /** 持股摘要，細節在資產頁。 */
 function Mine() {
-  const me = useStore((s) => s.me)!, stocks = useStore((s) => Math.round(liveParts(s).stocks)), cost = me.holdings.reduce((n, h) => n + h.cost, 0);
-  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {me.holdings.length} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <span className="todaypx">未實現 <Diff v={stocks - cost} base={cost} /></span>}<em>看明細 ›</em></button>;
+  const me = useStore((s) => s.me)!, stocks = useStore((s) => Math.round(liveParts(s).stocks)), cost = spentOn(me);
+  return <button className="card mine" onClick={() => set({ tab: 'assets', sheet: null, tall: true })}><span><small>我的持股 {me.holdings.length + me.shorts.length} 檔</small><b>{int(stocks)}</b></span>{cost > 0 && <span className="todaypx">未實現 <Diff v={stocks - cost} base={cost} /></span>}<em>看明細 ›</em></button>;
 }

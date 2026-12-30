@@ -7,6 +7,7 @@ import { int, need, newTally, type Company, type Game, type User } from './game.
 import { allied, breakPacts } from './politics.ts';
 import { freshStart } from './delist.ts';
 import { addBuy } from './gains.ts';
+import { settleShorts } from './short.ts';
 import { handPros, syncAll } from './pros.ts';
 
 export interface Battle {
@@ -171,6 +172,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
   c.repaid = 0; // 新老闆從接手時的欠款開始算
   freshStart(c);
   breakPacts(g, c);
+  if (buyer) settleShorts(g, c, g.price(c), 'boss', buyer.id);
   if (buyer) { // 新老闆原本買的股票併進老闆股份
     const h = g.holding(buyer.id, c.id);
     if (h.qty) { c.founderShares += h.qty; g.setHolding(buyer.id, c.id, 0, 0); }

@@ -2,7 +2,7 @@
 import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
-import { CFG, HOUR, payoutOf, type IndustryId } from '../../shared/economy.ts';
+import { CFG, HOUR, SHORT, payoutOf, shortWorth, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
@@ -267,11 +267,21 @@ export function liveParts(s: State) {
   let cash = me.cash, stocks = 0, company = 0;
   for (const o of me.orders) if (o.side === 'buy') cash += o.qty * o.limit * (1 + CFG.fee);
   for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
+  for (const x of me.shorts) stocks += shortWorth(x, prices[x.companyId] ?? 0);
   for (const st of me.studios) company += liveStake(s, st);
   return { cash, stocks, company, total: cash + stocks + company };
 }
 /** 股票的未實現損益：現在的市值減掉買進成本。只有股票才分已實現與未實現。 */
-export const livePaper = (s: State) => liveParts(s).stocks - (s.me?.holdings.reduce((n, h) => n + h.cost, 0) ?? 0);
+export const livePaper = (s: State) => liveParts(s).stocks - (s.me ? spentOn(s.me) : 0);
+/** 放在股票上的本錢：持股的買進成本，加上空單的押金。 */
+export const spentOn = (me: MeView) => me.holdings.reduce((n, h) => n + h.cost, 0) + me.shorts.reduce((n, x) => n + x.margin, 0);
+/** 持股和空單列在一起，值得多的在前面。cost：成本或押金；each：買進均價或賣出均價。 */
+export const positions = (me: MeView, prices: State['prices']) => [
+  ...me.holdings.map((h) => ({ companyId: h.companyId, qty: h.qty, cost: h.cost, each: h.cost / h.qty, price: prices[h.companyId] ?? 0, value: h.qty * (prices[h.companyId] ?? 0), short: null })),
+  ...me.shorts.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.open / x.qty, price: prices[x.companyId] ?? 0, value: shortWorth(x, prices[x.companyId] ?? 0), short: x })),
+].sort((a, b) => b.value - a.value);
+/** 做空一天約要付多少：借股票的費用，加上公司發的分紅。 */
+export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily + dividendOf(c)) * qty;
 /** 一股一天大約領多少分紅：照昨天公布的獲利，乘上分給股東的比例。 */
 export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares' | 'kind' | 'industry'>) => (c.shares ? (c.report * payoutOf(c)) / c.shares : 0);
 /** 每天配多少：照現價買，每天大約領回幾成。 */

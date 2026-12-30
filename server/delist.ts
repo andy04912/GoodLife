@@ -3,6 +3,7 @@ import { DOOM, blowOf, trustAfter, type Combo, type Way } from '../shared/arena.
 import { DAY, HOUR, round2 } from '../shared/economy.ts';
 import { BUST } from './gambles.ts';
 import { GameError, need, type Company, type Game } from './game.ts';
+import { settleShorts } from './short.ts';
 import { breakPacts, cap, flagship } from './politics.ts';
 
 /** 下市後的還債期。base：一開始要還多少；value：下市時公司值多少，用來算贏家的好處。 */
@@ -88,6 +89,7 @@ export function rally(g: Game, userId: number, own = false) {
 export function delist(g: Game, c: Company) {
   const price = Math.min(g.price(c), g.average(c)), value = Math.max(g.fairValue(c), cap(g, c)), base = Math.round(value * Math.max(DOOM.oweMin, g.float(c) / c.shares) * DOOM.owe);
   for (const o of [...g.orders.values()]) if (o.companyId === c.id) g.dropOrder(o);
+  settleShorts(g, c, price, 'delist');
   for (const [uid, m] of g.holdings) {
     const h = m.get(c.id);
     if (!h) continue;

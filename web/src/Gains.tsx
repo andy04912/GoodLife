@@ -7,7 +7,9 @@ import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { ago, get, int, load, useStore } from './store.ts';
 
-const KIND: Record<GainView['kind'], string> = { sell: '賣出', buyout: '被收購', bust: '倒閉歸零', dividend: '分紅' }, PAGE = 6;
+const KIND: Record<GainView['kind'], string> = { sell: '賣出', buyout: '被收購', bust: '倒閉歸零', dividend: '分紅', cover: '做空' }, PAGE = 6;
+const END: Record<NonNullable<GainView['short']>['end'], string> = { self: '做空回補', auto: '做空自動回補', bust: '做空，公司倒閉', delist: '做空，公司下市', retire: '做空，公司下市', boss: '做空，你當上老闆' };
+const label = (x: GainView) => (x.short ? END[x.short.end] : KIND[x.kind]);
 /** 不到 10 元的寫到小數，不然每小時的小額分紅會變成 0。 */
 const cash = (n: number) => (Math.abs(n) < 10 ? Math.abs(n).toFixed(2) : int(Math.round(Math.abs(n))));
 const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
@@ -19,9 +21,10 @@ const at = (t: number) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/
 /** 賺賠佔買進成本的幾 %；不到 1% 的多寫一位小數，才不會變成 0。 */
 const rate = (n: number, cost: number) => { const r = Math.abs(n / cost); return `${sign(n)}${(r * 100).toFixed(r < 0.01 ? 2 : 1)}%`; };
 
-export const gainTitle = (x: GainView) => `${KIND[x.kind]}　${x.company}`;
+export const gainTitle = (x: GainView) => `${label(x)}　${x.company}`;
 /** 一筆買賣的明細：賣出後跳出的結果和資產頁點進去的都是這一份。先列六項重點，再列錢怎麼算出來的。 */
 export function GainFacts({ x }: { x: GainView }) {
+  if (x.short) return <ShortFacts x={x} s={x.short} />;
   const sold = x.kind === 'sell', out = sold ? '賣出' : x.kind === 'bust' ? '倒閉' : '收購', bill = tradeBill(x.quote ?? x.price, x.price, 'sell', x.qty), n = net(x); // 和下單前的明細同一套算法
   const [first, last] = x.bought ? x.bought.map(at) : [], many = first !== last;
   return <div className="gainfacts">
@@ -43,6 +46,27 @@ export function GainFacts({ x }: { x: GainView }) {
     ]} />
   </div>;
 }
+/** 空單的明細：先賣後買，拿回的錢＝押金加上賺賠。 */
+function ShortFacts({ x, s }: { x: GainView; s: NonNullable<GainView['short']> }) {
+  const [first, last] = x.bought!.map(at), n = net(x), paid = Math.round(s.paid), end = s.end === 'bust' ? '倒閉' : s.end === 'delist' || s.end === 'retire' ? '下市' : '買回';
+  return <div className="gainfacts">
+    <Facts2 rows={[
+      ['賣出價格', (s.open / x.qty).toFixed(2)],
+      [`${end}價格`, x.price.toFixed(2)],
+      [first !== last ? '第一次做空' : '做空時間', first],
+      ['最後一次做空', first !== last && last],
+      [`${end}時間`, at(x.t)],
+      ['股數', `${int(x.qty)} 股`],
+      ['已實現損益', `${sign(n)}${cash(n)} (${rate(n, x.cost!)})`],
+    ]} />
+    <Facts2 rows={[
+      ['押金', int(Math.round(x.cost!))],
+      ['買賣價差', `${sign(n + paid) || '+'}${int(Math.abs(n + paid))}`],
+      ['借股票與分紅', paid > 0 && `−${int(paid)}`],
+      ['拿回', cash(x.amount)],
+    ]} />
+  </div>;
+}
 const open = (x: GainView) => void openModal({
   title: gainTitle(x),
   body: (close) => <><GainFacts x={x} /><Foot kind="one"><button data-go className="cta big" onClick={() => close(true)}>知道了</button></Foot></>,
@@ -52,7 +76,7 @@ export function Gains() {
   const [rows, setRows] = useState<GainView[] | null>(null), [n, setN] = useState(PAGE), money = useStore((s) => s.me!.cash), realized = useStore((s) => s.me!.realized);
   useEffect(() => { void load<GainView[]>('gains').then(setRows, () => {}); }, [money, realized]);
   if (!rows?.length) return null;
-  const now = get().now, line = (x: GainView, when: string) => <span>{x.company}<small>{KIND[x.kind]}・{when}</small></span>;
+  const now = get().now, line = (x: GainView, when: string) => <span>{x.company}<small>{label(x)}・{when}</small></span>;
   return (
     <section className="card gains"><header><b>已實現損益</b></header>
       <ul className="rows logs">{rows.slice(0, n).map((x) => <li key={`${x.kind}${x.t}${x.company}${x.qty}`}>{x.kind === 'dividend' ? <>{line(x, day(x.t, now))}<Money n={x.amount} /></> : <button onClick={() => open(x)}>{line(x, ago(x.t, now))}{x.gain === null ? <small>沒有成本紀錄</small> : <Money n={net(x)} />}</button>}</li>)}</ul>

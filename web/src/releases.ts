@@ -3,6 +3,10 @@
 export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
   { date: '2026/12/30', list: [
+    '股票可以做空了：股價跌了賺，漲了賠，到股票頁按「做空」',
+    '做空最多賠光押金，不會欠錢；押金賠到剩兩成會自動回補',
+  ] },
+  { date: '2026/12/30', list: [
     '手機上長按不會再選到文字，輸入框照樣可以選字和貼上',
   ] },
   { date: '2026/12/30', list: [
