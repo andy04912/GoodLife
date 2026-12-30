@@ -169,8 +169,8 @@ export function Moves({ p }: { p: ProView }) {
   const me = useStore((x) => x.me)!, now = useStore((x) => x.now), s = me.studio, hired = p.company !== null || p.boss !== null;
   if (!s) return <button className="cta" onClick={() => goTab('company')}>先開公司</button>;
   if (p.status === 'rest') return null;
-  if (p.why) return <span className="nope">{p.why}</span>;
   const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={p.stir - me.cash} main={main} onRun={() => void stirUp(p)} />;
+  if (p.why) return <><span className="nope">{p.why}</span>{p.canStir && stir()}</>;
   if (p.full) return stir(true);
   if (p.direct) return <><Deal name={headcount(s) >= seats(s.floors) ? '簽約，先在家等' : '簽約'} note={`${wage(p.ask)}／時`} main guide="sign" onRun={() => void signAt(p)} /><Deal name="殺價" onRun={() => haggle(p, s)} /></>;
   const b = bidOf(p, s, me.dog), miss = b.mine ? 0 : wantsOf(p.talent, listing(s)).filter((w) => !w.ok).length, bound = p.status === 'bound';
@@ -179,7 +179,7 @@ export function Moves({ p }: { p: ProView }) {
       {miss > 0 ? <Deal name="看條件" note={`還差 ${miss} 項`} onRun={() => void bidFor(p)} /> : p.wait > now ? !bound && <span className="nope">{waiting(p, now)}</span> : !bound && <Deal name={b.mine ? '加價' : p.status === 'quit' ? '先預約' : hired && p.contest?.why !== 'hunt' ? '高薪挖角' : '出價搶人'} note={b.mine ? `你現在第 ${placeOf(b.rivals, b.mine.score)}` : `${wage(p.min)}／時起`} main onRun={() => void bidFor(p)} />}
       {b.mine && b.mine.back > 0 && <Deal name="放棄" note={tooLate(p, now) ? '來不及了' : `拿回 ${int(b.mine.back)}`} off={tooLate(p, now)} onRun={() => void dropBid(p)} />}
       {hired && !miss && <Deal name="強制收買" note={int(p.buyout)} short={p.buyout - s.treasury} main={bound} onRun={() => void buyOut(p)} />}
-      {p.company && bound && stir()}
+      {p.canStir && stir()}
     </>
   );
 }

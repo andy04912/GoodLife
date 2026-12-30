@@ -1,7 +1,7 @@
 // 發員工獎金：用滑桿選一天薪水的幾成，拖動時馬上寫出要付多少、加多少。全公司發和單獨發共用同一個視窗。
 import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
-import { BONUS, bonusCost, bonusGain, fairPay, loyaltyGoal, type Leaning } from '../../shared/career.ts';
+import { BONUS, bonusCost, bonusGain, calmNow, fairPay, loyaltyGoal, type Leaning } from '../../shared/career.ts';
 import { payroll, personPay } from '../../shared/economy.ts';
 import { talentById, type Bonus, type Person } from '../../shared/talents.ts';
 import { gapOf } from './Hire.tsx';
@@ -9,17 +9,17 @@ import { openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { asMember } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, get, int, span, useStore } from './store.ts';
+import { act, get, int, useStore } from './store.ts';
 import { Line } from './ui.tsx';
 
 type Rows = [string, ReactNode][];
-interface Give { title: string; firm: number; perHour: number; path: string; body?: object; rows: (pct: number) => Rows; done: string; leaving?: boolean }
+interface Give { title: string; firm: number; perHour: number; path: string; body?: object; rows: (pct: number) => Rows; done: string; leaving?: boolean; floor?: number } // floor：至少要發幾成才有用
 const less = (x: number) => `−${Math.round(x * 1000) / 10}%`;
 
 function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
-  const [pct, setPct] = useState(g.leaving ? 100 : 50), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
+  const floor = g.leaving ? 100 : g.floor ?? 1, [pct, setPct] = useState(Math.max(50, floor)), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
   if (!s) return null;
-  const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = Math.ceil(gap - cash), low = g.leaving && pct < 100, rows = g.rows(pct);
+  const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = Math.ceil(gap - cash), low = pct < floor, rows = g.rows(pct);
   const give = async () => {
     setBusy(true);
     const r = await act(g.path, { ...g.body, pct, own: gap > 0, at: g.firm });
@@ -31,23 +31,26 @@ function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
       <div className="givepay"><strong>{int(cost)}</strong><small>一天薪水的 {pct}%</small></div>
       <input type="range" aria-label="獎金是一天薪水的百分之幾" aria-valuetext={`${pct}%，${int(cost)}`} min={1} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))} />
       <div className="quick">{[25, 50, 100].map((x) => <button type="button" key={x} className="chip" aria-pressed={pct === x} onClick={() => setPct(x)}>{x}%</button>)}</div>
-      <Facts2 rows={[...(cost > gap ? [['公司現金', `−${int(cost - gap)}`]] as Rows : []), ...(gap ? [['個人現金補', `−${int(gap)}`]] as Rows : []), ...(low ? [['他的決定', '還是想走，要 100%']] as Rows : rows)]} />
+      <Facts2 rows={[...(cost > gap ? [['公司現金', `−${int(cost - gap)}`]] as Rows : []), ...(gap ? [['個人現金補', `−${int(gap)}`]] as Rows : []), ...(low ? [g.leaving ? ['他的決定', '還是想走，要 100%'] : ['上次的獎金還有效', `要發 ${floor}% 以上`]] as Rows : rows)]} />
       <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button data-go className="cta big" disabled={busy || short > 0 || low} onClick={() => void give()}>{short > 0 ? `還差 ${int(short)}` : `發 ${int(cost)}`}</button></Foot>
     </div>
   );
 }
+const LAST = BONUS.lastMs / 86_400_000;
+/** 員工想離職的機率；上次發得比較多就維持上次的。 */
+const calmGive = (label: string, b: Bonus | undefined, calm: number, now: number): Rows => { const old = calmNow(b, now); return old > calm ? [[label, `維持 ${less(old)}`]] : [[`${LAST} 天內${label}`, less(calm)]]; };
 const openGive = (g: Give) => void openModal({ title: g.title, body: (close) => <GiveBox g={g} close={close} /> });
 
 /** 公司頁：全公司一起發。 */
 export function BonusCard({ s }: { s: StudioView }) {
-  const now = useStore((x) => x.now), wait = s.bonusAt - now, stars = s.team.length > 0, day = bonusCost(payroll(s), 100), none = !s.people.length && !stars;
+  const now = useStore((x) => x.now), stars = s.team.length > 0, day = bonusCost(payroll(s), 100), none = !s.people.length && !stars;
   const run = () => openGive({
     title: '全公司發獎金', firm: s.id, perHour: payroll(s), path: 'studio/bonus', done: '獎金發下去了，大家都很開心',
-    rows: (pct) => { const all = get().me!.mates.filter((p) => p.companyId === s.id).map((p) => bonusGain(BONUS.all.loy, pct, p.own!.loy)); return [['公司形象', `+${bonusGain(BONUS.all.brand, pct, s.brand)}`], ...(all.length ? [['每位人才的忠誠', `+${Math.max(...all)}`]] as Rows : []), ...(s.people.length ? [['3 天內員工想離職的機率', less((BONUS.all.calm * pct) / 100)]] as Rows : [])]; },
+    rows: (pct) => { const all = get().me!.mates.filter((p) => p.companyId === s.id).map((p) => bonusGain(BONUS.all.loy, pct, p.own!.loy)); return [['公司形象', `+${bonusGain(BONUS.all.brand, pct, s.brand)}`], ...(all.length ? [['每位人才的忠誠', `+${Math.max(...all)}`]] as Rows : []), ...(s.people.length ? calmGive('員工想離職的機率', s.bonus, (BONUS.all.calm * pct) / 100, now) : [])]; },
   });
   return (
     <section className="card bonuscard"><header><b>員工獎金</b><small>一天薪水 {int(day)}</small></header>
-      <div className="line"><Points list={[`公司形象最多 +${BONUS.all.brand}`, `人才忠誠最多 +${BONUS.all.loy}`, '三天一次']} /><button className="chip" disabled={wait > 0 || none} onClick={run}>{wait > 0 ? `${span(wait)}後` : '全公司發'}</button></div>
+      <div className="line"><Points list={[`公司形象最多 +${BONUS.all.brand}`, `人才忠誠最多 +${BONUS.all.loy}`, '沒有次數限制']} /><button className="chip" disabled={none} onClick={run}>全公司發</button></div>
     </section>
   );
 }
@@ -57,7 +60,7 @@ const stayNote = (level: Leaning) => (level === 2 ? '心意已決，獎金留不
 
 /** 人才資料：單獨發給他。 */
 export function ProBonus({ p, at }: { p: ProView; at: StudioView }) {
-  const now = useStore((x) => x.now), own = p.own!, { name } = talentById.get(p.talent)!, wait = own.bonusAt - now, quit = own.quit > 0;
+  const own = p.own!, { name } = talentById.get(p.talent)!, quit = own.quit > 0;
   const run = () => openGive({
     title: `發獎金給${name}`, firm: at.id, perHour: p.pay, path: 'talent/bonus', body: { id: p.id }, leaving: quit, done: quit ? `${name}決定留下來` : `${name}收到獎金了`,
     rows: (pct) => { const gain = bonusGain(BONUS.one.loy, pct, own.loy), k = p.contest, step = (x: number) => Math.round((x - 50) * 0.4); return [
@@ -65,17 +68,17 @@ export function ProBonus({ p, at }: { p: ProView; at: StudioView }) {
       ...(k?.why === 'poach' && p.stay !== null ? [['他給你的分數', `約 ${p.stay + step(own.loy + gain) - step(own.loy)} 分`], ['別家最高', `${k.offers[0]?.score ?? 0} 分`]] as Rows : []),
     ]; },
   });
-  return <Line icon="fin" name="獎金" note={quit ? stayNote(own.level) : wait > 0 ? '三天一次' : `忠誠最多 +${BONUS.one.loy}`}><button className="chip" disabled={wait > 0 || (quit && own.level > 0)} onClick={run}>{wait > 0 ? `${span(wait)}後` : '發獎金'}</button></Line>;
+  return <Line icon="fin" name="獎金" note={quit ? stayNote(own.level) : `忠誠最多 +${BONUS.one.loy}`}><button className="chip" disabled={quit ? own.level > 0 : own.loy >= 100} onClick={run}>{!quit && own.loy >= 100 ? '忠誠已滿' : '發獎金'}</button></Line>;
 }
 
 /** 一般員工資料：單獨發給他。 */
 export function PersonBonus({ s, p, name }: { s: StudioView; p: Person; name: string }) {
-  const now = useStore((x) => x.now), wait = (p.bonus?.at ?? 0) + BONUS.everyMs - now, x = s.leaving.find((k) => k.id === p.id);
+  const now = useStore((x) => x.now), floor = Math.max(1, Math.round((calmNow(p.bonus, now) / BONUS.one.calm) * 100)), x = s.leaving.find((k) => k.id === p.id);
   const run = () => openGive({
-    title: `發獎金給${name}`, firm: s.id, perHour: personPay(s, p.d) + (p.up ?? 0), path: 'studio/bonus-one', body: { person: p.id }, leaving: Boolean(x), done: x ? `${name}決定留下來` : `${name}收到獎金了`,
-    rows: (pct) => [...(x ? [['他的決定', '留下來']] as Rows : []), ['3 天內想離職的機率', less((BONUS.one.calm * pct) / 100)]],
+    title: `發獎金給${name}`, firm: s.id, perHour: personPay(s, p.d) + (p.up ?? 0), path: 'studio/bonus-one', body: { person: p.id }, leaving: Boolean(x), floor, done: x ? `${name}決定留下來` : `${name}收到獎金了`,
+    rows: (pct) => [...(x ? [['他的決定', '留下來']] as Rows : []), [`${LAST} 天內想離職的機率`, less((BONUS.one.calm * pct) / 100)]],
   });
-  return <ul className="prolines"><Line icon="fin" name="獎金" note={x ? stayNote(x.level) : wait > 0 ? '三天一次' : '較不會想離職'}><button className="chip" disabled={wait > 0 || (x ? x.level > 0 : false)} onClick={run}>{wait > 0 ? `${span(wait)}後` : '發獎金'}</button></Line></ul>;
+  return <ul className="prolines"><Line icon="fin" name="獎金" note={x ? stayNote(x.level) : '較不會想離職'}><button className="chip" disabled={x ? x.level > 0 : false} onClick={run}>發獎金</button></Line></ul>;
 }
 /** 獎金還有效的時候，資料表多一行。 */
-export const calmRow = (b: Bonus | undefined, now: number): Rows => (b && now - b.at < BONUS.everyMs ? [['獎金：想離職的機率', less(b.calm)]] : []);
+export const calmRow = (b: Bonus | undefined, now: number): Rows => (calmNow(b, now) > 0 ? [['獎金：想離職的機率', less(calmNow(b, now))]] : []);

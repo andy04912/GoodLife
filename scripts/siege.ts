@@ -2,7 +2,7 @@
 // 用法：node scripts/siege.ts [每種情況幾輪] [只跑名稱裡有這段文字的情況]
 import { DOOM } from '../shared/arena.ts';
 import { DAY, HOUR } from '../shared/economy.ts';
-import { rally, settleWind } from '../server/delist.ts';
+import { rally, settleWind, stirHit } from '../server/delist.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
 import * as pol from '../server/politics.ts';
 import * as pros from '../server/pros.ts';
@@ -34,7 +34,7 @@ function strike(g: Game, u: User, c: Company, style: Style) {
     attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, pol.donateRoom(g, u)));
     attempt(() => pol.audit(g, u.id, c.id));
     const home = g.studiosOf(u.id)[0];
-    for (const p of g.meta.pros.filter((x) => x.owner === c.ownerId && x.at === c.id)) if (home) g.at(home.id, () => { if (!attempt(() => pros.buyout(g, u.id, p.id))) attempt(() => pros.stir(g, u.id, p.id)); });
+    for (const p of g.meta.pros.filter((x) => x.owner === c.ownerId && x.at === c.id)) if (home) g.at(home.id, () => { if (!attempt(() => pros.buyout(g, u.id, p.id))) { const hit = stirHit(g, c, u.id); if (hit && hit.trust + hit.owe > 0) attempt(() => pros.stir(g, u.id, p.id)); } }); // 挑撥不限次數，今天打到上限就先把錢留著
   }
   for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, false, plan))) break;
 }
@@ -47,27 +47,31 @@ function defend(g: Game, u: User, c: Company) {
 const rounds = Number(process.argv[2] ?? 6), only = process.argv[3] ?? '';
 console.log(`公司先經營 ${WARM} 天，再打 ${WAR} 天，每種 ${rounds} 輪。天數是從開打算起的中位數。`);
 for (const p of plans.filter((x) => x.name.includes(only))) {
-  const days = { warn: [] as number[], out: [] as number[], bust: [] as number[] }, spent: number[] = [];
+  const days = { warn: [] as number[], out: [] as number[], bust: [] as number[] }, spent: number[] = [], lost: number[] = []; let night = 0, day = 0;
   let alive = 0;
   for (let r = 0; r < rounds; r++) {
     const g = new Game(makeRng(900 + r)); g.seed(Date.UTC(2026, 11, 28), 2 * HOUR);
     const t0 = g.meta.now, us = Array.from({ length: 5 }, (_, i) => { const u = g.addUser(`玩家${i}`); g.found(u.id, `公司${i}`, (['food', 'farm', 'tech', 'energy', 'ship'] as const)[(i + r) % 5]!); return u; }), v = us[0]!, gang = us.slice(1, 1 + p.foes);
     for (let h = 0; h < WARM * 24; h += 6) { for (const u of us) run(g, u, h); g.advance(t0 + (h + 6) * HOUR, 5 * 60_000); }
-    const c = g.studioOf(v.id)!, t1 = g.meta.now, seen = { warn: 0, out: 0, bust: 0 };
+    const c = g.studioOf(v.id)!, t1 = g.meta.now, seen = { warn: 0, out: 0, bust: 0 }, gone: number[] = [];
     g.dirty.ledger.length = 0;
     for (let h = 0; h < WAR * 24 && !seen.bust; h += 2) {
       for (const u of us) if (u !== v) run(g, u, h);
       if (p.def === 'fight' ? h % 8 === 0 : p.def === 'auto' && h % 24 === 0) { if (p.def === 'fight') g.at(c.id, () => defend(g, v, c)); if (c.wind) attempt(() => g.collectAll(v.id)); else run(g, v, 0, p.def === 'fight' && c.trust < 50); if (p.def === 'fight') g.at(c.id, () => defend(g, v, c)); }
+      const had = pros.prosOf(g, v.id);
       gang.forEach((u, i) => { if ((h + 2 * i) % p.every === 0) strike(g, u, c, p.style); });
       g.advance(t1 + (h + 2) * HOUR, 5 * 60_000);
+      for (const x of had) if (gang.some((u) => u.id === x.owner)) gone.push(g.meta.now);
       const at = (g.meta.now - t1) / DAY;
       if (c.warnUntil) seen.warn ||= at; if (c.wind || c.relistAt) seen.out ||= at; if (c.status === 'retired') seen.bust ||= at;
     }
     for (const k of ['warn', 'out', 'bust'] as const) if (seen[k]) days[k].push(seen[k]);
     if (!seen.bust) alive++;
+    const most = (ms: number) => Math.max(0, ...gone.map((t) => gone.filter((x) => x >= t && x < t + ms).length));
+    lost.push(gone.length); night = Math.max(night, most(8 * HOUR)); day = Math.max(day, most(DAY));
     spent.push(-g.dirty.ledger.reduce((n, r) => n + (['ad', 'donate', 'battle'].includes(r.kind) && gang.some((u) => u.id === r.userId) ? r.amount : 0), 0));
   }
   const mid = (a: number[]) => (a.length ? `${a.length}/${rounds}（第 ${[...a].sort((x, y) => x - y)[a.length >> 1]!.toFixed(1)} 天）` : `0/${rounds}`);
-  console.log(`${p.name.padEnd(14, '　')} 警告 ${mid(days.warn)}｜下市 ${mid(days.out)}｜倒閉 ${mid(days.bust)}｜活著 ${alive}｜合計花費約 ${Math.round(spent.reduce((a, b) => a + b, 0) / rounds / 1e4)} 萬`);
+  console.log(`${p.name.padEnd(14, '　')} 警告 ${mid(days.warn)}｜下市 ${mid(days.out)}｜倒閉 ${mid(days.bust)}｜活著 ${alive}｜被挖走平均 ${(lost.reduce((a, b) => a + b, 0) / rounds).toFixed(1)} 位（8 小時內最多 ${night}、一天最多 ${day}）｜合計花費約 ${Math.round(spent.reduce((a, b) => a + b, 0) / rounds / 1e4)} 萬`);
 }
 console.log(`目前的數字：低於 ${DOOM.warn} 警告，每人每天最多打 ${DOOM.perDay}＋每多一招 ${DOOM.perWay}，每天恢復 ${DOOM.heal}。`);
