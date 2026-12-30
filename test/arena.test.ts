@@ -614,22 +614,34 @@ test('套現的價格跟賣公司一樣：先讓員工離開再套現，拿到�
   assert.equal(money.cashOut(g, u.id, 0.1).got, round2(n * now * 0.95));
   c.loan = 1e9; throws(() => money.cashOut(g, u.id, 0.1), /不值錢/);
 });
-test('老闆買回散戶的股票：總股數不變，錢不進公司；其他玩家的持股動不到，一天最多 10%，外面至少留 10%', () => {
+test('老闆買回散戶的股票：總股數不變，錢不進公司；其他玩家的持股動不到，不限次數，外面至少留 10%', () => {
   const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), v = boss(g, '乙').u, { shares } = c, own = c.founderShares, treasury = c.treasury, price = g.price(c), cash = u.cash;
   g.setHolding(v.id, c.id, Math.floor(shares * 0.15), 1000);
-  throws(() => money.buyBack(g, u.id, 0.11), /1% 到 10%/); throws(() => money.buyBack(g, u.id, NaN), /1% 到 10%/); throws(() => money.buyBack(g, u.id, '0.1'), /1% 到 10%/);
+  for (const bad of [0.005, -1, 1.1, NaN, '0.1']) throws(() => money.buyBack(g, u.id, bad), /最少買回 1%/);
   const r = money.buyBack(g, u.id, 0.1);
   assert.equal(c.shares, shares); assert.equal(c.founderShares, own + r.qty); assert.equal(c.treasury, treasury); assert.equal(g.price(c), price);
   assert.ok(Math.abs(cash - u.cash - r.cost) < 0.02 && r.cost >= r.qty * price * 1.0999);
-  throws(() => money.buyBack(g, u.id, 0.01), /24 小時內最多/);
-  c.backs[0]!.t -= DAY;
-  money.buyBack(g, u.id, 0.1); c.backs = [];
+  money.buyBack(g, u.id, 0.1); // 馬上可以再買
   throws(() => money.buyBack(g, u.id, 0.1), /最多只能再買回 5\.0%/); // 剩下的是乙的，買不走
-  money.buyBack(g, u.id, 0.05); c.backs = [];
-  throws(() => money.buyBack(g, u.id, 0.01), /最多只能再買回 0\.0%/);
+  money.buyBack(g, u.id, 0.05);
+  throws(() => money.buyBack(g, u.id, 0.01), /散戶手上沒有股票/);
   assert.equal(g.holding(v.id, c.id).qty, Math.floor(shares * 0.15)); assert.ok(g.heldTotal(c.id) <= g.float(c));
-  g.setHolding(v.id, c.id, 0, 0); money.buyBack(g, u.id, 0.05); c.backs = [];
-  throws(() => money.buyBack(g, u.id, 0.01), /最多只能/); assert.ok(g.float(c) / shares >= 0.1);
+  g.setHolding(v.id, c.id, 0, 0); money.buyBack(g, u.id, 0.05);
+  throws(() => money.buyBack(g, u.id, 0.01), /外面至少要留 10%/); assert.ok(g.float(c) / shares >= 0.1);
+});
+test('突襲還是搶得到：買到 15% 馬上開戰，老闆就不能再買回或靠投錢增加持股', () => {
+  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), a = boss(g, '乙', { cash: 1e9 }).u;
+  money.cashOut(g, u.id, 0.2);
+  g.trade(a.id, c.id, 'buy', Math.ceil(c.shares * 0.16)); money.launch(g, a.id, c.id);
+  const own = c.founderShares, all = c.shares;
+  throws(() => money.buyBack(g, u.id, 0.1), /經營權大戰期間/); g.inject(u.id, 1e6);
+  assert.equal(c.founderShares, own); assert.equal(c.shares, all);
+});
+test('投進上市公司再套現拿不回本錢：投多少都虧，股價漲了別的股東也分到', () => {
+  const g = world(), { u } = boss(g, '甲', { pct: 0.4, cash: 3e6 }), h = world(), b = boss(h, '甲', { pct: 0.4, cash: 3e6 });
+  g.inject(u.id, 2e6); later(g, 3 * DAY); later(h, 3 * DAY);
+  const extra = [0.2, 0.2].reduce((n, p) => n + money.cashOut(g, u.id, p).got - money.cashOut(h, b.u.id, p).got, 0);
+  assert.ok(extra > 0 && extra < 2e6 * 0.45, `投 200 萬只多拿回 ${extra}`);
 });
 test('買回不能撿便宜：股價被打低、人才先調走、套現後股價下跌，都照 7 天內最高的價錢算；馬上轉手一定虧', () => {
   const g = world(), { c } = boss(g, '甲', { cash: 1e9 }), full = money.backPrice(g, c);

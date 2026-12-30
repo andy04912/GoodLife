@@ -95,7 +95,6 @@ export interface Company extends Staffing {
   tide: number; // 黑天鵝與牛市推動的股價（對數），已經算在 lp 裡，會慢慢消退
   tideMean: number; // tide 的 24 小時均值；已經算在 mean 裡
   peak: { v: number; t: number }; // 最近 7 天最高的均價（對數，扣掉黑天鵝與牛市）和發生的時間；老闆買回股票看這個
-  backs: { t: number; n: number }[]; // 24 小時內老闆買回的股數
   treasury: number;
   pending: number; // 還沒收成的獲利
   works: number; // 剛花掉的升級費用；隨獲利反映到市值而遞減，避免一升級市值就掉
@@ -154,7 +153,7 @@ export const userDefaults = () => ({
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, peak: { v: c.lp ?? 0, t: 0 }, backs: [] as Company['backs'], loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -673,24 +672,17 @@ export class Game {
     return sum;
   }
 
+  /** 老闆投入個人現金：純粹給公司錢，上市後也不發新股（使用者 2026-12-30），想提高持股要用 money.ts 的 buyBack。 */
   inject(userId: number, rawAmount: unknown) {
     const u = this.user(userId), c = this.ownStudio(userId);
     const amount = int(rawAmount, '請輸入注資金額');
     need(u.cash >= amount, '現金不夠');
-    let newShares = 0;
-    if (c.status === 'listed') {
-      const price = Math.max(this.price(c), this.average(c)); // 不能趁股價被打跌時便宜增加自己的股份
-      newShares = Math.floor(amount / price);
-      need(newShares > 0, '金額太小，買不到一股');
-      c.shares += newShares;
-      c.founderShares += newShares;
-    }
     c.treasury = round2(c.treasury + amount);
     c.tally.put += amount;
     this.clearDebt(c);
     this.log(userId, '老闆投入個人現金', c, amount);
-    this.credit(userId, -amount, 'inject', c, newShares, newShares ? this.price(c) : 0);
-    return { amount, newShares };
+    this.credit(userId, -amount, 'inject', c);
+    return { amount };
   }
 
   /** 公司現金不夠時，用老闆的個人現金補上差額。要先確認其他條件都符合才呼叫，免得錢投了事情卻沒做成。 */
@@ -702,9 +694,8 @@ export class Game {
   lack(userId: number, cost: number) {
     const c = this.ownStudio(userId), gap = Math.ceil(cost - c.treasury);
     if (gap <= 0) return 0;
-    const amount = c.status === 'listed' ? Math.max(gap, Math.ceil(Math.max(this.price(c), this.average(c)))) : gap; // 上市公司至少要買一股
-    need(this.user(userId).cash >= amount, '公司現金加上你的現金還是不夠');
-    return amount;
+    need(this.user(userId).cash >= gap, '公司現金加上你的現金還是不夠');
+    return gap;
   }
   private spend(c: Company, cost: number, what: string) {
     need(c.treasury >= cost, '公司現金不夠');
@@ -1093,7 +1084,6 @@ export class Game {
     c.lp = c.mean = Math.log(price);
     c.tide = c.tideMean = 0;
     c.peak = { v: c.mean, t: this.meta.now };
-    c.backs = [];
     c.dayOpen = this.price(c);
     c.report = c.ema * 24;
     c.status = 'listed';

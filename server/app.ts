@@ -109,9 +109,9 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
   const backView = (s: Company): StudioView['back'] => {
-    if (s.status !== 'listed') return { price: 0, left: 0, most: 0, stop: null, at: 0 };
+    if (s.status !== 'listed') return { price: 0, most: 0, stop: null };
     const r = backRoom(game, s);
-    return { ...r, left: r.left / s.shares, most: r.most / s.shares };
+    return { ...r, most: r.most / s.shares };
   };
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,

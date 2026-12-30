@@ -64,8 +64,8 @@ export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same
 /** 老闆套現：把自己的股份賣給市場，換成個人現金。 */
 export const CASHOUT = { min: 0.05, max: 0.2, tax: 0.05 };
 
-/** 老闆買回：用個人現金，把散戶手上的股票買回來。perDay：24 小時內最多買回總股數的幾成；float：外面至少留幾成。 */
-export const BUYBACK = { min: 0.01, perDay: 0.1, premium: 0.1, peakMs: 7 * DAY, float: 0.1 };
+/** 老闆買回：用個人現金，把散戶手上的股票買回來，不限次數與數量（使用者 2026-12-30）。min：一次最少買幾成；float：外面至少留幾成，股票才能繼續交易。 */
+export const BUYBACK = { min: 0.01, premium: 0.1, peakMs: 7 * DAY, float: 0.1 };
 
 /** 買賣公司與經營權。 */
 export const DEAL = {

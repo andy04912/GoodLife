@@ -10,10 +10,10 @@ import * as pros from '../server/pros.ts';
 import { stage } from '../test/help.ts';
 import { TALENTS } from '../shared/talents.ts';
 
-const PLANS = ['都不做', '每天買回', '馬上買回再套現', '跌了買回、漲了套現', '兩間公司輪流搬人才', '只套現不買回，也搬人才'] as const;
+const PLANS = ['都不做', '每天買回', '馬上買回再套現', '跌了買回、漲了套現', '兩間公司輪流搬人才', '只套現不買回，也搬人才', '投錢進公司再套現', '買回後投錢再套現', '只投錢'] as const;
 type Plan = (typeof PLANS)[number];
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
-/** 買到今天的額度用完，或現金不夠為止。 */
+/** 買到散戶沒有股票，或現金不夠為止。 */
 function buy(g: Game, u: User, c: Company) { g.at(c.id, () => { const r = backRoom(g, c), pct = Math.min(r.most, Math.floor(u.cash / r.price)) / c.shares; if (pct >= BUYBACK.min) attempt(() => buyBack(g, u.id, pct)); }); }
 const sell = (g: Game, u: User, c: Company) => g.at(c.id, () => attempt(() => cashOut(g, u.id, Math.min(0.2, Math.floor((c.founderShares / c.shares - CFG.founderFloor) * 100) / 100))));
 
@@ -37,6 +37,9 @@ function play(seed: number, plan: Plan, days: number) {
     for (const p of team) { p.quit = 0; p.loy = 80; p.term = Infinity; }
     if (plan === '每天買回') for (const c of firms) buy(g, u, c);
     if (plan === '馬上買回再套現') for (const c of firms) { buy(g, u, c); sell(g, u, c); }
+    if (plan === '買回後投錢再套現') for (const c of firms) if (h % 48 === 0) buy(g, u, c);
+    if (/投錢/.test(plan) && h % 48 === 0) g.at(a.id, () => attempt(() => g.inject(u.id, Math.floor(u.cash))));
+    if (plan === '投錢進公司再套現' || plan === '買回後投錢再套現') { if (h % 48 === 24) sell(g, u, a); }
     if (plan === '跌了買回、漲了套現') for (const c of firms) { const x = g.price(c) / g.average(c); if (x < 0.95) buy(g, u, c); if (x > 1.05) sell(g, u, c); }
     if (plan === '兩間公司輪流搬人才' || plan === '只套現不買回，也搬人才') {
       const CYCLE = Number(process.env.CYCLE ?? 4) * 24, now = h % CYCLE, half = CYCLE / 2, [high, low] = h % (2 * CYCLE) < CYCLE ? [a, b] : [b, a];

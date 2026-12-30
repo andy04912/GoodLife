@@ -4,6 +4,7 @@ export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
   { date: '2026/12/30', list: [
     '老闆可以用個人現金，買回散戶手上的自家股票，在公司頁的「加蓋與募資」',
+    '把個人現金投進公司，上市後不再發新股，持股比例不會變',
   ] },
   { date: '2026/12/30', list: [
     '手機上長按不會再選到文字，輸入框照樣可以選字和貼上',
