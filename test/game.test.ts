@@ -262,12 +262,12 @@ test('增資不能讓老闆持股低於 15%', () => {
   assert.ok(c.founderShares / c.shares >= 0.15);
 });
 
-test('上市後注資換成新股，不影響其他股東的每股價值', () => {
-  const g = world(), { u, c } = listStudio(g);
-  const float = g.float(c), p = g.price(c);
-  const r = g.inject(u.id, 10_000);
-  assert.equal(r.newShares, Math.floor(10_000 / p));
-  assert.equal(g.float(c), float);
+test('上市後投入個人現金是純現金：不發新股、持股不變、錢全進公司，再小的金額也可以', () => {
+  const g = world(), { u, c } = listStudio(g), { shares, founderShares, treasury } = c;
+  g.inject(u.id, 10_000); g.inject(u.id, 1);
+  assert.deepEqual([c.shares, c.founderShares], [shares, founderShares]);
+  assert.ok(Math.abs(c.treasury - treasury - 10_001) < 0.02);
+  assert.ok(g.dirty.ledger.filter((r) => r.kind === 'inject').every((r) => !r.qty));
 });
 
 test('週一 00:00（台北）結算：頒金冠、重設基準、資產保留', () => {
@@ -802,12 +802,12 @@ test('公司現金不夠時可以用個人現金補差額；不夠就什麼都�
   throws(() => g.hire(u.id, 'sales', true), /座位滿了/); assert.equal(u.cash, 1e5);
 });
 
-test('上市公司補款會照市價換成老闆的新股', () => {
+test('上市公司用個人現金補差額：只補差多少，不發新股', () => {
   const g = world(), u = g.addUser('老闆'), c = g.found(u.id, '大店', 'food');
   c.floors = 5; g.ipo(u.id, 0.2); c.treasury = 0;
-  const mine = c.founderShares, all = c.shares;
+  const cash = u.cash, cost = hireCost(c), mine = c.founderShares, all = c.shares;
   g.hire(u.id, 'sales', true);
-  assert.ok(c.founderShares > mine); assert.equal(c.founderShares - mine, c.shares - all); assert.ok(c.treasury >= 0);
+  assert.deepEqual([c.founderShares, c.shares], [mine, all]); assert.equal(cash - u.cash, cost); assert.equal(c.treasury, 0);
 });
 
 test('新手教學：照實際做過的事打勾，全部做完才有獎勵而且只發一次', () => {

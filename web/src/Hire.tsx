@@ -16,7 +16,7 @@ export const gapOf = (s: StudioView, cost: number) => Math.max(0, Math.ceil(cost
 export async function fund(s: StudioView, cost: number, what: string): Promise<{ own?: true } | null> {
   const gap = gapOf(s, cost);
   if (!gap) return {};
-  const ok = await ask({ title: `用個人現金補 ${int(gap)}？`, text: <Facts2 rows={[[what, int(cost)], ['公司現金', int(s.treasury)]]} />, yes: '補上', lines: [{ text: `個人現金 −${int(gap)}`, tone: 'down' }, ...(s.status === 'listed' ? [{ text: '補的錢依市價換成你的新股', tone: 'up' as const }] : [])] });
+  const ok = await ask({ title: `用個人現金補 ${int(gap)}？`, text: <Facts2 rows={[[what, int(cost)], ['公司現金', int(s.treasury)]]} />, yes: '補上', lines: [{ text: `個人現金 −${int(gap)}`, tone: 'down' }] });
   return ok ? { own: true } : null;
 }
 

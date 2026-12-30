@@ -1,6 +1,6 @@
 // 人才網：談薪水、合約、忠誠度、公司形象與工時。前後端共用的數值與公式。
 import { DAY, HOUR, talentValue, type Staffing } from './economy.ts';
-import { basePay, talentById, type Member, type Rarity } from './talents.ts';
+import { basePay, talentById, type Bonus, type Member, type Rarity } from './talents.ts';
 
 export const CAREER = {
   value: { R: 0.2, SR: 0.28, SSR: 0.45 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴
@@ -22,7 +22,7 @@ export const CAREER = {
   restMs: DAY, // 離職後休息多久
   idleMs: DAY, // 簽了卻沒上班，多久後離開
   settleMs: 12 * HOUR, // 剛到職、或有人來挖但留下來之後，多久不會被挖角、強制收買、挑撥
-  victimMs: DAY, // 同一位玩家多久內最多被挖走一位
+  victimMs: 12 * HOUR, // 同一位玩家多久內最多被「挖角」走一位，強制收買不受限（使用者 2026-12-30：24 → 12 小時）
   raise: 1.1, // 挖角至少要比現在的薪水高多少
   signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水
   poachFee: 24, // 挖角的簽約金再加上他幾小時幫你多賺的錢
@@ -36,19 +36,24 @@ export const CAREER = {
   renewAt: 45, // 合約到期時，忠誠度夠高就自動續約
   quitMs: 12 * HOUR, // 提離職後，老闆有多久可以慰留
   quitHours: 10, // 平均多少小時會提離職
-  stir: { hours: 24, min: 1500, hit: [14, 24], caught: 0.35, perDay: 2 }, // 挑撥：花費、忠誠度掉多少、被抓機率
+  stir: { hours: 24, min: 1500, hit: [14, 24], caught: 0.35 }, // 挑撥：花費、忠誠度掉多少、被抓機率。不限次數（使用者 2026-12-30：「不限制。有錢就挑」），被抓到才扣自己公司的形象（FAME.stir）
+  again: { ms: DAY, fee: 1.5, pay: 1.2 }, // 強制收買沒有次數限制，但越搶越貴（使用者 2026-12-30）：同一間公司 ms 內每被收買過一位，下一位的費用、薪水再乘這個倍數
   buyout: 2, // 買斷：一般簽約金的幾倍，另外付清剩下的合約
   adHours: 8, adMin: 2000, adGain: 12, // 形象廣告：花費是幾小時的獲利、加多少形象
   xp: [0, 24, 96, 264, 600], // 累積上班幾小時升到 1～5 星
   study: { hours: 12, cost: 8, min: 500 }, // 進修：等於上班幾小時、花費是他幾小時的薪水加貢獻；一天一次
 };
-/** 員工獎金：用滑桿選一天薪水的 1～100%，效果照比例。全公司、每一位員工各自 3 天一次。one、all：發滿 100% 時加多少，之後會慢慢退掉。 */
+/** 員工獎金：用滑桿選一天薪水的 1～100%，效果照比例。沒有冷卻，加到 100 為止（使用者 2026-12-30：「都要無限制，有錢就是一直發一直賺名聲」）。one、all：發滿 100% 時加多少，之後會慢慢退掉；lastMs：想離職機率變低的效果維持多久。 */
 export const BONUS = {
-  hours: 24, everyMs: 3 * DAY,
-  one: { loy: 20, calm: 1 }, // 單獨發：人才加忠誠；一般員工沒有忠誠度，改成這段時間比較不會想離職，不影響公司形象
+  hours: 24, lastMs: 3 * DAY,
+  one: { loy: 20, calm: 1 }, // 單獨發：人才加忠誠；一般員工沒有忠誠度，改成 lastMs 內比較不會想離職，不影響公司形象
   all: { loy: 10, calm: 0.5, brand: 10 }, // 全公司發：每個人的效果是單獨發的一半，再加公司形象
 };
 export const bonusCost = (perHour: number, pct: number) => Math.max(1, Math.round((perHour * BONUS.hours * pct) / 100));
+/** 獎金現在讓一般員工想離職的機率少幾成；過期就是 0。 */
+export const calmNow = (b: Bonus | undefined, now: number) => (b && now - (b.from ?? b.at) < BONUS.lastMs ? b.calm : 0);
+/** 全公司再發一次：比上次少的話，維持上次的效果和到期時間，免得愈發愈差，也不能用 1% 一直延長。 */
+export const calmAgain = (b: Bonus | undefined, calm: number, now: number): Bonus => (b && calmNow(b, now) > calm ? { at: now, calm: b.calm, from: b.from ?? b.at } : { at: now, calm });
 /** 加多少分；now 是現在的分數，加到 100 為止。 */
 export const bonusGain = (full: number, pct: number, now: number) => Math.round(Math.min((full * pct) / 100, 100 - now) * 10) / 10;
 /** 自請離職：工時正常也會有人想走。程度 0 有點想走、1 很想走（加薪留得住）、2 心意已決（留不住）。 */

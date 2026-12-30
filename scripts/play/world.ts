@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { scryptSync } from 'node:crypto';
+import { CAREER } from '../../shared/career.ts';
 import { DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '../../shared/economy.ts';
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
@@ -74,7 +75,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   for (const f of [fa!, fb!, fc!]) f.floors += 2;
   Object.assign(fa!, { floors: Math.max(8, fa!.floors), brand: 92, tired: 20 }); // 主角達到傳說人才的條件；小魚沒有
   stage('curie', {}); stage('newton', { owner: c!.id, at: fc!.id, pay: 20, loy: 30, term: 0 }); stage('million', { owner: b!.id, at: fb!.id, pay: 12, loy: 70, term: g.meta.now + 5 * DAY }); stage('einstein', { owner: a!.id, at: fa!.id, pay: 20, loy: 55, term: g.meta.now + 3 * DAY });
-  if (!g.meta.pros.some((p) => p.talent === 'talker' && p.owner === null && p.at === null)) g.meta.pros.push({ ...g.meta.pros.find((p) => p.talent === 'curie')!, id: ++g.meta.serial, talent: 'talker', no: {}, stirs: [] });
+  if (!g.meta.pros.some((p) => p.talent === 'talker' && p.owner === null && p.at === null)) g.meta.pros.push({ ...g.meta.pros.find((p) => p.talent === 'curie')!, id: ++g.meta.serial, talent: 'talker', no: {} });
   for (const p of g.meta.pros) if (p.owner === a!.id && p.talent === 'talker') pros.leave(g, p, false);
   g.meta.pros.find((p) => p.talent === 'talker' && p.owner === null && p.at === null)!.eye = { user: a!.id, until: g.meta.now + 6 * HOUR };
   stage('gossip', { owner: a!.id, at: null, pay: 4, loy: 60, term: g.meta.now + 5 * DAY, idle: g.meta.now - 19 * HOUR }); // 簽了約，在家等座位
@@ -89,6 +90,8 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));
   stage('retired', { owner: a!.id, at: fa!.id, pay: 9, loy: 30, term: 0, quit: 14, level: 1, why: '他說公司的咖啡一直都是溫的', contest: { why: 'quit', until: g.meta.now + 11 * HOUR, offers: [] } });
+  // 主角的稀有人才留幾個空位，才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
+  for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired'].includes(x.talent)).slice(CAREER.most.R - 7)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });

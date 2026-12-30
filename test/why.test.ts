@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { WhyGroup } from '../shared/api.ts';
 import { DAY, HOUR } from '../shared/economy.ts';
 import { Game, makeRng } from '../server/game.ts';
+import { buyBack } from '../server/money.ts';
 import { snap, whyChanged, type Snap } from '../server/why.ts';
 
 function start(seed: number, listed = true) {
@@ -37,8 +38,8 @@ test('回來上線就重新計算；每天 0 點另外記一份；公司倒閉�
   g.touch(u.id); const npc = g.company([...g.holdings.get(u.id)!.keys()][0]!); g.goBust(npc, '{c}倒了'); g.goBust(c, '{c}倒了'); const x = why(g, u).list; assert.ok(x[1]!.lines.some((k) => k.text === npc.name && /倒閉/.test(k.note!) && k.amount < 0)); assert.ok(x[2]!.lines.some((k) => /倒閉了/.test(k.text) && k.amount < 0)); add(x);
 });
 
-test('追加投資、買賣股票時，明細一樣加得起來', () => {
-  const { g, u, c } = start(8); g.advance(g.meta.now + 1000); g.inject(u.id, 20_000); const h = [...g.holdings.get(u.id)!.keys()]; g.trade(u.id, h[0]!, 'sell', 20); g.trade(u.id, h[1]!, 'buy', 5); g.advance(g.meta.now + 3 * HOUR);
-  const { from, list } = why(g, u); assert.ok(Math.abs(add(list) - (g.networth(u.id) - from.worth)) <= 2); assert.ok(list[0]!.lines.some((x) => x.text === '投進公司' && Math.abs(x.amount + 20_000) <= 4)); assert.ok(list[1]!.lines.some((x) => x.note === '賣掉了')); assert.ok(c.founderShares > from.firms[c.id]!.shares && list[2]!.lines.some((x) => /股份變多/.test(x.text)));
+test('追加投資、買回自家股票、買賣股票時，明細一樣加得起來', () => {
+  const { g, u, c } = start(8); g.advance(g.meta.now + 1000); g.inject(u.id, 20_000); buyBack(g, u.id, 0.01); const h = [...g.holdings.get(u.id)!.keys()]; g.trade(u.id, h[0]!, 'sell', 20); g.trade(u.id, h[1]!, 'buy', 5); g.advance(g.meta.now + 3 * HOUR);
+  const { from, list } = why(g, u); assert.ok(Math.abs(add(list) - (g.networth(u.id) - from.worth)) <= 2); assert.ok(list[0]!.lines.some((x) => x.text === '投進公司' && Math.abs(x.amount + 20_000) <= 4)); assert.ok(list[0]!.lines.some((x) => x.text === '買回自家股票' && x.amount < 0)); assert.ok(list[1]!.lines.some((x) => x.note === '賣掉了')); assert.ok(c.founderShares > from.firms[c.id]!.shares && list[2]!.lines.some((x) => /股份變多/.test(x.text)));
   assert.equal(snap(g, u.id).worth, g.networth(u.id));
 });

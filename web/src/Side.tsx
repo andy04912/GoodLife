@@ -6,7 +6,7 @@ import { Diff, Emblem } from './Emblem.tsx';
 import { GearButton } from './Settings.tsx';
 import { Gem, openShop } from './Shop.tsx';
 import { LogoMark } from './Logo.tsx';
-import { big, change, goTab, int, liveParts, liveStake, manage, set, useStore } from './store.ts';
+import { big, change, goTab, int, liveParts, liveStake, manage, positions, set, spentOn, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 /** 每小時的營收、支出與淨賺。 */
@@ -35,12 +35,12 @@ function Firms() {
 }
 
 function Stocks() {
-  const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices), total = useStore((s) => Math.round(liveParts(s).stocks)), cost = me.holdings.reduce((n, h) => n + h.cost, 0);
-  const rows = me.holdings.map((h) => ({ h, c: companies.find((x) => x.id === h.companyId), v: h.qty * (prices[h.companyId] ?? 0) })).filter((x) => x.c).sort((a, b) => b.v - a.v);
+  const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices), total = useStore((s) => Math.round(liveParts(s).stocks)), cost = spentOn(me);
+  const rows = positions(me, prices).map((h) => ({ h, c: companies.find((x) => x.id === h.companyId), v: h.value })).filter((x) => x.c);
   return (
     <section className="sidecard stockcard">
       <button className="sidehead" onClick={() => set({ tab: rows.length ? 'assets' : 'market', sheet: null, tall: true })}><span><b>我的持股</b><small>{rows.length ? `${rows.length} 檔` : '還沒有，去股市看看'}</small></span>{rows.length > 0 && <span className="cap"><b>{int(total)}</b><small>未實現 <Diff v={total - cost} /></small></span>}</button>
-      {rows.length > 0 && <ul>{rows.map(({ h, c, v }) => <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId, tall: true })}><Emblem c={c!} size={28} /><b>{c!.name}<small>今天 <Delta x={change(c!, prices[h.companyId])} /></small></b><span>{int(v)}<Diff v={v - h.cost} base={h.cost} /></span></button></li>)}</ul>}
+      {rows.length > 0 && <ul>{rows.map(({ h, c, v }) => <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId, tall: true })}><Emblem c={c!} size={28} /><b>{c!.name}{h.short && <i className="held shorted">做空</i>}<small>今天 <Delta x={change(c!, prices[h.companyId])} /></small></b><span>{int(v)}<Diff v={v - h.cost} base={h.cost} /></span></button></li>)}</ul>}
     </section>
   );
 }

@@ -50,7 +50,7 @@ function WaveBar({ wave }: { wave: WaveView }) {
 
 /** 揭曉的那一刻，全城同時看到的橫幅。 */
 export function MegaShow() {
-  const done = useStore((s) => s.megaDone), qty = useStore((s) => s.me?.holdings.find((h) => h.companyId === s.megaDone?.companyId)?.qty ?? 0), known = useRef(done?.id ?? 0), [show, setShow] = useState<MegaDone | null>(null);
+  const done = useStore((s) => s.megaDone), qty = useStore((s) => s.me?.holdings.find((h) => h.companyId === s.megaDone?.companyId)?.qty ?? -(s.me?.shorts.find((x) => x.companyId === s.megaDone?.companyId)?.qty ?? 0)), known = useRef(done?.id ?? 0), [show, setShow] = useState<MegaDone | null>(null);
   useEffect(() => {
     if (!done || done.id === known.current) return; // 剛打開遊戲時，之前的結果看跑馬燈就好
     known.current = done.id;
@@ -65,16 +65,16 @@ export function MegaShow() {
   return (
     <button className={`blackswan megashow ${show.move > 0 ? 'rise' : 'sink'}${calm() ? ' calm' : ''}`} role="alert" onClick={() => { setShow(null); set({ sheet: show.companyId, tab: 'market', tall: true }); }}>
       <small>大事件揭曉・{show.hit ? '照預告走' : '跟預告相反'}</small><strong>{show.name} {signedPct(show.move)}</strong><span>{show.text}</span>
-      {qty > 0 && <span>你的持股 {signed(qty * (show.to - show.from))}</span>}<em>看這檔股票</em>
+      {qty !== 0 && <span>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * (show.to - show.from))}</span>}<em>看這檔股票</em>
     </button>
   );
 }
 
-/** 個股頁：這檔股票被點名時，把兩種結果與你的輸贏列清楚。 */
+/** 個股頁：這檔股票被點名時，把兩種結果與你的輸贏列清楚。qty：持股數，做空寫成負的。 */
 export function MegaCard({ id, price, qty }: { id: number; price: number; qty: number }) {
   const mega = useStore((s) => (s.mega?.companyId === id ? s.mega : null)), done = useStore((s) => (s.megaDone?.companyId === id ? s.megaDone : null));
   if (!mega) return done && <section className="card"><header><b>大事件揭曉</b><small>{clock(done.at)}</small></header><Facts2 rows={[['結果', done.text], ['跟預告比', done.hit ? '照預告走' : '相反'], ['股價變動', signedPct(done.move)], ['股價', `${done.from.toFixed(2)} → ${done.to.toFixed(2)}`]]} /></section>;
-  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return <>股價 {signedPct(move)}{qty > 0 && <small>你的持股 {signed(qty * price * move)}</small>}</>; };
+  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return <>股價 {signedPct(move)}{qty !== 0 && <small>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * price * move)}</small>}</>; };
   return (
     <section className="card"><header><b>大事件倒數</b><small><Left at={mega.at} /></small></header>
       <p className="hint">{mega.text}。<b>要不要賭一把？</b></p>

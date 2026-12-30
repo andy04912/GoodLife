@@ -1,5 +1,5 @@
 // 公司形象與工時。
-import { BONUS, CAREER, HOURS, LEAVE, bonusCost, bonusGain, brandGoal, overtime, restless, type Hours, type Leaning } from '../shared/career.ts';
+import { BONUS, CAREER, HOURS, LEAVE, bonusCost, bonusGain, brandGoal, calmAgain, calmNow, overtime, restless, type Hours, type Leaning } from '../shared/career.ts';
 import { DAY, HOUR, payroll, personPay, round2 } from '../shared/economy.ts';
 import { personInfo, type Bonus } from '../shared/talents.ts';
 import { need, type Company, type Game } from './game.ts';
@@ -44,11 +44,11 @@ export function payBonus(g: Game, userId: number, c: Company, cost: number, why:
 export function bonusAll(g: Game, userId: number, raw: unknown, own = false) {
   const c = g.ownStudio(userId), pct = checkPct(raw), cost = bonusCost(payroll(c), pct), { now } = g.meta;
   need(c.people.length + c.team.length, '公司還沒有員工');
-  need(now - c.bonus.at >= BONUS.everyMs, '全公司獎金三天發一次');
+  const team = g.meta.pros.filter((p) => p.owner === userId && p.at === c.id), brand = bonusGain(BONUS.all.brand, pct, c.brand), calm = (BONUS.all.calm * pct) / 100;
+  need(brand > 0 || team.some((p) => bonusGain(BONUS.all.loy, pct, p.loy) > 0) || (c.people.length && calm > calmNow(c.bonus, now)), '形象和忠誠都滿了，先不用發');
   payBonus(g, userId, c, cost, `全公司發獎金（一天薪水的 ${pct}%）`, own);
-  const brand = bonusGain(BONUS.all.brand, pct, c.brand);
-  c.bonus = { at: now, calm: (BONUS.all.calm * pct) / 100 };
-  for (const p of g.meta.pros) if (p.owner === userId && p.at === c.id) p.loy = round2(p.loy + bonusGain(BONUS.all.loy, pct, p.loy));
+  c.bonus = calmAgain(c.bonus, calm, now);
+  for (const p of team) p.loy = round2(p.loy + bonusGain(BONUS.all.loy, pct, p.loy));
   fame(g, c, brand);
   return { cost, brand };
 }
@@ -56,11 +56,11 @@ export function bonusAll(g: Game, userId: number, raw: unknown, own = false) {
 export function bonusPerson(g: Game, userId: number, id: unknown, raw: unknown, own = false) {
   const c = g.ownStudio(userId), p = c.people.find((k) => k.id === id), pct = checkPct(raw), { now } = g.meta;
   need(p, '找不到這名員工');
-  const x = c.leaving.find((k) => k.id === p.id), cost = bonusCost(personPay(c, p.d) + (p.up ?? 0), pct), { name } = personInfo(c.id, p.id);
-  need(now - (p.bonus?.at ?? 0) >= BONUS.everyMs, '同一個人三天發一次獎金');
+  const x = c.leaving.find((k) => k.id === p.id), cost = bonusCost(personPay(c, p.d) + (p.up ?? 0), pct), { name } = personInfo(c.id, p.id), calm = (BONUS.one.calm * pct) / 100;
   if (x) checkStay(x.level, pct);
+  else need(calm >= calmNow(p.bonus, now), '上次的獎金還有效，要發得比上次多才有用');
   payBonus(g, userId, c, cost, `發獎金給${name}（一天薪水的 ${pct}%）`, own);
-  p.bonus = { at: now, calm: (BONUS.one.calm * pct) / 100 };
+  p.bonus = { at: now, calm };
   c.leaving = c.leaving.filter((k) => k !== x);
   g.touchCompany(c);
   return { cost, stay: Boolean(x) };
@@ -72,7 +72,7 @@ export function checkStay(level: Leaning, pct: number) {
   need(pct === 100, '他有點想走，要發 100% 才留得住');
 }
 /** 獎金讓他想離職的機率剩幾成。 */
-const calmLeft = (b: Bonus | undefined, now: number) => (b && now - b.at < BONUS.everyMs ? 1 - b.calm : 1);
+const calmLeft = (b: Bonus | undefined, now: number) => 1 - calmNow(b, now);
 
 /** 疲勞與形象慢慢靠近平常的水準。 */
 export function careerStep(g: Game, prev: number) {
