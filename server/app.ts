@@ -8,7 +8,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { ARENA, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import { battleStakes, billing, borrow, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
+import { backRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { BONUS } from '../shared/career.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
@@ -108,17 +108,23 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   });
   const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
+  const backView = (s: Company): StudioView['back'] => {
+    if (s.status !== 'listed') return { price: 0, left: 0, most: 0, stop: null, at: 0 };
+    const r = backRoom(game, s);
+    return { ...r, left: r.left / s.shares, most: r.most / s.shares };
+  };
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
     floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
+    price: s.status === 'listed' ? game.price(s) : 0,
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
     tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), bonusAt: s.bonus.at + BONUS.everyMs, raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     trust: s.trust, warnUntil: s.warnUntil, rally: { cost: s.status === 'listed' ? rallyCost(game, s) : 0, at: s.rallyAt + DOOM.rallyMs }, wind: s.wind && { until: s.wind.until, owe: s.wind.owe }, relistAt: s.relistAt,
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), base: round2(creditBase(game, s)), cap: creditCap(game, s), stop: creditStop(game, s), call: callLine(game, s), safe: safeLine(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt },
-    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashValue: s.status === 'listed' ? ownerPrice(game, s) * s.shares : 0, cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
+    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashValue: s.status === 'listed' ? ownerPrice(game, s) * s.shares : 0, back: backView(s), cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
     sale: { on: s.forSale, price: s.status === 'listed' ? salePrice(game, s) : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
     pacts: pactsOf(game, s).map(({ p, other }) => ({ id: other.id, name: other.name, logo: other.logo, boss: other.ownerId ? game.user(other.ownerId).name : '', ok: p.ok, mine: p.by === s.id, share: other.ownerId ? game.holding(other.ownerId, s.id).qty / Math.max(1, s.shares) : 0 })),
   });
@@ -415,6 +421,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'deal/sell': (u, b) => setForSale(game, u, b.on),
     'deal/buy': (u, b) => buyCompany(game, u, b.companyId),
     'deal/fund': (u) => sellToFund(game, u),
+    'studio/buyback': (u, b) => buyBack(game, u, b.pct),
     'studio/cashout': (u, b) => cashOut(game, u, b.pct),
     'battle/launch': (u, b) => void launch(game, u, b.companyId),
     'battle/vote': (u, b) => vote(game, u, b.id, b.side),

@@ -565,7 +565,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       for (let k = 0; k < 3; k++) { const p = any(g.meta.pros); on(any([() => pros.offer(g, u.id, p.id, round2(Math.max(p.pay * 1.2, pros.fairFor(g, u, p)) * (0.8 + rng.uniform()))), () => pros.buyout(g, u.id, p.id), () => pros.stir(g, u.id, p.id), () => { const x = g.meta.pros.find((k) => k.contest?.offers.some((o) => o.user === u.id)); if (x) pros.drop(g, u.id, x.id); }, () => pros.sign(g, u.id, p.id, round2(pros.askFor(g, u, p) * (0.7 + 0.4 * rng.uniform())))])); }
       for (const p of pros.prosOf(g, u.id).slice(0, 4)) on(any([() => pros.raise(g, u.id, p.id, round2(p.pay * 1.2)), () => pros.renew(g, u.id, p.id), () => pros.study(g, u.id, p.id), () => pros.stay(g, u.id, p.id), () => pros.toggleLock(g, u.id, p.id), () => pros.assign(g, u.id, p.id), () => pros.assign(g, u.id, p.id), () => (rng.uniform() < 0.3 ? pros.bench(g, u.id, p.id) : null), () => (rng.uniform() < 0.2 ? pros.letGo(g, u.id, p.id) : null)]));
       on(() => career.setHours(g, u.id, any([0, 1, 2, 3]))); if (rng.uniform() < 0.1) on(() => career.imageAd(g, u.id)); attempt(() => pros.setGuard(g, u.id, rng.uniform() < 0.6));
-      on(() => money.borrow(g, u.id, n())); if (rng.uniform() < 0.05) on(() => money.cashOut(g, u.id, 0.1)); if (rng.uniform() < 0.3) on(() => money.repay(g, u.id, n()));
+      on(() => money.borrow(g, u.id, n())); if (rng.uniform() < 0.05) on(() => money.cashOut(g, u.id, 0.1)); if (rng.uniform() < 0.05) on(() => money.buyBack(g, u.id, 0.05)); if (rng.uniform() < 0.3) on(() => money.repay(g, u.id, n()));
       attempt(() => money.setGroup(g, u.id, `集團${u.id}`, { i: 'cat', c: 0, s: 0 })); if (rng.uniform() < 0.1) on(() => money.setForSale(g, u.id, true)); if (rng.uniform() < 0.02) on(() => money.sellToFund(g, u.id));
       attempt(() => money.buyCompany(g, u.id, t.id)); attempt(() => g.trade(u.id, t.id, any(['buy', 'sell']), n() % 400 + 1)); attempt(() => g.placeOrder(u.id, t.id, any(['buy', 'sell']), 5, g.price(t) || 1));
       attempt(() => money.launch(g, u.id, t.id)); for (const b of g.meta.battles) { attempt(() => money.vote(g, u.id, b.id, any(['atk', 'def']))); attempt(() => money.campaign(g, u.id, b.id, any(['atk', 'def']), n() % 5000 + 1)); }
@@ -613,6 +613,42 @@ test('套現的價格跟賣公司一樣：先讓員工離開再套現，拿到�
   assert.ok(now < full * 0.8 && now < Math.min(g.price(c), g.average(c)), `${full} → ${now}`);
   assert.equal(money.cashOut(g, u.id, 0.1).got, round2(n * now * 0.95));
   c.loan = 1e9; throws(() => money.cashOut(g, u.id, 0.1), /不值錢/);
+});
+test('老闆買回散戶的股票：總股數不變，錢不進公司；其他玩家的持股動不到，一天最多 10%，外面至少留 10%', () => {
+  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), v = boss(g, '乙').u, { shares } = c, own = c.founderShares, treasury = c.treasury, price = g.price(c), cash = u.cash;
+  g.setHolding(v.id, c.id, Math.floor(shares * 0.15), 1000);
+  throws(() => money.buyBack(g, u.id, 0.11), /1% 到 10%/); throws(() => money.buyBack(g, u.id, NaN), /1% 到 10%/); throws(() => money.buyBack(g, u.id, '0.1'), /1% 到 10%/);
+  const r = money.buyBack(g, u.id, 0.1);
+  assert.equal(c.shares, shares); assert.equal(c.founderShares, own + r.qty); assert.equal(c.treasury, treasury); assert.equal(g.price(c), price);
+  assert.ok(Math.abs(cash - u.cash - r.cost) < 0.02 && r.cost >= r.qty * price * 1.0999);
+  throws(() => money.buyBack(g, u.id, 0.01), /24 小時內最多/);
+  c.backs[0]!.t -= DAY;
+  money.buyBack(g, u.id, 0.1); c.backs = [];
+  throws(() => money.buyBack(g, u.id, 0.1), /最多只能再買回 5\.0%/); // 剩下的是乙的，買不走
+  money.buyBack(g, u.id, 0.05); c.backs = [];
+  throws(() => money.buyBack(g, u.id, 0.01), /最多只能再買回 0\.0%/);
+  assert.equal(g.holding(v.id, c.id).qty, Math.floor(shares * 0.15)); assert.ok(g.heldTotal(c.id) <= g.float(c));
+  g.setHolding(v.id, c.id, 0, 0); money.buyBack(g, u.id, 0.05); c.backs = [];
+  throws(() => money.buyBack(g, u.id, 0.01), /最多只能/); assert.ok(g.float(c) / shares >= 0.1);
+});
+test('買回不能撿便宜：股價被打低、人才先調走、套現後股價下跌，都照 7 天內最高的價錢算；馬上轉手一定虧', () => {
+  const g = world(), { c } = boss(g, '甲', { cash: 1e9 }), full = money.backPrice(g, c);
+  c.lp -= 0.5; c.mean -= 0.4; assert.equal(money.backPrice(g, c), full);
+  c.people = c.people.slice(0, 5); g.recount(c); c.ema = g.steady(c); assert.ok(money.backPrice(g, c) >= Math.exp(c.peak.v) * 1.0999 && g.price(c) < Math.exp(c.peak.v) * 0.7, '還是照跌之前的均價');
+  const g2 = world(), b = boss(g2, '乙', { cash: 1e9 }), before = b.u.cash;
+  money.buyBack(g2, b.u.id, 0.1); money.cashOut(g2, b.u.id, 0.1); assert.ok(b.u.cash < before);
+  c.peak.t = g.meta.now - 8 * DAY; later(g, HOUR); assert.ok(Math.abs(c.peak.v - (c.mean - c.tideMean)) < 0.05, '超過 7 天就重新算');
+});
+test('買回的時機：大戰、下市警告、催收、掛牌、剛買過自家新聞時不行；沒上市、現金不夠也不行', () => {
+  const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), no = (msg: RegExp, on: () => void, off: () => void) => { on(); throws(() => money.buyBack(g, u.id, 0.05), msg); off(); };
+  no(/下市警告/, () => { c.warnUntil = 1; }, () => { c.warnUntil = 0; });
+  no(/負債或被催收/, () => { c.callUntil = 1; }, () => { c.callUntil = 0; });
+  no(/掛牌/, () => { c.forSale = true; }, () => { c.forSale = false; });
+  no(/經營權大戰/, () => { g.meta.battles.push({ id: 1, companyId: c.id, attacker: 99, until: Infinity, spend: { atk: {}, def: {} }, votes: {} }); }, () => { g.meta.battles = []; });
+  no(/現金不夠/, () => { u.cash = 10; }, () => { u.cash = 1e9; });
+  pol.buyAd(g, u.id, c.id, true, 'whisper'); throws(() => money.buyBack(g, u.id, 0.05), /剛買過自家的新聞/); g.meta.ads = [];
+  money.buyBack(g, u.id, 0.05);
+  const w = g.addUser('新人'); g.found(w.id, '小店', 'food'); throws(() => money.buyBack(g, w.id, 0.05), /上市後/);
 });
 test('同名的加成重新計時，不會疊加；負債時不能借錢；保底選項不會標成會負債', () => {
   const g = world(), { u, c } = boss(g, '甲');

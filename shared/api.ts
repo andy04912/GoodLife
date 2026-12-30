@@ -128,6 +128,7 @@ export interface StudioView extends Staffing {
   at: number; // pending 的計算時間
   fullAt: number; // 離線累積滿的時間
   value: number;
+  price: number; // 自家股價；沒上市是 0
   ownership: number;
   tally: { put: number; income: number; spent: number; raised: number; mine: number }; // 你接手到現在：投入、收入、支出、募資、分給你的錢
   brand: number; // 公司形象
@@ -143,6 +144,7 @@ export interface StudioView extends Staffing {
   loan: { owed: number; rate: number; base: number; cap: number; left: number; stop: string | null; call: number; safe: number; callUntil: number; autoPay: boolean; bailoutAt: number };
   issue: number; // 增資用的公司價值：現價與 24 小時均價取低
   cashValue: number; // 套現用的公司價值：再跟目前人馬的價值取最低
+  back: { price: number; left: number; most: number; stop: string | null; at: number }; // 買回散戶的股票：每股多少、現在最多買幾成（left 是今天的額度，most 再看散戶手上剩多少）；stop：為什麼不能買；at：額度什麼時候開始恢復
   cashAt: number; // 最早什麼時候可以套現；只有剛接手的公司要等
   sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
   pacts: PactView[];
@@ -212,7 +214,7 @@ export interface RankingView {
 }
 export interface LedgerView {
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus';
   amount: number;
   company: string;
   qty: number;
