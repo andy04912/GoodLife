@@ -93,8 +93,8 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));
   stage('retired', { owner: a!.id, at: fa!.id, pay: 9, loy: 30, term: 0, quit: 14, level: 1, why: '他說公司的咖啡一直都是溫的', contest: { why: 'quit', until: g.meta.now + 11 * HOUR, offers: [] } });
-  // 主角的稀有人才留幾個空位，才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
-  for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 7)) pros.leave(g, p, false);
+  // 主角的稀有人才留幾個空位（少一位換給合約快到期的人），才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
+  for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 8)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
