@@ -390,7 +390,7 @@ export function claimShares(g: Game, userId: number, companyId: unknown) {
   need(x, '收購權已經過期');
   const c = g.company(x.companyId), h = g.holding(x.from, c.id), locked = g.lockedQty(x.from, c.id);
   need(h.qty > 0, '對方已經沒有股份了');
-  const price = round2(Math.max(g.price(c), g.average(c)) * (1 + DEAL.takePremium)), cost = round2(h.qty * price);
+  const price = g.claimPrice(c), cost = round2(h.qty * price);
   need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
   g.needOwn(u, cost);
   if (locked) for (const o of [...g.orders.values()]) if (o.userId === x.from && o.companyId === c.id) g.dropOrder(o);

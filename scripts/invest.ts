@@ -11,34 +11,12 @@ type Row = Record<string, number[]>;
 /** 七位玩家，照不同頻率上線；有的上線幾天後就不玩了。 */
 const PLAYERS = [{ every: 2 }, { every: 4 }, { every: 6 }, { every: 6 }, { every: 12 }, { every: 24 }, { every: 6, quit: 10 }];
 
-/** 還沒採用的調整方向，只在模擬裡生效，用環境變數 PLAN 選，可以用逗號疊加，例如 PLAN=分紅0.4,起伏0.3 */
-function tweak(g: Game, plan: string) {
-  const any = g as any, has = (k: string) => Number(plan.split(',').find((x) => x.startsWith(k))?.slice(k.length) ?? 0), mood = new Map<number, number>();
-  const pay = has('分紅'), swing = has('起伏'), early = has('先貴'), raw = any.fairPrice.bind(g), step = any.step.bind(g), ipo = g.ipo.bind(g);
-  if (pay) for (const i of Object.values(INDUSTRIES)) i.pay += (1 - i.pay) * pay; // 電腦公司把留下來的獲利再分出幾成
-  if (!swing && !early) return;
-  any.fairPrice = (c: Company) => {
-    if (c.kind === 'npc') return raw(c);
-    let x = Math.log(raw(c)) + (mood.get(c.id) ?? 0);
-    // 先貴：小公司本益比高，最多 4 倍，日獲利 100 萬以上照舊
-    if (early) x += Math.log(1 + ((c.ema * 24 * CFG.peDays) / Math.max(1, g.fairValue(c))) * (Math.min(4, Math.max(1, ((c.ema * 24) / 1e6) ** -early)) - 1));
-    return Math.max(0.5, Math.exp(x));
-  };
-  // 起伏：玩家公司的股價多一段忽冷忽熱，兩天消退一半，長期平均是 0
-  if (swing) any.step = (dt: number) => {
-    step(dt);
-    for (const c of g.companies.values()) if (c.kind === 'studio' && c.status === 'listed') { const k = 2 ** (-dt / (48 * HOUR)), old = mood.get(c.id) ?? 0, now = old * k + swing * Math.sqrt(1 - k * k) * g.rng.normal(); mood.set(c.id, now); c.lp += now - old; }
-  };
-  g.ipo = (u, p) => { const r = ipo(u, p), c = g.studioOf(u)!; c.lp = c.mean = Math.log(any.fairPrice(c)); return r; };
-}
-
 function world(out: Row, seed: number, days: number) {
   const g = new Game(makeRng(seed)), t0 = Date.UTC(2026, 11, 28), tr = new Map<number, number>(), dead = new Set<number>(), any = g as any;
   g.seed(t0, 2 * HOUR);
   const pay = any.payDividend.bind(g), bust = any.goBust.bind(g), add = (k: string, v: number) => (out[k] ??= []).push(v);
   any.payDividend = (c: Company, per: number) => { tr.set(c.id, (tr.get(c.id) ?? 1) * (1 + per / g.price(c))); pay(c, per); };
   any.goBust = (c: Company, ...a: unknown[]) => { dead.add(c.id); return bust(c, ...a); };
-  tweak(g, process.env.PLAN ?? '');
   const us = PLAYERS.map((_, i) => { const u = g.addUser(`玩家${i}`); u.taught = true; g.found(u.id, `公司${i}`, (['food', 'tech', 'farm', 'show', 'energy', 'bio', 'sport'] as const)[i]!); return u; });
   const play = (u: User, h: number) => {
     g.touch(u.id);

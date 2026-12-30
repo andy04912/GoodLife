@@ -887,11 +887,25 @@ test('公司收支累計對得起來：投入＋收入＋募資－支出－分�
 
 test('分紅與波動相反：變動小的產業多分紅、少出事；玩家公司固定三成', () => {
   const by = [...INDUSTRY_IDS].sort((a, b) => INDUSTRIES[a].vol - INDUSTRIES[b].vol); for (let i = 1; i < by.length; i++) assert.ok(INDUSTRIES[by[i]!].pay <= INDUSTRIES[by[i - 1]!].pay, `${by[i]}`);
-  assert.equal(styleOf('food'), 'steady'); assert.equal(styleOf('energy'), 'steady'); assert.equal(styleOf('bio'), 'wild'); assert.equal(payoutOf({ kind: 'studio', industry: 'bio' }), CFG.payout); assert.ok(payoutOf({ kind: 'npc', industry: 'food' }) > 4 * payoutOf({ kind: 'npc', industry: 'bio' }));
+  assert.equal(styleOf('food'), 'steady'); assert.equal(styleOf('energy'), 'steady'); assert.equal(styleOf('bio'), 'wild'); assert.equal(payoutOf({ kind: 'studio', industry: 'bio' }), CFG.payout); assert.ok(payoutOf({ kind: 'npc', industry: 'food' }) > 2 * payoutOf({ kind: 'npc', industry: 'bio' }));
   const move = { steady: [] as number[], wild: [] as number[] }, pay = { steady: 0, wild: 0 };
   for (let seed = 1; seed <= 4; seed++) { const g = world(4000 + seed), u = g.addUser('存股族'), cs = g.active().filter((c) => c.kind === 'npc'), qty = 10; for (const c of cs) g.setHolding(u.id, c.id, qty, 1);
     for (let d = 0; d < 12; d++) { const p0 = new Map(cs.map((c) => [c.id, g.price(c)])); g.advance(g.meta.now + DAY, 10 * 60_000); for (const c of cs) { const k = styleOf(c.industry); if (c.status === 'listed' && k !== 'middle') move[k].push(Math.abs(g.price(c) / p0.get(c.id)! - 1)); } }
     for (const r of g.dirty.ledger) if (r.kind === 'dividend') { const c = cs.find((x) => x.id === r.companyId)!, k = styleOf(c.industry); if (k !== 'middle') pay[k] += r.amount / (Math.exp(c.mean) * qty); } }
   for (const i of ['food', 'energy'] as const) assert.ok(INDUSTRIES[i].pay / CFG.peDays > 0.03, `${i} 每天配不到 3%`);
   const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!; assert.ok(mid(move.steady) < mid(move.wild) / 2, `${mid(move.steady)} ${mid(move.wild)}`); assert.ok(pay.steady > pay.wild * 1.5, `${pay.steady} ${pay.wild}`);
+});
+
+test('玩家公司股價忽冷忽熱：只推股價，長期平均是 0；抵押、增資、收購不受影響，電腦公司沒有', () => {
+  const g = world(77), u = g.addUser('甲'); g.found(u.id, '忽冷忽熱', 'food'); const c = g.studioOf(u.id)!; c.floors = 5; g.ipo(u.id, 0.2);
+  const seen: number[] = [];
+  for (let h = 0; h < 24 * 120; h++) { g.advance(g.meta.now + HOUR, HOUR); if (c.status !== 'listed') break; seen.push(c.whim); }
+  assert.ok(seen.length > 24 * 20, `只上市 ${seen.length} 小時`);
+  const mean = seen.reduce((n, x) => n + x, 0) / seen.length, sd = Math.sqrt(seen.reduce((n, x) => n + (x - mean) ** 2, 0) / seen.length);
+  assert.ok(Math.abs(mean) < 0.2 && sd > 0.15 && sd < 0.5, `平均 ${mean} 起伏 ${sd}`);
+  assert.ok(g.active().every((x) => x.kind === 'studio' || x.whim === 0));
+  const h = world(78), v = h.addUser('乙'); h.found(v.id, '股價過熱', 'food'); const d = h.studioOf(v.id)!; d.floors = 5; h.ipo(v.id, 0.2);
+  const calm = [h.calmPrice(d), h.calmAverage(d)], price = h.price(d); d.whim += 0.4; d.lp += 0.4; d.whimMean += 0.4; d.mean += 0.4;
+  assert.ok(h.price(d) > price * 1.4); [h.calmPrice(d), h.calmAverage(d)].forEach((x, i) => assert.ok(Math.abs(x - calm[i]!) < 1e-9));
+  d.lastRaise = 0; assert.ok(h.raise(v.id, 0.05).price <= calm[0]! * 1.0001, '過熱時增資拿不到比較多錢');
 });

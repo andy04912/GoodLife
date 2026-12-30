@@ -649,7 +649,7 @@ test('買回不能撿便宜：股價被打低、人才先調走、套現後股�
   c.people = c.people.slice(0, 5); g.recount(c); c.ema = g.steady(c); assert.ok(money.backPrice(g, c) >= Math.exp(c.peak.v) * 1.0999 && g.price(c) < Math.exp(c.peak.v) * 0.7, '還是照跌之前的均價');
   const g2 = world(), b = boss(g2, '乙', { cash: 1e9 }), before = b.u.cash;
   money.buyBack(g2, b.u.id, 0.1); money.cashOut(g2, b.u.id, 0.1); assert.ok(b.u.cash < before);
-  c.peak.t = g.meta.now - 8 * DAY; later(g, HOUR); assert.ok(Math.abs(c.peak.v - (c.mean - c.tideMean)) < 0.05, '超過 7 天就重新算');
+  c.peak.t = g.meta.now - 8 * DAY; later(g, HOUR); assert.ok(Math.abs(c.peak.v - (c.mean - c.tideMean - c.whimMean)) < 0.05, '超過 7 天就重新算');
 });
 test('買回的時機：大戰、下市警告、催收、掛牌、剛買過自家新聞時不行；沒上市、現金不夠也不行', () => {
   const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), no = (msg: RegExp, on: () => void, off: () => void) => { on(); throws(() => money.buyBack(g, u.id, 0.05), msg); off(); };

@@ -29,6 +29,8 @@ export const CFG = {
   emaHalfLifeH: 4, // 獲利反映到股價的速度
   priceHalfLifeH: 8, // 股價回到合理價值的速度
   cycleHalfLifeH: 18,
+  whim: 0.3, // 玩家公司的股價忽冷忽熱，平常偏離公司價值約幾成；調高短線更容易賠，長期平均不變。改完跑 node scripts/invest.ts
+  whimHalfLifeH: 48,
   marketVol: 0.015,
   marketSize: 20,
   minNpc: 8, // 電腦公司至少幾家，新手才有安全的投資
@@ -120,14 +122,14 @@ export interface Staffing {
 // amp：景氣起伏；vol：每日股價波動；base：長期獲利倍率（起伏大的略高，補償風險）
 // pay、grow 只用在電腦公司：獲利拿幾成出來分紅、獲利每天成長多少。變動小的多分紅、少成長；變動大的相反
 export const INDUSTRIES: Record<IndustryId, { name: string; amp: number; vol: number; base: number; pay: number; grow: number; trait: string }> = {
-  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, pay: 0.23, grow: -0.001, trait: '起伏偏大，長期略高' },
-  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, pay: 0.1, grow: 0.007, trait: '大起大落，看準景氣才賺' },
-  food: { name: '餐飲', amp: 0.035, vol: 0.018, base: 1.0, pay: 0.52, grow: 0.001, trait: '最穩定，適合長期掛機' },
-  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, pay: 0.14, grow: 0.005, trait: '跟著話題走，波動明顯' },
-  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.36, grow: -0.004, trait: '循環清楚，中等風險' },
-  energy: { name: '能源', amp: 0.055, vol: 0.026, base: 1.01, pay: 0.48, grow: 0.001, trait: '偏穩，偶爾有大行情' },
-  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.36, grow: -0.004, trait: '看天吃飯，也看阿公心情' },
-  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, pay: 0.29, grow: -0.002, trait: '贏球就漲，輸球就跌' },
+  tech: { name: '科技', amp: 0.14, vol: 0.065, base: 1.04, pay: 0.54, grow: -0.001, trait: '起伏偏大，長期略高' },
+  bio: { name: '生技', amp: 0.2, vol: 0.085, base: 1.08, pay: 0.3, grow: 0.007, trait: '大起大落，看準景氣才賺' },
+  food: { name: '餐飲', amp: 0.035, vol: 0.018, base: 1.0, pay: 0.71, grow: 0.001, trait: '最穩定，適合長期掛機' },
+  show: { name: '娛樂', amp: 0.17, vol: 0.075, base: 1.06, pay: 0.38, grow: 0.005, trait: '跟著話題走，波動明顯' },
+  ship: { name: '航運', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.62, grow: -0.004, trait: '循環清楚，中等風險' },
+  energy: { name: '能源', amp: 0.055, vol: 0.026, base: 1.01, pay: 0.69, grow: 0.001, trait: '偏穩，偶爾有大行情' },
+  farm: { name: '農產', amp: 0.12, vol: 0.055, base: 1.03, pay: 0.62, grow: -0.004, trait: '看天吃飯，也看阿公心情' },
+  sport: { name: '運動', amp: 0.15, vol: 0.06, base: 1.04, pay: 0.55, grow: -0.002, trait: '贏球就漲，輸球就跌' },
 };
 /** 獲利拿幾成出來分紅：玩家公司固定三成，電腦公司看產業。 */
 export const payoutOf = (c: { kind: 'npc' | 'studio'; industry: IndustryId }) => (c.kind === 'npc' ? INDUSTRIES[c.industry].pay : CFG.payout);
