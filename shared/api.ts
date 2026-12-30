@@ -1,4 +1,5 @@
 // 前後端共用的資料格式。
+import type { Pack } from './sale.ts';
 import type { IndustryId, Short, Staffing } from './economy.ts';
 import type { AdId, Combo, PartyId } from './arena.ts';
 import type { Logo } from './logos.ts';
@@ -210,6 +211,8 @@ export interface NewsView {
   impact?: Impact[]; // 這則消息當下造成的影響；舊消息和沒有影響的消息沒有這一項
   name?: string; // 新聞主角的公司名稱；倒閉或下市後名單上就查不到了
 }
+/** 買鑽石：沒有開放時 packs 是空的。 */
+export interface PayView { packs: Pack[]; contact: string; stage: boolean; orders: { no: string; twd: number; gems: number; status: 'pending' | 'paid' | 'failed' | 'refund' | 'refunded'; t: number }[] }
 export interface RankingView {
   now: { userId: number; name: string; group: { name: string; logo: Logo } | null; firms: number; dog: number; league: number; crowns: number; busts: number; networth: number; growth: number; eligible: boolean }[];
   past: { week: number; rank: number; name: string; growth: number; networth: number }[]; // rank 1～3 是三組冠軍

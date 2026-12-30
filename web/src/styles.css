@@ -485,3 +485,7 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 .sheetfoot { flex: none; padding: 13px 22px 15px; border-top: 1px solid rgb(255 255 255 / .13); background: rgb(5 9 20 / .3); } .sheetfoot:not(:has(.acts > *)) { display: none; } .inside:empty + .sheetfoot { border-top: 0; }
 @media (max-width: 640px) { .sheethead { padding: 11px 12px 11px 16px; } .sheethead h2 { font-size: 19px; } .inside { padding: 15px 16px; } .sheetfoot { padding: 11px 16px 13px; } }
 @media (max-height: 480px) { .sheethead { padding-block: 7px; } .inside { padding-block: 11px; } .sheetfoot { padding-block: 8px; } }
+/* ───── 買鑽石 ───── */
+.packs { display: grid; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); } .packs > .facts3, .paylinks { margin-inline: 4px; } .packs li span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; } .paylinks { display: flex; gap: 22px; } .packs li b { min-width: 4.6em; }
+.payrows { display: grid; } .payrows li { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 11px 4px; } .payrows li + li { border-top: 1px solid var(--line); } .payrows b, .payrows span small { display: block; } .payrows span + span { text-align: right; } .payrows .no { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.payback { display: grid; gap: 14px; } .payback strong { font-size: 25px; text-align: center; }

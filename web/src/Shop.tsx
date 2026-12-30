@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { GEMS, GEM_DAILY, SHOP } from '../../shared/arena.ts';
 import { openModal, report } from './Modal.tsx';
+import { Packs } from './Pay.tsx';
 import { Foot } from './Sheet.tsx';
 import { Points } from './Table.tsx';
 import { act, int, span, useStore } from './store.ts';
@@ -24,6 +25,7 @@ function Shop({ close }: { close: (ok: boolean) => void }) {
   return (
     <div className="shop">
       <div className="balance"><Gem /><strong>{int(me.gems)}</strong>{vip && <em>月卡剩 {span(me.passUntil - now)}</em>}</div>
+      <Packs />
       <ul>{items.map((x) => <li key={x.path}><span><b>{x.name}</b>{x.note.map((t) => <small key={t}>{t}</small>)}</span><button className="cta gem" disabled={busy || Boolean(x.off) || me.gems < x.price} onClick={() => void run(x.path, x.done)}>{x.off || `${x.price} 鑽`}</button></li>)}</ul>
       <Points list={['買新聞、捐政治獻金也能用鑽石付', '鑽石不能轉給別人', '鑽石不能換回現金']} />
       <form className="combo" onSubmit={(e) => { e.preventDefault(); void run('shop/redeem', '兌換成功！', { code }).then((r) => r && setCode('')); }}><input aria-label="兌換碼" placeholder="輸入兌換碼" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="off" /><button className="cta" disabled={busy || code.replace(/\W/g, '').length < 8}>兌換</button></form>

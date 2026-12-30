@@ -26,6 +26,7 @@ import { canNote, setNote } from './skin.ts';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side, useFit } from './Side.tsx';
 import { GearButton } from './Settings.tsx';
+import { PayBack } from './Pay.tsx';
 import { Quote } from './Quote.tsx';
 import { panelGestures } from './gestures.ts';
 import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
@@ -200,7 +201,7 @@ export function App() {
       {note ? <NoteSkin /> : <><Scene /><div className="shade" /></>}
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}
-      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><MegaShow /></>}
+      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><PayBack /><MegaShow /></>}
       <Alerts />
       <Modals />
       <Toasts />
