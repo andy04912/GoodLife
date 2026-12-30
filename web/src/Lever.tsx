@@ -1,10 +1,10 @@
 // 槓桿：放一筆押金，賺賠照好幾倍算，做多做空都可以。規則在 server/lever.ts，數值在 shared/economy.ts 的 LEVER。
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
-import { LEVER, leverAt, leverQty, leverWorth, type Lever } from '../../shared/economy.ts';
+import { CFG, LEVER, leverAt, leverQty, leverWorth, shortWorth, type Lever } from '../../shared/economy.ts';
 import { Diff } from './Emblem.tsx';
 import { GainFacts, gainTitle } from './Gains.tsx';
-import { report } from './Modal.tsx';
+import { ask, report } from './Modal.tsx';
 import { NumField, quickOf } from './NumField.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, int, leverLimit, stopOf, useStore } from './store.ts';
@@ -14,7 +14,9 @@ const nameOf = (dir: Lever['dir']) => (dir > 0 ? '做多' : '做空');
 /** 我的槓桿單：現在拿得回多少、股價到哪裡會自動平倉，平倉按鈕就在上面。 */
 export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price: number; done: () => void }) {
   const [busy, setBusy] = useState(false), v = leverWorth(l, price), stop = useStore((s) => stopOf(s, l, c.id)), zero = leverAt(l, 0), limit = useStore((s) => Math.round(leverLimit(s)));
+  const lack = useStore((s) => { const free = s.me!.cash + s.me!.orders.reduce((n, o) => n + (o.side === 'buy' ? o.qty * o.limit * (1 + CFG.fee) : 0), 0), stocks = s.me!.holdings.reduce((n, h) => n + h.qty * (s.prices[h.companyId] ?? 0), 0) + s.me!.shorts.reduce((n, x) => n + shortWorth(x, s.prices[x.companyId] ?? 0), 0); return s.me!.studios.length > 0 && -v > free + stocks * 0.96; }); // 現金和股票付不出來，要賣公司
   const close = async () => {
+    if (lack && !await ask({ title: '平倉會賣到你的公司', text: <Points list={['現金和股票不夠付', '上市的公司會賣掉你的股份', '沒上市的公司先拿公司現金，不夠就整間賣掉']} />, yes: `平倉，再付 ${int(-v)}` })) return;
     setBusy(true);
     const r = await act<{ sale: GainView }>('lever/close', { companyId: c.id }), sale = r?.result.sale;
     if (sale) report(gainTitle(sale), sale.gain! < 0, { text: <GainFacts x={sale} /> });

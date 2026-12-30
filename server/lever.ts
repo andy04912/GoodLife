@@ -20,7 +20,7 @@ export function leverRoom(g: Game, c: Company) {
   return Math.max(0, Math.floor(Math.min(float * LEVER.cap, float * LEVER.total - all)));
 }
 /** 真的賠得起多少：全部身家（槓桿單照現在的賺賠算）；領過補助金的人扣掉補助金，再扣掉開公司就有的估值，不扣的話開一間公司就能把補助金洗成自己的錢。 */
-export const leverOff = (g: Game, u: User) => (u.aid ? u.aid + LEVER.founding : 0) + g.studiosOf(u.id).reduce((n, c) => n + Math.max(0, g.stake(c) - cashable(g, c)), 0);
+export const leverOff = (g: Game, u: User) => u.aid + g.studiosOf(u.id).reduce((n, c) => n + Math.max(0, g.stake(c) - cashable(g, c)), 0);
 const means = (g: Game, u: User) => g.networth(u.id) - leverOff(g, u);
 /** 一張單現在賺賠多少；全部單子合計賺賠多少。 */
 const pnl = (g: Game, id: string | number, l: Lever) => leverWorth(l, g.price(g.company(Number(id)))) - l.margin;

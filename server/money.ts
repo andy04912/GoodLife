@@ -213,6 +213,7 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
 /** 創投接手上市公司：之後由電腦經營，人才回到市場。 */
 function toFund(g: Game, c: Company) {
   const worth = present(g, c);
+  g.meta.claims = g.meta.claims.filter((k) => k.companyId !== c.id);
   handOver(g, c, null);
   c.kind = 'npc';
   c.fund = c.report = Math.max(100, worth / CFG.peDays / g.cycle(c.industry));
@@ -302,11 +303,12 @@ export function buyBack(g: Game, userId: number, pct: unknown, qty?: unknown, se
 // ───────── 槓桿賠不出來，賣自己的公司 ─────────
 // 使用者 2026-12-30：「我覺得應該是直接就把公司的股份賣掉啊」。上市的賣股份給散戶，價錢和老闆套現一樣；沒上市的沒有股份可以賣，先拿公司現金，不夠就整間賣給創投。
 
-/** 沒上市的公司，創投願意付多少：估值扣掉開公司就有的 3 萬，再打 75 折。不扣的話，免費開一間新的就能換錢。 */
-const privatePrice = (g: Game, c: Company, cash = 0) => round2(Math.max(0, present(g, c) - cash - LEVER.founding) * DEAL.fund);
+/** 沒上市的公司，創投願意付多少：估值扣掉開公司就有的 3 萬，再打 75 折。開張滿 7 天才有人買：新公司頭幾個小時估值就會漲好幾倍，不擋的話一直免費開、一直賣就能賺。 */
+const privatePrice = (g: Game, c: Company, cash = 0) => g.meta.now - c.foundedAt < DEAL.listedMs ? 0 : round2(Math.max(0, present(g, c) - cash - LEVER.founding) * DEAL.fund);
 const tillOf = (c: Company) => (c.wind ? 0 : Math.floor(Math.max(0, c.treasury)));
+const fighting = (g: Game, c: Company) => g.meta.battles.some((b) => b.companyId === c.id); // 經營權大戰期間最多賣到剩 15%，開票後再賣
 /** 這間公司現在賣掉能拿多少來還。 */
-export const cashable = (g: Game, c: Company) => (c.status === 'listed' ? c.founderShares * ownerPrice(g, c) * (1 - CASHOUT.tax) : tillOf(c) + privatePrice(g, c, tillOf(c)));
+export const cashable = (g: Game, c: Company) => (c.status === 'listed' ? Math.max(0, c.founderShares - (fighting(g, c) ? part(c, CFG.founderFloor) : 0)) * ownerPrice(g, c) * (1 - CASHOUT.tax) : tillOf(c) + privatePrice(g, c, tillOf(c)));
 /** 賣老闆的股份來還，最少留 keep 股；回傳賣了幾股。 */
 function sellStake(g: Game, u: User, c: Company, keep: number) {
   const price = ownerPrice(g, c), n = price > 0 ? Math.min(c.founderShares - keep, Math.ceil(u.owed / (price * (1 - CASHOUT.tax)))) : 0;
@@ -328,6 +330,7 @@ export function sellFirms(g: Game, u: User) {
     g.touchCompany(c);
   }
   for (const c of firms) if (u.owed && c.status === 'private') {
+    if (c.pending >= 1 && !c.wind) g.at(c.id, () => g.collect(u.id)); // 先收成，能少賣就少賣
     const n = Math.min(tillOf(c), Math.ceil(u.owed));
     if (!n) continue;
     g.fund(c, -n, '拿去付槓桿賠的錢', 'none');
@@ -335,7 +338,7 @@ export function sellFirms(g: Game, u: User) {
     g.credit(u.id, n, 'collect', c);
     g.notice(u.id, `槓桿賠的錢不夠付，從「${c.name}」拿了 ${num(n)} 公司現金`, 'down', { tab: 'company', firm: c.id });
   }
-  for (const c of firms) if (u.owed && !g.meta.battles.some((b) => b.companyId === c.id)) { // 經營權大戰開票後再賣
+  for (const c of firms) if (u.owed && !fighting(g, c)) {
     if (c.status === 'listed') {
       const price = g.price(c);
       if (!sellStake(g, u, c, 0)) continue;

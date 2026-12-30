@@ -1457,7 +1457,7 @@ export class Game {
     leverStep(this);
     if (rng.uniform() < (CFG.newsPerHour * dt) / HOUR) this.spawnNews();
     if (rng.uniform() < (CFG.surgesPerDay * dt) / DAY) this.spawnSurge();
-    for (const c of broke) this.goBust(c, this.pick(BUST.studio));
+    for (const c of broke) if (c.kind === 'studio' && c.status !== 'retired') this.goBust(c, this.pick(BUST.studio));
     careerStep(this, prev);
     troubleStep(this);
     prosStep(this, prev);
