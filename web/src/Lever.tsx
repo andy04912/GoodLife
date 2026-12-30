@@ -46,13 +46,13 @@ export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number
     done();
   };
   return (
-    <form className="card trade" onSubmit={submit}>
+    <form className="card trade levertrade" onSubmit={submit}>
       <div className="seg side" role="group" aria-label="看漲還是看跌">{([1, -1] as const).map((d) => <button key={d} type="button" className={d > 0 ? 'buy' : 'sell'} disabled={d === shut} aria-pressed={dir === d} onClick={() => setDir(d)}>{nameOf(d)}</button>)}</div>
       {shut !== 0 && <p className="hint">剛有{shut > 0 ? '好' : '壞'}消息，現在只能{nameOf(-shut as Lever['dir'])}。</p>}
       <div className="times" role="group" aria-label="倍數">{LEVER.times.map((n) => <button key={n} type="button" className="chip" disabled={n > most} aria-pressed={times === n} onClick={() => setWant(n)}>{n} 倍</button>)}</div>
       {most < 100 && <p className="hint">大事件倒數中，這檔最高 {most} 倍。</p>}
       <NumField className="margin" label="押金" min={min} max={max} value={raw} onChange={setRaw} quick={quickOf(max)} />
-      {ready ? <Facts2 two rows={[['股票金額', int(stock)], ['開倉手續費', `−${int(stock * LEVER.fee)}`], ['賠到這裡自動平倉', move(leverAt(l, LEVER.keep))], ['賺到這裡自動平倉', leverAt(l, 1 + LEVER.top) > 0 && move(leverAt(l, 1 + LEVER.top))], ['股價動 1% 差多少', int(stock * 0.01)], ['每小時利息', int((stock * LEVER.daily) / 24)]]} />
+      {ready ? <Facts2 two rows={[['股票金額', int(stock)], ['開倉手續費', `−${int(stock * LEVER.fee)}`], ['賠到這裡自動平倉', move(leverAt(l, LEVER.keep))], ['賺到這裡自動平倉', leverAt(l, 1 + LEVER.top) > 0 && move(leverAt(l, 1 + LEVER.top))], ['每漲跌 1%', int(stock * 0.01)], ['每小時利息', int((stock * LEVER.daily) / 24)]]} />
         : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', '最多賠光押金，不會欠錢', `押金賠到剩 ${LEVER.keep * 100}%，會自動平倉`]} />}
       <button ref={go} className={`cta big ${dir > 0 ? 'buy' : 'sell'}`} disabled={busy || !ready}>{nameOf(dir)} {times} 倍</button>
     </form>
