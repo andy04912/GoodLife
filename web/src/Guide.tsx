@@ -118,7 +118,7 @@ const graduate = (reward: number) => tell('教學完成！', [
   { text: `蓋到 ${CFG.ipoFloors} 層樓就能上市`, tone: 'up' as const },
   { text: `上市後營收 +${LISTED.sign * 100}%`, tone: 'up' as const },
   { text: `上市滿 ${ARENA.listedMs / 3_600_000} 小時，就能買新聞、檢舉查稅、搶別人的公司`, tone: 'up' as const },
-  { text: '每兩三個小時會有突發抉擇，賭贏賺很多', tone: 'up' as const },
+  { text: '每一兩個小時會有突發抉擇，多半是小事，偶爾有大機會', tone: 'up' as const },
   { text: '公司出狀況沒處理，會被罰錢', tone: 'down' as const },
 ], { tone: 'gold', text: '接下來可以朝這些目標走：' });
 

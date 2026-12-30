@@ -76,6 +76,7 @@ export interface OfferView {
   title: string;
   text: string;
   until: number;
+  small: boolean; // 小事：賭注小、不影響自家股價
   choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
 }
 /** 想離職的一般員工。up：每小時要多加多少薪水才留得住；level 2 留不住。 */
