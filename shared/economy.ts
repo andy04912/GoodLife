@@ -90,11 +90,12 @@ export const LEVER = {
   times: [2, 5, 10, 20, 50, 100], // 使用者 2026-12-30：最高 100 倍
   fee: 0.001, // 開倉、平倉各收一次，占股票金額多少
   daily: 0.06, // 借錢的費用，每天占股票金額多少，照持有的時間算。股票放著平均會慢慢漲，太低的話高倍數抱著就穩賺
-  lose: 3, // 一張單最多賠押金的幾倍，到了就強制平倉。押金先賠，再扣現金，不夠的變成欠款
+  lose: 0.9, // 所有槓桿單合計賠到個人資產的幾成，就全部強制平倉。使用者 2026-12-30：「賠到個人資產90%可以吧？不用特別設定」
+  part: 3, // 全部押金加起來，最多是個人資產的幾分之一。大事件一口氣反著跳 15% 時，20 倍剛好賠光全部，再多就變成賠的有底、賺的沒底
   founding: 30_000, // 領過補助金的人，身家再扣掉這麼多才算自己賺的：公司一開張就有兩三萬的估值
   cap: 0.2, // 一個人在同一檔最多開到流通股的幾成
   total: 0.4, // 全部玩家加起來最多幾成
-  mega: 20, // 大事件倒數中最高幾倍；最多反著跳 15%，20 倍剛好賠到上限，倍數再高就變成賠的有底、賺的沒底
+  mega: 20, // 大事件倒數中最高幾倍；最多反著跳 15%，押金又最多三分之一，20 倍剛好賠光，倍數再高就變成賠的有底、賺的沒底
   fast: [[1, 0.015], [3, 0.025], [10, 0.04]], // 幾分鐘內漲跌超過多少，就先不能開
   tide: 0.009, // 大盤五分鐘內漲跌超過多少，也先不能開
   adMs: 0.5 * HOUR, // 被買新聞後多久不能開；股價會反應 20 分鐘
@@ -106,15 +107,11 @@ export const LEVER = {
 export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; fed: number; warned: boolean }
 type LeverSum = Pick<Lever, 'dir' | 'qty' | 'margin' | 'entry' | 'paid'>;
 /** 照某個股價平倉，扣掉平倉手續費後拿回多少；負的是要再付多少。 */
-export const leverWorth = (l: LeverSum, price: number) => Math.max((1 - LEVER.lose) * l.margin, l.margin - l.paid + l.dir * l.qty * (price - l.entry) - l.qty * price * LEVER.fee);
+export const leverWorth = (l: LeverSum, price: number) => l.margin - l.paid + l.dir * l.qty * (price - l.entry) - l.qty * price * LEVER.fee;
 /** 股價到多少，拿回的錢會剛好是押金的 k 倍。 */
 export const leverAt = (l: LeverSum, k: number) => Math.max(0, (l.margin * k - l.margin + l.paid + l.dir * l.qty * l.entry) / (l.qty * (l.dir - LEVER.fee)));
-/** 槓桿欠款：押金和現金都不夠賠時欠下的錢。 */
-export const OWE = {
-  daily: 0.02, // 利息，每天幾成
-  share: 0.5, // 期限內，進個人現金的錢先拿幾成去還
-  graceMs: 48 * HOUR, // 多久沒還清就強制賣股票，之後收入全部拿去還
-} as const;
+/** 這張單賠到 loss 就強制平倉的股價；0 是賠不到那麼多。 */
+export const leverStop = (l: LeverSum, loss: number) => leverAt(l, 1 - loss / l.margin);
 /** 押金、倍數換成股數；不滿一股的不算。 */
 export const leverQty = (margin: number, times: number, price: number) => Math.floor((margin * times) / price);
 

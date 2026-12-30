@@ -98,7 +98,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   // 主角的稀有人才留幾個空位（少一位換給合約快到期的人），才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
   for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 8)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
-  if (process.env.OWED) Object.assign(c!, { owed: 24_000, oweUntil: g.meta.now + 31 * HOUR }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
+  if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
   fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));

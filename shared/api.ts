@@ -199,7 +199,7 @@ export interface MeView {
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   shorts: (Short & { companyId: number })[]; // 空單
   owed: number; // 槓桿欠款
-  oweUntil: number; // 最晚什麼時候要還清
+  leverLimit: number; // 全部槓桿單合計賠到多少會強制平倉
   levers: (Lever & { companyId: number })[]; // 槓桿單
   orders: OrderView[];
 }
@@ -227,7 +227,7 @@ export interface RankingView {
 }
 export interface LedgerView {
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'owe';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever';
   amount: number;
   company: string;
   qty: number;
@@ -246,7 +246,7 @@ export interface GainView {
   cost: number | null; // 這些股份的買進成本
   bought: [first: number, last: number] | null; // 第一次與最後一次買進的時間；舊紀錄查不到時是 null
   short?: { open: number; paid: number; end: 'self' | 'auto' | 'bust' | 'delist' | 'retire' | 'boss' }; // 空單才有：cost 是押金，bought 是做空的時間，price 是買回的價格；open：賣掉拿到的錢；paid：付過的費用；end：怎麼結束的
-  lever?: Pick<Lever, 'dir' | 'times' | 'entry' | 'paid'> & { end: 'self' | 'auto' | 'broke' | 'mega' | 'ad' | 'bust' | 'retire'; owed: number }; // 槓桿單才有：owed 是現金不夠付、變成欠款的錢，cost 是押金，price 是平倉的股價，paid 是全部費用
+  lever?: Pick<Lever, 'dir' | 'times' | 'entry' | 'paid'> & { end: 'self' | 'auto' | 'mega' | 'ad' | 'bust' | 'retire'; owed: number }; // 槓桿單才有：owed 是現金不夠付、變成欠款的錢，cost 是押金，price 是平倉的股價，paid 是全部費用
 }
 /** 公司紀錄：每一筆公司現金變動與發生在你身上的事。 */
 export interface LogView { t: number; text: string; amount: number | null; tone: 'up' | 'down' | null; companyId: number | null; go?: { tab?: string; sheet?: number; firm?: number; pro?: number } }

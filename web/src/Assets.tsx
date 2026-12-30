@@ -2,15 +2,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { StudioView, WorthPoint } from '../../shared/api.ts';
 import { groupTitle } from '../../shared/arena.ts';
-import { CFG, LEVER, OWE, leverAt, shortStop } from '../../shared/economy.ts';
+import { CFG, shortStop } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain, Spark } from './Emblem.tsx';
 import { Gains } from './Gains.tsx';
 import { LineChart, Ranges } from './LineChart.tsx';
 import { LogoMark } from './Logo.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { askAmount } from './Modal.tsx';
 import { openToday } from './Why.tsx';
-import { act, change, countOf, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, positions, set, spentOn, tone, useSparks, useStore, span } from './store.ts';
+import { act, change, countOf, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, positions, set, spentOn, tone, useSparks, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -26,17 +25,11 @@ export function MixBar({ tall }: { tall?: boolean }) {
   );
 }
 
-/** 槓桿欠款：欠多少、什麼時候要還、怎麼還。 */
-function Owed() {
-  const me = useStore((s) => s.me)!, left = useStore((s) => me.oweUntil - Math.floor(s.now / 60_000) * 60_000), max = Math.min(Math.ceil(me.owed), Math.floor(me.cash));
-  const pay = async () => { const n = await askAmount({ title: '還多少？', max, yes: '還款', text: <Facts2 rows={[['欠款', int(Math.ceil(me.owed))], ['個人現金', int(me.cash)]]} /> }); if (n) await act('owe/pay', { amount: n }); };
-  return (
-    <section className="card owed"><header><b>槓桿欠款</b><strong className="minus">{int(Math.ceil(me.owed))}</strong></header>
-      <Facts2 rows={[['還款期限', left > 0 ? `剩 ${span(left)}` : '已經過期'], ['每天利息', int(me.owed * OWE.daily)], ['收入自動還款', left > 0 ? `${OWE.share * 100}%` : '全部']]} />
-      <Points list={[left > 0 ? '過期沒還清，會用你的現金和股票來還，只留 3 萬現金' : '會用你的現金和股票來還，只留 3 萬現金', '還清以前不能投資，也不能把錢投進公司或付給別人']} />
-      <button className="cta big" disabled={max < 1} onClick={() => void pay()}>{max < 1 ? '現在沒有現金' : '還款'}</button></section>
-  );
-}
+/** 槓桿欠款：欠多少、怎麼還。 */
+const Owed = ({ n }: { n: number }) => (
+  <section className="card owed"><header><b>槓桿欠款</b><strong className="minus">{int(Math.ceil(n))}</strong></header>
+    <Points list={['之後的收入會先拿來還，沒有利息', '還清以前不能投資，也不能付錢給別人']} /></section>
+);
 
 export function Assets() {
   const me = useStore((s) => s.me)!, total = useStore((s) => Math.round(liveParts(s).total)), stocks = useStore((s) => liveParts(s).stocks), company = useStore((s) => liveParts(s).company), cash = useStore((s) => liveParts(s).cash);
@@ -48,7 +41,7 @@ export function Assets() {
   );
   return (
     <div className="stack">
-      {me.owed > 0 && <Owed />}
+      {me.owed > 0 && <Owed n={me.owed} />}
       <section className="hero">
         <small>總資產</small><strong><Rolling value={total} /></strong>
         <div className="pls"><div><small>今日總資產變動<button className="whybtn" onClick={() => void openToday()}>看原因</button></small><Diff v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週總資產變動</small><Diff v={total - me.baseline} base={me.baseline} /></div></div>
@@ -102,7 +95,7 @@ function Holdings() {
           <span className="who2"><b>{c.name}{h.tag && <i className={h.lever?.dir === 1 ? 'held longed' : 'held shorted'}>{h.tag}</i>}</b><small>{int(h.qty)} 股・均 <span className="quote">{h.each.toFixed(2)}</span></small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
-          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.lever ? <><small>押金 {int(h.cost)}</small><small>強制平倉 {leverAt(h.lever, 1 - LEVER.lose).toFixed(2)}</small></> : h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>
+          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.lever ? <><small>押金 {int(h.cost)}</small><small>{h.lever.dir > 0 ? '跌' : '漲'} 1% 賠 {int(h.qty * h.price * 0.01)}</small></> : h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>
         </button></li>); })}
       {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small><span className="quote">{o.limit.toFixed(2)}</span> {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
     </ul>

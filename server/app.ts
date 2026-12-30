@@ -13,8 +13,7 @@ import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate,
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
-import { repayOwed } from './owe.ts';
-import { closeLever, leverView, openLever } from './lever.ts';
+import { closeLever, leverView, openLever, leverLimit } from './lever.ts';
 import { coverShort, openShort, shortView } from './short.ts';
 import type { PayConfig } from './ecpay.ts';
 import { createPay } from './pay.ts';
@@ -138,7 +137,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   function meView(userId: number): MeView {
     const u = game.user(userId);
     return {
-      id: u.id, name: u.name, cash: u.cash, owed: u.owed, oweUntil: u.oweUntil, crowns: u.crowns, busts: u.busts,
+      id: u.id, name: u.name, cash: u.cash, owed: u.owed, leverLimit: leverLimit(game, u), crowns: u.crowns, busts: u.busts,
       tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
@@ -461,7 +460,6 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/ipo': (u, b) => game.ipo(u, b.pct),
     'studio/raise': (u, b) => game.raise(u, b.pct),
     trade: (u, b) => (b.side === 'short' ? openShort(game, u, b.companyId, b.qty, b.seen) : b.side === 'cover' ? coverShort(game, u, b.companyId, b.qty, b.seen) : game.trade(u, b.companyId, b.side, b.qty, b.seen)),
-    'owe/pay': (u, b) => repayOwed(game, u, b.amount),
     'lever/open': (u, b) => openLever(game, u, b.companyId, b),
     'lever/close': (u, b) => closeLever(game, u, b.companyId),
     order: (u, b) => void game.placeOrder(u, b.companyId, b.side, b.qty, b.limit),

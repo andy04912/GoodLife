@@ -7,6 +7,7 @@ import { DAY, HOUR, INDUSTRIES, LEVER, leverWorth, type Lever } from '../shared/
 import { Game, GameError, makeRng, type Company, type GameEvent } from '../server/game.ts';
 import { leverMost, needLever } from '../server/lever.ts';
 
+const LOSE = 1 - LEVER.lose * LEVER.part; // 押金放到最多時，賠到這裡就強制平倉（個人資產是押金的 3 倍）
 const STEP = 5_000, MINUTE = 60_000, TIMES = [5, 20, 50, 100], HOLD = [5, 60, 360].map((m) => m * MINUTE), GAP = HOUR;
 const WATCH: [minutes: number, move: number][] = [[1, 0.008], [3, 0.012], [10, 0.02]];
 type Sum = [n: number, sum: number, square: number, wins: number];
@@ -38,7 +39,7 @@ function world(out: Out, seed: number, days: number) {
     bets = bets.filter((b) => {
       const cut = mega && !g.meta.mega && mega.companyId === b.cid && b.times > LEVER.mega, p = cut ? before! : price.get(b.cid) ?? 0; // 大事件揭曉前先平倉
       b.l.paid += (b.l.qty * p * LEVER.daily * STEP) / DAY;
-      const v = leverWorth(b.l, p), over = cut || v <= 1 - LEVER.lose || !price.has(b.cid);
+      const v = leverWorth(b.l, p), over = cut || v <= LOSE || !price.has(b.cid);
       while (b.held < HOLD.length && (over || now - b.open >= HOLD[b.held]!)) add(`${b.key}|${HOLD[b.held++]! / MINUTE}`, v - 1);
       return b.held < HOLD.length;
     });
