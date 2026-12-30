@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { CFG, floorCost, floorTimeMs, underwriteFee } from '../../shared/economy.ts';
 import type { StudioView } from '../../shared/api.ts';
-import { CASHOUT, LISTED } from '../../shared/arena.ts';
+import { BUYBACK, CASHOUT, LISTED } from '../../shared/arena.ts';
 import { act, int, span, useStore } from './store.ts';
 import { CompanyNav } from './Company.tsx';
 import { fund } from './Hire.tsx';
@@ -11,8 +11,9 @@ import { ask, report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { Confirm, Quick } from './ui.tsx';
 
+const control = (own: number) => (own < 0.5 ? '低於一半，別人可以搶' : '一半以上，沒人能搶');
 /** 釋出股份之後的結果；經營權看持股有沒有一半。 */
-const after = (get: string, money: number, left: number): [string, string][] => [[get, int(money)], ['持股剩', `${(left * 100).toFixed(1)}%`], ['經營權', left < 0.5 ? '低於一半，別人可以搶' : '一半以上，沒人能搶']];
+const after = (get: string, money: number, left: number): [string, string][] => [[get, int(money)], ['持股剩', `${(left * 100).toFixed(1)}%`], ['經營權', control(left)]];
 
 export function Expand() {
   const s = useStore((x) => x.me!.studio)!, cash = useStore((x) => x.me!.cash), now = useStore((x) => x.now);
@@ -40,7 +41,7 @@ export function Expand() {
       <form className="card" onSubmit={inject}>
         <header><b>把個人現金投進公司</b><small>現金 {int(cash)}</small></header>
         <div className="combo"><input aria-label="投入金額" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="金額" required /><Quick onPick={(r) => setAmount(String(Math.floor(cash * r)))} /></div>
-        <div className="line"><Points list={['不投也沒關係', '投進去不能拿回來', listed && '依市價換成你的新股']} /><button className="cta" disabled={busy || !Number(amount) || Number(amount) > cash}>投入</button></div>
+        <div className="line"><Points list={['不投也沒關係', '投進去不能拿回來', listed && '持股比例不變']} /><button className="cta" disabled={busy || !Number(amount) || Number(amount) > cash}>投入</button></div>
       </form>
       <section className="card">
         <header><b>{listed ? '增資' : '上市'}</b><small>{listed ? `你持股 ${(s.ownership * 100).toFixed(1)}%` : `估值 ${int(s.value)}`}</small></header>
@@ -54,10 +55,36 @@ export function Expand() {
             </>
           )}
       </section>
+      {listed && <BuyBack s={s} />}
       {listed && <CashOut s={s} />}
       <SellCard s={s} />
       <GroupCard />
     </div>
+  );
+}
+
+/** 老闆買回：用個人現金買散戶手上的股票，總股數不變，持股比例升得比投錢進公司快。 */
+function BuyBack({ s }: { s: StudioView }) {
+  const cash = useStore((x) => x.me!.cash), [want, setPct] = useState(5), [busy, setBusy] = useState(false), { back } = s;
+  const each = (s.value / Math.max(0.01, s.price)) * back.price * 0.01, room = Math.floor(back.most * 100 + 0.02), most = Math.max(1, Math.min(room, Math.floor(cash / each))), pct = Math.min(want, most), cost = each * pct, own = s.ownership + pct / 100, shut = s.ownership < 0.5 && own >= 0.5;
+  const buy = async () => {
+    if (!await ask({ title: `買回 ${pct}% 股份？`, yes: '買回', lines: [{ text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(own * 100).toFixed(1)}%`, tone: 'up' }, { text: '之後的分紅會變多', tone: 'up' }, ...(shut ? [{ text: '別人不能再來搶經營權', tone: 'up' as const }] : []), { text: `個人現金約 −${int(cost)}`, tone: 'down' }, { text: '錢付給散戶，不會進公司', tone: 'down' }, ...(shut ? [{ text: `少了開放經營權的加成：營收 −${LISTED.open * 100}%`, tone: 'down' as const }] : [])] })) return;
+    setBusy(true);
+    const r = await act<{ cost: number }>('studio/buyback', { pct: pct / 100 });
+    if (r) report(`買回 ${pct}% 股份，花了 ${int(r.result.cost)}`);
+    setBusy(false);
+  };
+  return (
+    <section className="card buyback"><header><b>買回散戶的股票</b><small>你持股 {(s.ownership * 100).toFixed(1)}%</small></header>
+      {back.stop ? <p className="hint">{back.stop}。</p> : (
+        <>
+          <p className="hint">照股價、7 天內最高均價、公司價值取最高，再加 {BUYBACK.premium * 100}%。</p>
+          <label>買回 {pct}% 股份<input type="range" min={BUYBACK.min * 100} max={most} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></label>
+          <Facts2 rows={[['現在股價', s.price.toFixed(2)], ['買回一股', back.price.toFixed(2)], ['個人現金約付', int(cost)], ['持股變成', `${(own * 100).toFixed(1)}%`], ['經營權', control(own)], ['外面至少留', pct === room && own > 0.98 - BUYBACK.float && `${BUYBACK.float * 100}%`]]} />
+          <button className="cta" disabled={busy || cash < cost} onClick={() => void buy()}>{cash < cost ? '個人現金不夠' : '買回'}</button>
+        </>
+      )}
+    </section>
   );
 }
 

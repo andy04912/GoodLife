@@ -33,7 +33,7 @@ function tidy(name: string, key: WhyGroup['key'], total: number, lines: WhyLine[
   return { key, name, amount, lines: out.filter((x) => x.amount) };
 }
 
-const CASH: Partial<Record<LedgerRow['kind'], string>> = { dividend: '股票分紅', collect: '公司收成，分給你的', bonus: '月卡多給的分紅', buy: '買進股票', sell: '賣出股票', short: '付做空押金', cover: '做空結束，拿回的錢', inject: '投進公司', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', fee: '手續費', comeback: '東山再起金', buyout: '下市收購' };
+const CASH: Partial<Record<LedgerRow['kind'], string>> = { dividend: '股票分紅', collect: '公司收成，分給你的', bonus: '月卡多給的分紅', buy: '買進股票', sell: '賣出股票', short: '付做空押金', cover: '做空結束，拿回的錢', inject: '投進公司', buyback: '買回自家股票', ad: '買新聞', fine: '罰款', donate: '政治獻金', battle: '大戰宣傳費', acquire: '買下公司', sold: '賣掉公司', fee: '手續費', comeback: '東山再起金', buyout: '下市收購' };
 export function whyChanged(g: Game, u: User, from: Snap, sways: Map<number, Sway>, rows: Pick<LedgerRow, 'kind' | 'amount'>[], news: { companyId: number | null; text: string; move?: number }[]): WhyGroup[] {
   const now = snap(g, u.id), out: WhyGroup[] = [];
   // 個人現金：看帳本

@@ -1,10 +1,10 @@
 // 銀行、買賣公司、經營權大戰與集團。
-import { BANK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
+import { BANK, BUYBACK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { onSales } from './impact.ts';
 import { int, need, newTally, type Company, type Game, type User } from './game.ts';
-import { allied, breakPacts } from './politics.ts';
+import { allied, banned, breakPacts } from './politics.ts';
 import { freshStart } from './delist.ts';
 import { addBuy } from './gains.ts';
 import { settleShorts } from './short.ts';
@@ -247,6 +247,35 @@ export function cashOut(g: Game, userId: number, pct: unknown) {
   g.event('raise', 'down', `${g.user(userId).name}賣掉「${c.name}」${Math.round(pct * 100)}% 的股份套現，持股剩 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
   g.touchCompany(c);
   return { got, ownership: c.founderShares / c.shares };
+}
+
+/** 散戶手上的股數：沒有被任何玩家持有的流通股。 */
+export const retailQty = (g: Game, c: Company) => Math.max(0, g.float(c) - g.heldTotal(c.id));
+/** 買回一股多少錢：現價、最近 7 天最高的均價、目前人馬的價值取最高，再加一成。
+ *  老闆決定得了自己公司的好壞，所以不能先把股價弄低再便宜買回，也不能先套現再低價接回來。 */
+export const backPrice = (g: Game, c: Company) => round2(Math.max(g.price(c), g.average(c), Math.exp(c.peak.v), g.fairValue({ ...c, ema: Math.max(c.ema, g.steady(c)) }) / c.shares) * (1 + BUYBACK.premium));
+/** 現在最多可以買回幾股：散戶手上有多少、外面至少要留多少。 */
+const backMost = (g: Game, c: Company) => Math.max(0, Math.min(retailQty(g, c), g.float(c) - Math.ceil(c.shares * BUYBACK.float)));
+const backStop = (g: Game, c: Company) => c.debtUntil || c.callUntil ? '負債或被催收中，先把錢補上' : c.warnUntil ? '收到下市警告時不能買回' : c.forSale ? '掛牌出售中不能買回' : g.meta.battles.some((b) => b.companyId === c.id) ? '經營權大戰期間不能買回' : banned(g, c.ownerId!, c.id) ? '你剛買過自家的新聞，24 小時內不能買回' : g.float(c) < c.shares * (BUYBACK.float + BUYBACK.min) ? `外面至少要留 ${BUYBACK.float * 100}% 的股票，不能再買回` : retailQty(g, c) < c.shares * BUYBACK.min ? '散戶手上沒有股票可以買回了' : null;
+/** 現在能不能買回、每股多少、最多幾股。 */
+export const backRoom = (g: Game, c: Company) => ({ price: backPrice(g, c), most: backMost(g, c), stop: backStop(g, c) });
+/** 老闆用個人現金買回散戶的股票：總股數不變，錢付給散戶，不會進公司。其他玩家的股票動不到。 */
+export function buyBack(g: Game, userId: number, pct: unknown) {
+  const u = g.user(userId), c = g.ownStudio(userId);
+  need(c.status === 'listed', '上市後才能買回股票');
+  need(typeof pct === 'number' && pct >= BUYBACK.min && pct <= 1, `一次最少買回 ${BUYBACK.min * 100}% 的股份`);
+  const { price, most, stop } = backRoom(g, c), want = Math.floor(c.shares * pct), n = Math.min(want, most);
+  need(!stop, stop ?? '');
+  // 畫面上選的是整數百分比，散戶手上差幾股湊不滿也能成交
+  need(n > 0 && want - most <= c.shares * 0.0002, `現在最多只能再買回 ${((most / c.shares) * 100).toFixed(1)}%`);
+  const cost = round2(n * price);
+  need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
+  c.founderShares += n;
+  c.tally.put += cost;
+  g.credit(userId, -cost, 'buyback', c, n, price);
+  g.event('raise', 'up', `${u.name}自掏腰包買回「${c.name}」${Math.round(pct * 100)}% 的股份，持股變成 ${Math.round((c.founderShares / c.shares) * 100)}%`, c);
+  g.touchCompany(c);
+  return { qty: n, cost, ownership: c.founderShares / c.shares };
 }
 
 // ───────── 經營權大戰 ─────────

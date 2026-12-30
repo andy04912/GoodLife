@@ -104,7 +104,7 @@ function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () =
   const { name, quirk } = personInfo(s.id, id), x = s.leaving.find((k) => k.id === id);
   const run = async (path: string, body: object, done: string) => { setBusy(true); const r = await act(path, { person: id, ...body }); setBusy(false); if (r) { close(); void report(done); } };
   const move = async (d: DeptId) => { const pay = await fund(s, cost, '調職費'); if (pay) void run('studio/move', { to: d, ...pay }, `${name}調到${DEPTS[d].name}`); };
-  const bill = [...(cost > gap ? [{ text: `公司現金 −${int(cost - gap)}（資遣費）`, tone: 'down' as const }] : []), ...(gap ? [{ text: `個人現金 −${int(gap)}（${cost > gap ? '補差額' : '資遣費'}）`, tone: 'down' as const }] : []), ...(gap && s.status === 'listed' ? [{ text: '補的錢依市價換成你的新股', tone: 'up' as const }] : [])];
+  const bill = [...(cost > gap ? [{ text: `公司現金 −${int(cost - gap)}（資遣費）`, tone: 'down' as const }] : []), ...(gap ? [{ text: `個人現金 −${int(gap)}（${cost > gap ? '補差額' : '資遣費'}）`, tone: 'down' as const }] : [])];
   return (
     <Sheet title={name} close={close}><div className="prox">
       <header className="prohead"><span className="proface">{face ? <img src={face} alt="" /> : <i>{name[0]}</i>}</span><div><p className="protags"><i>一般員工</i><i>{DEPTS[p.d].name}</i></p><p className="proquote">{quirk}</p></div></header>
