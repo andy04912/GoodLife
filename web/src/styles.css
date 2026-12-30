@@ -481,7 +481,7 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 /* ───── 彈出視窗的骨架（Sheet.tsx）：標題列和底部按鈕固定，只有中間的內容會捲動 ───── */
 .modal[open], .detail[open], .away .box { display: flex; flex-direction: column; overflow: hidden; } .away .box { gap: 0; }
 .sheethead { flex: none; display: flex; align-items: center; gap: 12px; padding: 13px 14px 13px 22px; border-bottom: 1px solid rgb(255 255 255 / .13); } .sheethead h2 { flex: 1; min-width: 0; font-size: 21px; line-height: 1.3; text-align: left; } .shut:hover { background: rgb(255 255 255 / .24); }
-.inside { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; padding: 18px 22px; overflow-y: auto; overscroll-behavior: contain; } .inside:empty { display: none; } .away .inside { gap: 8px; }
+.inside { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; /* 內容比畫面高就捲動；沒寫的話，有 overflow: hidden 的內容會被壓扁，字疊在一起 */ align-content: start; gap: 14px; padding: 18px 22px; overflow-y: auto; overscroll-behavior: contain; } .inside:empty { display: none; } .away .inside { gap: 8px; }
 .sheetfoot { flex: none; padding: 13px 22px 15px; border-top: 1px solid rgb(255 255 255 / .13); background: rgb(5 9 20 / .3); } .sheetfoot:not(:has(.acts > *)) { display: none; } .inside:empty + .sheetfoot { border-top: 0; }
 @media (max-width: 640px) { .sheethead { padding: 11px 12px 11px 16px; } .sheethead h2 { font-size: 19px; } .inside { padding: 15px 16px; } .sheetfoot { padding: 11px 16px 13px; } }
 @media (max-height: 480px) { .sheethead { padding-block: 7px; } .inside { padding-block: 11px; } .sheetfoot { padding-block: 8px; } }
