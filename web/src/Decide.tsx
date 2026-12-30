@@ -169,10 +169,13 @@ const firmTodos = (s: StudioView, many: boolean): Todo[] => [
   ...(s.offer ? [{ key: `o${s.id}`, mark: <i className="mark2 bet2">?</i>, title: s.offer.title, kind: `${many ? `${s.name}・` : ''}突發抉擇・${s.offer.small ? '小事' : '大機會'}`, left: s.offer.until, open: () => openOffer(s) }] : []),
   ...s.leaving.map((x) => ({ key: `l${s.id}-${x.id}`, mark: <PersonFace companyId={s.id} id={x.id} />, title: `${personInfo(s.id, x.id).name}想離職`, kind: `一般員工・${LEAVE.names[x.level]}`, left: x.until, open: () => openLeave(s, x) })),
 ];
+/** 合約一天內到期，自動留人也不會處理，要老闆自己決定。 */
+export const lapsing = (p: ProView) => p.own?.end?.pay === null;
 const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
   const face = (p: ProView) => <TalentFace id={p.talent} />, show = (title: string, body: (close: () => void) => ReactNode) => void openModal({ title, body: (close) => body(() => close(false)) });
   return [
     ...mates.filter((p) => p.contest).map((p) => ({ key: `m${p.id}`, mark: face(p), title: p.own!.quit ? `${nameOf(p)}想離職` : `有人在挖${nameOf(p)}`, kind: p.own!.quit ? `你的人才・${LEAVE.names[p.own!.level]}` : '你的人才', left: p.contest!.until, hot: true, open: () => show(p.own!.quit ? '他想離職' : '有人在挖他', (c) => <MateBox id={p.id} close={c} />) })),
+    ...mates.filter(lapsing).map((p) => ({ key: `e${p.id}`, mark: face(p), title: `${nameOf(p)}合約快到期`, kind: '你的人才・可能不續約', left: p.term, open: () => set({ card: { pro: p.id } }) })),
     ...mates.filter((p) => p.idle).map((p) => ({ key: `w${p.id}`, mark: face(p), title: nameOf(p), kind: '在等座位・還沒上班', left: p.idle, open: () => openWait(p.id) })),
     ...bids.filter((p) => p.walk).map((p) => ({ key: `a${p.id}`, mark: face(p), title: `${nameOf(p)}來應徵`, kind: '主動應徵・比行情便宜', left: p.walk, open: () => show('有人主動來應徵', (c) => <WalkBox id={p.id} close={c} />) })),
     ...bids.filter((p) => !p.walk && p.contest).map((p) => { const k = p.contest!, mine = k.offers.find((o) => o.mine), lead = k.offers[0]?.mine; return { key: `b${p.id}`, mark: face(p), title: `正在搶${nameOf(p)}`, kind: lead ? `你 ${mine?.score ?? 0} 分，目前最高` : `你 ${mine?.score ?? 0} 分，最高 ${k.offers[0]?.score ?? 0} 分`, left: k.until, hot: !lead, open: () => bidFor(p) }; }),

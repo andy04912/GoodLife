@@ -8,6 +8,7 @@ import { CAREER } from '../../shared/career.ts';
 import { CFG, DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '../../shared/economy.ts';
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
+import { payConfig } from '../../server/ecpay.ts';
 import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
@@ -88,12 +89,14 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   for (const [xp, pay] of [[110, 14], [30, 11]] as const) more({ xp, pay, owner: a!.id, at: fa!.id, loy: 60, term: g.meta.now + 6 * DAY });
   for (const [xp, mood] of [[0, 1.02], [30, 1.1], [110, 1.2], [280, 1.3], [0, 1.33]] as const) more({ xp, mood, free: g.meta.now });
   for (const [xp, pay] of [[280, 24], [30, 9]] as const) more({ xp, pay, owner: b!.id, at: fb!.id, loy: 65, term: g.meta.now + 4 * DAY });
+  // 合約快到期：一位可能不續約（在「要你決定」），通知也發一次
+  const lapse = stage('meme', { owner: a!.id, at: fa!.id, pay: 9, loy: 36, term: g.meta.now + 20 * HOUR }); lapse.told = lapse.term; g.notice(a!.id, `${pros.nameOf(lapse)}的合約再 20 小時到期，他可能不續約，可以先續約或加薪`, 'down', { tab: 'talent', pro: lapse.id });
   // 離職：兩名員工想走（一個留得住、一個留不住），一位人才很想走
   fa!.people.push(...[0, 1].map(() => ({ id: fa!.nextPerson++, d: 'sales' as const }))); g.recount(fa!);
   fa!.leaving = fa!.people.slice(-2).map((x, i) => ({ id: x.id, until: g.meta.now + 9 * HOUR, level: i ? 2 as const : 0 as const, why: i ? '他要回家接手阿公的橘子園' : '房東漲房租了，他也想漲', up: i ? 0 : 1.5 }));
   stage('retired', { owner: a!.id, at: fa!.id, pay: 9, loy: 30, term: 0, quit: 14, level: 1, why: '他說公司的咖啡一直都是溫的', contest: { why: 'quit', until: g.meta.now + 11 * HOUR, offers: [] } });
-  // 主角的稀有人才留幾個空位，才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
-  for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired'].includes(x.talent)).slice(CAREER.most.R - 7)) pros.leave(g, p, false);
+  // 主角的稀有人才留幾個空位（少一位換給合約快到期的人），才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
+  for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 8)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
@@ -123,7 +126,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   await store.commit(g, [], true);
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }
-const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;
+const app = createApp(g, store, { inviteCode: 'play', pay: process.env.NOPAY ? null : payConfig({ ECPAY_STAGE: 'true' }, false).pay, staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;
 g.onEvent = (e) => { push(e); if (!['meme', 'industry', 'company', 'rumor', 'gossip', 'surge', 'floor'].includes(e.kind)) note(e.text); };
 let round = 0, waiting = new Map<string, (r: object) => void>(), timer: NodeJS.Timeout | null = null;
 const gone = new Set<string>(), day = () => (g.meta.now - start) / DAY, over = () => day() >= days, ready = () => names.every((n) => waiting.has(n) || gone.has(n));

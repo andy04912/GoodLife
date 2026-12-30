@@ -65,10 +65,10 @@ export function Expand() {
 
 /** 老闆買回：用個人現金買散戶手上的股票，總股數不變，持股比例升得比投錢進公司快。 */
 function BuyBack({ s }: { s: StudioView }) {
-  const cash = useStore((x) => x.me!.cash), [want, setPct] = useState(5), [busy, setBusy] = useState(false), { back } = s;
+  const now = useStore((x) => x.now), cash = useStore((x) => x.me!.cash), [want, setPct] = useState(5), [busy, setBusy] = useState(false), { back } = s;
   const each = (s.value / Math.max(0.01, s.price)) * back.price * 0.01, room = Math.floor(back.most * 100 + 0.02), most = Math.max(1, Math.min(room, Math.floor(cash / each))), pct = Math.min(want, most), cost = each * pct, own = s.ownership + pct / 100, shut = s.ownership < 0.5 && own >= 0.5;
   const buy = async () => {
-    if (!await ask({ title: `買回 ${pct}% 股份？`, yes: '買回', lines: [{ text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(own * 100).toFixed(1)}%`, tone: 'up' }, { text: '之後的分紅會變多', tone: 'up' }, ...(shut ? [{ text: '別人不能再來搶經營權', tone: 'up' as const }] : []), { text: `個人現金約 −${int(cost)}`, tone: 'down' }, { text: '錢付給散戶，不會進公司', tone: 'down' }, ...(shut ? [{ text: `少了開放經營權的加成：營收 −${LISTED.open * 100}%`, tone: 'down' as const }] : [])] })) return;
+    if (!await ask({ title: `買回 ${pct}% 股份？`, yes: '買回', lines: [{ text: `你的持股 ${(s.ownership * 100).toFixed(1)}% → ${(own * 100).toFixed(1)}%`, tone: 'up' }, { text: '之後的分紅會變多', tone: 'up' }, ...(shut ? [{ text: '別人不能再來搶經營權', tone: 'up' as const }] : []), { text: `個人現金約 −${int(cost)}`, tone: 'down' }, { text: '錢付給散戶，不會進公司', tone: 'down' }, ...(s.debtUntil > now ? [{ text: `公司現金是負的，${span(s.debtUntil - now)}內沒補上就會倒閉，股票歸零`, tone: 'down' as const }] : []), ...(shut ? [{ text: `少了開放經營權的加成：營收 −${LISTED.open * 100}%`, tone: 'down' as const }] : [])] })) return;
     setBusy(true);
     const r = await act<{ cost: number }>('studio/buyback', { pct: pct / 100 });
     if (r) report(`買回 ${pct}% 股份，花了 ${int(r.result.cost)}`);

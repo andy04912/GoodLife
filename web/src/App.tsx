@@ -18,7 +18,7 @@ import { Bust, Reveal } from './Offer.tsx';
 import { InstallButton } from './Install.tsx';
 import { Log, Ranking } from './Records.tsx';
 import { Effects, NewsText } from './News.tsx';
-import { jumpTrouble } from './Decide.tsx';
+import { jumpTrouble, lapsing } from './Decide.tsx';
 import { MegaBar, MegaShow } from './Mega.tsx';
 import { Modals } from './Modal.tsx';
 import { NoteSkin } from './Note.tsx';
@@ -26,6 +26,7 @@ import { canNote, setNote } from './skin.ts';
 import { Scene } from './Scene.tsx';
 import { FirmStrip, Side, useFit } from './Side.tsx';
 import { GearButton } from './Settings.tsx';
+import { PayBack } from './Pay.tsx';
 import { Quote } from './Quote.tsx';
 import { panelGestures } from './gestures.ts';
 import { big, change, get, goTab, inCompany, livePaper, liveParts, livePending, manage, newsListeners, set, sign, span, tone, useStore, type Tab } from './store.ts';
@@ -107,7 +108,7 @@ function Income() {
 }
 
 function Panel() {
-  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer || x.trouble || x.leaving.length))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
+  const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer || x.trouble || x.leaving.length))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle || lapsing(p)) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => panelGestures(panel.current!, body.current!, {
@@ -190,7 +191,7 @@ function Alerts() {
 
 function Toasts() {
   const toasts = useStore((s) => s.toasts);
-  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => { if (typeof t.go === 'number') set({ sheet: t.go, tall: true }); else if (t.go && 'offer' in t.go) { manage(t.go.offer); set({ tab: 'company', sheet: null }); } else if (t.go) { if ('firm' in t.go && t.go.firm) manage(t.go.firm); set({ sheet: t.go.sheet ?? null, ...(t.go.tab && { tab: t.go.tab as Tab }), tall: true }); } }}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
+  return <div className="toasts" role="status">{toasts.map((t) => (t.go ? <button key={t.id} className="hot" onClick={() => { if (typeof t.go === 'number') set({ sheet: t.go, tall: true }); else if (t.go && 'offer' in t.go) { manage(t.go.offer); set({ tab: 'company', sheet: null }); } else if (t.go) { if ('firm' in t.go && t.go.firm) manage(t.go.firm); set({ sheet: t.go.sheet ?? null, ...(t.go.tab && { tab: t.go.tab as Tab }), tall: true, ...(t.go.pro && { card: { pro: t.go.pro } }) }); } }}>{t.text}<i>去看看</i></button> : <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>))}</div>;
 }
 
 export function App() {
@@ -200,7 +201,7 @@ export function App() {
       {note ? <NoteSkin /> : <><Scene /><div className="shade" /></>}
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}
-      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><MegaShow /></>}
+      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><PayBack /><MegaShow /></>}
       <Alerts />
       <Modals />
       <Toasts />

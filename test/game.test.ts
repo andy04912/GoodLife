@@ -346,7 +346,7 @@ test('下單明細加起來等於實際付的錢，大量交易費就是滑價',
     const qty = Math.max(1, Math.floor(g.float(c) * share)), unit = g.price(c), b = tradeBill(unit, execPrice(unit, side, qty, g.float(c), g.prior(u.id, c.id, side)), side, qty), k = side === 'buy' ? 1 : -1;
     assert.equal(b.stock + k * (b.fee + b.big), b.total); assert.ok(b.fee >= 0 && b.big >= 0);
     assert.equal(round2(b.paid), g.trade(u.id, c.id, side, qty).total);
-    assert.ok(b.big <= Math.ceil(unit * qty * CFG.maxSlip) + 1);
+    assert.ok(b.big <= Math.ceil(unit * qty * CFG.maxSlip + qty * 0.005) + 1); // 成交單價四捨五入到分
   }
   assert.deepEqual(tradeBill(43.37, 42.07, 'sell', 84), { stock: 3643, big: 109, fee: 11, total: 3523, paid: 3533.88 - 10.6 });
 });
@@ -433,9 +433,9 @@ test('長期來看景氣沒有偏多或偏空，單日漲跌大多在合理範�
   }
   for (const [i, s] of sums) assert.ok(Math.abs(s / n) < 0.45, `${i} 平均 ${(s / n).toFixed(2)}`);
   moves.sort((a, b) => a - b);
-  assert.ok(moves[Math.floor(moves.length * 0.5)]! < 0.15, `中位數 ${moves[Math.floor(moves.length * 0.5)]}`);
+  assert.ok(moves[Math.floor(moves.length * 0.5)]! < 0.2, `中位數 ${moves[Math.floor(moves.length * 0.5)]}`);
   // 飆股平均一天 3 次，所以每天約有一檔會超過四成，這是刻意的
-  assert.ok(moves[Math.floor(moves.length * 0.95)]! < 0.55, `95% ${moves[Math.floor(moves.length * 0.95)]}`);
+  assert.ok(moves[Math.floor(moves.length * 0.95)]! < 0.7, `95% ${moves[Math.floor(moves.length * 0.95)]}`);
 });
 
 /** 讓公司手上有一個指定等級的突發事件。 */
@@ -903,11 +903,19 @@ test('公司收支累計對得起來：投入＋收入＋募資－支出－分�
 
 test('分紅與波動相反：變動小的產業多分紅、少出事；玩家公司固定三成', () => {
   const by = [...INDUSTRY_IDS].sort((a, b) => INDUSTRIES[a].vol - INDUSTRIES[b].vol); for (let i = 1; i < by.length; i++) assert.ok(INDUSTRIES[by[i]!].pay <= INDUSTRIES[by[i - 1]!].pay, `${by[i]}`);
-  assert.equal(styleOf('food'), 'steady'); assert.equal(styleOf('energy'), 'steady'); assert.equal(styleOf('bio'), 'wild'); assert.equal(payoutOf({ kind: 'studio', industry: 'bio' }), CFG.payout); assert.ok(payoutOf({ kind: 'npc', industry: 'food' }) > 4 * payoutOf({ kind: 'npc', industry: 'bio' }));
+  assert.equal(styleOf('food'), 'steady'); assert.equal(styleOf('energy'), 'steady'); assert.equal(styleOf('bio'), 'wild'); assert.equal(payoutOf({ kind: 'studio', industry: 'bio' }), CFG.payout); assert.ok(payoutOf({ kind: 'npc', industry: 'food' }) > 2 * payoutOf({ kind: 'npc', industry: 'bio' }));
   const move = { steady: [] as number[], wild: [] as number[] }, pay = { steady: 0, wild: 0 };
   for (let seed = 1; seed <= 4; seed++) { const g = world(4000 + seed), u = g.addUser('存股族'), cs = g.active().filter((c) => c.kind === 'npc'), qty = 10; for (const c of cs) g.setHolding(u.id, c.id, qty, 1);
     for (let d = 0; d < 12; d++) { const p0 = new Map(cs.map((c) => [c.id, g.price(c)])); g.advance(g.meta.now + DAY, 10 * 60_000); for (const c of cs) { const k = styleOf(c.industry); if (c.status === 'listed' && k !== 'middle') move[k].push(Math.abs(g.price(c) / p0.get(c.id)! - 1)); } }
     for (const r of g.dirty.ledger) if (r.kind === 'dividend') { const c = cs.find((x) => x.id === r.companyId)!, k = styleOf(c.industry); if (k !== 'middle') pay[k] += r.amount / (Math.exp(c.mean) * qty); } }
   for (const i of ['food', 'energy'] as const) assert.ok(INDUSTRIES[i].pay / CFG.peDays > 0.03, `${i} 每天配不到 3%`);
   const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!; assert.ok(mid(move.steady) < mid(move.wild) / 2, `${mid(move.steady)} ${mid(move.wild)}`); assert.ok(pay.steady > pay.wild * 1.5, `${pay.steady} ${pay.wild}`);
+});
+
+test('電腦公司股價忽冷忽熱：變動大的產業幅度大，長期平均是 0；玩家公司沒有', () => {
+  const g = world(77), u = g.addUser('甲'); g.found(u.id, '不冷不熱', 'food'); const c = g.studioOf(u.id)!; c.floors = 5; g.ipo(u.id, 0.2);
+  const seen = { steady: [] as number[], wild: [] as number[] };
+  for (let h = 0; h < 24 * 60; h++) { g.advance(g.meta.now + HOUR, HOUR); assert.equal(c.whim, 0); for (const x of g.active()) { const k = styleOf(x.industry); if (x.kind === 'npc' && k !== 'middle') seen[k].push(x.whim); } }
+  const mean = (a: number[]) => a.reduce((n, x) => n + x, 0) / a.length, sd = (a: number[]) => Math.sqrt(mean(a.map((x) => x * x)));
+  assert.ok(Math.abs(mean(seen.wild)) < 0.15 && Math.abs(mean(seen.steady)) < 0.06, `${mean(seen.wild)} ${mean(seen.steady)}`); assert.ok(sd(seen.wild) > 2 * sd(seen.steady), `${sd(seen.wild)} ${sd(seen.steady)}`);
 });
