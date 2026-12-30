@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 export const ODDS = {
   gapMs: [2 * HOUR, 3 * HOUR], // 兩次揭曉相隔多久，每次隨機
   sizes: [0.06, 0.08, 0.1], // 預告的漲跌幅，每次抽一個
-  upShare: 0.7, // 預告「漲」的比例。訂這個數字時還不能做空；現在漲跌都能賭，機率不變所以兩邊長期都不賺不賠，見 scripts/short.ts
+  upShare: 0.5, // 預告「漲」的比例。可以做空之後，使用者 2026-12-30 同意從七成改成漲跌各半；不影響長期賺賠，見 scripts/short.ts
   hit: 0.6, // 照預告走的機率。hit ＝ (1 − hit) × MEGA.flip 時長期不賺不賠，兩個要一起改
   rest: 5, // 最近幾次點名過的公司不再點
 } as const;

@@ -22,16 +22,18 @@ test('長期不賺不賠：六成照預告、四成反向 1.5 倍，平均是 0�
     assert.ok(Math.abs(ODDS.hit * megaMove(up, size, true) + (1 - ODDS.hit) * megaMove(up, size, false)) < 1e-12);
     assert.ok(Math.abs(megaMove(up, size, false) + megaMove(up, size, true) * 1.5) < 1e-12);
   }
-  const { g } = world(1); let hits = 0, sum = 0; const N = 6000;
+  const { g } = world(1); let hits = 0, sum = 0, ups = 0; const N = 6000;
   for (let i = 0; i < N; i++) {
     g.meta.mega = null;
     const m = announce(g, g.meta.now)!, c = g.company(m.companyId), lp = c.lp, fund = c.fund;
+    ups += Number(m.up);
     settleMega(g);
     const d = g.meta.megaDone!, real = Math.exp(c.lp - lp) - 1;
     assert.ok(Math.abs(real - megaMove(m.up, m.size, d.hit)) < 1e-9); assert.ok(Math.abs(c.fund / fund - 1 - real) < 1e-9, '獲利同步調整，事後不會自己漲跌回去');
     hits += Number(d.hit); sum += real; c.lp = lp; c.fund = fund;
   }
   assert.ok(Math.abs(hits / N - 0.6) < 0.025, `照預告 ${hits / N}`); assert.ok(Math.abs(sum / N) < 0.012, `平均 ${sum / N}`);
+  assert.ok(Math.abs(ups / N - 0.5) < 0.02, `預告漲跌各半：${ups / N}`);
 });
 
 test('預告、倒數、揭曉：間隔隨機 2～3 小時，全天都有，只挑電腦公司，不會連續點名同一檔', () => {
