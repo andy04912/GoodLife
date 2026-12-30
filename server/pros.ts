@@ -167,13 +167,8 @@ function guarded(g: Game, p: Pro): string | null {
   if (u && g.shielded(u)) return '他的老闆還在保護期';
   return null;
 }
-/** 為什麼現在挖不動、也不能強制收買；可以的話回傳 null。挑撥不受「老闆剛被挖走一位」限制。 */
-function stuck(g: Game, p: Pro): string | null {
-  const u = bossOf(g, p), why = guarded(g, p);
-  if (why) return why;
-  if (u && g.meta.now - u.poachedAt < CAREER.victimMs) return `他的老闆剛被挖走一位，${Math.ceil((CAREER.victimMs - (g.meta.now - u.poachedAt)) / HOUR)} 小時後才挖得動`;
-  return null;
-}
+/** 老闆剛被搶走一位，到什麼時候才能再挖角；0＝現在就可以。只管挖角，強制收買和挑撥不受限。 */
+const calmUntil = (g: Game, p: Pro) => { const u = bossOf(g, p), t = u ? u.poachedAt + CAREER.victimMs : 0; return u?.poachedAt && t > g.meta.now ? t : 0; };
 const asFirm = (c: Company) => ({ floors: c.floors, brand: c.brand, tired: c.tired, listed: c.status === 'listed' });
 /** 史詩和傳說會挑公司：條件沒到，付再多錢也不來。 */
 function picky(p: Pro, c: Company) {
@@ -246,7 +241,7 @@ export function offer(g: Game, userId: number, id: unknown, rawPay: unknown) {
   need(!direct(g, userId, p), '他可以直接談，不用搶');
   need(status !== 'bound', '他還有合約。可以強制收買，或先讓他對老闆失望');
   need(!waitOf(g, userId, p), `你放棄過他，${Math.ceil((waitOf(g, userId, p) - g.meta.now) / HOUR)} 小時後才能再出價`);
-  if (poach && !p.contest) { const why = stuck(g, p); need(!why, why ?? ''); }
+  if (poach && !p.contest) { const why = guarded(g, p), t = calmUntil(g, p); need(!why, why ?? ''); need(!t, `他的老闆剛被搶走一位，${Math.ceil((t - g.meta.now) / HOUR)} 小時後才能挖角；現在只能強制收買`); }
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能搶人');
   if (!p.contest?.offers.some((o) => o.user === userId)) picky(p, c); // 已經在搶的人，只是加價就不再檢查
   need(typeof rawPay === 'number' && Number.isFinite(rawPay) && rawPay <= 1e5, '請輸入薪水');
@@ -300,8 +295,8 @@ export function settle(g: Game, p: Pro, go = false) {
     if (k.why === 'quit') { if (boss) g.notice(boss.id, `${name}離職了，先去休息一天`, 'down', { tab: 'talent' }); const at = firmOf(g, p); leave(g, p, true); fame(g, at, FAME.quit); } else cancel(g, p);
     return;
   }
-  if (k.why === 'poach' && boss && g.meta.now - boss.poachedAt < CAREER.victimMs) { // 同時挖好幾位的話，也只會走一位，免得一個晚上被搬空
-    for (const o of k.offers) tell(o, `${name}的老闆剛被挖走一位，這次沒挖成，簽約金退回`, 'down');
+  if (k.why === 'poach' && calmUntil(g, p)) { // 同時挖好幾位的話，也只會走一位，免得一個晚上被搬空
+    for (const o of k.offers) tell(o, `${name}的老闆剛被搶走一位，這次沒挖成，簽約金退回`, 'down');
     cancel(g, p);
     return sync(g, p.at);
   }
@@ -326,17 +321,23 @@ export function settle(g: Game, p: Pro, go = false) {
 }
 
 /** 強制收買：替他付清違約金，馬上過來，對方不能留人；但是人不一定甘願。 */
-const buyoutPay = (p: Pro) => tenth(p.pay * 1.5);
-export const buyoutCost = (g: Game, u: User, p: Pro) => buyoutFee(signingOf(p.talent, buyoutPay(p), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now);
-export function buyout(g: Game, userId: number, id: unknown) {
-  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = stuck(g, p), name = nameOf(p), from = firmOf(g, p);
+/** 他的公司最近被強制收買走幾位；在家等座位的人算老闆的第一間公司。 */
+const source = (g: Game, p: Pro) => firmOf(g, p) ?? (p.owner === null ? null : g.studiosOf(p.owner)[0] ?? null);
+const boughtFrom = (g: Game, p: Pro) => source(g, p)?.bought.filter((t) => g.meta.now - t < CAREER.again.ms).length ?? 0;
+export const buyoutPay = (g: Game, p: Pro) => tenth(p.pay * 1.5 * CAREER.again.pay ** boughtFrom(g, p));
+export const buyoutCost = (g: Game, u: User, p: Pro) => Math.round(buyoutFee(signingOf(p.talent, tenth(p.pay * 1.5), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now) * CAREER.again.fee ** boughtFrom(g, p));
+/** seen：畫面上寫的薪水；被別人先買走一位、變貴了就不買，免得多付。 */
+export function buyout(g: Game, userId: number, id: unknown, seen?: unknown) {
+  const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = guarded(g, p), name = nameOf(p), from = firmOf(g, p), lost = source(g, p);
   need(p.at !== null || p.owner !== null, '他沒有工作，不用收買');
   need(!why, why ?? '');
   need(g.meta.now - c.dealAt >= BANK.newOwnerMs, '剛接手的公司 7 天內不能強制收買');
   picky(p, c);
-  const cost = buyoutCost(g, u, p), pay = buyoutPay(p), [lo, hi] = CAREER.start.buyout as [number, number], loy = Math.round(lo + (hi - lo) * g.rng.uniform());
+  const cost = buyoutCost(g, u, p), pay = buyoutPay(g, p), [lo, hi] = CAREER.start.buyout as [number, number], loy = Math.round(lo + (hi - lo) * g.rng.uniform());
+  need(typeof seen !== 'number' || pay <= seen, '剛剛有人先收買走一位，他變貴了，請再看一次價錢');
   need(c.treasury >= cost, `公司現金不夠付違約金 ${money(cost)}`);
   g.fund(c, -cost, `強制收買${name}`);
+  if (lost) { lost.bought = [...lost.bought.filter((t) => g.meta.now - t < CAREER.again.ms), g.meta.now]; g.dirty.companies.add(lost.id); }
   cancel(g, p);
   if (boss && from) poached(g, from, userId);
   if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `「${c.name}」付清違約金，把${name}強制收買走了`, 'down', { tab: 'talent' }); }
@@ -685,12 +686,12 @@ export function prosStep(g: Game, prev: number) {
 export function poolView(g: Game, me: User) { memo = new Map(); try { return g.meta.pros.map((p) => proView(g, me, p)); } finally { memo = null; } }
 export function proView(g: Game, me: User, p: Pro): ProView {
   const c = firmOf(g, p), boss = bossOf(g, p), own = p.owner === me.id, hired = p.at !== null || p.owner !== null, k = p.contest, best = bestFirm(g, me, p), stay = own || k?.why === 'poach' || (hired && statusOf(g, p) === 'open') ? stayOf(g, p) : null;
-  const full = own ? null : fullOf(g, me.id, p.talent), why = own ? null : full ? noStir(g, me, p) : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? stuck(g, p) : null;
+  const full = own ? null : fullOf(g, me.id, p.talent), why = own ? null : full ? noStir(g, me, p) : p.eye && p.eye.user !== me.id ? '正在跟別家公司談' : (p.no[me.id] ?? 0) >= CAREER.tries ? '他不想再跟你談了' : hired && !k ? guarded(g, p) : null;
   return {
     id: p.id, talent: p.talent, star: starsOf(p), status: statusOf(g, p), care: careOf(p.talent), mine: own, company: c?.name ?? null, companyId: p.at, boss: boss?.name ?? null, pay: p.pay, happy: p.loy >= 50, term: p.term > g.meta.now ? p.term : 0, rest: p.rest, idle: p.owner !== null && p.at === null ? p.idle + CAREER.idleMs : 0, lock: p.lock,
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
     contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null, back: o.user === me.id && payer(g, o) ? o.fee : 0 })).sort((a, b) => b.score - a.score) },
-    buyout: own || !hired ? 0 : buyoutCost(g, me, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), canStir: !own && c !== null && (full ? !why : !guarded(g, p)), full, worth: own ? 0 : hired ? round2(best.v) : 0, wait: waitOf(g, me.id, p),
+    buyout: own || !hired ? 0 : buyoutCost(g, me, p), buyoutPay: own || !hired ? 0 : buyoutPay(g, p), bought: own || !hired ? 0 : boughtFrom(g, p), calm: own || k ? 0 : calmUntil(g, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), canStir: !own && c !== null && (full ? !why : !guarded(g, p)), full, worth: own ? 0 : hired ? round2(best.v) : 0, wait: waitOf(g, me.id, p),
     ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null } }),
   };
 }

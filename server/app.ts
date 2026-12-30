@@ -392,7 +392,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'talent/sign-many': (u, b) => signMany(game, u, b.ids),
     'talent/offer': (u, b) => offer(game, u, b.id, b.pay),
     'talent/drop': (u, b) => drop(game, u, b.id),
-    'talent/buyout': (u, b) => buyout(game, u, b.id),
+    'talent/buyout': (u, b) => buyout(game, u, b.id, b.pay),
     'talent/stir': (u, b) => stir(game, u, b.id),
     'talent/raise': (u, b) => raise(game, u, b.id, b.pay),
     'talent/raise-all': (u) => raiseAll(game, u),

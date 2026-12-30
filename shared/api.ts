@@ -85,11 +85,11 @@ export interface HandleResult { win: boolean; text: string; effects: Effect[] }
 export interface Effect { text: string; tone: 'up' | 'down'; companyId?: number; foe?: boolean }
 /** 一項營收加減，用來回答「營收為什麼是這個數字」。 */
 export interface Factor { name: string; pct: number; lasting: boolean; until?: number }
-/** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他；full：你到上限了，請不了他，只能挑撥；寫的是到了哪個上限；canStir：能不能挑撥（不看錢夠不夠）；stirHit：挑撥會讓他的公司掉多少市場信心，已經下市的是多還多少錢。 */
+/** 一位人才現在的樣子。fair：對你來說的行情；ask：直接談的開價；min：最低要開多少；worth：挖他時簽約金要多算的部分；stay：他對現在公司的評分；why：為什麼現在不能找他；full：你到上限了，請不了他，只能挑撥；寫的是到了哪個上限；buyout、buyoutPay：強制收買要付的錢和薪水；bought：他的公司最近被收買走幾位，越多越貴；calm：到什麼時候才能挖角，0＝現在就可以；canStir：能不能挑撥（不看錢夠不夠）；stirHit：挑撥會讓他的公司掉多少市場信心，已經下市的是多還多少錢。 */
 export interface ProView {
   id: number; talent: string; star: number; status: 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest'; care: 'pay' | 'brand' | 'rest'; mine: boolean;
   company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
-  fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; stir: number; canStir: boolean; stirHit: { trust: number; owe: number } | null; full: string | null; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
+  fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; buyoutPay: number; bought: number; calm: number; stir: number; canStir: boolean; stirHit: { trust: number; owe: number } | null; full: string | null; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
   contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null; back: number }[] } | null; // back：我現在放棄可以拿回多少簽約金
   own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null }; // 自己的人才才看得到；keep：加到多少可以留住
 }
