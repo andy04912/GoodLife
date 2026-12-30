@@ -36,6 +36,8 @@ node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與
 | `server/push.ts` | 推播通知：訂閱、加密、發送；金鑰自動產生，存在資料庫 |
 | `server/pros.ts`、`career.ts`、`money.ts`、`politics.ts`、`shop.ts` | 人才池、公司形象與工時、銀行與併購、媒體政府與結盟、鑽石 |
 | `scripts/codes.ts` | 產生鑽石兌換碼 |
+| `shared/sale.ts`、`server/pay.ts`、`server/ecpay.ts` | 買鑽石：包裝與價格、訂單與入帳、綠界介接 |
+| `scripts/orders.ts`、`scripts/ecpay-setup.sh` | 買鑽石的訂單與退款、在正式主機放綠界密鑰 |
 | `server/store.ts` | 狀態寫入與讀回資料庫 |
 | `server/app.ts` | 登入、API、每秒推播 |
 | `web/src/scene/` | Three.js 立體大樓與城市 |
@@ -53,6 +55,14 @@ node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與
 **每次上線都要在 `web/src/releases.ts` 最上面加一筆更新紀錄**：`date` 寫台北的上線日期，`list` 一行一件事，寫玩家看得懂的白話。玩家在齒輪「設定」看得到。第幾版＝總共上線過幾次，會自己算。好幾個 PR 一起上線算同一版，寫在同一筆；拿掉某一項就刪掉那一行；拖到隔天才上線要改日期。
 
 `deploy/k3s/goodlife.yaml` 是 VPS Master 的設定。合併到 `main` 後，CI 會測試、建置映像、用正式機的資源上限實際啟動並重啟一次，再推到私有 GHCR。
+
+### 綠界付款
+
+- 程式在 `server/ecpay.ts`（檢查碼、表單、查詢）與 `server/pay.ts`（訂單、入帳、對帳、退款）。`npm run dev` 用綠界公開的測試商店，不會真的扣款。
+- 部署工具只換映像，不會套用 yaml，所以密鑰要在正式主機上放。這個指令會一次問一個值，並重新啟動遊戲：
+  `bash <(curl -fsSL https://raw.githubusercontent.com/andy04912/GoodLife/main/scripts/ecpay-setup.sh)`，最後加 `off` 就停止收款。
+- 看訂單：`kubectl -n goodlife exec deploy/game -- node scripts/orders.ts 30`（最近 30 天）。
+- **HashKey、HashIV 不能寫進這個 repo、紀錄或對話。**
 
 PostgreSQL 的 Pod 標籤 `app.kubernetes.io/name=postgres` 不能改，主機的每日備份靠它找到資料庫。
 

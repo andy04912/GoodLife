@@ -8,6 +8,7 @@ import { CAREER } from '../../shared/career.ts';
 import { DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '../../shared/economy.ts';
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
+import { payConfig } from '../../server/ecpay.ts';
 import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
@@ -121,7 +122,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   await store.commit(g, [], true);
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }
-const app = createApp(g, store, { inviteCode: 'play', staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;
+const app = createApp(g, store, { inviteCode: 'play', pay: process.env.NOPAY ? null : payConfig({ ECPAY_STAGE: 'true' }, false).pay, staticDir: join(import.meta.dirname, '../../dist') }), push = g.onEvent;
 g.onEvent = (e) => { push(e); if (!['meme', 'industry', 'company', 'rumor', 'gossip', 'surge', 'floor'].includes(e.kind)) note(e.text); };
 let round = 0, waiting = new Map<string, (r: object) => void>(), timer: NodeJS.Timeout | null = null;
 const gone = new Set<string>(), day = () => (g.meta.now - start) / DAY, over = () => day() >= days, ready = () => names.every((n) => waiting.has(n) || gone.has(n));
