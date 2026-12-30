@@ -485,3 +485,50 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 .sheetfoot { flex: none; padding: 13px 22px 15px; border-top: 1px solid rgb(255 255 255 / .13); background: rgb(5 9 20 / .3); } .sheetfoot:not(:has(.acts > *)) { display: none; } .inside:empty + .sheetfoot { border-top: 0; }
 @media (max-width: 640px) { .sheethead { padding: 11px 12px 11px 16px; } .sheethead h2 { font-size: 19px; } .inside { padding: 15px 16px; } .sheetfoot { padding: 11px 16px 13px; } }
 @media (max-height: 480px) { .sheethead { padding-block: 7px; } .inside { padding-block: 11px; } .sheetfoot { padding-block: 8px; } }
+
+/* 股市、委託與商店共用夜色及記事本主題色票。 */
+.c-finder { display: grid; gap: 9px; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--well); }
+.c-finder__search, .c-finder__count, .c-ticket__context, .c-shelf__row, .c-shelf__confirm {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.c-finder__search { background: var(--soft); border-radius: 12px; padding-inline: 12px; color: var(--mute); }
+.c-finder__search:focus-within { outline: 2px solid var(--warm); }
+.c-finder__search input[type=search] {
+  flex: 1; min-width: 0; width: 0; min-height: 44px; background: transparent; color: var(--text);
+  text-align: left; border: none; padding: 0; box-shadow: none; font: 500 16px/1.35 var(--sans);
+}
+.c-finder__search input::placeholder { color: var(--mute); }
+.c-finder__search button { color: var(--warm); min-height: 44px; }
+.c-finder__scopes { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+.c-finder__scopes button {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px;
+  min-height: 44px; padding: 4px 1px; color: var(--mute); font-size: 14px; border-radius: 11px;
+}
+.c-finder__scopes span { font-variant-numeric: tabular-nums; font-size: 13px; }
+.c-finder__scopes button[aria-pressed=true] {
+  color: var(--warm); background: var(--soft); box-shadow: inset 0 0 0 1px var(--warm); font-weight: 800;
+}
+.c-finder__empty { display: grid; justify-items: center; gap: 8px; padding: 20px 8px; }
+.c-finder__count, .c-ticket__context { flex-wrap: wrap; font-size: 14px; color: var(--mute); }
+.c-ticket__context strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.c-ticket__notice { padding: 10px; background: var(--soft); border-radius: 10px; color: var(--warm); }
+.holds .c-open-order > span { min-width: 0; overflow-wrap: anywhere; }
+.holds .c-open-order .link { min-height: 44px; flex: none; }
+.shop .balance { flex-wrap: wrap; }
+.shop li.c-shelf:not(.facts3 li) { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+.c-shelf__row > span { min-width: 0; overflow-wrap: anywhere; }
+.c-shelf__price { flex: none; text-align: center; }
+.shop .c-shelf__price small { margin-top: 4px; color: var(--mute); }
+.c-shelf__confirm { flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--soft); }
+.c-shelf__confirm span { margin-right: auto; color: var(--warm); font-weight: 700; }
+.shop .c-shelf button, .c-finder__empty button { min-height: 44px; }
+:is(.c-finder, .c-shelf, .c-open-order) button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+@media (max-width: 380px) {
+  .c-finder__scopes button { font-size: 13px; }
+  .shop li.c-shelf .cta { min-width: 84px; padding-inline: 8px; }
+  .c-shelf__confirm span { flex-basis: 100%; }
+  .stocks .spark { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stocks li, .holds > li { animation: none; }
+}

@@ -45,7 +45,7 @@ export function Assets() {
         <MixBar tall />
         {head('cash', '現金', PARTS[0][2], cash, '隨時可以用')}
         {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
-        {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length + me.shorts.length ? <>未實現 <Diff v={paper} base={cost} /></> : '還沒有持股')}
+        {head('stocks', '股票', PARTS[1][2], stocks, me.holdings.length + me.shorts.length ? <>未實現 <Diff v={paper} base={cost} /></> : me.orders.length ? '掛單中 ' + me.orders.length + ' 筆' : '還沒有持股')}
         {open === 'stocks' && <Holdings />}
         {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${groupTitle(me.group.name)}，` : ''}${me.studios.length} 間` : '還沒開公司')}
         {open === 'company' && <Firms />}
@@ -78,10 +78,12 @@ function Firms() {
 
 function Holdings() {
   const me = useStore((s) => s.me)!, companies = useStore((s) => s.companies), prices = useStore((s) => s.prices), sparks = useSparks();
-  if (!me.holdings.length && !me.shorts.length) return <p className="hint pad">還沒買股票。<button className="link" onClick={() => set({ tab: 'market', sheet: null })}>去股市看看</button></p>;
+  if (!me.holdings.length && !me.shorts.length && !me.orders.length) return <p className="hint pad">還沒買股票。<button className="link" onClick={() => set({ tab: 'market', sheet: null })}>去股市看看</button></p>;
   const rows = positions(me, prices).map((h) => ({ ...h, c: companies.find((x) => x.id === h.companyId) })).filter((h) => h.c);
   return (
     <ul className="holds">
+      {me.orders.map((o) => <li key={`o${o.id}`} className="order c-open-order"><span>{companies.find((c) => c.id === o.companyId)?.name ?? '公司 #' + o.companyId}<small><span className="quote">{o.limit.toFixed(2)}</span> {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
+
       {rows.map((h) => { const v = h.value, c = h.c!; return (
         <li key={h.companyId}><button onClick={() => set({ sheet: h.companyId })}>
           <Emblem c={c} />
@@ -90,7 +92,6 @@ function Holdings() {
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
           <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>
         </button></li>); })}
-      {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small><span className="quote">{o.limit.toFixed(2)}</span> {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
     </ul>
   );
 }
