@@ -89,7 +89,7 @@ export const shortStop = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>) =>
 export const LEVER = {
   times: [2, 5, 10, 20, 50, 100], // 使用者 2026-12-30：最高 100 倍
   fee: 0.001, // 開倉、平倉各收一次，占股票金額多少
-  daily: 0.06, // 借錢的費用，每天占股票金額多少，每小時收。股票放著平均會慢慢漲，太低的話高倍數抱著就穩賺
+  daily: 0.06, // 借錢的費用，每天占股票金額多少，照持有的時間算。股票放著平均會慢慢漲，太低的話高倍數抱著就穩賺
   keep: 0.2, // 押金賠到剩幾成就自動平倉
   warn: 0.5, // 賠到剩幾成先通知一次
   top: 5, // 最多賺押金的幾倍，到了自動平倉
@@ -99,10 +99,12 @@ export const LEVER = {
   fast: [[1, 0.015], [3, 0.025], [10, 0.04]], // 幾分鐘內漲跌超過多少，就先不能開
   tide: 0.009, // 大盤五分鐘內漲跌超過多少，也先不能開
   adMs: 0.5 * HOUR, // 被買新聞後多久不能開；股價會反應 20 分鐘
-  omenMs: 2 * HOUR, // 出現黑天鵝凶兆後多久不能開
+  omenMs: 2.5 * HOUR, // 出現黑天鵝凶兆後多久不能開；凶兆到發生最久約兩個多小時
+  loud: 0.06, // 快報寫的獲利、產業營收影響有這麼大，就先不能順著消息開
+  loudMs: 6 * HOUR, // 多久後才能順著開；股價要好幾個小時才反應完
 } as const;
-/** 一張槓桿單。dir：1 做多、-1 做空；entry：開倉時的股價；paid：付過的手續費與借錢費用。 */
-export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; warned: boolean }
+/** 一張槓桿單。dir：1 做多、-1 做空；entry：開倉時的股價；paid：付過的手續費與借錢費用；fed：費用算到什麼時候。 */
+export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; fed: number; warned: boolean }
 type LeverSum = Pick<Lever, 'dir' | 'qty' | 'margin' | 'entry' | 'paid'>;
 /** 照某個股價平倉，扣掉平倉手續費後拿回多少，最少是 0。 */
 export const leverWorth = (l: LeverSum, price: number) => Math.max(0, l.margin - l.paid + l.dir * l.qty * (price - l.entry) - l.qty * price * LEVER.fee);

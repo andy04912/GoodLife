@@ -4,7 +4,7 @@ import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
   dayIndex, decay, execPrice, maxBuy, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
-  SHORT, leverWorth, shortWorth, type DeptId, type IndustryId, type Lever, type Short, type Staffing, type Wage, payoutOf,
+  LEVER, SHORT, leverWorth, shortWorth, type DeptId, type IndustryId, type Lever, type Short, type Staffing, type Wage, payoutOf,
 } from '../shared/economy.ts';
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
@@ -234,6 +234,8 @@ export interface Meta {
   megaPast: number[]; // 最近點名過的公司
   lines: string[]; // 最近用過的新聞句子
   told: number[]; // 最近講過的趣聞，避免太快重複
+  tips: { id?: number; industry?: IndustryId; dir: 0 | 1 | -1; by?: number; from: number; until: number }[]; // 槓桿要避開的消息：dir 是消息的方向，0 是兩邊都不能開；from 是公開的時間，by 是提前知道的人
+  pulse: Record<number, [t: number, v: number][]>; // 最近十分鐘每分鐘的股價，只用來看是不是動得太快；0 是大盤
   omenAt: number; // 上一次出現黑天鵝凶兆的時間，真假都算；凶兆是公開的
   serial: number; // 挖角、新聞與大戰的流水號
   earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
@@ -333,7 +335,7 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], omenAt: 0,
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], omenAt: 0, tips: [], pulse: {},
     serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
@@ -940,7 +942,7 @@ export class Game {
   private risers(c: Company, n: number) {
     const { meta, rng } = this, pool = this.active().filter((x) => x.status === 'listed' && x.id !== c.id && !meta.crises.some((k) => k.id === x.id)), picks: { c: Company; pct: number }[] = [];
     while (picks.length < n && pool.length) picks.push({ c: pool.splice(Math.floor(rng.uniform() * pool.length), 1)[0]!, pct: 0.08 + 0.08 * rng.uniform() });
-    for (const p of picks) meta.drifts.push({ target: 'price', id: p.c.id, perMs: Math.log(1 + p.pct) / (15 * MINUTE), from: meta.now + MINUTE, until: meta.now + 16 * MINUTE });
+    for (const p of picks) meta.drifts.push({ target: 'price', id: p.c.id, perMs: Math.log(1 + p.pct) / (15 * MINUTE), from: meta.now + MINUTE, until: meta.now + 16 * MINUTE }), meta.tips.push({ id: p.c.id, dir: 0, by: c.ownerId!, from: meta.now + 5 * MINUTE, until: meta.now + 16 * MINUTE });
     return picks;
   }
 
@@ -1432,12 +1434,13 @@ export class Game {
     for (const res of ['m', 'h'] as const) this.tickCandle(res, 0, round2(meta.index.v), now);
 
     if (Math.floor(prev / MINUTE) !== Math.floor(now / MINUTE)) {
-      for (const c of this.companies.values()) if (c.kind === 'npc') c.status === 'listed' ? this.beat(c.id, Math.exp(c.lp)) : this.pulse.delete(c.id);
+      for (const c of this.companies.values()) if (c.kind === 'npc') c.status === 'listed' ? this.beat(c.id, Math.exp(c.lp)) : delete meta.pulse[c.id];
       this.beat(0, meta.index.v);
       for (const u of this.users.values()) this.checkGoals(u);
     }
     if (Math.floor(prev / SAMPLE) !== Math.floor(now / SAMPLE)) for (const u of this.users.values()) this.dirty.worths.push({ userId: u.id, t: Math.floor(now / SAMPLE) * SAMPLE, ...this.worthParts(u.id) });
-    if (Math.floor(prev / HOUR) !== Math.floor(now / HOUR)) { this.npcDividends(); shortFees(this); leverFees(this); }
+    if (Math.floor(prev / HOUR) !== Math.floor(now / HOUR)) { this.npcDividends(); shortFees(this); }
+    if (Math.floor(prev / MINUTE) !== Math.floor(now / MINUTE)) leverFees(this);
     if (dayIndex(prev) !== dayIndex(now)) this.newDay();
     if (weekIndex(prev) !== weekIndex(now)) this.settleWeek(weekIndex(prev));
     if (this.orders.size) this.matchOrders();
@@ -1468,15 +1471,15 @@ export class Game {
     }
     for (const h of meta.hot) { const c = h.until <= now && this.companies.get(h.id); if (c) c.lendAt = Math.max(c.lendAt, h.until + SHORT.surgeMs); }
     meta.hot = meta.hot.filter((h) => h.until > now);
+    meta.tips = meta.tips.filter((x) => x.until > now);
     if (meta.swan && meta.swan.until <= now) meta.swan = null;
   }
 
-  private pulse = new Map<number, [t: number, v: number][]>(); // 最近十分鐘每分鐘的股價，只用來看是不是動得太快；0 是大盤。不存檔，重開機後重新記
-  private beat(id: number, v: number) { this.pulse.set(id, [...(this.pulse.get(id) ?? []), [this.meta.now, v] as [number, number]].slice(-11)); }
+  private beat(id: number, v: number) { this.meta.pulse[id] = [...(this.meta.pulse[id] ?? []), [this.meta.now, Math.round(v * 1e4) / 1e4] as [number, number]].slice(-11); }
   /** 現在的股價和最近這幾分鐘裡每一刻相比，最多差了多少（對數，不分漲跌）。 */
   swing(id: number, minutes: number) {
     const now = id ? this.company(id).lp : Math.log(this.meta.index.v);
-    return (this.pulse.get(id) ?? []).reduce((n, [t, v]) => (this.meta.now - t < (minutes + 1) * MINUTE ? Math.max(n, Math.abs(now - Math.log(v))) : n), 0);
+    return (this.meta.pulse[id] ?? []).reduce((n, [t, v]) => (this.meta.now - t < (minutes + 1) * MINUTE ? Math.max(n, Math.abs(now - Math.log(v))) : n), 0);
   }
 
   private tickCandle(res: 'm' | 'h', id: number, price: number, now: number) {
@@ -1601,6 +1604,11 @@ export class Game {
     return { company: c, size, real, peak, top };
   }
 
+  /** 快報寫了影響多大：影響大的，槓桿先不能順著開。 */
+  private tip(who: { id?: number; industry?: IndustryId }, move: number) {
+    const { now } = this.meta;
+    if (Math.abs(grow(move)) >= LEVER.loud) this.meta.tips.push({ ...who, dir: move > 0 ? 1 : -1, from: now, until: now + LEVER.loudMs });
+  }
   private spawnNews() {
     const { rng, meta, pick } = this;
     const tone = rng.uniform() < 0.52 ? 'up' : 'down', sign = tone === 'up' ? 1 : -1;
@@ -1608,6 +1616,7 @@ export class Game {
     const sway = (i: IndustryId, k: number) => {
       const move = k * INDUSTRIES[i].amp * (SWAY[0] + SWAY[1] * rng.uniform());
       meta.drifts.push({ target: 'industry', id: i, perMs: move / span, until });
+      this.tip({ industry: i }, move);
       return onIndustry(INDUSTRIES[i].name, grow(move));
     };
 
@@ -1641,6 +1650,7 @@ export class Game {
       move = sign * (0.04 + 0.08 * rng.uniform()) * Math.min(1.5, (INDUSTRIES[c.industry].vol / 0.055) ** 1.5); // 穩定的公司受消息影響小
       meta.drifts.push({ target: 'company', id: c.id, perMs: move / span, until });
     }
+    if (!rumor) this.tip({ id: c.id }, move); // 傳聞不能擋，擋了等於說出真假
     this.event(rumor ? 'rumor' : 'company', tone, this.fresh((rumor ? RUMORS : COMPANY_NEWS)[tone]).replace('{c}', c.name), c, rumor ? {} : { impact: [onProfit(grow(move))] }); // 傳聞不寫影響，寫了等於說出真假
   }
 }

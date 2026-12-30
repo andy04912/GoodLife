@@ -31,8 +31,8 @@ export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price
 
 /** 開槓桿單：方向、倍數、押金，一次看完再按。 */
 export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number; done: () => void }) {
-  const cash = useStore((s) => Math.floor(s.me!.cash)), { most } = c.lever;
-  const [dir, setDir] = useState<Lever['dir']>(1), [want, setWant] = useState(10), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), go = useRef<HTMLButtonElement>(null);
+  const cash = useStore((s) => Math.floor(s.me!.cash)), { most, shut } = c.lever;
+  const [side, setDir] = useState<Lever['dir']>(1), dir = side === shut ? (-side as Lever['dir']) : side, [want, setWant] = useState(10), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), go = useRef<HTMLButtonElement>(null);
   const times = Math.min(want, most), margin = Number(raw) || 0, max = Math.max(0, Math.min(cash, Math.floor((c.lever.room * price) / times))), min = Math.ceil(price / times), qty = leverQty(margin, times, price), stock = qty * price, ready = margin >= min && margin <= max && qty > 0;
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, dir, times]);
   if (!c.lever.ok) return <div className="card trade"><p className="tip">{c.lever.why}</p></div>;
@@ -47,7 +47,8 @@ export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number
   };
   return (
     <form className="card trade" onSubmit={submit}>
-      <div className="seg side" role="group" aria-label="看漲還是看跌">{([1, -1] as const).map((d) => <button key={d} type="button" className={d > 0 ? 'buy' : 'sell'} aria-pressed={dir === d} onClick={() => setDir(d)}>{nameOf(d)}</button>)}</div>
+      <div className="seg side" role="group" aria-label="看漲還是看跌">{([1, -1] as const).map((d) => <button key={d} type="button" className={d > 0 ? 'buy' : 'sell'} disabled={d === shut} aria-pressed={dir === d} onClick={() => setDir(d)}>{nameOf(d)}</button>)}</div>
+      {shut !== 0 && <p className="hint">剛有{shut > 0 ? '好' : '壞'}消息，現在只能{nameOf(-shut as Lever['dir'])}。</p>}
       <div className="times" role="group" aria-label="倍數">{LEVER.times.map((n) => <button key={n} type="button" className="chip" disabled={n > most} aria-pressed={times === n} onClick={() => setWant(n)}>{n} 倍</button>)}</div>
       {most < 100 && <p className="hint">大事件倒數中，這檔最高 {most} 倍。</p>}
       <NumField className="margin" label="押金" min={min} max={max} value={raw} onChange={setRaw} quick={quickOf(max)} />

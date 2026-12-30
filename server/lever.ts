@@ -7,6 +7,7 @@ import { gainView } from './gains.ts';
 import { GameError, int, MOST, need, needSeen, type Company, type Game, type LeverEnd, type User } from './game.ts';
 import { banned } from './politics.ts';
 
+const FAST = '股價剛剛動得太快，等幾分鐘再開', WILD = '整個股市剛剛動得太快，等幾分鐘再開';
 const num = (n: number) => Math.round(n).toLocaleString('zh-TW'), side = (l: Pick<Lever, 'dir'>) => (l.dir > 0 ? '做多' : '做空');
 /** 所有人在這家公司的槓桿單。 */
 export const leversOn = (g: Game, companyId: number) => [...g.users.values()].flatMap((u) => { const l = u.levers[companyId]; return l ? [{ u, l }] : []; });
@@ -20,7 +21,7 @@ export const leverMost = (g: Game, c: Company) => (g.meta.mega?.companyId === c.
 
 /** 能不能開。看得出接下來往哪邊走的時候都不能開，不然高倍數就是穩賺。
  *  理由只能用已經公開的消息和看得到的股價；還沒發快報的飆漲不能直接擋，擋了等於洩漏。 */
-export function needLever(g: Game, u: User, c: Company) {
+export function needLever(g: Game, u: User, c: Company, dir?: Lever['dir']) {
   const { meta } = g, { now } = meta;
   need(c.kind === 'npc', '只有電腦公司的股票能開槓桿');
   need(c.status === 'listed', '上市的公司才能開槓桿');
@@ -30,30 +31,39 @@ export function needLever(g: Game, u: User, c: Company) {
   need(!meta.crises.some((x) => x.id === c.id), '財務危機中，不能開槓桿');
   need(!meta.hot.some((h) => h.id === c.id && h.from <= now), '正在飆漲，不能開槓桿');
   need(c.lendAt <= now, `股價剛大漲過，${Math.ceil((c.lendAt - now) / HOUR)} 小時後才能開槓桿`);
-  need(!meta.ads.some((a) => a.target === c.id && now - a.t < LEVER.adMs), '剛上了新聞，股價還在反應，半小時內不能開槓桿');
-  need(now - meta.omenAt >= LEVER.omenMs, '市場上有不好的傳聞，先不能開槓桿，兩小時內會恢復');
-  need(g.swing(0, 5) <= LEVER.tide, '整個股市剛剛動得太快，等幾分鐘再開');
-  need(LEVER.fast.every(([m, x]) => g.swing(c.id, m) <= x), '股價剛剛動得太快，等幾分鐘再開');
+  need(!meta.ads.some((a) => a.target === c.id && now - a.t < LEVER.adMs), FAST); // 不說是新聞：說了等於告訴大家那則是買來的
+  need(now - meta.omenAt >= LEVER.omenMs, '市場上有不好的傳聞，過幾個小時才能開槓桿');
+  need(!meta.drifts.some((d) => d.target === 'tide' && d.from! <= now && now < d.until && d.until - d.from! <= 5 * 60_000), WILD); // 黑天鵝、反彈、牛市結束：開始動的第一秒就擋，不然跟著追幾乎必中
+  need(g.swing(0, 5) <= LEVER.tide, WILD);
+  need(LEVER.fast.every(([m, x]) => g.swing(c.id, m) <= x), FAST);
+  const tips = meta.tips.filter((x) => (x.id === c.id || x.industry === c.industry) && now < x.until);
+  need(!tips.some((x) => x.by === u.id), '這檔的消息是你先知道的，漲完才能開槓桿');
+  need(!tips.some((x) => !x.dir && x.from <= now), '剛有快報，股價還在漲，晚點才能開槓桿');
+  const ways = new Set(tips.filter((x) => x.dir && x.from <= now).map((x) => x.dir));
+  need(dir ? !ways.has(dir) : ways.size < 2, ways.size > 1 ? '好消息、壞消息都剛出來，晚點才能開槓桿' : `剛有${ways.has(1) ? '好消息，現在只能做空' : '壞消息，現在只能做多'}`);
 }
-export function leverView(g: Game, u: User, c: Company): Can & { room: number; most: number } {
-  const base = { room: 0, most: leverMost(g, c) };
+/** 剛有大消息，哪個方向先不能開；0 是都可以。 */
+export const leverShut = (g: Game, c: Company) => g.meta.tips.find((x) => x.dir && (x.id === c.id || x.industry === c.industry) && x.from <= g.meta.now && g.meta.now < x.until)?.dir ?? 0;
+export function leverView(g: Game, u: User, c: Company): Can & { room: number; most: number; shut: 0 | 1 | -1 } {
+  const base = { room: 0, most: leverMost(g, c), shut: leverShut(g, c) };
   try { needLever(g, u, c); return { ...base, ok: true, room: leverRoom(g, c) }; } catch (e) { if (e instanceof GameError) return { ...base, ok: false, why: e.message }; throw e; }
 }
 
 /** 開倉。raw 是玩家送來的：dir 做多或做空、times 倍數、margin 押金、seen 他看到的股價。 */
 export function openLever(g: Game, userId: number, companyId: number, raw: { dir?: unknown; times?: unknown; margin?: unknown; seen?: unknown }) {
   const u = g.user(userId), c = g.company(companyId), { dir, times } = raw;
-  needLever(g, u, c);
   need(dir === 1 || dir === -1, '請選擇做多或做空');
+  needLever(g, u, c, dir);
   need(typeof times === 'number' && (LEVER.times as readonly number[]).includes(times), '請選擇倍數');
   need(times <= leverMost(g, c), `大事件倒數中，這檔最高 ${LEVER.mega} 倍`);
   const margin = int(raw.margin, '押金要是 1 以上的整數', MOST), entry = g.price(c), qty = leverQty(margin, times, entry), room = leverRoom(g, c);
+  const own = g.worthParts(userId); // 不算自己公司的估值：開一間公司就有估值，會把補助金洗成自己的錢
   needSeen(entry, raw.seen, dir > 0 ? 'up' : 'down', Math.min(0.02, 0.1 / times));
   need(u.cash >= margin, '現金不夠付押金');
-  need(!u.aid || g.ownWorth(u) - Object.values(u.levers).reduce((n, l) => n + l.margin, 0) >= margin, '補助金不能拿來開槓桿，要用自己賺到的錢');
+  need(!u.aid || own.cash + own.stocks - u.aid - Object.values(u.levers).reduce((n, l) => n + l.margin, 0) >= margin, '補助金不能拿來開槓桿，要用自己賺到的錢');
   need(qty >= 1, `押金太少，至少要 ${Math.ceil(entry / times).toLocaleString('zh-TW')}`);
   need(qty <= room, room ? `這檔 ${times} 倍，押金最多 ${Math.floor((room * entry) / times).toLocaleString('zh-TW')}` : '這檔股票的槓桿額度用完了');
-  const l: Lever = { dir, times, qty, margin, entry, paid: round2(qty * entry * LEVER.fee), at: g.meta.now, warned: false };
+  const l: Lever = { dir, times, qty, margin, entry, paid: round2(qty * entry * LEVER.fee), at: g.meta.now, fed: g.meta.now, warned: false };
   u.levers[c.id] = l;
   g.credit(userId, -margin, 'lever', c, qty, entry);
   g.count(userId, 'trade');
@@ -62,7 +72,9 @@ export function openLever(g: Game, userId: number, companyId: number, raw: { dir
 
 /** 平倉，把剩下的錢還給玩家。賠超過押金的部分由系統吸收，所以拿回的錢最少是 0。 */
 function close(g: Game, u: User, c: Company, price: number, end: LeverEnd): GainView {
-  const l = u.levers[c.id]!, back = round2(Math.min(leverWorth(l, price), l.margin * (1 + LEVER.top)));
+  const l = u.levers[c.id]!;
+  feed(g, l, price);
+  const back = round2(Math.min(leverWorth(l, price), l.margin * (1 + LEVER.top)));
   delete u.levers[c.id];
   u.realized = round2(u.realized + back - l.margin);
   g.credit(u.id, back, 'unlever', c, l.qty, price, { cost: l.margin, bought: [l.at, l.at], lever: { dir: l.dir, times: l.times, entry: l.entry, paid: round2(l.paid + l.qty * price * LEVER.fee), end } });
@@ -87,11 +99,13 @@ export function cutForMega(g: Game, c: Company) {
 }
 /** 有人買這家公司的新聞：股價還沒動之前全部照現價平倉。不然先用小號開好槓桿，再花小錢買新聞，就是穩賺。 */
 export function cutForAd(g: Game, c: Company) {
-  for (const { u } of leversOn(g, c.id)) told(g, u, c, close(g, u, c, g.price(c), 'ad').gain!, '突然上了新聞');
+  for (const { u } of leversOn(g, c.id)) told(g, u, c, close(g, u, c, g.price(c), 'ad').gain!, '股價突然要大動');
 }
-/** 每小時收一次借錢的費用。 */
+/** 借錢的費用：照持有的時間算，算到現在。 */
+function feed(g: Game, l: Lever, price: number) { l.paid = round2(l.paid + (l.qty * price * LEVER.daily * (g.meta.now - l.fed)) / DAY); l.fed = g.meta.now; }
+/** 每分鐘算一次借錢的費用，平倉時再補算不到一分鐘的。 */
 export function leverFees(g: Game) {
-  for (const u of g.users.values()) for (const [id, l] of Object.entries(u.levers)) { l.paid = round2(l.paid + (l.qty * g.price(g.company(Number(id))) * LEVER.daily) / 24); g.dirty.users.add(u.id); }
+  for (const u of g.users.values()) for (const [id, l] of Object.entries(u.levers)) { feed(g, l, g.price(g.company(Number(id)))); g.dirty.users.add(u.id); }
 }
 /** 每一步都看：賠到剩兩成、賺到上限就自動平倉，離線也一樣；賠到剩一半先通知一次。 */
 export function leverStep(g: Game) {

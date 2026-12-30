@@ -9,7 +9,7 @@ import { ago, get, int, load, useStore } from './store.ts';
 
 const KIND: Record<GainView['kind'], string> = { sell: '賣出', buyout: '被收購', bust: '倒閉歸零', dividend: '分紅', cover: '做空', unlever: '槓桿' }, PAGE = 6;
 const END: Record<NonNullable<GainView['short']>['end'], string> = { self: '做空回補', auto: '做空自動回補', bust: '做空，公司倒閉', delist: '做空，公司下市', retire: '做空，公司下市', boss: '做空，你當上老闆' };
-const LEVER_END: Record<NonNullable<GainView['lever']>['end'], string> = { self: '平倉', auto: '自動平倉', top: '賺到上限', mega: '大事件前平倉', ad: '上新聞前平倉', bust: '公司倒閉', retire: '公司下市' };
+const LEVER_END: Record<NonNullable<GainView['lever']>['end'], string> = { self: '平倉', auto: '自動平倉', top: '賺到上限', mega: '大事件前平倉', ad: '股價大動前平倉', bust: '公司倒閉', retire: '公司下市' };
 const label = (x: GainView) => (x.lever ? `${x.lever.dir > 0 ? '做多' : '做空'} ${x.lever.times} 倍，${LEVER_END[x.lever.end]}` : x.short ? END[x.short.end] : KIND[x.kind]);
 /** 不到 10 元的寫到小數，不然每小時的小額分紅會變成 0。 */
 const cash = (n: number) => (Math.abs(n) < 10 ? Math.abs(n).toFixed(2) : int(Math.round(Math.abs(n))));

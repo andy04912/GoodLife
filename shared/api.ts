@@ -41,7 +41,7 @@ export interface CompanyDetail extends CompanyView {
   holders: { name: string; pct: number; owner: boolean }[];
   available: number;
   short: Can & { room: number }; // 能不能做空、還能做空幾股
-  lever: Can & { room: number; most: number }; // 能不能開槓桿、還能開到幾股、現在最高幾倍
+  lever: Can & { room: number; most: number; shut: 0 | 1 | -1 }; // 能不能開槓桿、還能開到幾股、現在最高幾倍、剛有大消息先不能開的方向
   prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
   banned: boolean; // 你剛買過它的新聞，暫時不能交易
   sale: { price: number; rate: number; talents: number; lost: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數、你到上限所以不會過來的人才數
