@@ -1,4 +1,5 @@
 // 買新聞、政府與結盟。
+import { needClear } from './owe.ts';
 import type { AdQuote, Effect } from '../shared/api.ts';
 import { ADS, AD_IDS, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
@@ -113,6 +114,7 @@ function struck(g: Game, c: Company) {
 export function investigate(g: Game, userId: number) {
   const c = g.ownStudio(userId), u = g.user(userId), list = g.meta.ads.filter((a) => a.target === c.id && !a.up && !a.known && a.buyer !== userId && g.meta.now - a.t < DAY);
   need(list.length, '這一天沒有查不到來源的壞消息');
+  needClear(u);
   need(u.cash >= MEDIA.detective, '個人現金不夠');
   g.credit(userId, -MEDIA.detective, 'fee', c);
   if (g.rng.uniform() >= MEDIA.reveal) return { found: null, left: list.length };

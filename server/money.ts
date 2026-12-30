@@ -1,4 +1,5 @@
 // 銀行、買賣公司、經營權大戰與集團。
+import { needClear } from './owe.ts';
 import { BANK, BUYBACK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
@@ -126,6 +127,7 @@ export function setGroup(g: Game, userId: number, rawName: unknown, logo: unknow
   need(![...g.users.values()].some((x) => x !== u && x.group?.name === name), '已經有同名的集團');
   if (!u.group) {
     need(g.studiosOf(userId).length >= 2, '要有兩間以上的公司才能成立集團');
+    needClear(u);
     need(u.cash >= GROUP.cost, '個人現金不夠');
     g.credit(userId, -GROUP.cost, 'fee', null);
   }
@@ -282,6 +284,7 @@ export function buyBack(g: Game, userId: number, pct: unknown, qty?: unknown, se
   // 畫面上選的是整數百分比，散戶手上差幾股湊不滿也能成交
   need(n > 0 && want - most <= c.shares * 0.0002, `現在最多只能再買回 ${((most / c.shares) * 100).toFixed(1)}%`);
   const cost = round2(n * price);
+  needClear(u);
   need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
   c.founderShares += n;
   c.tally.put += cost;
@@ -368,7 +371,7 @@ function backUp(g: Game, u: User, c: Company) {
   const gift = g.comeback(u, c);
   if (!gift) return;
   u.rescuedAt = g.meta.now;
-  u.aid = Math.min(round2(u.aid + gift), g.networth(u.id));
+  u.aid = Math.max(0, Math.min(round2(u.aid + gift), g.networth(u.id)));
   g.notice(u.id, `你的總資產不到 ${CFG.comeback.toLocaleString('zh-TW')}，補給你 ${Math.round(gift).toLocaleString('zh-TW')} 東山再起金。現在可以免費開一間新公司`, 'up', { tab: 'company' });
 }
 function settle(g: Game, b: Battle) {

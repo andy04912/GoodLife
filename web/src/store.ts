@@ -265,7 +265,7 @@ export function liveStake(s: State, st: StudioView) {
 export function liveParts(s: State) {
   const { me, prices } = s;
   if (!me) return { cash: 0, stocks: 0, company: 0, total: 0 };
-  let cash = me.cash, stocks = 0, company = 0;
+  let cash = me.cash - me.owed, stocks = 0, company = 0;
   for (const o of me.orders) if (o.side === 'buy') cash += o.qty * o.limit * (1 + CFG.fee);
   for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
   for (const x of me.shorts) stocks += shortWorth(x, prices[x.companyId] ?? 0);

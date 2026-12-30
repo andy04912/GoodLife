@@ -38,7 +38,7 @@ function world(out: Out, seed: number, days: number) {
     bets = bets.filter((b) => {
       const cut = mega && !g.meta.mega && mega.companyId === b.cid && b.times > LEVER.mega, p = cut ? before! : price.get(b.cid) ?? 0; // 大事件揭曉前先平倉
       b.l.paid += (b.l.qty * p * LEVER.daily * STEP) / DAY;
-      const v = Math.min(1 + LEVER.top, leverWorth(b.l, p)), over = cut || v <= LEVER.keep || v >= 1 + LEVER.top || !price.has(b.cid);
+      const v = leverWorth(b.l, p), over = cut || v <= 1 - LEVER.lose || !price.has(b.cid);
       while (b.held < HOLD.length && (over || now - b.open >= HOLD[b.held]!)) add(`${b.key}|${HOLD[b.held++]! / MINUTE}`, v - 1);
       return b.held < HOLD.length;
     });

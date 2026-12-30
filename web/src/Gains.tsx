@@ -9,7 +9,7 @@ import { ago, get, int, load, useStore } from './store.ts';
 
 const KIND: Record<GainView['kind'], string> = { sell: '賣出', buyout: '被收購', bust: '倒閉歸零', dividend: '分紅', cover: '做空', unlever: '槓桿' }, PAGE = 6;
 const END: Record<NonNullable<GainView['short']>['end'], string> = { self: '做空回補', auto: '做空自動回補', bust: '做空，公司倒閉', delist: '做空，公司下市', retire: '做空，公司下市', boss: '做空，你當上老闆' };
-const LEVER_END: Record<NonNullable<GainView['lever']>['end'], string> = { self: '平倉', auto: '自動平倉', top: '賺到上限', mega: '大事件前平倉', ad: '股價大動前平倉', bust: '公司倒閉', retire: '公司下市' };
+const LEVER_END: Record<NonNullable<GainView['lever']>['end'], string> = { self: '平倉', auto: '強制平倉', broke: '身家不夠，強制平倉', mega: '大事件前平倉', ad: '股價大動前平倉', bust: '公司倒閉', retire: '公司下市' };
 const label = (x: GainView) => (x.lever ? `${x.lever.dir > 0 ? '做多' : '做空'} ${x.lever.times} 倍，${LEVER_END[x.lever.end]}` : x.short ? END[x.short.end] : KIND[x.kind]);
 /** 不到 10 元的寫到小數，不然每小時的小額分紅會變成 0。 */
 const cash = (n: number) => (Math.abs(n) < 10 ? Math.abs(n).toFixed(2) : int(Math.round(Math.abs(n))));
@@ -71,7 +71,7 @@ function ShortFacts({ x, s }: { x: GainView; s: NonNullable<GainView['short']> }
 }
 /** 槓桿單的明細：拿回的錢＝押金，加上股價變動賺賠，扣掉費用。 */
 function LeverFacts({ x, l }: { x: GainView; l: NonNullable<GainView['lever']> }) {
-  const n = net(x), moved = Math.round(l.dir * x.qty * (x.price - l.entry)), paid = Math.round(l.paid), rest = Math.round(x.amount) - Math.round(x.cost!) - moved + paid; // 賠超過押金的由系統吸收；賺到上限就停
+  const n = net(x), moved = Math.round(l.dir * x.qty * (x.price - l.entry)), paid = Math.round(l.paid), rest = Math.round(x.amount) - Math.round(x.cost!) - moved + paid; // 賠到上限以外的不用付
   return <div className="gainfacts">
     <Facts2 rows={[
       ['開倉價', l.entry.toFixed(2)],
@@ -85,8 +85,9 @@ function LeverFacts({ x, l }: { x: GainView; l: NonNullable<GainView['lever']> }
       ['押金', int(Math.round(x.cost!))],
       ['股價變動', `${sign(moved) || '+'}${int(Math.abs(moved))}`],
       ['手續費和利息', `−${int(paid)}`],
-      [rest > 0 ? '賠超過押金，不用付' : '超過上限，不能拿', Math.abs(rest) > 2 && int(Math.abs(rest))],
-      ['拿回', cash(x.amount)],
+      ['超過上限，不用付', rest > 2 && int(rest)],
+      [x.amount < 0 ? '再扣' : '拿回', cash(x.amount)],
+      ['其中現金不夠，變成欠款', l.owed > 0 && int(Math.ceil(l.owed))],
     ]} />
   </div>;
 }
