@@ -12,7 +12,7 @@ import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, big, change, dividendOf, int, load, set, shortDaily, tone, useStore, yieldText } from './store.ts';
+import { act, big, change, dividendOf, int, load, myDividend, set, shortDaily, tone, useStore, yieldText } from './store.ts';
 import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
@@ -37,7 +37,7 @@ export function Quote({ id }: { id: number }) {
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : short ? short.open / short.qty : null} />
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
-            <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
+            <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(myDividend(c, mine?.qty ?? 0))}</dd></div></dl>
             <small className="hint">照昨天公布的獲利估算，公司把獲利的 {Math.round(payoutOf(c) * 100)}% 分給股東。</small></section>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {short && <Shorted c={c} s={short} price={price} />}
@@ -113,7 +113,7 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
     ['股票金額', int(bill.stock)], ...fees,
     [buy ? '共付' : '實收', int(bill.total)],
     ['這筆', !buy && cost > 0 && <Gain v={bill.paid - cost * q} plain />],
-    ['每天分紅約', buy && c.report > 0 && int(dividendOf(c) * q)],
+    ['每天分紅約', buy && c.report > 0 && int(myDividend(c, q))],
   ];
   const seg = <div className="seg side" role="group" aria-label="買賣方向">{sides.map((x) => <button key={x} type="button" className={SIDES[x].look} aria-pressed={side === x} onClick={() => setPick(x)}>{x === 'short' && short ? '再做空' : SIDES[x].name}</button>)}</div>;
   if (side === 'short' && !c.short.ok) return <div className="card trade">{seg}<p className="tip">{c.short.why}</p></div>;

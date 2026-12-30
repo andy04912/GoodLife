@@ -9,8 +9,8 @@ import {
 import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress, type Stats } from '../shared/goals.ts';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { addBuy, gainView } from './gains.ts';
-import { personInfo, skillSum, talentById, type Bonus } from '../shared/talents.ts';
-import { AID, openingCash, ARENA, BANK, BOOST_CAP, BUYBACK, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
+import { personInfo, skillAll, skillSum, talentById, type Bonus } from '../shared/talents.ts';
+import { AID, openingCash, ARENA, BANK, BUYBACK, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
 import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
@@ -438,6 +438,11 @@ export class Game {
       if (c.founderShares / c.shares < 0.5) add('開放經營權', LISTED.open, true);
     }
     add('集團綜效', groupBonus(this, c), true);
+    if (c.ownerId !== null) {
+      const firms = this.studiosOf(c.ownerId), skill = (name: string, pct: number) => { if (pct) out.push({ name, pct, lasting: true, skill: true }); };
+      if (firms.length > 1) skill('分公司人才', skillAll(firms.filter((x) => x !== c), 'branch'));
+      if (this.users.get(c.ownerId)?.group) skill('集團人才', skillAll(firms, 'group'));
+    }
     add('結盟', pactBonus(this, c), false);
     if (this.meta.gov.ruling === 'grind') add('衝衝衝黨執政', GOV.revenue, false);
     add('黑馬加成', this.dog(c.ownerId!), false);
@@ -448,7 +453,7 @@ export class Game {
   /** 加總後的營收倍率：常駐類與限時類（有期限的）各有上限。 */
   boost = (c: Company) => boostOf(this.factors(c));
   /** 估值用的獲利：只算長期存在的加成，免得短短幾小時的加成被當成永久獲利。 */
-  steady = (c: Company) => studioRate(c, this.cycle(c.industry) * (1 + Math.min(BOOST_CAP.lasting, this.factors(c).reduce((n, f) => n + (f.lasting ? f.pct : 0), 0))));
+  steady = (c: Company) => studioRate(c, this.cycle(c.industry) * boostOf(this.factors(c).filter((f) => f.lasting)));
   rate = (c: Company) => studioRate(c, this.cycle(c.industry) * this.boost(c), this.morale(c));
   offlineCap = (c: Company) => CFG.offlineH * HOUR + (this.meta.gov.ruling === 'chill' ? GOV.offline : 0) + (this.vip(c.ownerId) ? SHOP.passHours * HOUR : 0);
 
@@ -1306,7 +1311,7 @@ export class Game {
     chargeShorts(this, c, perShare);
     for (const [uid, m] of this.holdings) {
       const h = m.get(c.id);
-      const amount = h ? round2(h.qty * perShare) : 0;
+      const amount = h ? round2(h.qty * perShare * (1 + skillAll(this.studiosOf(uid), 'divi'))) : 0; // 人才專長多領的由系統出
       if (h && amount > 0) this.credit(uid, amount, 'dividend', c, h.qty, 0);
     }
   }

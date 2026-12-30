@@ -584,7 +584,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       assert.ok(list.length <= SLOTS.length);
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
-    for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
+    for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 2, `${t.name} 的人數不對`);
     // 稀有人才可以一直請，一樣的最多 5 位；城市裡沒有玩家老闆的人（找工作、休息、電腦公司）平常六七十位，有公司倒閉時會多一批，兩天內散掉
     const loose = g.meta.pros.filter((p) => p.owner === null).length; assert.ok(loose < 250, `人才池越來越大 ${loose}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);

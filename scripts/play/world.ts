@@ -93,6 +93,12 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   // 主角的稀有人才留幾個空位，才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
   for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired'].includes(x.talent)).slice(CAREER.most.R - 7)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
+  // SKILLS=1：主角有兩間公司、成立集團，請了幾位股票、分公司、集團專長的人才，用來看新專長的畫面
+  if (process.env.SKILLS) {
+    g.found(a!.id, '阿德分店', 'farm'); const f2 = g.studiosOf(a!.id)[1]!; f2.floors = 4; g.recount(f2); a!.cash += 1e6; money.setGroup(g, a!.id, '阿德集團', { i: 'crown', c: 1, s: 2 });
+    for (const [talent, at] of [['lubuwei', fa!], ['zhenghe', fa!], ['treasurer', fa!], ['saiweng', f2], ['expander', f2], ['lunch', f2]] as const) { const p = g.meta.pros.find((x) => x.talent === talent && x.owner === null) ?? (g.meta.pros.push({ ...structuredClone(g.meta.pros.find((x) => x.talent === 'curie')!), id: ++g.meta.serial, talent }), g.meta.pros.at(-1)!); Object.assign(p, { xp: 110, owner: a!.id, at: at.id, pay: 30, loy: 78, term: g.meta.now + 5 * DAY, rest: 0, idle: 0, contest: null, eye: null }); }
+    pros.syncAll(g);
+  }
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
   fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));

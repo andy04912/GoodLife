@@ -1,5 +1,5 @@
 // 公司形象與工時。
-import { BONUS, CAREER, HOURS, LEAVE, bonusCost, bonusGain, brandGoal, calmAgain, calmNow, overtime, restless, type Hours, type Leaning } from '../shared/career.ts';
+import { BONUS, CAREER, HOURS, LEAVE, tiredGoal, bonusCost, bonusGain, brandGoal, calmAgain, calmNow, overtime, restless, type Hours, type Leaning } from '../shared/career.ts';
 import { DAY, HOUR, payroll, personPay, round2 } from '../shared/economy.ts';
 import { personInfo, type Bonus } from '../shared/talents.ts';
 import { need, type Company, type Game } from './game.ts';
@@ -78,7 +78,7 @@ const calmLeft = (b: Bonus | undefined, now: number) => 1 - calmNow(b, now);
 export function careerStep(g: Game, prev: number) {
   const h = (g.meta.now - prev) / HOUR;
   for (const c of g.companies.values()) if (c.kind === 'studio' && c.status !== 'retired') {
-    c.tired += (HOURS[c.hours]!.tired - c.tired) * (1 - 0.94 ** h);
+    c.tired += (tiredGoal(c) - c.tired) * (1 - 0.94 ** h);
     c.brand += (brandGoal({ ...c, listed: c.status === 'listed' }) - c.brand) * (1 - 0.97 ** h);
     staffStep(g, c, prev);
   }

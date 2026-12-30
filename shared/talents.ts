@@ -2,7 +2,8 @@
 import type { DeptId } from './economy.ts';
 
 export type Rarity = 'R' | 'SR' | 'SSR';
-export type SkillKind = 'revenue' | 'train' | 'hire' | 'market' | 'luck' | 'build' | 'pay' | 'auto';
+/** tired 之後的：tired、brand、loyal、teach、calm、trust 只影響他上班的公司；branch 影響老闆的其他公司，group 影響整個集團；divi、borrow 影響老闆自己的股票。 */
+export type SkillKind = 'revenue' | 'train' | 'hire' | 'market' | 'luck' | 'build' | 'pay' | 'auto' | 'tired' | 'brand' | 'loyal' | 'teach' | 'calm' | 'trust' | 'branch' | 'group' | 'divi' | 'borrow';
 export interface Talent { id: string; name: string; title: string; rarity: Rarity; dept: DeptId; skill: { kind: SkillKind; value: number }; quote: string }
 
 export const RARITY: Record<Rarity, { name: string; power: number; pay: number }> = {
@@ -30,6 +31,13 @@ export const TALENTS: Talent[] = [
   t('SSR', 'liubei', '留備', '為了請一個人，跑了三趟', 'hr', 'hire', 0.35, '先生不在？沒關係，我明天再來，後天也來。'),
   t('SSR', 'nightingale', '南丁格餓', '提著燈巡夜，順便找宵夜', 'hr', 'revenue', 0.1, '大家都睡了嗎？那公司交給我顧。'),
   t('SSR', 'shakespeare', '傻士比亞', '寫了三十七部戲，每一部都拖稿', 'mkt', 'luck', 0.1, '做，還是不做？這題我建議全押。'),
+  t('SSR', 'guanyu', '關魚', '紅著臉守住整間公司', 'sales', 'loyal', 10, '桃園的事，就是我的事。'),
+  t('SSR', 'huatuo', '滑陀', '什麼痠痛都說要開刀的名醫', 'hr', 'tired', 15, '先別動，我找一下刀放哪。'),
+  t('SSR', 'confucius', '恐子', '帶過三千個實習生', 'rd', 'teach', 0.4, '三人行，必有一人要加班。'),
+  t('SSR', 'qinshihuang', '勤始皇', '把六間公司併成一間，統一報帳格式', 'hr', 'group', 0.04, '以後大家的發票，都用同一種格式。'),
+  t('SSR', 'zhenghe', '正和', '七次出海，每到一個港口就開一間分店', 'sales', 'branch', 0.08, '船先別開，這裡再展一間店。'),
+  t('SSR', 'lubuwei', '驢不韋', '看到什麼都說奇貨可居', 'fin', 'divi', 0.2, '別人買貨，我買老闆。'),
+  t('SSR', 'saiweng', '賽翁', '丟了一匹馬，反而賺了一筆', 'mkt', 'borrow', 0.5, '跌了？你怎麼知道不是好事。'),
 
   t('SR', 'engineer', '頂尖工程師', '一行程式解決三個部門', 'rd', 'revenue', 0.05, '這個很簡單。（真的很簡單）'),
   t('SR', 'million', '百萬業務', '連電梯都能賣給一樓住戶', 'sales', 'revenue', 0.05, '不買沒關係，我們先交個朋友。'),
@@ -41,6 +49,16 @@ export const TALENTS: Talent[] = [
   t('SR', 'negotiator', '談判專家', '曾經把房東談到付他房租', 'sales', 'pay', 0.14, '你先別說話，聽我沉默三秒。'),
   t('SR', 'crisis', '危機處理大師', '火燒到眉毛還在喝茶', 'hr', 'luck', 0.05, '沒事，都在意料之外的意料之中。'),
   t('SR', 'foreman', '工地主任', '一眼看出水泥心情不好', 'hr', 'build', 0.2, '這個喔，喝完這罐就好了。'),
+  t('SR', 'lecturer', '王牌講師', '講課講到粉筆會自己寫字', 'rd', 'teach', 0.15, '這題會考，會考，真的會考。'),
+  t('SR', 'quant', '股市模型師', '螢幕有九個，朋友沒有一個', 'rd', 'borrow', 0.25, '模型說會跌，我也說會跌。'),
+  t('SR', 'architect', '系統架構師', '讓每間公司都用同一組密碼', 'rd', 'group', 0.02, '畫一張圖就懂了。（畫了四十張）'),
+  t('SR', 'expander', '展店狂人', '對面開一間，隔壁再開一間', 'sales', 'branch', 0.03, '這個路口很好，四個角都要。'),
+  t('SR', 'guard', '保全大哥', '一個眼神就讓八卦停在門口', 'hr', 'calm', 0.25, '找誰？先登記。'),
+  t('SR', 'publicist', '公關教主', '把道歉信寫成得獎感言', 'mkt', 'brand', 5, '這不是危機，是曝光。'),
+  t('SR', 'spokesman', '集團發言人', '講了一小時，什麼都沒說', 'mkt', 'trust', 0.12, '關於這個問題，我們審慎樂觀。'),
+  t('SR', 'cheer', '啦啦隊長', '連影印機卡紙都有人幫它加油', 'mkt', 'loyal', 4, '給我一個報！給我一個表！'),
+  t('SR', 'dividend', '存股達人', '每天早上先算今天領多少', 'fin', 'divi', 0.08, '我不看股價，我只看便當錢。'),
+  t('SR', 'treasurer', '集團財務長', '左手借右手，還要右手付利息', 'fin', 'group', 0.02, '錢都在，只是在別間公司。'),
 
   t('R', 'ontime', '準時下班工程師', '五點五十九分已經站起來', 'rd', 'revenue', 0.02, '明天的 bug，明天再修。'),
   t('R', 'monk', '除錯和尚', '用平常心面對紅字', 'rd', 'train', 0.06, '施主，你少了一個分號。'),
@@ -54,6 +72,24 @@ export const TALENTS: Talent[] = [
   t('R', 'gossip', '茶水間情報員', '消息比公告早三天', 'hr', 'luck', 0.02, '這個你聽聽就好，不要說是我說的。'),
   t('R', 'groupbuy', '團購主揪', '湊滿免運是他的使命', 'hr', 'hire', 0.05, '還差兩份，你要不要？'),
   t('R', 'chair', '搬椅子大隊長', '活動還沒開始椅子已經排好', 'hr', 'build', 0.06, '借過借過，後面還有三十張。'),
+  t('R', 'senior', '資深學姊', '電腦裡有每一屆新人的筆記', 'rd', 'teach', 0.05, '這個我教過三次了喔。'),
+  t('R', 'intern', '天才實習生', '第一天就把系統重寫了', 'rd', 'branch', 0.01, '我順手把分公司的也改好了。'),
+  t('R', 'bughunter', '抓蟲獵人', '看到小數點不對會睡不著', 'rd', 'trust', 0.05, '這裡少一塊錢，我找到了。'),
+  t('R', 'charter', '看盤工程師', '程式沒寫完，線圖先畫完', 'rd', 'borrow', 0.1, '這條線往下，看到沒有？'),
+  t('R', 'hawker', '夜市叫賣哥', '聲音可以傳到隔壁夜市', 'sales', 'brand', 2, '來喔來喔，公司俗俗賣！'),
+  t('R', 'franchise', '加盟推廣員', '傳單已經發到第三個縣市', 'sales', 'branch', 0.01, '加盟金可以談，夢想不打折。'),
+  t('R', 'taxi', '計程車股神', '一趟車程講完整個大盤', 'sales', 'divi', 0.03, '這支我跟你說，領股息就好。'),
+  t('R', 'complaint', '客訴滅火員', '被罵了十年，聲音還是很甜', 'mkt', 'brand', 2, '您罵得對，請繼續。'),
+  t('R', 'streamer', '直播小幫手', '一次幫全部公司開播', 'mkt', 'group', 0.007, '各位家人，旗下六間公司同時特價！'),
+  t('R', 'slogan', '口號產生器', '早會喊完，大家眼眶都紅了', 'mkt', 'loyal', 2, '我們不是同事，是家人。（要加班了）'),
+  t('R', 'supporter', '應援團長', '下午三點準時帶大家拉筋', 'mkt', 'tired', 3, '左邊一下，右邊一下，業績上來一下。'),
+  t('R', 'saver', '存股小資女', '一天一杯咖啡錢，存成股東', 'fin', 'divi', 0.03, '今天沒喝咖啡，又多了兩股。'),
+  t('R', 'receipt', '發票對獎王', '中過三次兩百，自稱財神', 'fin', 'luck', 0.02, '末三碼差一號，下次一定中。'),
+  t('R', 'daytrader', '當沖大學生', '上課看黑板，下課看黑Ｋ', 'fin', 'borrow', 0.1, '老師，我今天放空。'),
+  t('R', 'bookkeeper', '總部會計', '六間公司的帳記在同一本', 'fin', 'group', 0.007, '這筆是哪一間的？都算你的。'),
+  t('R', 'lunch', '便當阿姨', '記得每個人不吃什麼', 'hr', 'tired', 3, '多給你一支雞腿，別說出去。'),
+  t('R', 'mediator', '和事佬里長', '兩邊都說好，兩邊都信了', 'hr', 'calm', 0.08, '那些話聽聽就好，先喝茶。'),
+  t('R', 'scheduler', '調班高手', '一張班表排完全部分公司', 'hr', 'branch', 0.01, '你禮拜三去分店，禮拜四回來。'),
 ];
 export const talentById = new Map(TALENTS.map((x) => [x.id, x]));
 
@@ -64,15 +100,24 @@ export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].p
 export const might = (m: Member) => Math.round(talentPower(m) * 100);
 export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + STAR.skill * (m.star - 1));
 /** 同一種技能全部加起來最多到多少：人才可以一直疊同一位，沒有上限的話會只剩一種玩法。 */
-export const SKILL_CAP: Record<SkillKind, number> = { revenue: 0.5, train: 0.5, hire: 0.5, market: 0.5, luck: 0.2, build: 0.5, pay: 0.5, auto: 2 }; // auto：每 1 是代收多收 10%
+export const SKILL_CAP: Record<SkillKind, number> = { revenue: 0.5, train: 0.5, hire: 0.5, market: 0.5, luck: 0.2, build: 0.5, pay: 0.5, auto: 2, tired: 20, brand: 20, loyal: 15, teach: 1, calm: 0.6, trust: 0.5, branch: 0.2, group: 0.1, divi: 0.5, borrow: 0.8 }; // auto：每 1 是代收多收 10%
 /** 團隊裡某種技能的總和，還沒套上限。 */
 export const skillRaw = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);
 /** 團隊裡某種技能真正有用的總和，最多到上限。 */
 export const skillSum = (team: Member[], kind: SkillKind) => Math.min(SKILL_CAP[kind], skillRaw(team, kind));
 
+/** 老闆所有公司的人才加起來，某種技能有多少，最多到上限；股票和集團的技能看的是整個老闆，不是一間公司。 */
+export const skillAll = (firms: { team: Member[] }[], kind: SkillKind) => Math.min(SKILL_CAP[kind], firms.reduce((n, c) => n + skillRaw(c.team, kind), 0));
+/** 直接加幾點、不是百分比的技能。 */
+export const isPoints = (kind: SkillKind) => kind === 'tired' || kind === 'brand' || kind === 'loyal';
+/** 技能的數字：點數或百分比，最多一位小數。 */
+export const skillNum = (kind: SkillKind, v: number) => (isPoints(kind) ? `${Math.round(v * 10) / 10}` : `${Math.round(v * 1000) / 10}%`);
+
 export const skillText = (m: Member) => {
-  const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), p = `${Math.round(v * 100)}%`;
-  return { revenue: `全公司營收 +${p}`, train: `部門升級費用 −${p}`, hire: `招募費用 −${p}`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%' }[kind];
+  const { kind } = talentById.get(m.id)!.skill, p = skillNum(kind, skillValue(m));
+  return { revenue: `全公司營收 +${p}`, train: `部門升級費用 −${p}`, hire: `招募費用 −${p}`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%',
+    tired: `員工疲勞 −${p}`, brand: `公司形象 +${p}`, loyal: `全公司人才忠誠 +${p}`, teach: `其他人才升星快 ${p}`, calm: `被挑撥的效果 −${p}`, trust: `市場信心受到的傷害 −${p}`,
+    branch: `其他分公司營收 +${p}`, group: `集團每間公司營收 +${p}`, divi: `你領的股票分紅 +${p}`, borrow: `你做空的借股費 −${p}` }[kind];
 };
 
 // ───────── 一般員工 ─────────

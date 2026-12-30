@@ -64,7 +64,7 @@ export function Safety({ s }: { s: StudioView }) {
 
 /** 營收為什麼是這個數字：逐條列出。 */
 export function explain(s: StudioView, morale: number, heat: number, now: number) {
-  const boost = boostOf(s.factors), base = revenue(s, s.cycle / boost), pay = payroll(s), total = base * boost * morale, long = s.factors.filter((f) => !f.until).reduce((n, f) => n + f.pct, 0), brief = s.factors.filter((f) => f.until).reduce((n, f) => n + f.pct, 0);
+  const boost = boostOf(s.factors), base = revenue(s, s.cycle / boost), pay = payroll(s), total = base * boost * morale, long = s.factors.filter((f) => !f.until && !f.skill).reduce((n, f) => n + f.pct, 0), brief = s.factors.filter((f) => f.until).reduce((n, f) => n + f.pct, 0);
   const pct = (x: number) => `${x > 0 ? '+' : '−'}${Math.round(Math.abs(x) * 1000) / 10}%`;
   void openModal({
     title: '營收怎麼來的',

@@ -3,6 +3,7 @@ import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
 import { CFG, HOUR, SHORT, payoutOf, shortWorth, type IndustryId } from '../../shared/economy.ts';
+import { skillAll } from '../../shared/talents.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
@@ -281,7 +282,11 @@ export const positions = (me: MeView, prices: State['prices']) => [
   ...me.shorts.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.open / x.qty, price: prices[x.companyId] ?? 0, value: shortWorth(x, prices[x.companyId] ?? 0), short: x })),
 ].sort((a, b) => b.value - a.value);
 /** 做空一天約要付多少：借股票的費用，加上公司發的分紅。 */
-export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily + dividendOf(c)) * qty;
+export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily * (1 - perk('borrow')) + dividendOf(c)) * qty;
+/** 我手上人才的專長加起來多少，用在我自己的股票。 */
+const perk = (kind: 'divi' | 'borrow') => skillAll(get().me?.studios ?? [], kind);
+/** 我持有這檔股票，每天大約領多少分紅；人才專長多領的也算。 */
+export const myDividend = (c: Parameters<typeof dividendOf>[0], qty: number) => dividendOf(c) * qty * (1 + perk('divi'));
 /** 一股一天大約領多少分紅：照昨天公布的獲利，乘上分給股東的比例。 */
 export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares' | 'kind' | 'industry'>) => (c.shares ? (c.report * payoutOf(c)) / c.shares : 0);
 /** 每天配多少：照現價買，每天大約領回幾成。 */

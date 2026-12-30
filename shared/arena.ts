@@ -52,11 +52,12 @@ export function groupPct(c: Staffing & { industry: IndustryId }, others: (Staffi
   return capped(others.reduce((n, x, i) => n + (parts[i] ? parts[i] * Math.min(1, size(x) / size(c)) : 0), 0));
 }
 /** 所有營收加成相加；常駐類與限時類各有上限，限時類最多也只扣這麼多。 */
+/** 人才專長帶來的營收加成另外算，不占長期加成的上限（專長自己有上限 SKILL_CAP）。 */
 export const BOOST_CAP = { lasting: 0.6, brief: 0.4 };
 export function boostOf(list: Factor[]) {
-  let long = 0, brief = 0;
-  for (const f of list) if (f.until) brief += f.pct; else long += f.pct;
-  return 1 + Math.min(BOOST_CAP.lasting, long) + Math.max(-BOOST_CAP.brief, Math.min(BOOST_CAP.brief, brief));
+  let long = 0, brief = 0, skill = 0;
+  for (const f of list) if (f.skill) skill += f.pct; else if (f.until) brief += f.pct; else long += f.pct;
+  return 1 + skill + Math.min(BOOST_CAP.lasting, long) + Math.max(-BOOST_CAP.brief, Math.min(BOOST_CAP.brief, brief));
 }
 /** 集團裡兩間公司的加成；對方太小會打折，空殼公司沒有用。 */
 export const synergyOf = (a: IndustryId, b: IndustryId) => (a === b ? GROUP.same : SYNERGY.find((x) => x.pair.includes(a) && x.pair.includes(b))?.bonus ?? GROUP.other);
@@ -175,7 +176,7 @@ export const DOG_WIN = 1.5; // 黑馬賭贏時多拿幾倍
 export const LISTED = { sign: 0.2, open: 0.1 };
 
 /** 全城有幾位：傳說只有一位，史詩每兩位玩家一位，稀有不限量。 */
-export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity === 'R' ? Infinity : rarity === 'SSR' ? 1 : Math.max(1, Math.ceil(players / 2)));
+export const copiesOf = (rarity: 'R' | 'SR' | 'SSR', players: number) => (rarity === 'R' ? Infinity : rarity === 'SSR' ? 1 : Math.max(1, Math.ceil(players / 4)));
 
 // ───────── 鑽石 ─────────
 

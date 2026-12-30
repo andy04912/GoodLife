@@ -1,6 +1,6 @@
 // 人才網：談薪水、合約、忠誠度、公司形象與工時。前後端共用的數值與公式。
 import { DAY, HOUR, talentValue, type Staffing } from './economy.ts';
-import { basePay, talentById, type Bonus, type Member, type Rarity } from './talents.ts';
+import { basePay, skillSum, talentById, type Bonus, type Member, type Rarity } from './talents.ts';
 
 export const CAREER = {
   value: { R: 0.2, SR: 0.28, SSR: 0.45 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴
@@ -11,7 +11,8 @@ export const CAREER = {
   haggle: 0.6, // 直接談時，最低可以殺到開價的幾成
   same: 5, // 同一位玩家最多有幾位一樣的人才，所有公司加起來
   most: { R: 15, SR: 10, SSR: Infinity } as Record<Rarity, number>, // 同一位玩家各種稀有度總共最多幾位，所有公司加起來；傳說不限。要調只改這裡
-  hunting: 10, // 隨時至少有幾位稀有人才在找工作（使用者 2026-12-29：7 → 10）
+  hunting: 14, // 隨時至少有幾位稀有人才在找工作（使用者 2026-12-29：7 → 10；2026-12-30 稀有從 12 種變 30 種，跟著 10 → 14，才不會找不到想要的）
+  earners: 4, // 其中至少有幾位的專長是全公司營收
   tries: 3, // 殺價失敗幾次就不想再跟你談
   huntMs: 6 * HOUR, // 史詩和傳說找工作時，公開搶人多久
   poachMs: 8 * HOUR, // 挖別人的員工時，對方有多久可以加薪留人
@@ -78,6 +79,8 @@ export const HOURS: { name: string; boost: number; tired: number; about: string 
   { name: '爆肝', boost: 0.3, tired: 100, about: '短時間衝刺用' },
 ];
 export type Hours = 0 | 1 | 2 | 3;
+/** 疲勞最後會停在哪裡。 */
+export const tiredGoal = (c: Pick<Staffing, 'team'> & { hours: Hours }) => Math.max(0, HOURS[c.hours]!.tired - skillSum(c.team, 'tired'));
 /** 疲勞超過 50 之後，加班的效果越來越差，到 100 就完全沒有。 */
 export const overtime = (h: Hours, tired: number) => { const { boost } = HOURS[h]!; return boost > 0 ? Math.round(boost * (1 - Math.min(1, Math.max(0, tired - 50) / 50)) * 100) / 100 : boost; };
 
@@ -94,7 +97,9 @@ export const NEEDS: Record<Rarity, { listed: boolean; floors: number; brand: num
 /** 每位人才最在意的事；沒寫的都最在意薪水。 */
 const CARE: Record<string, 'brand' | 'rest'> = {
   jobs: 'brand', curie: 'brand', liubei: 'brand', shakespeare: 'brand', beethoven: 'brand', nightingale: 'brand', operator: 'brand', connector: 'brand', designer: 'brand', meme: 'brand', gossip: 'brand',
+  guanyu: 'brand', confucius: 'brand', publicist: 'brand', spokesman: 'brand', lecturer: 'brand', complaint: 'brand', slogan: 'brand', senior: 'brand', hawker: 'brand', mediator: 'brand',
   einstein: 'rest', newton: 'rest', vangogh: 'rest', cat: 'rest', night: 'rest', ontime: 'rest', retired: 'rest', monk: 'rest', chair: 'rest',
+  huatuo: 'rest', saiweng: 'rest', cheer: 'rest', architect: 'rest', supporter: 'rest', lunch: 'rest', intern: 'rest', saver: 'rest', scheduler: 'rest',
 };
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 export type Care = 'pay' | 'brand' | 'rest';
@@ -143,12 +148,12 @@ export const fairPay = (c: Staffing | null, m: Member, value?: number) => tenth(
 export const askPay = (fair: number, mood: number, brand: number, walk: boolean) => tenth(fair * mood * (1.25 - brand / 200) * (walk ? CAREER.walk : 1));
 /** 殺價成功的機率；照他開的條件一定成。 */
 export const dealChance = (pay: number, ask: number, brand: number) => (pay >= ask ? 1 : pay < ask * CAREER.haggle - 1e-9 ? 0 : clamp(1 - (1 - pay / ask) * (2.4 - brand / 100), 0.05, 0.95));
-/** 忠誠度最後會停在哪裡。 */
-export const loyaltyGoal = (pay: number, fair: number, brand: number, tired: number) => Math.round(clamp(55 + clamp(60 * (pay / Math.max(0.1, fair) - 1), -40, 25) + (brand - 50) * 0.3 - Math.max(0, tired - 30) * 0.6, 0, 100));
+/** 忠誠度最後會停在哪裡。extra：同公司人才的專長多加多少。 */
+export const loyaltyGoal = (pay: number, fair: number, brand: number, tired: number, extra: number) => Math.round(clamp(55 + extra + clamp(60 * (pay / Math.max(0.1, fair) - 1), -40, 25) + (brand - 50) * 0.3 - Math.max(0, tired - 30) * 0.6, 0, 100));
 /** 公司形象最後會停在哪裡，逐項列出來。 */
 export const brandParts = (c: Staffing & { listed: boolean; tired: number }): { name: string; v: number }[] => [
   { name: '基本', v: 48 }, { name: '薪資水準', v: [0, 10, 18][c.wage]! }, { name: '上市公司', v: c.listed ? 6 : 0 }, { name: '大樓', v: Math.min(10, c.floors) },
-  { name: '行銷部', v: Math.round(Math.min(14, c.dept.mkt.n * 1.5 * (1 + 0.2 * (c.dept.mkt.lv - 1)))) }, { name: '員工太累', v: -Math.round(Math.max(0, c.tired - 25) * 0.4) },
+  { name: '行銷部', v: Math.round(Math.min(14, c.dept.mkt.n * 1.5 * (1 + 0.2 * (c.dept.mkt.lv - 1)))) }, { name: '人才專長', v: Math.round(skillSum(c.team, 'brand')) }, { name: '員工太累', v: -Math.round(Math.max(0, c.tired - 25) * 0.4) },
 ].filter((x) => x.v);
 export const brandGoal = (c: Staffing & { listed: boolean; tired: number }) => clamp(brandParts(c).reduce((n, x) => n + x.v, 0), 0, 100);
 /** 平均一天有幾個人主動來應徵。 */

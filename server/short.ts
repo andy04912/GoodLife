@@ -2,6 +2,7 @@
 // 押金和賣股票的錢都鎖在空單裡，所以最多賠光押金，玩家不會因為做空欠錢；股價不受玩家買賣影響，做空也一樣。
 import type { Can, GainView } from '../shared/api.ts';
 import { CFG, DAY, SHORT, execPrice, round2, shortStop, shortWorth, type Short } from '../shared/economy.ts';
+import { skillAll } from '../shared/talents.ts';
 import { gainView } from './gains.ts';
 import { GameError, int, need, type Company, type Game, type ShortEnd, type User } from './game.ts';
 import { banned } from './politics.ts';
@@ -92,7 +93,7 @@ export function chargeShorts(g: Game, c: Company, perShare: number) {
 }
 /** 每小時收一次借股票的費用。 */
 export function shortFees(g: Game) {
-  for (const u of g.users.values()) for (const [id, s] of Object.entries(u.shorts)) { s.paid = round2(s.paid + (s.qty * g.price(g.company(Number(id))) * SHORT.daily) / 24); g.dirty.users.add(u.id); }
+  for (const u of g.users.values()) for (const [id, s] of Object.entries(u.shorts)) { s.paid = round2(s.paid + (s.qty * g.price(g.company(Number(id))) * SHORT.daily * (1 - skillAll(g.studiosOf(u.id), 'borrow'))) / 24); g.dirty.users.add(u.id); }
 }
 /** 每一步都看：賠到押金只剩兩成就自動回補，離線也一樣；賠到剩一半先通知一次。 */
 export function shortStep(g: Game) {

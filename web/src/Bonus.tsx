@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { BONUS, bonusCost, bonusGain, calmNow, fairPay, loyaltyGoal, type Leaning } from '../../shared/career.ts';
 import { payroll, personPay } from '../../shared/economy.ts';
-import { talentById, type Bonus, type Person } from '../../shared/talents.ts';
+import { skillSum, talentById, type Bonus, type Person } from '../../shared/talents.ts';
 import { gapOf } from './Hire.tsx';
 import { openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
@@ -64,7 +64,7 @@ export function ProBonus({ p, at }: { p: ProView; at: StudioView }) {
   const run = () => openGive({
     title: `發獎金給${name}`, firm: at.id, perHour: p.pay, path: 'talent/bonus', body: { id: p.id }, leaving: quit, done: quit ? `${name}決定留下來` : `${name}收到獎金了`,
     rows: (pct) => { const gain = bonusGain(BONUS.one.loy, pct, own.loy), k = p.contest, step = (x: number) => Math.round((x - 50) * 0.4); return [
-      ...(quit ? [['他的決定', '留下來']] as Rows : []), ['忠誠', `+${gain}`], ['發完後的忠誠', `${Math.round(own.loy + gain)}`], ['之後慢慢回到', `${loyaltyGoal(p.pay, fairPay(at, asMember(p)), at.brand, at.tired)}`],
+      ...(quit ? [['他的決定', '留下來']] as Rows : []), ['忠誠', `+${gain}`], ['發完後的忠誠', `${Math.round(own.loy + gain)}`], ['之後慢慢回到', `${loyaltyGoal(p.pay, fairPay(at, asMember(p)), at.brand, at.tired, skillSum(at.team, 'loyal'))}`],
       ...(k?.why === 'poach' && p.stay !== null ? [['他給你的分數', `約 ${p.stay + step(own.loy + gain) - step(own.loy)} 分`], ['別家最高', `${k.offers[0]?.score ?? 0} 分`]] as Rows : []),
     ]; },
   });

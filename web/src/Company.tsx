@@ -15,7 +15,7 @@ import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { BonusCard } from './Bonus.tsx';
 import { ask, report } from './Modal.tsx';
 import { Bar, Brand } from './Pool.tsx';
-import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
+import { HOURS, brandWord, overtime, tiredGoal, type Hours } from '../../shared/career.ts';
 import { PersonCard, TalentCard } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
@@ -184,7 +184,7 @@ function WorkHours({ s }: { s: StudioView }) {
     <div className="card hourscard">
       <header><b>工時</b><small>疲勞 {Math.round(s.tired)}／100{s.tired > 70 ? '，大家快撐不住了' : s.tired > 45 ? '，有點累' : ''}</small></header>
       <div className="wages four">{HOURS.map((h, i) => { const k = i as Hours, e = overtime(k, s.tired), inner = <><b>{h.name}</b><small>{e ? `營收 ${e > 0 ? '+' : '−'}${Math.round(Math.abs(e) * 100)}%` : h.boost > 0 ? '太累，沒效果' : '沒有加減'}</small></>; return k === s.hours ? <span key={i} aria-current="true">{inner}</span> : <button key={i} onClick={() => void set2(k)}>{inner}</button>; })}</div>
-      <Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} mark={HOURS[s.hours]!.tired} />
+      <Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} mark={tiredGoal(s)} />
       <Points list={HOURS[s.hours]!.about.split('，')} />
       <div><b>疲勞超過 50</b><Points list={['加班越來越沒效果', '人才會想離職', '公司形象變差']} /></div>
     </div>
