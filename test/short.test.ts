@@ -78,12 +78,12 @@ test('自己的公司、買過新聞、剛出手、有持股或掛單都不能�
   openShort(g, a.u.id, c.id, 1); throws(() => g.trade(a.u.id, c.id, 'buy', 1), /先回補/); throws(() => g.placeOrder(a.u.id, c.id, 'buy', 1, 1), /先回補/);
   throws(() => openShort(g, a.u.id, c.id, 0), /股數/); throws(() => openShort(g, a.u.id, c.id, 1.5), /股數/); a.u.cash = 1; throws(() => openShort(g, a.u.id, c.id, 10), /押金/);
 });
-test('每人一成、全部三成；流通股變少時，既有空單留著，只是不能再開', () => {
+test('每人一成；全部人合計，電腦公司三成、玩家公司一成半；流通股變少時，既有空單留著，只是不能再開', () => {
   const g = world(), c = npc(g), max = Math.floor(g.float(c) * SHORT.cap), list = ['甲', '乙', '丙', '丁'].map((n) => player(g, n, 1e9));
   throws(() => openShort(g, list[0]!.id, c.id, max + 1), /最多再做空/);
   for (const u of list.slice(0, 3)) openShort(g, u.id, c.id, max);
   assert.ok(shortRoom(g, list[3]!, c) <= 3); throws(() => openShort(g, list[3]!.id, c.id, 100), /最多再做空|借光/);
-  const f = boss(g, '戊'); openShort(g, list[3]!.id, f.c.id, shortRoom(g, list[3]!, f.c)); f.c.founderShares += Math.floor(g.float(f.c) / 2); assert.equal(shortRoom(g, list[3]!, f.c), 0); coverShort(g, list[3]!.id, f.c.id, list[3]!.shorts[f.c.id]!.qty);
+  const f = boss(g, '戊'); openShort(g, list[0]!.id, f.c.id, shortRoom(g, list[0]!, f.c)); assert.equal(shortRoom(g, list[3]!, f.c), Math.floor(g.float(f.c) * SHORT.total.studio - list[0]!.shorts[f.c.id]!.qty)); openShort(g, list[3]!.id, f.c.id, shortRoom(g, list[3]!, f.c)); f.c.founderShares += Math.floor(g.float(f.c) / 2); assert.equal(shortRoom(g, list[3]!, f.c), 0); coverShort(g, list[3]!.id, f.c.id, list[3]!.shorts[f.c.id]!.qty);
 });
 test('倒閉整筆賺到；打到下市照股東拿回的價格；換老闆時新老闆的空單結束', () => {
   const g = world(), c = npc(g), u = player(g), a = boss(g, '甲'), b = boss(g, '乙');

@@ -12,7 +12,7 @@ export const shortsOn = (g: Game, companyId: number) => [...g.users.values()].fl
 /** 還能再做空幾股：每人、全部玩家各有上限。 */
 export function shortRoom(g: Game, u: User, c: Company) {
   const float = g.float(c), all = shortsOn(g, c.id).reduce((n, x) => n + x.s.qty, 0);
-  return Math.max(0, Math.floor(Math.min(float * SHORT.cap - (u.shorts[c.id]?.qty ?? 0), float * SHORT.total - all)));
+  return Math.max(0, Math.floor(Math.min(float * SHORT.cap - (u.shorts[c.id]?.qty ?? 0), float * SHORT.total[c.kind] - all)));
 }
 /** 能不能做空。看得出來接下來會跌的時候一律借不到股票，否則就是穩賺：飆漲、危機、黑天鵝正在跌的那幾分鐘，以及短時間漲太多。
  *  理由只能用已經公開的消息，還沒發快報的飆漲不能擋，擋了等於洩漏。 */

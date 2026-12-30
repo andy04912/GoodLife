@@ -66,7 +66,7 @@ export const CFG = {
 /** 做空的數值。押金固定等於股票金額，所以最多賠光押金。改完跑 node scripts/short.ts，看有沒有變成穩賺。 */
 export const SHORT = {
   cap: 0.1, // 一個人最多做空流通股的幾成
-  total: 0.3, // 全部玩家加起來最多幾成
+  total: { npc: 0.3, studio: 0.15 }, // 全部玩家加起來最多幾成。玩家公司比較少，免得先找朋友做空、再買壞消息打它來賺，見 scripts/shortwar.ts
   keep: 0.2, // 押金賠到剩幾成就自動回補
   warn: 0.5, // 賠到剩幾成先通知一次
   daily: 0.01, // 借股票的費用，每天占股票金額多少；公司發的分紅另外付
