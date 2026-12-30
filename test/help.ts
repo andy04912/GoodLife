@@ -9,7 +9,7 @@ export function stage(g: Game, talent: string, c: Company | null = null, o: Part
   let p = same.find((x) => x.owner === null) ?? same[0];
   if (!p) { p = { ...structuredClone(g.meta.pros[0]!), id: ++g.meta.serial, talent }; g.meta.pros.push(p); }
   leave(g, p, false);
-  Object.assign(p, { xp: CAREER.xp[(star ?? 1) - 1], mood: 1, stirs: [], study: 0, pay: 5, since: 0 }, c && { owner: c.ownerId, at: c.id, loy: 70, term: g.meta.now + 5 * 86_400_000 }, rest);
+  Object.assign(p, { xp: CAREER.xp[(star ?? 1) - 1], mood: 1, study: 0, pay: 5, since: 0 }, c && { owner: c.ownerId, at: c.id, loy: 70, term: g.meta.now + 5 * 86_400_000 }, rest);
   syncAll(g);
   return p;
 }
