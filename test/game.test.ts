@@ -459,14 +459,27 @@ test('突發抉擇：會自動出現、過期無損失，跳過也沒有代價',
   assert.equal(c.treasury, 0);
 });
 
-test('突發抉擇的頻率：一直在線一天八到十次；沒看到的過期後一小時內再來；每種產業最近 20 題都不重複', () => {
+test('突發抉擇的頻率：一直在線一天十二次以上，小事約六成；沒看到的過期後一小時內再來；每種產業最近 24 題都不重複', () => {
   for (const id of INDUSTRY_IDS) {
     const g = world(), u = g.addUser('甲'), c = g.found(u.id, `測試${id}`, id), seen: number[] = [], days = 6;
-    for (let m = 0; m < days * 24 * 12; m++) { g.touch(u.id); c.trouble = null; c.nextTrouble = Infinity; g.advance(g.meta.now + 5 * 60_000); if (c.offer) { seen.push(c.offer.gamble); g.decide(u.id, null); assert.ok(c.nextOffer - g.meta.now >= 1.5 * HOUR); } }
-    assert.ok(seen.length / days >= 8 && seen.length / days <= 11, `${id} 一天 ${seen.length / days} 次`);
-    seen.forEach((k, i) => assert.ok(!seen.slice(Math.max(0, i - 20), i).includes(k), id));
+    for (let m = 0; m < days * 24 * 12; m++) { g.touch(u.id); c.trouble = null; c.nextTrouble = Infinity; g.advance(g.meta.now + 5 * 60_000); if (c.offer) { seen.push(c.offer.gamble); g.decide(u.id, null); assert.ok(c.nextOffer - g.meta.now >= HOUR); } }
+    assert.ok(seen.length / days >= 12 && seen.length / days <= 17, `${id} 一天 ${seen.length / days} 次`);
+    const small = seen.filter((k) => GAMBLES[k]!.small).length / seen.length; assert.ok(small > 0.4 && small < 0.78, `${id} 小事 ${small}`);
+    seen.forEach((k, i) => assert.ok(!seen.slice(Math.max(0, i - 24), i).includes(k), id));
     g.advance(c.nextOffer + 1000); const { until } = c.offer!; g.advance(until + 1000); assert.equal(c.offer, null); assert.ok(c.nextOffer - g.meta.now <= HOUR);
   }
+});
+
+test('小事的賭注是平常的四成，不影響自家股價也不上快報；離開三小時以上，等著的一定是大機會', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'); c.trouble = null; c.nextTrouble = Infinity;
+  const next = (away: boolean) => { c.offer = null; if (!away) g.touch(u.id); else u.seen.t = g.meta.now - CFG.offerAwayMs; c.nextOffer = g.meta.now; g.advance(g.meta.now + 60_000); return GAMBLES[c.offer!.gamble]!; };
+  for (let i = 0; i < 80; i++) assert.ok(!next(true).small);
+  let small = 0; for (let i = 0; i < 80; i++) if (next(false).small) { small++; assert.equal(c.offer!.base, Math.round(CFG.offerSmallBet * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24)))); }
+  assert.ok(small > 30 && small < 65, `${small}`);
+  c.floors = 5; c.treasury = 300_000; g.ipo(u.id, 0.3);
+  const x = GAMBLES.findIndex((k) => k.small && !k.choices.some((o) => o.boost || o.bane)); c.offer = { gamble: x, until: g.meta.now + HOUR, base: 1000 };
+  const v = g.offerView(c)!; assert.ok(v.small && v.choices.every((o) => !o.win.length && !o.lose.length && !o.quit));
+  const drifts = g.meta.drifts.length, r = g.decide(u.id, 1)!; assert.equal(g.meta.drifts.length, drifts); assert.equal(r.effects.length, 1); assert.ok(!g.dirty.events.some((e) => e.text.includes(r.text)));
 });
 
 test('抉擇的輸贏符合標示的機率與金額', () => {
@@ -558,6 +571,9 @@ test('抉擇文字完整：每個都有跳過以外的賭注，產業專屬也�
     for (const o of x.choices) assert.ok(o.win && (o.tier === 'safe' || o.lose), x.title);
   }
   for (const i of INDUSTRY_IDS) assert.ok(GAMBLES.some((x) => x.only === i), `${i} 沒有專屬抉擇`);
+  assert.equal(new Set(GAMBLES.map((x) => x.title)).size, GAMBLES.length, '題目重複');
+  for (const x of GAMBLES.filter((k) => k.small)) for (const o of x.choices) assert.ok(o.tier !== 'insane' && !o.picks && (o.boost?.[0] ?? 0) <= 0.05 && (o.bane?.[0] ?? 0) >= -0.05, x.title);
+  for (const i of INDUSTRY_IDS) for (const small of [true, false]) assert.ok(GAMBLES.filter((x) => Boolean(x.small) === small && (!x.only || x.only === i)).length > CFG.offerSkip, `${i} 題目不夠`);
   const used = new Set(NPC.map((n) => n[0]));
   for (const n of NEWCOMERS) assert.ok(!used.has(n[0]) && [...n[0]].length <= 8, n[0]);
 });

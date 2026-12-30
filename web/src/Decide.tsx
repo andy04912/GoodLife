@@ -166,7 +166,7 @@ const short = (ms: number) => (ms >= 3 * 3_600_000 ? `${Math.round(ms / 3_600_00
 interface Todo { key: string; mark: ReactNode; title: string; kind: string; left: number; hot?: boolean; open: () => void }
 const firmTodos = (s: StudioView, many: boolean): Todo[] => [
   ...(s.trouble ? [{ key: `t${s.id}`, mark: <i className="mark2 bad">!</i>, title: s.trouble.title, kind: `${many ? `${s.name}・` : ''}公司出狀況`, left: s.trouble.until, hot: true, open: () => openTrouble(s) }] : []),
-  ...(s.offer ? [{ key: `o${s.id}`, mark: <i className="mark2 bet2">?</i>, title: s.offer.title, kind: `${many ? `${s.name}・` : ''}突發抉擇`, left: s.offer.until, open: () => openOffer(s) }] : []),
+  ...(s.offer ? [{ key: `o${s.id}`, mark: <i className="mark2 bet2">?</i>, title: s.offer.title, kind: `${many ? `${s.name}・` : ''}突發抉擇・${s.offer.small ? '小事' : '大機會'}`, left: s.offer.until, open: () => openOffer(s) }] : []),
   ...s.leaving.map((x) => ({ key: `l${s.id}-${x.id}`, mark: <PersonFace companyId={s.id} id={x.id} />, title: `${personInfo(s.id, x.id).name}想離職`, kind: `一般員工・${LEAVE.names[x.level]}`, left: x.until, open: () => openLeave(s, x) })),
 ];
 const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
