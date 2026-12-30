@@ -33,7 +33,7 @@ export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price
 export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number; done: () => void }) {
   const cash = useStore((s) => Math.floor(s.me!.cash)), { most, shut } = c.lever;
   const [side, setDir] = useState<Lever['dir']>(1), dir = side === shut ? (-side as Lever['dir']) : side, [want, setWant] = useState(10), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), go = useRef<HTMLButtonElement>(null);
-  const times = Math.min(want, most), margin = Number(raw) || 0, max = Math.max(0, Math.min(cash, Math.floor((c.lever.room * price) / times))), min = Math.ceil(price / times), qty = leverQty(margin, times, price), stock = qty * price, ready = margin >= min && margin <= max && qty > 0;
+  const times = Math.min(want, most), margin = Number(raw) || 0, max = Math.max(0, Math.min(cash, c.lever.own ?? cash, Math.floor((c.lever.room * price) / times))), min = Math.ceil(price / times), qty = leverQty(margin, times, price), stock = qty * price, ready = margin >= min && margin <= max && qty > 0;
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, dir, times]);
   if (!c.lever.ok) return <div className="card trade"><p className="tip">{c.lever.why}</p></div>;
   const l = { dir, qty, margin, entry: price, paid: stock * LEVER.fee }, move = (p: number) => <>{p.toFixed(2)}<small>{p > price ? '漲' : '跌'} {(Math.abs(p / price - 1) * 100).toFixed(1)}%</small></>;

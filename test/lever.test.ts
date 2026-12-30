@@ -6,7 +6,7 @@ import { GOALS } from '../shared/goals.ts';
 import { openEmbedded } from '../server/db.ts';
 import { gainsOf } from '../server/gains.ts';
 import { Game, GameError, broken, makeRng, type Company, type GameEvent } from '../server/game.ts';
-import { closeLever, leverFees, leverMost, leverRoom, leverStep, needLever, openLever } from '../server/lever.ts';
+import { closeLever, leverFees, leverMost, leverRoom, leverView, leverStep, needLever, openLever } from '../server/lever.ts';
 import { settleMega } from '../server/mega.ts';
 import { buyAd } from '../server/politics.ts';
 import { Store } from '../server/store.ts';
@@ -58,7 +58,7 @@ test('看得出接下來會往哪邊走的時候不能開；還沒公開的不�
   meta.pulse = { [c.id]: [[meta.now, Math.exp(c.lp)]], 0: [[meta.now, meta.index.v]] }; ok(); c.lp += LEVER.fast[0]![1] * 1.05; no(/股價剛剛動得太快/); g.meta.now += 3 * 60_000; ok(); g.meta.now -= 3 * 60_000; c.lp -= LEVER.fast[0]![1] * 1.05; meta.index.v *= 1.0095; no(/整個股市/);
 });
 test('真的有凶兆的黑天鵝，和虛驚一場一樣先不能開', () => {
-  for (let s = 1; s < 9; s++) { const g = world(s), u = player(g), before = g.dirty.events.length; spawnSwan(g); const omen = g.dirty.events.slice(before).some((e) => e.kind === 'rumor'); if (omen) throws(() => needLever(g, u, npc(g)), /傳聞/); else throws(() => needLever(g, u, npc(g)), /整個股市/); }
+  for (let s = 1; s < 9; s++) { const g = world(s), u = player(g), before = g.dirty.events.length; spawnSwan(g); const omen = g.dirty.events.slice(before).some((e) => e.kind === 'rumor'); if (omen) throws(() => needLever(g, u, npc(g)), /傳聞/); else needLever(g, u, npc(g)); }
 });
 test('只有電腦公司能開；買過新聞、已經有單、倍數和押金亂填、股價變了都擋下來', () => {
   const g = world(), u = player(g), c = npc(g), f = g.found(player(g, '乙', 5e6).id, '乙公司', 'food'), p = g.price(c);
@@ -72,9 +72,9 @@ test('抱不滿一小時也要付利息；整點前後開倉付的一樣多', ()
   const pay = (skip: number) => { const g = world(), u = player(g), c = npc(g); g.meta.now += skip; open(g, u.id, c, 1, 5, 1e5); const l = u.levers[c.id]!, paid = l.paid; g.meta.now += 30 * 60_000; const { sale } = closeLever(g, u.id, c.id); return sale.lever!.paid - paid - l.qty * g.price(c) * LEVER.fee; };
   near(pay(0), pay(59 * 60_000), 0.1); near(pay(0), (5e5 * LEVER.daily) / 48, 10);
 });
-test('全部股票開始一起動的第一秒就不能開；之前不透露', () => {
+test('全部股票一起動時，股價一動就不能開；還沒動的時候不透露', () => {
   const g = world(), u = player(g), c = npc(g), { meta } = g, now = meta.now;
-  meta.drifts = [{ target: 'tide', id: c.id, perMs: -1e-6, from: now + 1000, until: now + 181_000 }]; needLever(g, u, c); meta.now += 1000; throws(() => needLever(g, u, c), /整個股市/); meta.now += 180_000; needLever(g, u, c);
+  meta.drifts = [{ target: 'tide', id: c.id, perMs: -1e-6, from: now + 1000, until: now + 181_000 }]; needLever(g, u, c); meta.now += 1000; needLever(g, u, c); meta.now += 1; throws(() => needLever(g, u, c), /整個股市/); meta.now += 180_000; needLever(g, u, c);
 });
 test('大的好消息後六小時不能做多、可以做空；整個產業都算；小消息不擋', () => {
   const g = world(), u = player(g), c = npc(g), other = g.active().find((x) => x.kind === 'npc' && x.industry !== c.industry)!, now = g.meta.now;
@@ -88,7 +88,7 @@ test('突發抉擇挑中的股票：贏的人漲完前不能開；公開前別�
 });
 test('補助金不能拿來開；自己賺到的部分可以；開公司的估值不算', () => {
   { const g = world(), u = player(g, '新人', 1e5); u.aid = 1e5; g.found(u.id, '新人公司', 'food'); assert.ok(g.ownWorth(u) > 2000); throws(() => open(g, u.id, npc(g), 1, 100, 1000), /補助金/); }
-  const g = world(), u = player(g); u.aid = 1e6; throws(() => open(g, u.id, npc(g), 1, 5), /補助金/); u.cash += 1500; open(g, u.id, npc(g), 1, 5); throws(() => open(g, u.id, npc(g, 1), 1, 5), /補助金/);
+  const g = world(), u = player(g); u.aid = 1e6; assert.equal(leverView(g, u, npc(g)).ok, false); throws(() => open(g, u.id, npc(g), 1, 5), /補助金/); u.cash += 1500; assert.equal(leverView(g, u, npc(g)).own, 1500); open(g, u.id, npc(g), 1, 5); throws(() => open(g, u.id, npc(g, 1), 1, 5), /補助金/);
 });
 test('每人和全部人合計都有上限；不影響股價，也不占市場上的股數', () => {
   const g = world(), c = npc(g), lp = c.lp, max = leverRoom(g, c), p = g.price(c), full = Math.floor((max * p) / 10), n = Math.round(LEVER.total / LEVER.cap);
