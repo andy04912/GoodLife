@@ -3,6 +3,9 @@
 export interface Release { date: string; list: string[] }
 export const RELEASES: Release[] = [
   { date: '2026/12/30', list: [
+    '公司現金是負的，也可以用個人現金買回散戶的股票',
+  ] },
+  { date: '2026/12/30', list: [
     '股票可以做空了：股價跌了賺，漲了賠，到股票頁按「做空」',
     '做空最多賠光押金，不會欠錢；押金賠到剩兩成會自動回補',
     '大事件預告會跌的次數變多了，看跌就做空賭一把',

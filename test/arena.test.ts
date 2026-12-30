@@ -629,6 +629,24 @@ test('老闆買回散戶的股票：總股數不變，錢不進公司；其他�
   g.setHolding(v.id, c.id, 0, 0); money.buyBack(g, u.id, 0.05);
   throws(() => money.buyBack(g, u.id, 0.01), /外面至少要留 10%/); assert.ok(g.float(c) / shares >= 0.1);
 });
+test('公司現金是負的也能買回，不會動到負債和期限；買完倒閉拿不到便宜，別的帳號也收不到錢', () => {
+  /** 公司負債時買回 pct（0＝不買），然後放到倒閉；回傳老闆與另一位股東最後的狀況。 */
+  const end = (seed: number, cash: number, pct: number, insured: boolean) => {
+    const g = world(seed), { u, c } = boss(g, '甲', { pct: 0.4, cash }), v = boss(g, '乙').u;
+    g.setHolding(v.id, c.id, Math.floor(c.shares * 0.1), 1000);
+    c.treasury = -1e7; c.pending = 0; c.debtUntil = g.meta.now + HOUR; u.insured = insured; u.aid = 50_000;
+    const other = [v.cash, g.networth(v.id)], due = c.debtUntil;
+    if (pct) { const r = money.buyBack(g, u.id, pct); assert.ok(r.cost > 0); assert.deepEqual([c.treasury, c.debtUntil], [-1e7, due]); }
+    assert.deepEqual([v.cash, g.networth(v.id)], other, '錢沒有流到別的帳號');
+    g.goBust(c, '{c}倒了');
+    return { worth: g.networth(u.id), own: g.ownWorth(u), growth: g.growth(u.id), other: g.networth(v.id), saved: u.saved };
+  };
+  for (const seed of [1, 2, 3]) for (const cash of [40_000, 150_000, 1e6, 5e6]) for (const insured of [false, true]) for (const pct of [0.01, 0.1, 0.3]) {
+    const no = end(seed, cash, 0, insured); let yes; try { yes = end(seed, cash, pct, insured); } catch (e) { if (e instanceof GameError && /現金不夠/.test(e.message)) continue; throw e; }
+    assert.ok(yes.worth <= no.worth && yes.own <= no.own && yes.growth <= no.growth + 1e-9, `${cash} ${pct} ${JSON.stringify([no, yes])}`);
+    assert.equal(yes.other, no.other); assert.deepEqual(yes.saved, no.saved);
+  }
+});
 test('突襲還是搶得到：買到 15% 馬上開戰，老闆就不能再買回或靠投錢增加持股', () => {
   const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), a = boss(g, '乙', { cash: 1e9 }).u;
   money.cashOut(g, u.id, 0.2);
@@ -654,7 +672,7 @@ test('買回不能撿便宜：股價被打低、人才先調走、套現後股�
 test('買回的時機：大戰、下市警告、催收、掛牌、剛買過自家新聞時不行；沒上市、現金不夠也不行', () => {
   const g = world(), { u, c } = boss(g, '甲', { pct: 0.4, cash: 1e9 }), no = (msg: RegExp, on: () => void, off: () => void) => { on(); throws(() => money.buyBack(g, u.id, 0.05), msg); off(); };
   no(/下市警告/, () => { c.warnUntil = 1; }, () => { c.warnUntil = 0; });
-  no(/負債或被催收/, () => { c.callUntil = 1; }, () => { c.callUntil = 0; });
+  no(/銀行催收中/, () => { c.callUntil = c.debtUntil = 1; }, () => { c.callUntil = c.debtUntil = 0; });
   no(/掛牌/, () => { c.forSale = true; }, () => { c.forSale = false; });
   no(/經營權大戰/, () => { g.meta.battles.push({ id: 1, companyId: c.id, attacker: 99, until: Infinity, spend: { atk: {}, def: {} }, votes: {} }); }, () => { g.meta.battles = []; });
   no(/現金不夠/, () => { u.cash = 10; }, () => { u.cash = 1e9; });
