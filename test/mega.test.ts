@@ -57,7 +57,7 @@ test('玩家看到的文字不寫機率', () => {
 
 test('揭曉前任何地方都沒有答案：同一個存檔可以走向兩種結果', () => {
   const { g } = world(3); g.advance(NOON + 45 * MINUTE);
-  assert.deepEqual(Object.keys(g.meta.mega!).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']); assert.ok(!g.meta.drifts.some((d) => d.id === g.meta.mega!.companyId));
+  assert.deepEqual(Object.keys(g.meta.mega!).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']); assert.ok(!g.meta.drifts.some((d) => d.target === 'price' && d.id === g.meta.mega!.companyId));
   const seen = new Set<boolean>(), saved = structuredClone(g.meta);
   for (let i = 0; i < 20; i++) { g.meta = structuredClone(saved); g.meta.now = saved.mega!.at; g.rng = makeRng(i); settleMega(g); seen.add(g.meta.megaDone!.hit); }
   assert.equal(seen.size, 2);

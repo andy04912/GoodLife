@@ -28,8 +28,8 @@ export function needShort(g: Game, u: User, c: Company) {
   need(!meta.hot.some((h) => h.id === c.id && h.from <= now), '正在飆漲，借不到股票');
   need(!meta.drifts.some((d) => d.target === 'tide' && d.perMs < 0 && (d.from ?? 0) < now), '全部股票正在急跌，借不到股票');
   need(c.lendAt <= now, `股價剛大漲過，${Math.ceil((c.lendAt - now) / 3_600_000)} 小時後才借得到股票`);
-  const top = Math.exp(c.mean - c.tideMean) * SHORT.heat; // 只扣黑天鵝與牛市；忽冷忽熱要算進來，過熱時一樣借不到
-  need(Math.exp(c.lp - c.tide) <= top, `最近漲太多，借不到股票。跌回 ${(top * Math.exp(c.tide)).toFixed(2)} 以下才能做空`);
+  const top = g.calmAverage(c) * SHORT.heat;
+  need(g.calmPrice(c) <= top, `最近漲太多，借不到股票。跌回 ${(top * Math.exp(c.tide)).toFixed(2)} 以下才能做空`);
 }
 export function shortView(g: Game, u: User, c: Company): Can & { room: number } {
   if (c.status !== 'listed') return { ok: false, room: 0 };

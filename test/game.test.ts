@@ -346,7 +346,7 @@ test('下單明細加起來等於實際付的錢，大量交易費就是滑價',
     const qty = Math.max(1, Math.floor(g.float(c) * share)), unit = g.price(c), b = tradeBill(unit, execPrice(unit, side, qty, g.float(c), g.prior(u.id, c.id, side)), side, qty), k = side === 'buy' ? 1 : -1;
     assert.equal(b.stock + k * (b.fee + b.big), b.total); assert.ok(b.fee >= 0 && b.big >= 0);
     assert.equal(round2(b.paid), g.trade(u.id, c.id, side, qty).total);
-    assert.ok(b.big <= Math.ceil(unit * qty * CFG.maxSlip) + 1);
+    assert.ok(b.big <= Math.ceil(unit * qty * CFG.maxSlip + qty * 0.005) + 1); // 成交單價四捨五入到分
   }
   assert.deepEqual(tradeBill(43.37, 42.07, 'sell', 84), { stock: 3643, big: 109, fee: 11, total: 3523, paid: 3533.88 - 10.6 });
 });
@@ -433,9 +433,9 @@ test('長期來看景氣沒有偏多或偏空，單日漲跌大多在合理範�
   }
   for (const [i, s] of sums) assert.ok(Math.abs(s / n) < 0.45, `${i} 平均 ${(s / n).toFixed(2)}`);
   moves.sort((a, b) => a - b);
-  assert.ok(moves[Math.floor(moves.length * 0.5)]! < 0.15, `中位數 ${moves[Math.floor(moves.length * 0.5)]}`);
+  assert.ok(moves[Math.floor(moves.length * 0.5)]! < 0.2, `中位數 ${moves[Math.floor(moves.length * 0.5)]}`);
   // 飆股平均一天 3 次，所以每天約有一檔會超過四成，這是刻意的
-  assert.ok(moves[Math.floor(moves.length * 0.95)]! < 0.55, `95% ${moves[Math.floor(moves.length * 0.95)]}`);
+  assert.ok(moves[Math.floor(moves.length * 0.95)]! < 0.7, `95% ${moves[Math.floor(moves.length * 0.95)]}`);
 });
 
 /** 讓公司手上有一個指定等級的突發事件。 */
@@ -896,16 +896,10 @@ test('分紅與波動相反：變動小的產業多分紅、少出事；玩家�
   const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!; assert.ok(mid(move.steady) < mid(move.wild) / 2, `${mid(move.steady)} ${mid(move.wild)}`); assert.ok(pay.steady > pay.wild * 1.5, `${pay.steady} ${pay.wild}`);
 });
 
-test('玩家公司股價忽冷忽熱：只推股價，長期平均是 0；抵押、增資、收購不受影響，電腦公司沒有', () => {
-  const g = world(77), u = g.addUser('甲'); g.found(u.id, '忽冷忽熱', 'food'); const c = g.studioOf(u.id)!; c.floors = 5; g.ipo(u.id, 0.2);
-  const seen: number[] = [];
-  for (let h = 0; h < 24 * 120; h++) { g.advance(g.meta.now + HOUR, HOUR); if (c.status !== 'listed') break; seen.push(c.whim); }
-  assert.ok(seen.length > 24 * 20, `只上市 ${seen.length} 小時`);
-  const mean = seen.reduce((n, x) => n + x, 0) / seen.length, sd = Math.sqrt(seen.reduce((n, x) => n + (x - mean) ** 2, 0) / seen.length);
-  assert.ok(Math.abs(mean) < 0.2 && sd > 0.15 && sd < 0.5, `平均 ${mean} 起伏 ${sd}`);
-  assert.ok(g.active().every((x) => x.kind === 'studio' || x.whim === 0));
-  const h = world(78), v = h.addUser('乙'); h.found(v.id, '股價過熱', 'food'); const d = h.studioOf(v.id)!; d.floors = 5; h.ipo(v.id, 0.2);
-  const calm = [h.calmPrice(d), h.calmAverage(d)], price = h.price(d); d.whim += 0.4; d.lp += 0.4; d.whimMean += 0.4; d.mean += 0.4;
-  assert.ok(h.price(d) > price * 1.4); [h.calmPrice(d), h.calmAverage(d)].forEach((x, i) => assert.ok(Math.abs(x - calm[i]!) < 1e-9));
-  d.lastRaise = 0; assert.ok(h.raise(v.id, 0.05).price <= calm[0]! * 1.0001, '過熱時增資拿不到比較多錢');
+test('電腦公司股價忽冷忽熱：變動大的產業幅度大，長期平均是 0；玩家公司沒有', () => {
+  const g = world(77), u = g.addUser('甲'); g.found(u.id, '不冷不熱', 'food'); const c = g.studioOf(u.id)!; c.floors = 5; g.ipo(u.id, 0.2);
+  const seen = { steady: [] as number[], wild: [] as number[] };
+  for (let h = 0; h < 24 * 60; h++) { g.advance(g.meta.now + HOUR, HOUR); assert.equal(c.whim, 0); for (const x of g.active()) { const k = styleOf(x.industry); if (x.kind === 'npc' && k !== 'middle') seen[k].push(x.whim); } }
+  const mean = (a: number[]) => a.reduce((n, x) => n + x, 0) / a.length, sd = (a: number[]) => Math.sqrt(mean(a.map((x) => x * x)));
+  assert.ok(Math.abs(mean(seen.wild)) < 0.15 && Math.abs(mean(seen.steady)) < 0.06, `${mean(seen.wild)} ${mean(seen.steady)}`); assert.ok(sd(seen.wild) > 2 * sd(seen.steady), `${sd(seen.wild)} ${sd(seen.steady)}`);
 });

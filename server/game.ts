@@ -10,7 +10,7 @@ import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { addBuy, gainView } from './gains.ts';
 import { personInfo, skillSum, talentById, type Bonus } from '../shared/talents.ts';
-import { AID, openingCash, ARENA, BANK, BOOST_CAP, BUYBACK, DEAL, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
+import { AID, openingCash, ARENA, BANK, BOOST_CAP, BUYBACK, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
 import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
@@ -96,9 +96,8 @@ export interface Company extends Staffing {
   mean: number; // 股價對數的 24 小時均值；增資與賣公司都看這個，不看一時的高低
   tide: number; // 黑天鵝與牛市推動的股價（對數），已經算在 lp 裡，會慢慢消退
   tideMean: number; // tide 的 24 小時均值；已經算在 mean 裡
-  whim: number; // 玩家公司股價的忽冷忽熱（對數），已經算在 lp 裡；電腦公司是 0
-  whimMean: number; // whim 的 24 小時均值；已經算在 mean 裡
-  peak: { v: number; t: number }; // 最近 7 天最高的均價（對數，扣掉黑天鵝、牛市與忽冷忽熱）和發生的時間；老闆買回股票看這個
+  whim: number; // 電腦公司股價的忽冷忽熱（對數），已經算在 lp 裡；玩家公司是 0
+  peak: { v: number; t: number }; // 最近 7 天最高的均價（對數，扣掉黑天鵝與牛市）和發生的時間；老闆買回股票看這個
   treasury: number;
   pending: number; // 還沒收成的獲利
   works: number; // 剛花掉的升級費用；隨獲利反映到市值而遞減，避免一升級市值就掉
@@ -159,7 +158,7 @@ export const userDefaults = () => ({
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, whim: 0, whimMean: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -284,7 +283,7 @@ const looks = (s: string) => nameKey(s).replace(/[\s\p{Cc}\p{Cf}\p{Default_Ignor
 
 /** 有任何一個數字壞掉就不能存檔，否則重開後救不回來。 */
 export function broken(g: Game): string | null {
-  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'tide', 'tideMean', 'whim', 'whimMean', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'repaid', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
+  for (const c of g.companies.values()) if (c.status !== 'retired') for (const k of ['lp', 'mean', 'tide', 'tideMean', 'whim', 'hype', 'ema', 'fund', 'treasury', 'pending', 'works', 'loan', 'repaid', 'shares', 'founderShares', 'brand', 'tired', 'due', 'trust'] as const) if (!Number.isFinite(c[k])) return `${c.name}.${k}`;
   for (const c of g.companies.values()) if (c.wind && !Number.isFinite(c.wind.owe)) return `${c.name}.wind`;
   for (const c of g.companies.values()) for (const [k, v] of Object.entries(c.tally)) if (!Number.isFinite(v)) return `${c.name}.tally.${k}`;
   for (const u of g.users.values()) for (const k of ['cash', 'baseline', 'capital', 'favor', 'gems'] as const) if (!Number.isFinite(u[k])) return `玩家 ${u.id}.${k}`;
@@ -535,13 +534,9 @@ export class Game {
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
-  /** 扣掉黑天鵝、牛市與忽冷忽熱的股價、均價：銀行抵押、下市要還的錢、宣傳費與各種費用都看這個。 */
-  calmPrice = (c: Company) => Math.exp(c.lp - c.tide - c.whim);
-  calmAverage = (c: Company) => Math.exp(c.mean - c.tideMean - c.whimMean);
-  /** 增資的價錢：拉高股價、趁股價過熱再增資都沒有好處。 */
-  raisePrice = (c: Company) => Math.min(this.price(c), this.average(c), this.calmPrice(c), this.calmAverage(c));
-  /** 大戰贏家收購原老闆股份的價錢：不能趁股價過冷撿便宜。 */
-  claimPrice = (c: Company) => round2(Math.max(this.price(c), this.average(c), this.calmPrice(c), this.calmAverage(c)) * (1 + DEAL.takePremium));
+  /** 扣掉黑天鵝與牛市的股價、均價：銀行抵押、下市要還的錢、宣傳費與各種費用都看這個。 */
+  calmPrice = (c: Company) => Math.exp(c.lp - c.tide);
+  calmAverage = (c: Company) => Math.exp(c.mean - c.tideMean);
   private fairPrice = (c: Company) => Math.max(0.5, this.fairValue(c) / c.shares);
   float = (c: Company) => c.shares - c.founderShares;
   heldTotal(companyId: number) {
@@ -1100,7 +1095,7 @@ export class Game {
     c.treasury = round2(c.treasury + raised);
     c.tally.raised += raised;
     c.lp = c.mean = Math.log(price);
-    c.tide = c.tideMean = c.whim = c.whimMean = 0;
+    c.tide = c.tideMean = 0;
     c.peak = { v: c.mean, t: this.meta.now };
     c.dayOpen = this.price(c);
     c.report = c.ema * 24;
@@ -1125,7 +1120,7 @@ export class Game {
     need(this.meta.now - c.lastRaise >= CFG.raiseCooldownMs, '距離上次募資還不到 3 天');
     const issued = Math.round((c.shares * pct) / (1 - pct));
     need(c.founderShares / (c.shares + issued) >= CFG.founderFloor, `增資後你的持股會低於 ${CFG.founderFloor * 100}%`);
-    const price = this.raisePrice(c);
+    const price = Math.min(this.price(c), this.average(c)); // 拉高股價再增資沒有好處
     const raised = round2(issued * price * (1 - underwriteFee(c)));
     c.shares += issued;
     c.treasury = round2(c.treasury + raised);
@@ -1357,7 +1352,7 @@ export class Game {
 
     const market = CFG.marketVol * root * rng.normal();
     const sector = Object.fromEntries(INDUSTRY_IDS.map((i) => [i, INDUSTRIES[i].vol * 0.5 * root * rng.normal()]));
-    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt), tideKeep = decay(WAVE.fadeH, dt), whimKeep = decay(CFG.whimHalfLifeH, dt), whimStep = CFG.whim * Math.sqrt(1 - whimKeep * whimKeep);
+    const settle = 1 - decay(12, dt), pull = 1 - decay(CFG.priceHalfLifeH, dt), emaKeep = decay(CFG.emaHalfLifeH, dt), hypeKeep = decay(CFG.hypeHalfLifeH, dt), tideKeep = decay(WAVE.fadeH, dt), whimKeep = decay(CFG.whimHalfLifeH, dt), whimStep = Math.sqrt(1 - whimKeep * whimKeep);
     const broke: Company[] = [];
     let capBefore = 0, capAfter = 0;
     for (const c of this.companies.values()) {
@@ -1399,17 +1394,13 @@ export class Game {
       const before = Math.exp(c.lp - (moved.get(c.id) ?? 0));
       c.hype *= hypeKeep;
       c.tide *= tideKeep;
-      const mood = c.kind === 'studio' ? c.whim * (whimKeep - 1) + whimStep * rng.normal() : 0;
-      c.whim += mood;
-      c.lp += mood;
+      if (c.kind === 'npc') { const mood = c.whim * (whimKeep - 1) + INDUSTRIES[c.industry].whim * whimStep * rng.normal(); c.whim += mood; c.lp += mood; }
       const back = (Math.log(this.fairPrice(c)) + c.hype + c.tide + c.whim + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
       c.lp += back + tide + own;
-      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { const wave = tides.get(c.id) ?? 0; k.event += (moved.get(c.id) ?? 0) - wave; k.market += tide + wave; k.noise += own + mood; k.value += back; }
+      if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { const wave = tides.get(c.id) ?? 0; k.event += (moved.get(c.id) ?? 0) - wave; k.market += tide + wave; k.noise += own; k.value += back; }
       c.mean += (c.lp - c.mean) * settle;
       c.tideMean += (c.tide - c.tideMean) * settle;
-      c.whimMean += (c.whim - c.whimMean) * settle;
-      const calm = c.mean - c.tideMean - c.whimMean;
-      if (calm >= c.peak.v || this.meta.now - c.peak.t > BUYBACK.peakMs) c.peak = { v: calm, t: this.meta.now };
+      if (c.mean - c.tideMean >= c.peak.v || this.meta.now - c.peak.t > BUYBACK.peakMs) c.peak = { v: c.mean - c.tideMean, t: this.meta.now };
       capBefore += c.shares * before;
       capAfter += c.shares * Math.exp(c.lp);
       for (const res of ['m', 'h'] as const) this.tickCandle(res, c.id, this.price(c), now);
