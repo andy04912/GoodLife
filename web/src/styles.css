@@ -263,7 +263,7 @@ legend { padding: 0 0 8px; font-size: 14px; color: var(--mute); }
 .bidding { display: grid; gap: 13px; } .bidwho { display: flex; align-items: center; gap: 13px; } .bidwho .face1 { width: 60px; height: 60px; border-radius: 17px; } .bidwho span { display: grid; text-align: left; } .bidwho b { font-size: 19px; }
 .bidrank { display: grid; gap: 6px; } .bidrank li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 14px; text-align: left; background: rgb(6 12 26 / .45); } .bidrank em { font: 800 17px var(--num); color: var(--mute); } .bidrank b { white-space: nowrap; } .bidrank .me { color: var(--on-warm); background: linear-gradient(var(--warm-1), var(--warm-2)); } .bidrank .me em { color: inherit; } .bidrank .me span { font-weight: 750; }
 .bidnow { display: grid; gap: 6px; text-align: left; } .bidrank .me { padding-block: 5px; } .bidrank span small { display: block; font-weight: 600; color: inherit; opacity: .85; } .bidrank .none { color: var(--mute); background: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
-.bidpay { display: grid; grid-template-columns: 58px 1fr 58px; gap: 10px; align-items: end; } .bidpay .chip { min-height: 55px; font-size: 24px; }
+.bidpay .chip { font-size: 24px; }
 
 /* ───── 整列都能點的清單：做成一顆一顆的按鈕，右邊有箭頭 ───── */
 .stocks li, .leftbar li, .holds > li:has(> button:first-child), .logs li:has(> button:first-child), .feed li:has(> button) { margin-bottom: 6px; border: 0 !important; }
@@ -495,11 +495,12 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 .numbox { display: flex; align-items: center; padding-right: 14px; border: 1.5px solid rgb(169 200 255 / .6); border-radius: 14px; background: rgb(4 8 18 / .6); } .numbox:focus-within { border-color: var(--warm); } .num:has([aria-invalid=true]) .numbox { border-color: var(--warm-2); } .numbox > span { flex: none; font-size: 15px; color: var(--mute); }
 .numbox input:not([type=radio], [type=range], [type=checkbox]) { flex: 1; min-height: 52px; font: 750 23px var(--num); background: none; border: 0; outline: none; } .numbox input::placeholder { font: 500 17px var(--sans); }
 .num .quick .chip { min-width: 0; padding-inline: 6px; } .num .quick .chip[aria-pressed=true] { background: var(--blue); } .numwrong { font-size: 14px; font-weight: 650; color: var(--warm); }
-.haggle > .num { grid-column: 1 / -1; }
+.numrow { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; gap: 10px; } .haggle > .num { grid-column: 1 / -1; }
 
-/* 手機鍵盤打開（viewport.ts）：面板和視窗只用鍵盤上面看得到的那一塊，買賣按鈕固定在鍵盤上緣 */
+/* 手機、平板的鍵盤打開（viewport.ts）：面板和視窗只用鍵盤上面看得到的那一塊，買賣按鈕固定在鍵盤上緣 */
+html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6px) / var(--ui)) calc((var(--kb) + 6px) / var(--ui)); max-height: calc((var(--full) - var(--vt) - var(--kb) - 12px) / var(--ui)); }
+.typing .card:has(.numbox:focus-within) > .cta { position: sticky; bottom: -10px; z-index: 1; min-height: 50px; box-shadow: 0 12px 0 1px #101a2e; } .typing .card:has(.numbox:focus-within) > .cta:disabled { background: #35415e; } .typing .trade { gap: 9px; } .typing .trade .kv.two > div:not(:last-child:nth-child(odd)) { display: flex; flex-wrap: nowrap; padding: 4px 9px; } .typing .trade .kv.two :is(dt, dd) { font-size: 13px; white-space: nowrap; }
 @media (max-width: 960px) {
   html.typing .app .panel:not(.auth) { padding-top: max(0px, var(--notch) - var(--vt)); z-index: 4; top: var(--vt); bottom: var(--kb); height: auto; border-radius: 0; transition: none; } .typing .panel nav, .typing .grip, .typing .coachpill { display: none; } .typing .body { padding-top: 10px; }
-  .typing .card:has(.numbox:focus-within) > .cta { position: sticky; bottom: -10px; z-index: 1; min-height: 50px; box-shadow: 0 12px 0 1px #101a2e; } .typing .card:has(.numbox:focus-within) > .cta:disabled { background: #35415e; } .typing .trade { gap: 9px; } .typing .trade .kv.two > div:not(:last-child:nth-child(odd)) { display: flex; flex-wrap: nowrap; padding: 4px 9px; } .typing .trade .kv.two :is(dt, dd) { font-size: 13px; white-space: nowrap; }
-  .typing dialog:is(.modal, .detail)[open] { inset-block: calc(var(--vt) + 6px) calc(var(--kb) + 6px); max-height: calc(var(--full) - var(--vt) - var(--kb) - 12px); }
 }
+@media (min-width: 961px) { html.typing .app .panel:not(.auth) { max-height: calc((var(--full) - var(--vt) - var(--kb) - 60px) / var(--ui)); } }

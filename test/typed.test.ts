@@ -1,10 +1,10 @@
 // 自己輸入數量：畫面怎麼整理數字，伺服器怎麼擋不合理的數字，以及送出時價格已經變了。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BONUS, bonusCost, bonusGain } from '../shared/career.ts';
-import { CFG, DAY, HOUR, maxBuy } from '../shared/economy.ts';
+import { BONUS, bonusCost, bonusGain, calmNow } from '../shared/career.ts';
+import { CFG, DAY, HOUR, maxBuy, personPay } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
-import { bonusAll } from '../server/career.ts';
+import { bonusAll, bonusPerson } from '../server/career.ts';
 import { Game, GameError, makeRng, needSeen, type Company } from '../server/game.ts';
 import * as money from '../server/money.ts';
 import { coverShort, openShort } from '../server/short.ts';
@@ -70,4 +70,15 @@ test('獎金用金額：付的就是輸入的錢；挑奇怪的小金額一直�
   for (const want of [30, 777, 1234, 2961]) assert.equal(bonusCost(hour, (want / day) * 100), want);
   for (const full of [10, 20]) for (let p = 1; p < 100; p += 0.037) assert.ok(bonusGain(full, p, 0) <= Math.max(bonusGain(full, Math.floor(p), 0), (full * p) / 100 + 1e-6));
   c.treasury = 1e6; const had = c.treasury, r = bonusAll(g, u.id, 33.3); assert.ok(r.cost > 0 && c.treasury === had - r.cost); throws(() => bonusAll(g, u.id, 100.01), /1～100%/);
+});
+test('再發一次獎金：畫面算的最少金額，伺服器一定收；少一塊就不收', () => {
+  const g = world(), { u, c } = boss(g), p = c.people[0]!, hour = personPay(c, p.d) + (p.up ?? 0), day = hour * BONUS.hours;
+  c.treasury = 1e7; bonusPerson(g, u.id, p.id, (Math.ceil(day * 0.604) / day) * 100);
+  const floor = (calmNow(p.bonus, g.meta.now) / BONUS.one.calm) * 100, least = Math.ceil((day * floor) / 100 - 1e-6);
+  throws(() => bonusPerson(g, u.id, p.id, ((least - 1) / day) * 100), /上次的獎金還有效/); bonusPerson(g, u.id, p.id, Math.max(floor, (least / day) * 100));
+});
+test('外面剩的股票剛好在界線上：不能買就寫原因，能買就一定買得到最少股數', () => {
+  const g = world(), { u, c } = boss(g);
+  for (let float = 90; float < 140; float++) { c.shares = 1001; c.founderShares = 1001 - float; const r = money.backRoom(g, c); assert.ok(r.stop || r.most >= r.least, `${float}`); }
+  c.founderShares = 1001 - 200; assert.equal(money.buyBack(g, u.id, 0.05).qty, 50, '舊畫面送百分比照樣可以');
 });

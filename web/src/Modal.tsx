@@ -50,7 +50,7 @@ function Amount({ a, done }: { a: AskAmount; done: (n: number | null) => void })
   return (
     <form id={form} className="amount" onSubmit={(e) => { e.preventDefault(); if (ok) done(n); }}>
       {a.text && <div className="says">{a.text}</div>}
-      <NumField autoFocus label={a.label ?? '金額'} min={min} max={a.max} decimals={a.decimal ? 1 : 0} value={raw} onChange={setRaw} quick={a.quick ?? quickOf(a.max, '全部')} />
+      <NumField autoFocus label={a.label ?? '金額'} min={min} max={a.decimal ? a.max : Math.floor(a.max)} decimals={a.decimal ? 1 : 0} value={raw} onChange={setRaw} quick={a.quick ?? quickOf(a.max, '全部')} />
       {ok && <div className="hint">{a.preview?.(n)}</div>}
       <Foot><button type="button" className="cta big ghost" onClick={() => done(null)}>取消</button><button form={form} className={a.danger ? 'cta big risk' : 'cta big'} disabled={!ok}>{a.yes}</button></Foot>
     </form>
