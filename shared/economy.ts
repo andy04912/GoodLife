@@ -238,6 +238,17 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
   return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
 };
 
+/** 在現金、持股上限與市場剩餘股數（limit）內最多能買幾股；畫面和伺服器共用。 */
+export function maxBuy(cash: number, price: number, float: number, limit: number, prior: number) {
+  let lo = 0, hi = Math.max(0, limit);
+  while (lo < hi) {
+    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior) * q);
+    if (gross + round2(gross * CFG.fee) <= cash) lo = q;
+    else hi = q - 1;
+  }
+  return lo;
+}
+
 /**
  * 下單前給玩家看的明細，全部是整數：stock ± fee ± big ＝ total，買進用加的，賣出用減的。
  * big 是大量交易費，也就是滑價換成的錢；unit 是現在股價，deal 是含滑價的成交單價。

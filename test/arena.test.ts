@@ -757,7 +757,7 @@ test('全部收成：每間公司的還款加起來；自動收成也會記進�
 test('全公司發獎金：付一天薪水的幾成，形象和每位人才的忠誠照比例加，一天一次', () => {
   const g = world(), a = boss(g, '甲'), p = stage(g, 'million', a.c, { loy: 60 }), out = stage(g, 'curie', null); a.c.treasury = 1e6; a.c.brand = 50;
   const cost = Math.round(payroll(a.c) * 24 * 0.5);
-  for (const bad of [0, 101, 1.5, -5, '50', null, NaN]) throws(() => career.bonusAll(g, a.u.id, bad), /1～100%/);
+  for (const bad of [0, 101, 0.9, -5, '50', null, NaN]) throws(() => career.bonusAll(g, a.u.id, bad), /1～100%/);
   career.bonusAll(g, a.u.id, 50);
   assert.equal(a.c.treasury, 1e6 - cost); assert.equal(a.c.brand, 55); assert.equal(p.loy, 65); assert.equal(out.loy, 60, '不是自己的人不會加');
   career.bonusAll(g, a.u.id, 50); assert.deepEqual([a.c.brand, p.loy], [60, 70]);

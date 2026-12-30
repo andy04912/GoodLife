@@ -13,9 +13,9 @@ export function Foot({ kind = '', children }: { kind?: string; children: ReactNo
 }
 
 const FOCUS = 'button:not(:disabled), input:not(:disabled), textarea, a[href], summary';
-/** 打開時的焦點：要打字的視窗放在輸入框；滑鼠與鍵盤放在主要按鈕，Enter 就能確定；觸控不要框住任何按鈕或拉桿。 */
+/** 打開時的焦點：要打字的視窗放在輸入框（已經有建議數字的 NumField 不搶，手機才不會一打開就跳鍵盤）；滑鼠與鍵盤放在主要按鈕，Enter 就能確定；觸控不要框住任何按鈕或拉桿。 */
 function settle(d: HTMLElement) {
-  const body = d.querySelector<HTMLElement>('.inside')!, first = body.querySelector<HTMLElement>(FOCUS), typing = first instanceof HTMLInputElement && !/range|checkbox|radio/.test(first.type);
+  const body = d.querySelector<HTMLElement>('.inside')!, first = body.querySelector<HTMLElement>(FOCUS), typing = first instanceof HTMLInputElement && first.dataset.quiet === undefined && !/range|checkbox|radio/.test(first.type);
   (typing ? first : (matchMedia('(hover: hover)').matches && d.querySelector<HTMLElement>('[data-go]')) || d).focus();
   body.scrollTop = 0; // 內容要從頭看
 }

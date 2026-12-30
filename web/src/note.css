@@ -110,7 +110,7 @@ dialog.detail{background:var(--night)!important;border:1px solid var(--edge)!imp
 .app .poollist li{padding:5px 0!important;max-width:760px}.app .poolwho{display:block!important}.app .poolwho>span:last-child{display:flex!important;flex-wrap:wrap;gap:0 16px!important;align-items:baseline}.app .poolwho b{min-width:11em;color:var(--go)!important}.app .poolgood{min-width:12em}.app .poolwho:hover b{text-decoration:underline}
 .app .poollack{padding:0!important;color:var(--alarm)!important}.app .pooldo{display:flex!important;flex-direction:row-reverse;gap:14px!important;width:auto!important;align-items:baseline}.app .pooldo .cta small{margin-left:6px!important}
 .app .raid .poollist li{padding:5px 0!important}.app .raid .pooldo{flex-direction:row}.app .raid .nope{padding:0!important}.acts.does>*,.acts.proexit>*{flex:none!important}
-dialog .bidrank{gap:0!important}dialog .bidrank li{min-height:28px!important;padding:0!important}dialog .bidrank .me *{font-weight:700!important}dialog .bidpay{display:flex!important;gap:14px!important}dialog .bidpay b{font-size:20px!important}dialog .acts :is(.cta,.chip) small{display:inline!important;margin-left:6px!important}
+dialog .bidrank{gap:0!important}dialog .bidrank li{min-height:28px!important;padding:0!important}dialog .bidrank .me *{font-weight:700!important}dialog .acts :is(.cta,.chip) small{display:inline!important;margin-left:6px!important}
 /* 教學固定在左下，用虛線框出要按的地方 */
 .app .ring{border:1px dashed var(--go)!important}.app .ring::after{display:none!important}
 .app .coach{transform:none!important;left:22px!important;right:auto!important;top:auto!important;bottom:44px!important;width:330px!important}
@@ -164,4 +164,6 @@ input::placeholder{color:var(--mute)!important}
 }
 .app .rares{padding-inline:0}
 .app .kv.two{column-gap:40px!important} /* 記事本沒有格線，左右兩欄要分開一點，數字才不會黏到右邊的字 */
+/* 自己輸入數量：記事本只留輸入框自己的框線 */
+.numbox{border:0!important;background:none!important;padding:0!important;gap:8px}.numbox input:not([type=radio],[type=range],[type=checkbox]){font-size:16px!important;font-weight:600!important}.numrow{display:flex!important;align-items:center;gap:14px!important}.numrow .numbox{flex:1}.num .quick{justify-content:flex-start!important;gap:10px!important}.num .quick .chip{flex:none!important}
 }

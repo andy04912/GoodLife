@@ -55,8 +55,9 @@ export const bonusCost = (perHour: number, pct: number) => Math.max(1, Math.roun
 export const calmNow = (b: Bonus | undefined, now: number) => (b && now - (b.from ?? b.at) < BONUS.lastMs ? b.calm : 0);
 /** 全公司再發一次：比上次少的話，維持上次的效果和到期時間，免得愈發愈差，也不能用 1% 一直延長。 */
 export const calmAgain = (b: Bonus | undefined, calm: number, now: number): Bonus => (b && calmNow(b, now) > calm ? { at: now, calm: b.calm, from: b.from ?? b.at } : { at: now, calm });
-/** 加多少分；now 是現在的分數，加到 100 為止。 */
-export const bonusGain = (full: number, pct: number, now: number) => Math.round(Math.min((full * pct) / 100, 100 - now) * 10) / 10;
+/** 加多少分；now 是現在的分數，加到 100 為止。
+ *  玩家輸入的金額不是整數百分比時一律捨去，免得專挑剛好進位的小金額一直發。 */
+export const bonusGain = (full: number, pct: number, now: number) => (Number.isInteger(pct) ? Math.round : (x: number) => Math.floor(x + 1e-9))(Math.min((full * pct) / 100, 100 - now) * 10) / 10;
 /** 自請離職：工時正常也會有人想走。程度 0 有點想走、1 很想走（加薪留得住）、2 心意已決（留不住）。 */
 export type Leaning = 0 | 1 | 2;
 export const LEAVE = {

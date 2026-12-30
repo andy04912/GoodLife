@@ -8,7 +8,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { ARENA, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import { backRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
+import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
@@ -115,9 +115,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
   const backView = (s: Company): StudioView['back'] => {
-    if (s.status !== 'listed') return { price: 0, most: 0, stop: null };
-    const r = backRoom(game, s);
-    return { ...r, most: r.most / s.shares };
+    if (s.status !== 'listed') return { price: 0, least: 0, most: 0, stop: null };
+    return backRoom(game, s);
   };
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
@@ -130,7 +129,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     factors: game.factors(s), shieldUntil: s.shieldUntil, fansUntil: s.fansUntil, battle: game.meta.battles.some((b) => b.companyId === s.id),
     trust: s.trust, warnUntil: s.warnUntil, rally: { cost: s.status === 'listed' ? rallyCost(game, s) : 0, at: s.rallyAt + DOOM.rallyMs }, wind: s.wind && { until: s.wind.until, owe: s.wind.owe }, relistAt: s.relistAt,
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), base: round2(creditBase(game, s)), cap: creditCap(game, s), stop: creditStop(game, s), call: callLine(game, s), safe: safeLine(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt },
-    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashValue: s.status === 'listed' ? ownerPrice(game, s) * s.shares : 0, back: backView(s), cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
+    issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashValue: s.status === 'listed' ? ownerPrice(game, s) * s.shares : 0, back: backView(s), shares: s.shares, out: s.status === 'listed' ? cashRoom(s) : { least: 0, most: 0 }, cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
     sale: { on: s.forSale, price: s.status === 'listed' ? salePrice(game, s) : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
     pacts: pactsOf(game, s).map(({ p, other }) => ({ id: other.id, name: other.name, logo: other.logo, boss: other.ownerId ? game.user(other.ownerId).name : '', ok: p.ok, mine: p.by === s.id, share: other.ownerId ? game.holding(other.ownerId, s.id).qty / Math.max(1, s.shares) : 0 })),
   });
@@ -428,8 +427,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'deal/sell': (u, b) => setForSale(game, u, b.on),
     'deal/buy': (u, b) => buyCompany(game, u, b.companyId),
     'deal/fund': (u) => sellToFund(game, u),
-    'studio/buyback': (u, b) => buyBack(game, u, b.pct),
-    'studio/cashout': (u, b) => cashOut(game, u, b.pct),
+    'studio/buyback': (u, b) => buyBack(game, u, b.pct, b.qty, b.seen),
+    'studio/cashout': (u, b) => cashOut(game, u, b.pct, b.qty, b.seen),
     'battle/launch': (u, b) => void launch(game, u, b.companyId),
     'battle/vote': (u, b) => vote(game, u, b.id, b.side),
     'battle/campaign': (u, b) => campaign(game, u, b.id, b.side, b.amount),
@@ -458,7 +457,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/decide': (u, b) => game.decide(u, b.choice ?? null),
     'studio/ipo': (u, b) => game.ipo(u, b.pct),
     'studio/raise': (u, b) => game.raise(u, b.pct),
-    trade: (u, b) => (b.side === 'short' ? openShort(game, u, b.companyId, b.qty) : b.side === 'cover' ? coverShort(game, u, b.companyId, b.qty) : game.trade(u, b.companyId, b.side, b.qty)),
+    trade: (u, b) => (b.side === 'short' ? openShort(game, u, b.companyId, b.qty, b.seen) : b.side === 'cover' ? coverShort(game, u, b.companyId, b.qty, b.seen) : game.trade(u, b.companyId, b.side, b.qty, b.seen)),
     order: (u, b) => void game.placeOrder(u, b.companyId, b.side, b.qty, b.limit),
     'order/cancel': (u, b) => game.cancelOrder(u, b.id),
   };

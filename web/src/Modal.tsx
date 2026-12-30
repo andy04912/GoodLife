@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import type { Effect } from '../../shared/api.ts';
 import { pullToClose } from './gestures.ts';
 import { signOf, tint } from './jsx/paint.ts';
+import { NumField, quickOf } from './NumField.tsx';
 import { Foot, Sheet } from './Sheet.tsx';
 
 interface Entry { id: number; title: string; body: (close: (ok: boolean) => void) => ReactNode; done: (ok: boolean) => void; tone?: 'danger' | 'gold'; wide?: boolean; alert?: 'ok' | 'bad'; face?: ReactNode }
@@ -43,15 +44,14 @@ export const report = (title: string, bad = false, o: { text?: ReactNode; list?:
   ...(o.face && { face: o.face }),
 });
 
-export interface AskAmount { title: string; text?: ReactNode; max: number; min?: number; yes: string; danger?: boolean; quick?: [string, number][]; preview?: (n: number) => ReactNode; decimal?: boolean; start?: number }
+export interface AskAmount { title: string; text?: ReactNode; label?: string; max: number; min?: number; yes: string; danger?: boolean; quick?: [string, number][]; preview?: (n: number) => ReactNode; decimal?: boolean; start?: number }
 function Amount({ a, done }: { a: AskAmount; done: (n: number | null) => void }) {
   const form = useId(), [raw, setRaw] = useState(a.start === undefined ? '' : String(a.start)), n = Number(raw) || 0, min = a.min ?? 1, ok = n >= min && n <= a.max;
   return (
     <form id={form} className="amount" onSubmit={(e) => { e.preventDefault(); if (ok) done(n); }}>
       {a.text && <div className="says">{a.text}</div>}
-      <input autoFocus aria-label="金額" inputMode={a.decimal ? 'decimal' : 'numeric'} value={raw} onChange={(e) => setRaw(e.target.value.replace(a.decimal ? /[^\d.]/g : /\D/g, ''))} placeholder={`${min.toLocaleString('zh-TW')}～${Math.floor(a.max).toLocaleString('zh-TW')}`} />
-      <div className="quick">{(a.quick ?? [['25%', 0.25], ['50%', 0.5], ['全部', 1]].map(([l, r]) => [l, Math.floor(a.max * (r as number))] as [string, number])).map(([l, v]) => <button type="button" key={l} className="chip" disabled={v < min || v > a.max} onClick={() => setRaw(String(v))}>{l}</button>)}</div>
-      <div className="hint">{n > a.max ? `最多 ${Math.floor(a.max).toLocaleString('zh-TW')}` : n > 0 && n < min ? `至少 ${min.toLocaleString('zh-TW')}` : a.preview?.(n)}</div>
+      <NumField autoFocus label={a.label ?? '金額'} min={min} max={a.decimal ? a.max : Math.floor(a.max)} decimals={a.decimal ? 1 : 0} value={raw} onChange={setRaw} quick={a.quick ?? quickOf(a.max, '全部')} />
+      {ok && <div className="hint">{a.preview?.(n)}</div>}
       <Foot><button type="button" className="cta big ghost" onClick={() => done(null)}>取消</button><button form={form} className={a.danger ? 'cta big risk' : 'cta big'} disabled={!ok}>{a.yes}</button></Foot>
     </form>
   );
