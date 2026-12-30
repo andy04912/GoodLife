@@ -42,7 +42,7 @@ test('十種新專長至少有兩種稀有度，越稀有越強；每個部門�
 
 test('疲勞、形象、忠誠：平常的水準跟著變；疲勞不會低於 0', () => {
   const g = world(), u = player(g, '甲'), c = firm(g, u, '甲公司'), was = { tired: tiredGoal(c), brand: brandGoal({ ...c, listed: true }) };
-  join(g, c, 'huatuo'); near(tiredGoal(c), was.tired - 15); join(g, c, 'lunch'); join(g, c, 'supporter'); assert.equal(tiredGoal(c), 0);
+  join(g, c, 'huatuo'); near(tiredGoal(c), Math.max(0, was.tired - 35)); c.hours = 2; near(tiredGoal(c), 35); c.hours = 3; near(tiredGoal(c), 65); c.hours = 1; join(g, c, 'lunch'); join(g, c, 'supporter'); assert.equal(tiredGoal(c), 0);
   join(g, c, 'publicist'); near(brandGoal({ ...c, listed: true }), was.brand + 5);
   assert.equal(loyaltyGoal(10, 10, 50, 20, 10) - loyaltyGoal(10, 10, 50, 20, 0), 10);
   const a = world(4), b = world(4), end = [a, b].map((x, i) => { const o = player(x, '乙'), k = firm(x, o, '乙公司'), p = join(x, k, 'talker'); if (i) join(x, k, 'guanyu'); quiet(x, 3 * DAY); return p.loy; }); assert.ok(end[1]! > end[0]! + 5, `${end}`);
