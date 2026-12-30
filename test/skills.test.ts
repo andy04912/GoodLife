@@ -11,7 +11,7 @@ import { hurt } from '../server/delist.ts';
 import { Game, broken, makeRng, type Company, type User } from '../server/game.ts';
 import * as money from '../server/money.ts';
 import * as pros from '../server/pros.ts';
-import { openShort, shortFees } from '../server/short.ts';
+import { openShort, shortFees, shortView } from '../server/short.ts';
 import { Store } from '../server/store.ts';
 
 const near = (a: number, b: number, d = 1e-6) => assert.ok(Math.abs(a - b) <= d, `${a} 應該是 ${b}`);
@@ -70,7 +70,7 @@ test('分公司：只加其他間，不加自己；集團：成立集團後每�
 });
 
 test('股票：分紅多領、借股費少付，都看老闆所有公司的人才加起來；別人不受影響', () => {
-  const g = world(), a = player(g, '甲'), b = player(g, '乙'), c = firm(g, a, '甲公司'), d = firm(g, a, '丁公司'), n = g.active().filter((x) => x.kind === 'npc' && x.status === 'listed'), x = n[0]!, y = n[1]!;
+  const g = world(), a = player(g, '甲'), b = player(g, '乙'), c = firm(g, a, '甲公司'), d = firm(g, a, '丁公司'), n = g.active().filter((x) => x.kind === 'npc' && x.status === 'listed'), x = n[0]!, y = n.find((s) => s !== x && shortView(g, a, s).ok)!; // 剛大漲的借不到，挑一檔借得到的
   join(g, c, 'lubuwei'); join(g, d, 'dividend'); join(g, d, 'saiweng'); near(skillAll(g.studiosOf(a.id), 'divi'), 0.28);
   for (const u of [a, b]) { g.trade(u.id, x.id, 'buy', 100); openShort(g, u.id, y.id, 100); }
   const paid = [a, b].map((u) => { u.dividends = 0; return u.shorts[y.id]!.paid; }), price = g.price(y); shortFees(g);

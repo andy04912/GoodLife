@@ -103,6 +103,11 @@ spec:
               valueFrom: { secretKeyRef: { name: goodlife-env, key: INVITE_CODE } }
             - { name: DATABASE_URL, value: "postgres://goodlife:$(POSTGRES_PASSWORD)@db:5432/goodlife" }
             - { name: APP_ORIGIN, value: "https://goodlife.damove.app" }
+            # 綠界付款：由 scripts/ecpay-setup.sh 建立；沒有這個 Secret 就不賣鑽石
+            - { name: ECPAY_MERCHANT_ID, valueFrom: { secretKeyRef: { name: goodlife-ecpay, key: ECPAY_MERCHANT_ID, optional: true } } }
+            - { name: ECPAY_HASH_KEY, valueFrom: { secretKeyRef: { name: goodlife-ecpay, key: ECPAY_HASH_KEY, optional: true } } }
+            - { name: ECPAY_HASH_IV, valueFrom: { secretKeyRef: { name: goodlife-ecpay, key: ECPAY_HASH_IV, optional: true } } }
+            - { name: ECPAY_CONTACT, valueFrom: { secretKeyRef: { name: goodlife-ecpay, key: ECPAY_CONTACT, optional: true } } }
           ports: [{ containerPort: 8080 }]
           securityContext:
             allowPrivilegeEscalation: false

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA } from '../shared/arena.ts';
-import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, signingOf, starOf, wantsOf } from '../shared/career.ts';
+import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, proItch, signingOf, starOf, wantsOf } from '../shared/career.ts';
 import { DAY, HOUR, INDUSTRY_IDS, floorTimeMs, headcount, moveCost, newStaffing, round2, seats, studioRate, talentValue, trainCost } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { SKILL_CAP, TALENTS, basePay, skillSum, type Member } from '../shared/talents.ts';
@@ -240,8 +240,24 @@ test('離職分程度：不嚴重的加薪留得住，心意已決的加多少�
 });
 
 test('工時正常也會有人想走，但不常；老闆三天沒上線就不再發生', () => {
-  const count = (tired: number, online: boolean) => { let n = 0; for (let seed = 1; seed <= 18; seed++) { const g = world(seed), { u, c } = boss(g, '甲'), hold = ['million', 'engineer', 'retired', 'talker', 'phone', 'sheet'].map((id) => stage(g, id, c, { pay: 400, loy: 80 })); for (let h = 0; h < 10 * 24; h++) { if (online || !h) g.touch(u.id); c.tired = tired; for (const p of hold) if (p.owner === u.id) { p.loy = Math.max(p.loy, 70); if (p.quit) { n++; Object.assign(p, { quit: 0, contest: null }); } } g.advance(g.meta.now + HOUR, 30 * 60_000); } } return n; };
+  const count = (tired: number, online: boolean) => { let n = 0; for (let seed = 1; seed <= 18; seed++) { const g = world(seed), { u, c } = boss(g, '甲'), hold = ['million', 'engineer', 'retired', 'talker', 'phone', 'sheet'].map((id) => stage(g, id, c, { pay: 400, loy: 80 })); for (let h = 0; h < 10 * 24; h++) { if (online || !h) g.touch(u.id); c.tired = tired; for (const p of hold) if (p.owner === u.id) { p.loy = 65; if (p.quit) { n++; Object.assign(p, { quit: 0, contest: null }); } } g.advance(g.meta.now + HOUR, 30 * 60_000); } } return n; };
   const usual = count(20, true); assert.ok(usual >= 7 && usual <= 32, `180 天 ${usual} 次`); assert.ok(count(20, false) < usual, '沒上線就停了');
+});
+
+test('忠誠度 80 以上完全不會因為個人因素想離職；不到 80 還是會', () => {
+  assert.equal(proItch(80), 0); assert.equal(proItch(79.5), 0, '畫面寫 80 就算 80'); assert.equal(proItch(100), 0); assert.ok(proItch(79) > 0.015 && proItch(40) > proItch(79));
+  const quits = (loy: number) => { const g = world(6), { u, c } = boss(g, '甲'), p = stage(g, 'million', c, { pay: 400, loy, term: g.meta.now + 6 * DAY }); let n = 0; for (let h = 0; h < 48; h++) { g.touch(u.id); p.loy = loy; const old = g.rng.uniform; g.rng.uniform = () => 0.0001; try { pros.prosStep(g, g.meta.now - HOUR); } finally { g.rng.uniform = old; } if (p.quit) { n++; Object.assign(p, { quit: 0, contest: null }); } } return n; };
+  assert.equal(quits(85), 0); assert.ok(quits(70) > 0);
+});
+
+test('合約到期前一天提醒：只提醒忠誠度不到 45 的，一份合約一次；自動留人會處理的寫清楚；舊存檔沒有這一欄也行', () => {
+  const g = world(2), { u, c } = boss(g, '甲'), told = () => g.dirty.logs.filter((l) => l.userId === u.id && /合約再/.test(l.text)); g.touch(u.id); u.guard = false; c.brand = 48;
+  const hold = (p: pros.Pro, loy: number, h: number) => { for (let i = 0; i < h; i++) { p.loy = loy; quiet(g, HOUR); } }, p = stage(g, 'million', c, { pay: 20, loy: 35, term: g.meta.now + 30 * HOUR }); assert.equal(p.told, undefined);
+  hold(p, 35, 3); assert.equal(told().length, 0, '還有一天多，先不吵'); assert.equal(pros.proView(g, u, p).own!.end, null);
+  hold(p, 35, 8); assert.equal(told().length, 1, '只提醒一次'); assert.match(told()[0]!.text, /再 24 小時到期，他可能不續約，可以先續約或加薪/); assert.deepEqual(told()[0]!.go, { tab: 'talent', pro: p.id }); assert.deepEqual(pros.proView(g, u, p).own!.end, { pay: null });
+  g.at(c.id, () => pros.renew(g, u.id, p.id)); assert.equal(pros.proView(g, u, p).own!.end, null, '續約就不用再提醒'); p.term = g.meta.now + 20 * HOUR; hold(p, 35, 2); assert.equal(told().length, 2, '新的一份合約會再提醒');
+  const q = stage(g, 'engineer', c, { pay: 30, loy: 60, term: g.meta.now + 20 * HOUR }); hold(q, 60, 5); assert.equal(told().length, 2, '會自動續約的不提醒'); hold(q, 20, 2); assert.equal(told().length, 3, '最後一天才掉下去的也提醒'); assert.match(told()[2]!.text, /要先加薪/);
+  u.guard = true; const r = stage(g, 'retired', c, { pay: 1, loy: 44, term: g.meta.now + 12 * HOUR }); hold(r, 44, 1); const last = told().at(-1)!, pay = pros.proView(g, u, r).own!.end!.pay!; assert.match(last.text, /自動加薪到每小時 .+ 續約，不用處理/); assert.equal(last.tone, null); assert.ok(pay > 1); hold(r, 44, 13); assert.ok(r.term > g.meta.now + 6 * DAY && r.pay >= pay * 0.99, '說到做到');
 });
 
 test('只掛機的人不會無緣無故少人：自動加薪留人，薪水不超過他幫公司多賺的六成', () => {
