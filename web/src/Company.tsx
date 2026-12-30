@@ -1,5 +1,5 @@
 // 公司分頁：部門、薪資與收成；還沒開公司時是開業表單。
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Factor, Harvest, StudioView } from '../../shared/api.ts';
 import {
   CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
@@ -78,26 +78,33 @@ export function CompanyTab() {
   const s = useStore((x) => x.me!.studio)!;
   const used = headcount(s), room = seats(s.floors), calmDown = !s.debtUntil && !s.loan.owed && !s.battle && !s.warnUntil && !s.wind; // 沒事的時候，安全提示放下面
   const danger = Boolean(s.wind) || s.warnUntil > 0; // 快下市或快倒閉時，自救的按鈕放最上面
+  const [open, setOpen] = useState<string | null>(null), fold = (id: string) => ({ open: open === id, flip: () => setOpen(open === id ? null : id) }); // 手機一次只展開一張
+  const see = (id: string) => { setOpen(id); jump(`.${id}`); };
   return (
     <div className="stack">
       <CompanyNav />
       {danger && <Rescue s={s} />}
       <Todos firm />
-      <Overview s={s} used={used} room={room} />
-      {!danger && <Rescue s={s} />}
+      <Overview s={s} used={used} room={room} see={see} />
+      {!danger && s.status === 'listed' && <Fold name="市場信心" now={`${Math.round(s.trust)}`} {...fold('trust')}><Rescue s={s} /></Fold>}
       {!calmDown && <Safety s={s} />}
       <HireButton />
       <Tips s={s} full={used >= room} />
       <h3 className="part">部門<small>點部門看員工；升級讓整個部門更強</small></h3>
       <ul className="depts">{DEPT_IDS.map((d) => <Dept key={d} s={s} d={d} />)}</ul>
-      <Brand s={s} />
-      <WorkHours s={s} />
-      <Wages s={s} />
+      <Fold name="公司形象" now={`${Math.round(s.brand)}・${brandWord(s.brand)}`} {...fold('brandcard')}><Brand s={s} /></Fold>
+      <Fold name="工時" now={HOURS[s.hours]!.name} {...fold('hourscard')}><WorkHours s={s} /></Fold>
+      <Fold name="薪資水準" now={WAGES[s.wage]!.name} {...fold('wages')}><Wages s={s} /></Fold>
       <BonusCard s={s} />
       {calmDown && <Safety s={s} />}
       <HarvestBar s={s} />
     </div>
   );
+}
+
+/** 不是天天要動的設定：手機收成一行，寫著現在是多少，點了才展開；電腦直接看到整張卡片。 */
+function Fold({ name, now, open, flip, children }: { name: string; now?: string; open: boolean; flip: () => void; children: ReactNode }) {
+  return <div className={open ? 'fold open' : 'fold'}><button className="foldhead" aria-expanded={open} onClick={flip}><b>{name}</b>{now && <span>{now}</span>}</button>{children}</div>;
 }
 
 /** 公司與擴展共用一個分頁，上方切換。 */
@@ -111,14 +118,14 @@ const jump = (to: string) => { set({ tall: true }); setTimeout(() => document.qu
 /** 營收加成的其中一邊：左邊加分、右邊扣分，影響大的排前面。 */
 const Boosts = ({ name, list }: { name: string; list: Factor[] }) => <section><h4>{name}</h4>{list.length ? <ul>{[...list].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).map((f, i) => <li key={i}><span>{f.name}</span><b>{f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</b></li>)}</ul> : <p>目前沒有</p>}</section>;
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
-function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
+function Overview({ s, used, room, see }: { s: StudioView; used: number; room: number; see: (id: string) => void }) {
   const now = useStore((x) => x.now), heat = useStore((x) => x.heat?.[s.industry] ?? 0), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
   return (
     <section className="overview">
       <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) report('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><button className="link myname" aria-label="改公司名稱" onClick={() => renameCompany(s)}>{s.name}<i aria-hidden="true">✎</i></button><small>{INDUSTRIES[s.industry].name}・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>公司市值</small>{big(s.value)}</span></div>
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd>{int(income)}</dd></div><div><dt><i className="key pay" />薪水</dt><dd className="minus">−{int(pay)}</dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd>{net >= 0 ? '+' : '−'}{int(Math.abs(net))}</dd></div></dl>
-      <div className="vitals"><button onClick={() => jump('.brandcard')}><small>公司形象</small><b><span className={s.brand < 40 ? 'fail' : ''}>{Math.round(s.brand)}</span><em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => jump('.hourscard')}><small>員工疲勞</small><b><span className={s.tired > 65 ? 'fail' : ''}>{Math.round(s.tired)}</span><em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button></div>
+      <div className="vitals"><button onClick={() => see('brandcard')}><small>公司形象</small><b><span className={s.brand < 40 ? 'fail' : ''}>{Math.round(s.brand)}</span><em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => see('hourscard')}><small>員工疲勞</small><b><span className={s.tired > 65 ? 'fail' : ''}>{Math.round(s.tired)}</span><em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button></div>
       <div className="factors"><Boosts name="加分" list={s.factors.filter((f) => f.pct > 0)} /><Boosts name="扣分" list={s.factors.filter((f) => f.pct < 0)} /><button className="link" onClick={() => explain(s, morale, heat, now)}>營收怎麼來的</button></div>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司現金<small>每次收成存進七成，用來請人、升級、加蓋</small></span><b className="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
       {s.due >= 1 && <p className="tip bad">欠繳罰款 {int(s.due)}。公司一有現金就會先扣掉。</p>}
@@ -128,10 +135,8 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
 
 /** 一次只給一個當下最有用的提示。 */
 function Tips({ s, full }: { s: StudioView; full: boolean }) {
-  const now = useStore((x) => x.now), me = useStore((x) => x.me!);
+  const now = useStore((x) => x.now);
   if (s.moraleUntil > now) return <div className="tip bad"><b>剛減薪，士氣低落</b><Facts2 rows={[['營收', `−${Math.round((1 - CFG.payCutOutput) * 100)}%`], ['還有', span(s.moraleUntil - now)]]} /></div>;
-  const idle = me.mates.filter((p) => p.idle);
-  if (idle.length) return <p className="tip goal"><b>{idle.length} 位人才在家等座位</b>一天沒上班就會離開<button className="link" onClick={() => set({ tab: 'talent', sheet: null, tall: true })}>去安排</button></p>;
   if (full && !s.buildUntil) return null;
   const next = s.status === 'listed' || s.wind || s.relistAt > now ? null : s.floors < CFG.ipoFloors ? `再蓋 ${CFG.ipoFloors - s.floors} 層樓就能上市` : '可以上市了！';
   return next && <p className="tip goal"><b>下一個目標</b>{next}<button className="link" onClick={() => set({ tab: 'expand' })}>{s.floors < CFG.ipoFloors ? '去加蓋' : '去上市'}</button></p>;

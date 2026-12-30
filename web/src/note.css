@@ -50,6 +50,7 @@ body{background:var(--night)!important;font-weight:400!important}
 .seg{padding:0!important;justify-content:start}.seg button{flex:none!important;padding-right:16px!important}.app .seg [aria-pressed=true],.app .times [aria-pressed=true],.app .ranges [aria-pressed=true],.app .wages [aria-current]{color:var(--text)!important;text-decoration:underline;text-underline-offset:4px}
 .alarm{padding:2px 0!important;margin:0!important;color:var(--alarm)!important}.app .alarm *{color:var(--alarm)!important}.alarm::before{content:'! '}
 .app .harvest{position:sticky!important;bottom:-30px!important;margin:0 0 -30px!important;padding:8px 0!important;background:var(--night)!important}
+.app .buybar{bottom:-30px!important;margin:0!important;padding:8px 0!important;background:var(--night)!important}.app .buybar button{background:none!important}.app .buybar::before{display:none}
 .info{grid-template-columns:minmax(0,1fr) auto!important}
 dialog.modal{background:var(--night)!important;border:1px solid var(--edge)!important;box-shadow:0 12px 40px var(--shadow)!important;border-radius:8px!important}dialog::backdrop{background:var(--veil)!important;backdrop-filter:none!important}dialog .acts,.away .acts{display:flex!important;flex-wrap:wrap;justify-content:start;gap:4px 18px!important}
 .app .legend>span{display:block!important}.app .legend b{font-size:15px!important}
