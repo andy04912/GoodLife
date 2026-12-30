@@ -116,7 +116,7 @@ export const skillNum = (kind: SkillKind, v: number) => (isPoints(kind) ? `${Mat
 export const skillText = (m: Member) => {
   const { kind } = talentById.get(m.id)!.skill, p = skillNum(kind, skillValue(m));
   return { revenue: `全公司營收 +${p}`, train: `部門升級費用 −${p}`, hire: `招募費用 −${p}`, market: `市場評價 +${p}`, luck: `突發抉擇成功率 +${p}`, build: `加蓋時間 −${p}`, pay: `薪水支出 −${p}`, auto: '自動收成不限次數，每次多收 10%',
-    tired: `員工疲勞固定 −${p}`, brand: `公司形象 +${p}`, loyal: `全公司人才忠誠 +${p}`, teach: `其他人才升星快 ${p}`, calm: `被挑撥的效果 −${p}`, trust: `市場信心受到的傷害 −${p}`,
+    tired: `員工比較不累，疲勞少 ${p}`, brand: `公司形象 +${p}`, loyal: `全公司人才忠誠 +${p}`, teach: `其他人才升星快 ${p}`, calm: `被挑撥的效果 −${p}`, trust: `市場信心受到的傷害 −${p}`,
     branch: `其他分公司營收 +${p}`, group: `集團每間公司營收 +${p}`, divi: `你領的股票分紅 +${p}`, borrow: `你做空的借股費 −${p}` }[kind];
 };
 
