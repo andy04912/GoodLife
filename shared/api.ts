@@ -199,7 +199,7 @@ export interface MeView {
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   shorts: (Short & { companyId: number })[]; // 空單
   owed: number; // 槓桿欠款
-  leverLimit: number; // 全部槓桿單合計賠到多少會強制平倉
+  leverOff: number; // 算槓桿最多賠多少時，總資產要先扣掉多少（補助金）
   levers: (Lever & { companyId: number })[]; // 槓桿單
   orders: OrderView[];
 }

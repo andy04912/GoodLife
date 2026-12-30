@@ -13,7 +13,7 @@ import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate,
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
-import { closeLever, leverView, openLever, leverLimit } from './lever.ts';
+import { closeLever, leverView, openLever, leverOff } from './lever.ts';
 import { coverShort, openShort, shortView } from './short.ts';
 import type { PayConfig } from './ecpay.ts';
 import { createPay } from './pay.ts';
@@ -137,7 +137,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   function meView(userId: number): MeView {
     const u = game.user(userId);
     return {
-      id: u.id, name: u.name, cash: u.cash, owed: u.owed, leverLimit: leverLimit(game, u), crowns: u.crowns, busts: u.busts,
+      id: u.id, name: u.name, cash: u.cash, owed: u.owed, leverOff: leverOff(u), crowns: u.crowns, busts: u.busts,
       tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),

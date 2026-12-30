@@ -2,7 +2,7 @@
 import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
-import { CFG, HOUR, SHORT, payoutOf, leverStop, leverWorth, shortWorth, type IndustryId } from '../../shared/economy.ts';
+import { CFG, HOUR, LEVER, SHORT, payoutOf, leverStop, leverWorth, shortWorth, type IndustryId } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
@@ -285,8 +285,10 @@ export const positions = (me: MeView, prices: State['prices']) => [
   ...me.shorts.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.open / x.qty, price: prices[x.companyId] ?? 0, value: shortWorth(x, prices[x.companyId] ?? 0), short: x, lever: null, tag: '做空' })),
   ...me.levers.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.entry, price: prices[x.companyId] ?? 0, value: leverWorth(x, prices[x.companyId] ?? 0), short: null, lever: x, tag: `${x.dir > 0 ? '做多' : '做空'} ${x.times} 倍` })),
 ].sort((a, b) => b.value - a.value);
+/** 全部槓桿單合計最多賠多少，跟 server/lever.ts 的 leverLimit 一樣。 */
+export const leverLimit = (s: State) => Math.max(0, LEVER.lose * (liveParts(s).total - s.me!.leverOff - s.me!.levers.reduce((n, x) => n + leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin, 0)));
 /** 這張槓桿單會被強制平倉的股價：全部單子合計賠到上限才會平，所以要算進其他單子的賺賠。0 是賠不到。 */
-export const stopOf = (s: State, l: Parameters<typeof leverWorth>[0], companyId = 0) => leverStop(l, s.me!.leverLimit + s.me!.levers.reduce((n, x) => n + (x.companyId === companyId ? 0 : leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin), 0));
+export const stopOf = (s: State, l: Parameters<typeof leverWorth>[0], companyId = 0) => leverStop(l, leverLimit(s) + s.me!.levers.reduce((n, x) => n + (x.companyId === companyId ? 0 : leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin), 0));
 /** 做空一天約要付多少：借股票的費用，加上公司發的分紅。 */
 export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily + dividendOf(c)) * qty;
 /** 一股一天大約領多少分紅：照昨天公布的獲利，乘上分給股東的比例。 */

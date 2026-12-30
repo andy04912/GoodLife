@@ -65,10 +65,13 @@ test('公司倒閉、東山再起金都洗不掉欠款，東山再起金可以�
   const g = world(), u = player(g, '甲', 0), f = g.found(u.id, '甲公司', 'food'); u.owed = 50_000; g.goBust(f, '{c}倒了'); assert.equal(u.owed, 50_000); near(u.cash, 30_000); assert.equal(u.aid, 0); oweHour(g); near(u.cash, 30_000);
   g.found(u.id, '甲二公司', 'food'); g.inject(u.id, 20_000); near(u.cash, 10_000);
 });
-test('一多一空：兩個小號加起來賺不到；開倉後把現金搬進公司，會提早強制平倉', () => {
+test('公司倒閉時還有賠很多的單：先結清變成欠款，東山再起金不會幫忙付', () => {
+  const g = world(), u = player(g, '甲', 5000), c = npc(g), f = g.found(u.id, '甲公司', 'food'); f.treasury += 1e5; open(g, u.id, c, 1, 100, 1000); u.cash = 0; move(c, 0.6); assert.ok(g.networth(u.id) > 0); g.goBust(f, '{c}倒了'); assert.deepEqual(u.levers, {}); assert.ok(u.owed > 35_000, `${u.owed}`); near(u.cash, 30_000, 1);
+});
+test('一多一空：兩個小號加起來賺不到；開倉後把錢給別人，會提早強制平倉', () => {
   const g = world(), a = player(g, '甲', 9000), b = player(g, '乙', 9000), c = npc(g); throws(() => open(g, a.id, c, 1, 100, 3001), /押金最多 3,000/); open(g, a.id, c, 1, 100, 3000); open(g, b.id, c, -1, 100, 3000); throws(() => open(g, a.id, npc(g, 1), 1, 100, 100), /資產不夠/);
   move(c, 1.026); leverStep(g); closeLever(g, a.id, c.id); assert.deepEqual(b.levers, {}); assert.equal(b.owed, 0); assert.ok(a.cash + b.cash < 18_000);
-  const h = world(), x = player(h, '丙', 9000), k = npc(h); h.found(x.id, '丙公司', 'food'); const before = leverLimit(h, x); open(h, x.id, k, 1, 100, 1000); h.inject(x.id, 8000); assert.ok(leverLimit(h, x) <= before - 0.9 * 8000 + 0.9 * 8000 * 1.5); near(x.moved, 8000); closeLever(h, x.id, k.id); assert.equal(x.moved, 0);
+  const h = world(), x = player(h, '丙', 9000), k = npc(h); open(h, x.id, k, 1, 100, 3000); x.cash = 0; near(leverLimit(h, x), 2700, 300); move(k, 0.99); leverStep(h); assert.deepEqual(x.levers, {}); // 錢給了別人就提早平倉
 });
 test('押金賠光只通知一次；借錢的費用照持有時間收，從押金扣，不動現金', () => {
   const g = world(), u = player(g), c = npc(g); open(g, u.id, c, 1, 5); const l = u.levers[c.id]!, paid = l.paid, cash = u.cash;

@@ -7,13 +7,13 @@ import { GainFacts, gainTitle } from './Gains.tsx';
 import { report } from './Modal.tsx';
 import { NumField, quickOf } from './NumField.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, int, stopOf, useStore } from './store.ts';
+import { act, int, leverLimit, stopOf, useStore } from './store.ts';
 
 const nameOf = (dir: Lever['dir']) => (dir > 0 ? '做多' : '做空');
 
 /** 我的槓桿單：現在拿得回多少、股價到哪裡會自動平倉，平倉按鈕就在上面。 */
 export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price: number; done: () => void }) {
-  const [busy, setBusy] = useState(false), v = leverWorth(l, price), stop = useStore((s) => stopOf(s, l, c.id)), zero = leverAt(l, 0), limit = useStore((s) => s.me!.leverLimit);
+  const [busy, setBusy] = useState(false), v = leverWorth(l, price), stop = useStore((s) => stopOf(s, l, c.id)), zero = leverAt(l, 0), limit = useStore((s) => Math.round(leverLimit(s)));
   const close = async () => {
     setBusy(true);
     const r = await act<{ sale: GainView }>('lever/close', { companyId: c.id }), sale = r?.result.sale;
@@ -34,7 +34,7 @@ export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number
   const cash = useStore((s) => Math.floor(s.me!.cash)), { most, shut } = c.lever;
   const [side, setDir] = useState<Lever['dir']>(1), dir = side === shut ? (-side as Lever['dir']) : side, [want, setWant] = useState(10), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), go = useRef<HTMLButtonElement>(null);
   const times = Math.min(want, most), margin = Number(raw) || 0, max = Math.max(0, Math.min(cash, c.lever.own, Math.floor((c.lever.room * price) / times))), min = Math.ceil(price / times), qty = leverQty(margin, times, price), stock = qty * price, ready = margin >= min && margin <= max && qty > 0;
-  const l = { dir, qty, margin, entry: price, paid: stock * LEVER.fee }, stop = useStore((s) => (ready ? stopOf(s, l) : 0)), limit = useStore((s) => s.me!.leverLimit), worst = Math.min(limit, dir > 0 ? stock : Infinity);
+  const l = { dir, qty, margin, entry: price, paid: stock * LEVER.fee }, stop = useStore((s) => (ready ? stopOf(s, l) : 0)), limit = useStore((s) => Math.round(leverLimit(s))), worst = Math.min(limit, dir > 0 ? stock : Infinity);
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, dir, times]);
   if (!c.lever.ok) return <div className="card trade"><p className="tip">{c.lever.why}</p></div>;
   const move = (p: number) => <>{p.toFixed(2)}<small>{p > price ? '漲' : '跌'} {(Math.abs(p / price - 1) * 100).toFixed(1)}%</small></>;
@@ -54,7 +54,7 @@ export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number
       {most < 100 && <p className="hint">大事件倒數中，這檔最高 {most} 倍。</p>}
       <NumField className="margin" label="押金" min={min} max={max} value={raw} onChange={setRaw} quick={quickOf(max)} />
       {ready ? <Facts2 two rows={[['股票金額', int(stock)], ['開倉手續費', `−${int(stock * LEVER.fee)}`], ['押金賠光', leverAt(l, 0) > 0 && move(leverAt(l, 0))], ['強制平倉', stop > 0 && move(stop)], ['最多會賠', int(worst)], ['每漲跌 1%', int(stock * 0.01)], ['每小時利息', int((stock * LEVER.daily) / 24)]]} />
-        : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', '押金賠光就扣現金，不夠就賣股票，再不夠就欠債', `最多賠到總資產的 ${LEVER.lose * 100}%，就強制平倉`]} />}
+        : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', '押金賠光就扣現金，不夠就賣股票，再不夠就欠債', `最多賠到總資產的 ${LEVER.lose * 100}%，就強制平倉（補助金不算）`]} />}
       <button ref={go} className={`cta big ${dir > 0 ? 'buy' : 'sell'}`} disabled={busy || !ready}>{nameOf(dir)} {times} 倍</button>
     </form>
   );

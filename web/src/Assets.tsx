@@ -28,7 +28,7 @@ export function MixBar({ tall }: { tall?: boolean }) {
 /** 槓桿欠款：欠多少、怎麼還。 */
 const Owed = ({ n }: { n: number }) => (
   <section className="card owed"><header><b>槓桿欠款</b><strong className="minus">{int(Math.ceil(n))}</strong></header>
-    <Points list={['之後的收入會先拿來還，沒有利息', '還清以前不能投資，也不能付錢給別人']} /></section>
+    <Points list={['之後的收入會全部拿來還，沒有利息', '還清以前不能投資，也不能付錢給別人']} /></section>
 );
 
 export function Assets() {
