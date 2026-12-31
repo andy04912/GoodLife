@@ -57,11 +57,8 @@ export function worthParts(s: StudioView) {
   return { rows: rows.filter((x) => Math.abs(x.v) >= 0.5), total: rows.reduce((n, x) => n + x.v, 0) };
 }
 
-/** 每一種人才專長：加起來多少、最多算多少、是誰帶來的（同一種人才合成一項，多的在前面）；沒有人有的就不列。 */
+/** 每一種人才專長：加起來多少、最多算多少、是誰帶來的；沒有人有的就不列。 */
 export const skillLimits = (c: Pick<Staffing, 'team'>) => (Object.keys(SKILL_CAP) as SkillKind[]).map((kind) => ({ kind, raw: skillRaw(c.team, kind), max: SKILL_CAP[kind], from: skillFrom(c.team, kind) })).filter((x) => x.raw > 0);
-export interface Giver { id: string; n: number; v: number }
-export function skillFrom(team: Member[], kind: SkillKind): Giver[] {
-  const by = new Map<string, Giver>();
-  for (const m of team) if (talentById.get(m.id)!.skill.kind === kind) { const x = by.get(m.id) ?? { id: m.id, n: 0, v: 0 }; x.n++; x.v += skillValue(m); by.set(m.id, x); }
-  return [...by.values()].sort((a, b) => b.v - a.v);
-}
+/** 帶來專長的每一位人才，各帶來多少；多的在前面，同一種排在一起。 */
+export interface Giver { m: Member; v: number }
+export const skillFrom = (team: Member[], kind: SkillKind): Giver[] => team.filter((m) => talentById.get(m.id)!.skill.kind === kind).map((m) => ({ m, v: skillValue(m) })).sort((a, b) => b.v - a.v || a.m.id.localeCompare(b.m.id));
