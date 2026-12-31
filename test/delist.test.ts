@@ -73,7 +73,7 @@ test('全城聲援只擋一陣子；收到警告後就沒有人聲援', () => {
 test('記者會、好消息可以解除警告；記者會一天一次，要花公司的錢', () => {
   const g = world(), v = boss(g, '苦主'), a = boss(g, '甲');
   throws(() => rally(g, v.u.id), /已經滿了/);
-  v.c.trust = 39; hurt(g, v.c, a.u.id, 10, 'ad'); v.c.trust = 34; assert.ok(v.c.warnUntil); v.c.treasury = 0;
+  v.c.trust = 39; hurt(g, v.c, a.u.id, 10, 'ad'); v.c.trust = 29; assert.ok(v.c.warnUntil); v.c.treasury = 0;
   throws(() => rally(g, v.u.id), /公司現金不夠/); assert.equal(v.c.rallyAt, 0);
   const cash = v.u.cash, w = g.networth(v.u.id); rally(g, v.u.id, true); assert.ok(v.u.cash < cash && g.networth(v.u.id) > w * 0.9); assert.ok(v.c.warnUntil, '還不夠');
   throws(() => rally(g, v.u.id, true), /24 小時內/);

@@ -120,7 +120,7 @@ export const DOOM = {
   comboMs: 3 * DAY, combo: 0.25, // 幾天內對同一家用過的手法算在一起；每多一種，威力加多少
   perDay: 30, perWay: 6, allDay: 50, // 同一個人一天最多打掉多少、每多一種手法上限加多少；所有人加起來一天最多打掉多少
   ad: { whisper: 3, front: 6, blitz: 9 }, audit: 15, poach: 12, stir: 5, // 壞消息、查稅成功、挖走人才、挑撥各掉多少；重複買同一招不打折，才能一直打到倒
-  rally: 15, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
+  rally: 20, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
   fresh: 60, // 換老闆後至少有多少信心
   windMs: 2 * DAY, owe: 1.2, oweMin: 0.2, // 下市後多久要還清；要還的錢＝公司價值 × 外面的股份（至少兩成）× 1.2
   relistMs: 3 * DAY, // 下市後多久才能重新上市
@@ -144,12 +144,15 @@ export type PartyId = 'chill' | 'grind';
 export const GOV = {
   offline: 4 * HOUR, loan: 0.75, revenue: 0.06, build: 0.2,
   donateMin: 1000, sway: 0.15, swayHalf: 20_000, // 一個人最多影響民調多少；兩黨捐款的差額到 swayHalf 時影響一半
-  swing: 0.1, // 開票時民調隨機加減最多多少
-  underdogWin: 2, // 捐在野黨又選贏，人情幾倍
-  lateMs: DAY, // 選前多久捐的不加倍
-  keep: 0.5, // 每次選舉後人情留下幾成
+  most: 0.85, // 民調最多到多少；民調就是贏的機率，所以再怎麼領先也有一成五會翻盤（使用者 2026-12-31：75% 根本不可能輸）
+  tired: 0.1, tiredMax: 0.3, // 執政黨每連任一次，民調少多少；最多少多少
+  everyMs: 3 * DAY, // 幾天選一次
+  bonus: 1, // 捐在野黨又選贏，除了當下拿到的，再多拿幾份
+  lateMs: DAY, // 選前多久捐的沒有多的那一份
+  daily: 0.5, // 每天第一次操作送的人情；要有上市滿 12 小時的公司，免得開小號領
+  keep: 0.8, // 每次選舉後人情留下幾成
   audit: 3, shield: 2, contract: 3, bailout: 4, // 花費的人情
-  auditWin: 0.7, auditDirty: 0.2, auditHours: 6, auditCap: 0.05, weekly: 0.1, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: DAY, // 每家公司 auditMs 內最多被查稅成功幾次；同一人這段時間也只能檢舉同一家一次
+  auditWin: 0.7, auditDirty: 0.2, auditHours: 6, auditCap: 0.05, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: DAY, // 每家公司 auditMs 內最多被查稅成功幾次；同一人這段時間也只能檢舉同一家一次
  
   shieldMs: 2 * DAY, contractPct: 0.2,
   bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金
@@ -160,7 +163,7 @@ export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: [st
   chill: { name: '躺著賺黨', slogan: '能躺著賺，就不要站著賺。', perks: [['離線多累積', `${GOV.offline / HOUR} 小時`], ['貸款利率', `打 ${Math.round(GOV.loan * 100)} 折`]] },
   grind: { name: '衝衝衝黨', slogan: '先衝再說，方向之後再決定。', perks: [['全城營收', `+${Math.round(GOV.revenue * 100)}%`], ['加蓋快', `${Math.round(GOV.build * 100)}%`]] },
 };
-/** 本週累計獻金換人情；拆成很多筆不會比較多。身家越大，一點人情越貴。 */
+/** 這一屆累計獻金換人情；拆成很多筆不會比較多。身家越大，一點人情越貴。 */
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));
 
 /** 結盟：基本加成，加上盟友持有對方股份的比例（每 1% 股份再 +1%）。 */

@@ -1,10 +1,10 @@
 // 買新聞、政府與結盟。
 import { needClear } from './owe.ts';
 import type { AdQuote, Effect } from '../shared/api.ts';
-import { ADS, AD_IDS, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
+import { ADS, AD_IDS, ARENA, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
-import { DAY, HOUR, round2, weekIndex, weekStart } from '../shared/economy.ts';
+import { DAY, HOUR, round2 } from '../shared/economy.ts';
 import { AD_LINES } from './content.ts';
 import { cutForAd } from './lever.ts';
 import { hurt, restore } from './delist.ts';
@@ -15,9 +15,9 @@ const MINUTE = 60_000;
 /** 買過的新聞；hit 是實際造成的漲跌。 */
 export interface Ad { id: number; t: number; buyer: number; target: number; up: boolean; hit: number; caught: boolean; known: boolean; faded?: boolean }
 export interface Pact { a: number; b: number; at: number; ok: boolean; by: number } // a、b 是公司；by 是提出的公司；at 是提出或成立的時間
-/** 一位玩家這個任期捐給兩黨的錢；early 是選前一天以前捐的。 */
+/** 一位玩家這一屆捐給兩黨的錢；early 是選前一天以前捐的。 */
 export interface Gift { chill: number; grind: number; early: Record<PartyId, number> }
-export interface Gov { ruling: PartyId; term: number; gifts: Record<number, Gift>; last: { t: number; winner: PartyId; share: number } | null }
+export interface Gov { ruling: PartyId; term: number; gifts: Record<number, Gift>; last: { t: number; winner: PartyId; share: number } | null; again?: number } // again 是連任幾次；舊存檔沒有
 export interface Audit { t: number; target: number; by: number; hit: boolean }
 
 /** 公司規模；下市還債中的沒有股價，看公司價值。 */
@@ -128,17 +128,22 @@ export function investigate(g: Game, userId: number) {
 
 // ───────── 政府 ─────────
 
-/** 下一次選舉：台北時間週日 20:00。 */
-export const nextElection = (t: number) => { const w = weekStart(weekIndex(t) + 1) - 4 * HOUR; return w > t ? w : w + 7 * DAY; };
-export const newGov = (t: number): Gov => ({ ruling: 'chill', term: nextElection(t), gifts: {}, last: null });
+/** 每三天一次，台北 20:00；從 2027-01-03（週日）起算，跟改成三天一次以前排好的那次接得上。 */
+const FIRST = Date.UTC(2027, 0, 3, 12);
+export const nextElection = (t: number) => FIRST + (Math.floor((t - FIRST) / GOV.everyMs) + 1) * GOV.everyMs;
+export const newGov = (t: number): Gov => ({ ruling: 'chill', term: nextElection(t), gifts: {}, last: null, again: 0 });
+/** 執政黨連任太久，民調少多少。 */
+export const tired = (gov: Gov) => Math.min(GOV.tiredMax, GOV.tired * (gov.again ?? 0));
 const giftOf = (g: Game, id: number) => (g.meta.gov.gifts[id] ??= { chill: 0, grind: 0, early: { chill: 0, grind: 0 } });
-/** 躺著賺黨目前的民調。 */
+/** 躺著賺黨目前的民調，也就是它選贏的機率。 */
 export const poll = (g: Game) => {
   const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + GOV.swayHalf); }, 0);
-  return Math.min(0.9, Math.max(0.1, 0.5 + lean));
+  // 先限制獻金能推多高，再扣連任包袱，所以大家都捐執政黨也不會永遠穩贏
+  const { gov } = g.meta, base = Math.min(GOV.most, Math.max(1 - GOV.most, 0.5 + lean));
+  return Math.min(GOV.most, Math.max(1 - GOV.most, base - (gov.ruling === 'chill' ? 1 : -1) * tired(gov)));
 };
-/** 這週還能捐多少；現金夠不夠付款時才看。 */
-export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.max(5000, g.networth(u.id) * GOV.weekly) - (x ? x.chill + x.grind : 0))); };
+/** 換人情時看的身家：加回這一屆已經捐掉的，不然捐越多身家越小、人情反而越便宜，拆成很多筆也會佔便宜。 */
+const giver = (g: Game, id: number, x: Gift) => g.networth(id) + x.chill + x.grind;
 
 export function donate(g: Game, userId: number, party: unknown, rawAmount: unknown, gem = false) {
   const u = g.user(userId), { gov } = g.meta;
@@ -148,34 +153,55 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   if (gem) g.payGems(u, 'donate', GEMS.donate);
   else {
     need(amount >= GOV.donateMin, `最少捐 ${GOV.donateMin.toLocaleString('zh-TW')}`);
-    need(amount <= donateRoom(g, u), `這週最多還能捐 ${donateRoom(g, u).toLocaleString('zh-TW')}（每週最多總資產的一成）`);
     g.pay(u, amount, 'donate', null);
   }
-  const x = giftOf(g, userId), worth = g.networth(userId), before = favorOf(x[party], worth);
+  const x = giftOf(g, userId), had = x[party];
   x[party] += amount;
   if (gov.term - g.meta.now > GOV.lateMs) x.early[party] += amount;
-  const gain = gem ? GOV.gemFavor : gov.ruling === party ? favorOf(x[party], worth) - before : 0;
+  const gain = gem ? GOV.gemFavor : favorOf(x[party], giver(g, userId, x)) - favorOf(had, giver(g, userId, x));
   u.favor = round2(u.favor + gain);
   g.dirty.users.add(userId);
   g.count(userId, 'donate');
   return { gain: round2(gain) };
 }
+/** 開票：民調 75% 就是 75% 會贏；得票率只影響快報上寫幾 %。 */
 function elect(g: Game) {
-  const { gov } = g.meta, share = Math.min(0.95, Math.max(0.05, poll(g) + (g.rng.uniform() - 0.5) * 2 * GOV.swing)), winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
+  const { gov } = g.meta, share = 0.5 + (poll(g) - 1 + g.rng.uniform()) / 2, winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
   for (const u of g.users.values()) if (u.favor) { u.favor = round2(u.favor * GOV.keep); g.dirty.users.add(u.id); }
-  if (flip) for (const [id, x] of Object.entries(gov.gifts)) if (x[winner] > 0) {
-    const u = g.user(Number(id)), worth = g.networth(u.id), early = favorOf(x.early[winner], worth), gain = round2(early * GOV.underdogWin + favorOf(x[winner], worth) - early);
+  if (flip) for (const [id, x] of Object.entries(gov.gifts)) if (x.early[winner] > 0) {
+    const u = g.user(Number(id)), gain = round2(favorOf(x.early[winner], giver(g, u.id, x)) * GOV.bonus);
     u.favor = round2(u.favor + gain);
     g.dirty.users.add(u.id);
     g.notice(u.id, `你押的${PARTIES[winner].name}選贏了，人情 +${gain.toFixed(1)}`, 'up', { tab: 'power' });
   }
   const pct = Math.round((winner === 'chill' ? share : 1 - share) * 100);
   gov.last = { t: g.meta.now, winner, share: pct / 100 };
+  gov.again = flip ? 0 : (gov.again ?? 0) + 1;
   gov.ruling = winner;
   gov.gifts = {};
   gov.term = nextElection(g.meta.now + HOUR);
   g.event('gov', 'up', `${PARTIES[winner].name}以 ${pct}% ${flip ? '拿下政權' : '繼續執政'}：${PARTIES[winner].perks.map((x) => x.join(' ')).join('、')}`);
   for (const id of g.users.keys()) g.onUserChange(id);
+}
+/** 每天第一次操作送一點人情；要有能出手的公司，光是註冊沒有。 */
+export function dailyFavor(g: Game, userId: number) {
+  const u = g.user(userId), d = g.today(u);
+  if (d.favor || !canDaily(g, u)) return;
+  d.favor = true;
+  u.favor = round2(u.favor + GOV.daily);
+  g.dirty.users.add(u.id);
+}
+export const canDaily = (g: Game, u: User) => g.studiosOf(u.id).some((c) => c.status === 'listed' && g.meta.now - c.listedAt >= ARENA.listedMs);
+/** 舊規則捐在野黨要等選贏才有人情，改規則時補發當下那一份。只做一次。 */
+function catchUp(g: Game) {
+  const { gov } = g.meta, party: PartyId = gov.ruling === 'chill' ? 'grind' : 'chill';
+  gov.again = 0;
+  for (const [id, x] of Object.entries(gov.gifts)) if (x[party] > 0) {
+    const u = g.user(Number(id)), gain = round2(favorOf(x[party], giver(g, u.id, x)));
+    u.favor = round2(u.favor + gain);
+    g.dirty.users.add(u.id);
+    g.notice(u.id, `捐在野黨現在也馬上有人情，補給你 +${gain.toFixed(1)}`, 'up', { tab: 'power' });
+  }
 }
 /** 花掉人情；黑馬少花一點。 */
 function useFavor(g: Game, u: User, n: number) {
@@ -312,6 +338,7 @@ export function breakPacts(g: Game, c: Company) {
 
 export function politicsStep(g: Game) {
   const { meta } = g;
+  if (meta.gov.again === undefined) catchUp(g);
   if (meta.now >= meta.gov.term) elect(g);
   for (const a of meta.ads) if (!a.caught && !a.faded && meta.now - a.t >= DAY) { a.faded = true; const c = g.companies.get(a.target); if (c) c.hype += weight(a); }
   if (meta.ads.length && meta.now - meta.ads[0]!.t > 2 * DAY) meta.ads = meta.ads.filter((a) => meta.now - a.t <= 2 * DAY);
