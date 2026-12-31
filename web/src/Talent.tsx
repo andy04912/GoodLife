@@ -131,7 +131,7 @@ export function AwayReport() {
       <div className="box"><Sheet title={`你離開了 ${span(r.ms)}`} close={() => setR(null)}>
         <strong>{signed(diff)}</strong>
         <Facts2 rows={[['離開前總資產', int(r.worthFrom)], ['現在總資產', int(r.worthTo)]]} />
-        {r.why.length > 0 && <><h3>{diff >= 0 ? '為什麼變多' : '為什麼變少'}</h3><Why list={r.why} onStock={() => setR(null)} /></>}
+        {r.why.length > 0 && <><h3>{diff >= 0 ? '增加明細' : '減少明細'}</h3><Why list={r.why} onStock={() => setR(null)} /></>}
         {r.pending > 0 && <p className="unpaid"><span>還沒入帳：公司待收成{r.full && '（已經滿了，停止累積）'}</span><b>{int(r.pending)}</b></p>}
         {r.lost.length > 0 && <ul className="mine">{r.lost.map((x) => <li key={x}>{x}倒閉，持股歸零</li>)}</ul>}
         {r.mine.length > 0 && <><h3>你不在的時候</h3><ul className="mine">{r.mine.slice(0, 4).map((l, i) => <li key={i}>{l.text}</li>)}</ul></>}
