@@ -26,6 +26,7 @@ import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './de
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
 import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
+import { goalOf, isTipped, keepTip, pickTip, tipPrice, INSIDER, type Insider } from './insider.ts';
 import { careerStep, overtimeOf } from './career.ts';
 import { HOURS, type Hours, type Leaning } from '../shared/career.ts';
 import { defaultLogo, validLogo, type Logo } from '../shared/logos.ts';
@@ -180,7 +181,7 @@ export interface Order {
 export interface GameEvent {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega' | 'insider';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
@@ -238,6 +239,7 @@ export interface Meta {
   lines: string[]; // 最近用過的新聞句子
   told: number[]; // 最近講過的趣聞，避免太快重複
   tips: { id?: number; industry?: IndustryId; dir: 0 | 1 | -1; by?: number; from: number; until: number }[]; // 槓桿要避開的消息：dir 是消息的方向，0 是兩邊都不能開；from 是公開的時間，by 是提前知道的人
+  insider: Insider[]; // 有人買到的內線情報，內容不能傳給其他人的前端
   pulse: Record<number, [t: number, v: number][]>; // 最近十分鐘每分鐘的股價，只用來看是不是動得太快；0 是大盤
   omenAt: number; // 上一次出現黑天鵝凶兆的時間，真假都算；凶兆是公開的
   serial: number; // 挖角、新聞與大戰的流水號
@@ -338,7 +340,7 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], omenAt: 0, tips: [], pulse: {},
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], omenAt: 0, tips: [], insider: [], pulse: {},
     serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
@@ -919,11 +921,12 @@ export class Game {
 
   private makeOffer(c: Company) {
     const { seen } = this.user(c.ownerId!), small = this.meta.now - seen.t < CFG.offerAwayMs && this.rng.uniform() < CFG.offerSmall;
-    const pool = GAMBLES.map((_, k) => k).filter((k) => Boolean(GAMBLES[k]!.small) === small && (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
-    const gamble = this.pick(pool);
+    const pool = GAMBLES.map((_, k) => k).filter((k) => !GAMBLES[k]!.tip && Boolean(GAMBLES[k]!.small) === small && (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
+    const gamble = !small && this.rng.uniform() < CFG.offerTip ? GAMBLES.findIndex((x) => x.tip) : this.pick(pool);
     c.offered = [...c.offered, gamble].slice(-CFG.offerSkip);
     // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%
-    c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24))) };
+    const base = Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24)));
+    c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: GAMBLES[gamble]!.tip ? tipPrice(this, base) : base };
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
   }
@@ -950,13 +953,14 @@ export class Game {
   private extras(c: Company, x: Choice, win: boolean, small = false): Effect[] {
     const out: Effect[] = [], change = win ? x.boost : x.bane, hype = small ? 0 : TIERS[x.tier].hype * (win ? 1 : -1.2), sign = (n: number) => `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) * 100)}%`;
     if (change) out.push({ text: `營收 ${sign(change[0])}，持續 ${change[1]} 小時`, tone: win ? 'up' : 'down' });
+    if (x.tier === 'buy') return [{ text: '馬上知道哪一檔股票會漲或會跌', tone: 'up' }, { text: `${INSIDER.ms / MINUTE} 分鐘內一定發生，保證準`, tone: 'up' }, { text: '全城會知道你有內線情報', tone: 'down' }];
     if (win && x.picks) out.push({ text: `${x.picks} 檔股票會真的上漲，選完就告訴你是哪${x.picks > 1 ? '幾檔' : '一檔'}`, tone: 'up' });
     if (c.status === 'listed' && hype) out.push({ text: `自家股價 ${sign(hype)}`, tone: win ? 'up' : 'down' });
     return out;
   }
   /** 挑幾檔股票，十五分鐘內真的漲上去；消息晚五分鐘才公開，讓選的人有時間先買。 */
   private risers(c: Company, n: number) {
-    const { meta, rng } = this, pool = this.active().filter((x) => x.status === 'listed' && x.id !== c.id && !meta.crises.some((k) => k.id === x.id)), picks: { c: Company; pct: number }[] = [];
+    const { meta, rng } = this, pool = this.active().filter((x) => x.status === 'listed' && x.id !== c.id && !isTipped(this, x.id) && !meta.crises.some((k) => k.id === x.id)), picks: { c: Company; pct: number }[] = [];
     while (picks.length < n && pool.length) picks.push({ c: pool.splice(Math.floor(rng.uniform() * pool.length), 1)[0]!, pct: 0.08 + 0.08 * rng.uniform() });
     for (const p of picks) meta.drifts.push({ target: 'price', id: p.c.id, perMs: Math.log(1 + p.pct) / (15 * MINUTE), from: meta.now + MINUTE, until: meta.now + 16 * MINUTE }), meta.tips.push({ id: p.c.id, dir: 0, by: c.ownerId!, from: meta.now + 5 * MINUTE, until: meta.now + 16 * MINUTE });
     return picks;
@@ -968,12 +972,13 @@ export class Game {
   private chance = (c: Company, tier: Tier, cold = c.cold) => Math.min(1, TIERS[tier].chance + (tier === 'safe' ? 0 : skillSum(c.team, 'luck') + cold * CFG.offerPity));
 
   /** 選擇突發事件的做法；choice 是 null 代表跳過。 */
-  decide(userId: number, choice: unknown) {
+  decide(userId: number, choice: unknown, own = false) {
     const c = this.ownStudio(userId);
     need(c.offer, '這個機會已經過去了');
     const { gamble, base } = c.offer, g = GAMBLES[gamble]!;
     if (choice === null) { this.closeOffer(c); return null; }
     need(typeof choice === 'number' && Number.isInteger(choice) && g.choices[choice], '沒有這個選項');
+    if (g.choices[choice]!.tier === 'buy') return this.buyTip(userId, c, g.title, Math.round(base * TIERS.buy.loss), own);
     const pick = g.choices[choice]!, tier: Tier = pick.tier, t = g.small ? { ...TIERS[tier], hype: 0 } : TIERS[tier]; // 小事不影響自家股價
     const win = this.rng.uniform() < this.chance(c, tier), delta = Math.round(base * (win ? t.gain * this.luck(c) : -t.loss));
     if (tier !== 'safe') c.cold = win ? 0 : c.cold + 1; // 穩穩來和跳過不算輸贏
@@ -1006,6 +1011,28 @@ export class Game {
     if (tier === 'safe') this.count(userId, 'decide');
     else this.count(userId, 'decide', win ? 'win' : 'lose');
     return { win, tier, delta, quit, text, debt: c.treasury < 0, effects };
+  }
+
+  /** 買內線情報：內容只回給買的人，全城只知道是誰買的。own：公司現金不夠時，差額從老闆的個人現金付。 */
+  private buyTip(userId: number, c: Company, title: string, cost: number, own: boolean) {
+    const u = this.user(userId), { c: x, ...tip } = pickTip(this, userId), up = tip.move > 0, tone = up ? 'up' as const : 'down' as const, minutes = INSIDER.ms / MINUTE;
+    if (own) this.cover(userId, cost);
+    need(c.treasury >= cost, '公司現金不夠');
+    c.treasury = round2(c.treasury - cost);
+    c.tally.spent += cost;
+    this.clearDebt(c);
+    this.meta.insider.push(tip);
+    this.log(userId, `${title}：買情報`, c, -cost);
+    this.log(userId, `情報：${x.name} ${minutes} 分鐘內至少${up ? '漲' : '跌'} ${Math.round(Math.abs(grow(tip.move)) * 100)}%`, x, null, tone);
+    this.event('insider', null, `${u.name}得到內線情報！${minutes} 分鐘內有一檔股票會大漲或大跌`);
+    this.closeOffer(c);
+    this.count(userId, 'decide');
+    const effects: Effect[] = [
+      { text: `${x.name} ${minutes} 分鐘內至少${up ? '漲' : '跌'} ${Math.round(Math.abs(grow(tip.move)) * 100)}%`, tone, companyId: x.id },
+      { text: `股價 ${this.price(x).toFixed(2)} → ${goalOf(tip).toFixed(2)}`, tone },
+      { text: `公司現金 −${cost.toLocaleString('zh-TW')}`, tone: 'down' },
+    ];
+    return { win: true, tier: 'buy' as const, delta: -cost, quit: 0, text: '買到內線情報', debt: false, effects };
   }
 
   private clearDebt(c: Company) {
@@ -1093,7 +1120,7 @@ export class Game {
   spawnCrisis() {
     const { rng, meta } = this, now = meta.now;
     meta.nextCrisis = now + (CFG.crisisMinDays + (CFG.crisisMaxDays - CFG.crisisMinDays) * rng.uniform()) * DAY;
-    const pool = this.active().filter((c) => c.kind === 'npc' && c.id !== meta.mega?.companyId && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
+    const pool = this.active().filter((c) => c.kind === 'npc' && c.id !== meta.mega?.companyId && !isTipped(this, c.id) && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
     const c = this.lively(pool, 1.5), span = (40 + 60 * rng.uniform()) * MINUTE;
     meta.drifts.push({ target: 'price', id: c.id, perMs: (CRASH[0] + (CRASH[1] - CRASH[0]) * rng.uniform()) / span, until: now + span });
@@ -1180,8 +1207,8 @@ export class Game {
     const npcs = listed.filter((c) => c.kind === 'npc');
     if (listed.length <= CFG.marketSize || npcs.length <= CFG.minNpc) return;
     const value = (c: Company) => (this.heldTotal(c.id) + shortsOn(this, c.id).reduce((n, x) => n + x.s.qty, 0) + leversOn(this, c.id).reduce((n, x) => n + x.l.qty, 0)) * this.price(c);
-    // 大事件倒數中、危機中、一天內被買過新聞或剛由創投接手的不換；換掉玩家持股市值最少的，同樣都沒人持有時換掉市值最小的
-    const fair = npcs.filter((c) => c.id !== this.meta.mega?.companyId && !this.meta.crises.some((x) => x.id === c.id) && !this.meta.ads.some((a) => a.target === c.id && this.meta.now - a.t < DAY) && this.meta.now - c.dealAt > 7 * DAY);
+    // 大事件倒數中、內線情報點到、危機中、一天內被買過新聞或剛由創投接手的不換；換掉玩家持股市值最少的，同樣都沒人持有時換掉市值最小的
+    const fair = npcs.filter((c) => c.id !== this.meta.mega?.companyId && !isTipped(this, c.id) && !this.meta.crises.some((x) => x.id === c.id) && !this.meta.ads.some((a) => a.target === c.id && this.meta.now - a.t < DAY) && this.meta.now - c.dealAt > 7 * DAY);
     if (!fair.length) return;
     const out = fair.sort((a, b) => value(a) - value(b) || a.shares * this.price(a) - b.shares * this.price(b))[0]!;
     for (const o of [...this.orders.values()]) if (o.companyId === out.id) this.dropOrder(o);
@@ -1443,6 +1470,7 @@ export class Game {
       if (c.kind === 'npc') { const mood = c.whim * (whimKeep - 1) + INDUSTRIES[c.industry].whim * whimStep * rng.normal(); c.whim += mood; c.lp += mood; }
       const back = (Math.log(this.fairPrice(c)) + c.hype + c.tide + c.whim + smear(this, c) - c.lp) * pull, tide = market + sector[c.industry]!;
       c.lp += back + tide + own;
+      if (meta.insider.length) { const add = keepTip(this, c, prev); c.lp += add; c.hype += add; }
       if (c.kind === 'studio') for (const k of [c.sway.away, c.sway.day]) { const wave = tides.get(c.id) ?? 0; k.event += (moved.get(c.id) ?? 0) - wave; k.market += tide + wave; k.noise += own; k.value += back; }
       c.mean += (c.lp - c.mean) * settle;
       c.tideMean += (c.tide - c.tideMean) * settle;
@@ -1494,6 +1522,7 @@ export class Game {
     for (const h of meta.hot) { const c = h.until <= now && this.companies.get(h.id); if (c) c.lendAt = Math.max(c.lendAt, h.until + SHORT.surgeMs); }
     meta.hot = meta.hot.filter((h) => h.until > now);
     meta.tips = meta.tips.filter((x) => x.until > now);
+    meta.insider = meta.insider.filter((x) => x.until > now);
     if (meta.swan && meta.swan.until <= now) meta.swan = null;
   }
 
@@ -1607,7 +1636,7 @@ export class Game {
   }
   spawnSurge() {
     const { rng, meta } = this, now = meta.now;
-    const pool = this.active().filter((c) => c.status === 'listed' && c.id !== meta.mega?.companyId && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
+    const pool = this.active().filter((c) => c.status === 'listed' && c.id !== meta.mega?.companyId && !isTipped(this, c.id) && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id));
     if (!pool.length) return null;
     const c = this.lively(pool, 1.5), size = 0.2 + 0.33 * rng.uniform(), rise = (8 + 22 * rng.uniform()) * MINUTE, peak = now + rise;
     const real = rng.uniform() < CFG.surgeReal, say = (t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string, impact: Impact[]) =>

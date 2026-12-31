@@ -1,18 +1,19 @@
 // 突發抉擇：玩家可以選擇穩穩來、賭一把、全押，或直接跳過。
 import type { IndustryId } from '../shared/economy.ts';
 
-export type Tier = 'safe' | 'risky' | 'insane';
+export type Tier = 'safe' | 'risky' | 'insane' | 'buy';
 /** 成功率與輸贏；金額是「賭注基準」的倍數。 */
 export const TIERS: Record<Tier, { chance: number; gain: number; loss: number; hype: number; quit: number }> = {
   safe: { chance: 1, gain: 0.08, loss: 0, hype: 0, quit: 0 },
   risky: { chance: 0.55, gain: 0.8, loss: 0.6, hype: 0.08, quit: 0 },
+  buy: { chance: 1, gain: 0, loss: 1, hype: 0, quit: 0 }, // 花錢買內線情報，沒有輸贏；價格由 insider.ts 的 tipPrice 算
   insane: { chance: 0.3, gain: 3.6, loss: 1.6, hype: 0.28, quit: 0.2 }, // quit：賭輸時離職的員工比例
 };
 
 /** 金額以外的效果。boost／bane：贏／輸時營收變化 [比例, 小時]；picks：贏時會有幾檔股票真的上漲。 */
 export interface Extra { boost?: [number, number]; bane?: [number, number]; picks?: number }
 export interface Choice extends Extra { tier: Tier; label: string; win: string; lose?: string }
-export interface Gamble { title: string; text: string; only?: IndustryId; small?: true; choices: Choice[] }
+export interface Gamble { title: string; text: string; only?: IndustryId; small?: true; tip?: true; choices: Choice[] }
 
 const safe = (label: string, win: string, x: Extra = {}): Choice => ({ tier: 'safe', label, win, ...x });
 const risky = (label: string, win: string, lose: string, x: Extra = {}): Choice => ({ tier: 'risky', label, win, lose, ...x });
@@ -223,6 +224,9 @@ export const GAMBLES: Gamble[] = [
   { title: '忘記關的麥克風', text: '線上會議結束後，你發現麥克風還開著，客戶也還在線上。', small: true, choices: [
     safe('安靜離開', '安靜地按下離開，沒有人提起這件事'),
     risky('大聲稱讚客戶', '客戶聽到稱讚很高興，加訂了一點', '稱讚到一半叫錯名字，客戶默默關掉鏡頭') ] },
+  // 內線情報：多久出現一次看 CFG.offerTip，規則在 insider.ts。
+  { title: '內線情報', text: '停車場裡，一個穿風衣的人壓低聲音：「我知道等一下哪一檔會動。準的，但不是免費的。」', tip: true, choices: [
+    { tier: 'buy', label: '買情報', win: '買到內線情報' } ] },
 ];
 
 /** 倒閉與危機的文字。 */
