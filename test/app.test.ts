@@ -1,4 +1,6 @@
+import * as pros from '../server/pros.ts';
 import { starsOf, syncAll } from '../server/pros.ts';
+import { CAREER, fairPay } from '../shared/career.ts';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -367,6 +369,24 @@ test('保護期縮短：舊存檔裡剩超過 12 小時的改成剩 12 小時，
   const g3 = await new Store(d).load(now, makeRng(5)); assert.deepEqual(left(g3), [9, 12, 12, 12, 0, 0, 0]);
   await d.close?.();
 });
+
+test('人才行情調高：舊存檔裡既有人才的薪水照漲幅調一次，忠誠度目標不變；重開機不會再調', async () => {
+  const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), now = g.meta.now, u = g.addUser('老闆'), c = g.found(u.id, '老店', 'food'), was = { R: 0.2, SR: 0.28, SSR: 0.45 };
+  c.floors = 8; for (let i = 0; i < 30; i++) c.people.push({ id: c.nextPerson++, d: i % 3 ? 'sales' : 'rd' });
+  const list = [...new Map(g.meta.pros.map((p) => [p.talent, p])).values()].slice(0, 4), home = list[3]!; g.meta.pros = list;
+  for (const p of list) Object.assign(p, { owner: u.id, at: p === home ? null : c.id, idle: p === home ? now : 0, contest: null, eye: null, quit: 0, rest: 0, loy: 60 });
+  pros.syncAll(g); const fair = (x: typeof g, id: number, share?: typeof was) => { const p = x.meta.pros.find((k) => k.id === id)!; return fairPay(x.companies.get(c.id)!, pros.memberOf(p), undefined, share); };
+  for (const p of list) p.pay = fair(g, p.id, was); list[0]!.quit = list[0]!.pay * 1.2; pros.syncAll(g);
+  await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]); await d.query(`UPDATE meta SET value = value #- '{state,value}' WHERE key = 'game'`);
+  const g2 = await new Store(d).load(now, makeRng(4)), pay = (x: typeof g) => list.map(({ id }) => x.meta.pros.find((p) => p.id === id)!.pay), after = pay(g2);
+  list.forEach((p, i) => { assert.ok(Math.abs(after[i]! / fair(g2, p.id) - 1) < 0.02, `${p.talent} ${after[i]}`); assert.ok(after[i]! >= p.pay); });
+  assert.ok(after.some((x, i) => x > list[i]!.pay * 1.2)); assert.ok(g2.meta.pros.find((p) => p.id === list[0]!.id)!.quit > after[0]!); assert.deepEqual(g2.meta.value, CAREER.value);
+  assert.equal(g2.dirty.logs.filter((l) => l.text.startsWith('人才的行情調高了')).length, 1);
+  for (const m of g2.companies.get(c.id)!.team) assert.equal(m.pay, g2.meta.pros.find((p) => p.id === m.pro)!.pay);
+  const s2 = new Store(d); await s2.commit(g2); assert.deepEqual(pay(await new Store(d).load(now, makeRng(5))), after);
+  await d.close?.();
+});
+test('自動留人願意加到的上限，要比行情高，不然連行情都加不到', () => { for (const v of Object.values(CAREER.value)) assert.ok(CAREER.guard > v); });
 
 test('公司名單分得出是哪一位人才：舊存檔沒寫的，讀進來就補上；有兩位一樣的，重開機後還是兩位', async () => {
   const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), u = g.addUser('疊人'), c = g.found(u.id, '疊人公司', 'food'), now = g.meta.now;

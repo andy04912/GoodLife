@@ -33,7 +33,7 @@ export function imageAd(g: Game, userId: number) {
 
 // ───────── 員工獎金 ─────────
 
-/** 玩家輸入金額，畫面換算成一天薪水的百分之幾，所以可以有小數。 */
+/** 玩家輸入金額，畫面換算成獎金上限的百分之幾，所以可以有小數。 */
 export const checkPct = (v: unknown) => { need(typeof v === 'number' && v >= 1 && v <= 100, '獎金要在薪水的 1～100% 之間'); return v; };
 /** 從公司現金付獎金；own：不夠的用個人現金補。其他條件都要先檢查完才呼叫。 */
 export function payBonus(g: Game, userId: number, c: Company, cost: number, why: string, own: boolean) {
@@ -47,7 +47,7 @@ export function bonusAll(g: Game, userId: number, raw: unknown, own = false) {
   need(c.people.length + c.team.length, '公司還沒有員工');
   const team = g.meta.pros.filter((p) => p.owner === userId && p.at === c.id), brand = bonusGain(BONUS.all.brand, pct, c.brand), calm = (BONUS.all.calm * pct) / 100;
   need(brand > 0 || team.some((p) => bonusGain(BONUS.all.loy, pct, p.loy) > 0) || (c.people.length && calm > calmNow(c.bonus, now)), '形象和忠誠都滿了，先不用發');
-  payBonus(g, userId, c, cost, `全公司發獎金（一天薪水的 ${Math.round(pct * 10) / 10}%）`, own);
+  payBonus(g, userId, c, cost, `全公司發獎金（${BONUS.hours} 小時薪水的 ${Math.round(pct * 10) / 10}%）`, own);
   c.bonus = calmAgain(c.bonus, calm, now);
   for (const p of team) p.loy = round2(p.loy + bonusGain(BONUS.all.loy, pct, p.loy));
   fame(g, c, brand);
@@ -60,7 +60,7 @@ export function bonusPerson(g: Game, userId: number, id: unknown, raw: unknown, 
   const x = c.leaving.find((k) => k.id === p.id), cost = bonusCost(personPay(c, p.d) + (p.up ?? 0), pct), { name } = personInfo(c.id, p.id), calm = (BONUS.one.calm * pct) / 100;
   if (x) checkStay(x.level, pct);
   else need(calm >= calmNow(p.bonus, now), '上次的獎金還有效，要發得比上次多才有用');
-  payBonus(g, userId, c, cost, `發獎金給${name}（一天薪水的 ${Math.round(pct * 10) / 10}%）`, own);
+  payBonus(g, userId, c, cost, `發獎金給${name}（${BONUS.hours} 小時薪水的 ${Math.round(pct * 10) / 10}%）`, own);
   p.bonus = { at: now, calm };
   c.leaving = c.leaving.filter((k) => k !== x);
   g.touchCompany(c);

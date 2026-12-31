@@ -1,4 +1,4 @@
-// 發員工獎金：輸入要發多少錢，最多一天薪水；馬上寫出加多少。全公司發和單獨發共用同一個視窗。
+// 發員工獎金：輸入要發多少錢，最多 BONUS.hours 小時的薪水；馬上寫出加多少。全公司發和單獨發共用同一個視窗。
 import { useState, type ReactNode } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { BONUS, bonusCost, bonusGain, calmNow, fairPay, loyaltyGoal, type Leaning } from '../../shared/career.ts';
@@ -20,7 +20,7 @@ const less = (x: number) => `−${Math.round(x * 1000) / 10}%`;
 function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
   const floor = g.leaving ? 100 : g.floor ?? 1, day = g.perHour * BONUS.hours, full = bonusCost(g.perHour, 100), least = Math.min(full, Math.ceil((day * floor) / 100 - 1e-6)), [raw, setRaw] = useState(String(Math.max(least, bonusCost(g.perHour, 50)))), [busy, setBusy] = useState(false), me = useStore((x) => x.me!), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
   if (!s) return null;
-  const typed = Number(raw), fits = typed >= least && typed <= full, pct = typed >= full ? 100 : Math.max(floor, Math.min(100, (typed / day) * 100)); // 伺服器收的是一天薪水的百分之幾
+  const typed = Number(raw), fits = typed >= least && typed <= full, pct = typed >= full ? 100 : Math.max(floor, Math.min(100, (typed / day) * 100)); // 伺服器收的是上限的百分之幾
   const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = lackOf(me, gap), rows = g.rows(pct);
   const give = async () => {
     setBusy(true);
@@ -30,9 +30,9 @@ function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
   };
   return (
     <div className="givebox">
-      <NumField label="獎金" note={`一天薪水 ${int(full)}`} min={least} max={full} value={raw} onChange={setRaw} quick={[25, 50, 100].map((x) => [`${x}%`, bonusCost(g.perHour, x)] as const)} />
+      <NumField label="獎金" note={`最多 ${BONUS.hours} 小時薪水`} min={least} max={full} value={raw} onChange={setRaw} quick={[25, 50, 100].map((x) => [`${x}%`, bonusCost(g.perHour, x)] as const)} />
       {fits ? <Facts2 rows={[...(cost > gap ? [['公司現金', `−${int(cost - gap)}`]] as Rows : []), ...(gap ? [['個人現金補', `−${int(gap)}`]] as Rows : []), ...rows]} />
-        : typed < least && floor > 1 && <Facts2 rows={[g.leaving ? ['他的決定', '還是想走，要發一天薪水'] : ['上次的獎金還有效', `要發 ${int(least)} 以上`]]} />}
+        : typed < least && floor > 1 && <Facts2 rows={[g.leaving ? ['他的決定', '還是想走，要發滿 100%'] : ['上次的獎金還有效', `要發 ${int(least)} 以上`]]} />}
       <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button data-go className="cta big" disabled={busy || !fits || short > 0} onClick={() => void give()}>{!fits ? '發獎金' : short > 0 ? `還差 ${int(short)}` : `發 ${int(cost)}`}</button></Foot>
     </div>
   );
@@ -50,7 +50,7 @@ export function BonusCard({ s }: { s: StudioView }) {
     rows: (pct) => { const all = get().me!.mates.filter((p) => p.companyId === s.id).map((p) => bonusGain(BONUS.all.loy, pct, p.own!.loy)); return [['公司形象', `+${bonusGain(BONUS.all.brand, pct, s.brand)}`], ...(all.length ? [['每位人才的忠誠', `+${Math.max(...all)}`]] as Rows : []), ...(s.people.length ? calmGive('員工想離職的機率', s.bonus, (BONUS.all.calm * pct) / 100, now) : [])]; },
   });
   return (
-    <section className="card bonuscard"><header><b>員工獎金</b><small>一天薪水 {int(day)}</small></header>
+    <section className="card bonuscard"><header><b>員工獎金</b><small>發滿 {int(day)}</small></header>
       <div className="line"><Points list={[`公司形象最多 +${BONUS.all.brand}`, `人才忠誠最多 +${BONUS.all.loy}`, '沒有次數限制']} /><button className="chip" disabled={none} onClick={run}>全公司發</button></div>
     </section>
   );

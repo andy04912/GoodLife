@@ -3,7 +3,7 @@ import { DAY, HOUR, talentValue, type Staffing } from './economy.ts';
 import { basePay, talentById, type Bonus, type Member, type Rarity } from './talents.ts';
 
 export const CAREER = {
-  value: { R: 0.2, SR: 0.28, SSR: 0.45 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴
+  value: { R: 0.35, SR: 0.45, SSR: 0.65 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴。改了之後，既有人才讀檔時會照漲幅調薪（pros.ts 的 reprice）
   low: { R: 0.6, SR: 0.8, SSR: 1 } as Record<Rarity, number>, // 公開搶人時，最低要開到行情的幾成
   star: 0.15, // 每多一星，行情多多少
   mood: [1, 1.35], // 直接談時，開價是行情的幾倍，每個人不一樣
@@ -28,7 +28,7 @@ export const CAREER = {
   signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水
   poachFee: 24, // 挖角的簽約金再加上他幾小時幫你多賺的錢
   locks: 2, // 可以鎖定幾位不給挖
-  guard: 0.6, guardBase: 2, // 自動留人：最多加到他每小時幫公司多賺的六成，至少底薪兩倍
+  guard: 0.8, guardBase: 2, // 自動留人：最多加到他每小時幫公司多賺的八成，至少底薪兩倍；要比 value 高，不然連行情都加不到
   termMs: 7 * DAY, longMs: 14 * DAY, longFee: 48, // 一般合約、長約；簽長約要先付幾小時薪水
   start: { ask: 70, walk: 82, won: 65, poach: 55, moved: 45, buyout: [15, 50] }, // 剛來時的忠誠度
   drift: 0.04, // 忠誠度每小時往目標靠近多少
@@ -45,9 +45,9 @@ export const CAREER = {
   xp: [0, 24, 96, 264, 600], // 累積上班幾小時升到 1～5 星
   study: { hours: 12, cost: 8, min: 500 }, // 進修：等於上班幾小時、花費是他幾小時的薪水加貢獻；一天一次
 };
-/** 員工獎金：用滑桿選一天薪水的 1～100%，效果照比例。沒有冷卻，加到 100 為止（使用者 2026-12-30：「都要無限制，有錢就是一直發一直賺名聲」）。one、all：發滿 100% 時加多少，之後會慢慢退掉；lastMs：想離職機率變低的效果維持多久。 */
+/** 員工獎金：100% 是 hours 小時的薪水（人才行情調高時從 24 改成 15，要花的錢才和以前差不多），可以發 1～100%，效果照比例。沒有冷卻，加到 100 為止（使用者 2026-12-30：「都要無限制，有錢就是一直發一直賺名聲」）。one、all：發滿 100% 時加多少，之後會慢慢退掉；lastMs：想離職機率變低的效果維持多久。 */
 export const BONUS = {
-  hours: 24, lastMs: 3 * DAY,
+  hours: 15, lastMs: 3 * DAY,
   one: { loy: 20, calm: 1 }, // 單獨發：人才加忠誠；一般員工沒有忠誠度，改成 lastMs 內比較不會想離職，不影響公司形象
   all: { loy: 10, calm: 0.5, brand: 10 }, // 全公司發：每個人的效果是單獨發的一半，再加公司形象
 };
@@ -152,7 +152,7 @@ export const starOf = (xp: number) => CAREER.xp.filter((x) => xp >= x).length;
 
 const tenth = (x: number) => Math.round(x * 10) / 10;
 /** 行情（value：他幫這間公司多賺多少，已經算過就傳進來）：底薪和「他幫公司多賺的幾成」取高的。公司越大，行情越高。 */
-export const fairPay = (c: Staffing | null, m: Member, value?: number) => tenth(Math.max(basePay(m.id) * (1 + CAREER.star * (Math.max(1, m.star) - 1)), c ? (value ?? talentValue(c, { ...m, star: Math.max(1, m.star) })) * CAREER.value[talentById.get(m.id)!.rarity] : 0));
+export const fairPay = (c: Staffing | null, m: Member, value?: number, share = CAREER.value) => tenth(Math.max(basePay(m.id) * (1 + CAREER.star * (Math.max(1, m.star) - 1)), c ? (value ?? talentValue(c, { ...m, star: Math.max(1, m.star) })) * share[talentById.get(m.id)!.rarity] : 0));
 /** 期望薪水：公司形象好可以少付，形象差要多付。 */
 export const askPay = (fair: number, mood: number, brand: number, walk: boolean) => tenth(fair * mood * (1.25 - brand / 200) * (walk ? CAREER.walk : 1));
 /** 殺價成功的機率；照他開的條件一定成。 */

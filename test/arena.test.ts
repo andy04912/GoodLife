@@ -10,7 +10,7 @@ import { Game, GameError, broken, makeRng, type Company, type User } from '../se
 import * as money from '../server/money.ts';
 import * as pol from '../server/politics.ts';
 import * as career from '../server/career.ts';
-import { CAREER, calmNow, mostOf, overtime, walkRate } from '../shared/career.ts';
+import { BONUS, CAREER, calmNow, mostOf, overtime, walkRate } from '../shared/career.ts';
 import * as pros from '../server/pros.ts';
 import * as shop from '../server/shop.ts';
 import { oweHour } from '../server/owe.ts';
@@ -863,9 +863,9 @@ test('全部收成：每間公司的還款加起來；自動收成也會記進�
 
 // ───────── 發員工獎金 ─────────
 
-test('全公司發獎金：付一天薪水的幾成，形象和每位人才的忠誠照比例加，一天一次', () => {
+test('全公司發獎金：付薪水的幾成，形象和每位人才的忠誠照比例加，一天一次', () => {
   const g = world(), a = boss(g, '甲'), p = stage(g, 'million', a.c, { loy: 60 }), out = stage(g, 'curie', null); a.c.treasury = 1e6; a.c.brand = 50;
-  const cost = Math.round(payroll(a.c) * 24 * 0.5);
+  const cost = Math.round(payroll(a.c) * BONUS.hours * 0.5);
   for (const bad of [0, 101, 0.9, -5, '50', null, NaN]) throws(() => career.bonusAll(g, a.u.id, bad), /1～100%/);
   career.bonusAll(g, a.u.id, 50);
   assert.equal(a.c.treasury, 1e6 - cost); assert.equal(a.c.brand, 55); assert.equal(p.loy, 65); assert.equal(out.loy, 60, '不是自己的人不會加');
@@ -876,8 +876,8 @@ test('全公司發獎金：付一天薪水的幾成，形象和每位人才的�
 
 test('單獨發獎金：只加那個人的忠誠，公司形象和別人不變；換老闆後重新算', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'million', a.c, { loy: 50, pay: 10 }), q = stage(g, 'curie', a.c, { loy: 50 }); a.c.treasury = 1e6; const { brand } = a.c;
-  assert.deepEqual(pros.bonusPro(g, a.u.id, p.id, 25), { cost: 60, loy: 5, stay: false });
-  assert.equal(p.loy, 55); assert.equal(q.loy, 50); assert.equal(a.c.brand, brand); assert.equal(a.c.treasury, 1e6 - 60);
+  assert.deepEqual(pros.bonusPro(g, a.u.id, p.id, 25), { cost: 38, loy: 5, stay: false });
+  assert.equal(p.loy, 55); assert.equal(q.loy, 50); assert.equal(a.c.brand, brand); assert.equal(a.c.treasury, 1e6 - 38);
   for (let i = 0; i < 3; i++) pros.bonusPro(g, a.u.id, p.id, 100); assert.equal(p.loy, 100); throws(() => pros.bonusPro(g, a.u.id, p.id, 100), /已經滿了/); throws(() => pros.bonusPro(g, b.u.id, p.id, 100), /./);
   a.c.treasury = 10; const cash = a.u.cash; throws(() => pros.bonusPro(g, a.u.id, q.id, 100), /公司現金不夠/); assert.equal(q.loy, 50);
   pros.bonusPro(g, a.u.id, q.id, 100, true); assert.equal(q.loy, 70); assert.ok(a.u.cash < cash, '不夠的用個人現金補');
