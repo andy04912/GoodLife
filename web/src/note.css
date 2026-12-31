@@ -235,3 +235,4 @@ input::placeholder{color:var(--mute)!important}
 .app .factors .meters{padding:0;background:none}.app .meters p b{color:var(--text)}
 }
 html[data-skin=note] .forcebar{display:none!important}
+.app .crowd li,dialog .crowd li{padding:0 12px 0 0!important}

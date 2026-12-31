@@ -48,6 +48,7 @@ export interface CompanyDetail extends CompanyView {
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
   combo: Combo; // 你最近對它用過的手法
+  gang: GangView | null; // 抵制與放空報告；只有上市的玩家公司有
   tricks: TricksView | null; // 小動作；自己的公司與電腦公司沒有
   audit: Can & { cost: number; chance: number };
   strikes: Record<StrikeId, Can & { cost: number }>;
@@ -66,6 +67,17 @@ export interface PlotView {
   war: { by: string; companyId: number; cut: number; until: number; met: boolean } | null;
   dark: { until: number; fix: number } | null;
   moles: { n: number; until: number; cost: number } | null;
+}
+/** 正在發生的抵制與放空報告，每個人都看得到。cut：營收少多少；result：won 是老闆拆穿了，null 是還沒揭曉。 */
+export interface SiegeView {
+  boycott: { until: number; who: string[]; cut: number; mine: boolean } | null;
+  report: { by: string; mine: boolean; due: number; open: boolean; result: 'won' | 'lost' | null } | null;
+}
+/** need：發報告至少要做空幾股；short：我做空了幾股；noBuy：剛出過手，不能買它的股票。 */
+export interface GangView extends SiegeView {
+  noBuy: boolean;
+  join: Can & { cost: number; home: string | null };
+  write: Can & { cost: number; need: number; short: number };
 }
 /** 買新聞的報價：每個方案的現金價、鑽石價與預估漲跌範圍。 */
 export interface AdQuote extends Can { room: number | null; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
@@ -186,6 +198,7 @@ export interface StudioView extends Staffing {
   trust: number; // 市場信心
   warnUntil: number; // 下市警告到什麼時候；0＝沒有
   rally: { cost: number; at: number }; // 記者會費用、最早什麼時候可以再開
+  guard: SiegeView & { coupon: number; books: number }; // 抵制與放空報告，和擋下來要多少錢
   plot: PlotView; // 別人正在對它用的小動作
   wind: { until: number; owe: number } | null; // 下市後的還債期
   relistAt: number; // 最早什麼時候可以重新上市

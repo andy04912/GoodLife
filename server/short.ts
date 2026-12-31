@@ -3,6 +3,7 @@
 import { needClear } from './owe.ts';
 import type { Can, GainView } from '../shared/api.ts';
 import { CFG, DAY, SHORT, pathPrice, pushOf, round2, shortStop, shortWorth, type Short } from '../shared/economy.ts';
+import { needBear, needHold } from './gang.ts';
 import { forceOf, pushBy } from './force.ts';
 import { gainView } from './gains.ts';
 import { GameError, MOST, int, need, needSeen, type Company, type Game, type ShortEnd, type User } from './game.ts';
@@ -30,6 +31,7 @@ export function needShort(g: Game, u: User, c: Company) {
   need(!meta.hot.some((h) => h.id === c.id && h.from <= now), '正在飆漲，借不到股票');
   need(!meta.drifts.some((d) => d.target === 'tide' && d.perMs < 0 && (d.from ?? 0) < now), '全部股票正在急跌，借不到股票');
   need(c.lendAt <= now, `股價剛大漲過，${Math.ceil((c.lendAt - now) / 3_600_000)} 小時後才借得到股票`);
+  if (c.kind === 'studio') return needBear(g, u, c);
   const top = g.calmAverage(c) * SHORT.heat;
   need(g.calmPrice(c) <= top, `最近漲太多，借不到股票。跌回 ${(top * Math.exp(c.tide + pushOf(forceOf(c)))).toFixed(2)} 以下才能做空`);
 }
@@ -74,6 +76,7 @@ export function coverShort(g: Game, userId: number, companyId: number, rawQty: u
   const u = g.user(userId), c = g.company(companyId), s = u.shorts[c.id];
   need(s, '你沒有做空這檔股票');
   need(!banned(g, userId, c.id), '你剛買過這家公司的新聞，半小時內不能買賣它的股票');
+  needHold(userId, c);
   const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
   needSeen(g.price(c), seen, 'up');
   need(qty <= s.qty, `你只做空了 ${s.qty.toLocaleString('zh-TW')} 股`);
