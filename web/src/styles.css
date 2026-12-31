@@ -397,6 +397,7 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 @media (max-width: 960px) { .todos { order: -5; } }
 .timeleft { font-size: 14.5px; text-align: center; }
 .who2 small, .stocks small, .position header small, .plans strong, .card.mine small, i.chill, i.grind { white-space: nowrap; } .who2 small, .stocks small { overflow: hidden; text-overflow: ellipsis; } .stocks button > .who2, .ranks li > * { min-width: 0; }
+.opt em small { display: block; font-size: 13px; text-align: right; }
 @media (max-width: 460px) { .plans strong { font-size: 15px; letter-spacing: -.02em; } }
 @media (max-width: 380px) { .stocks button { gap: 8px; padding-inline: 8px 24px; } .stocks small, .overview .who2 small { font-size: 12px; } .stocks .spark { width: 46px; } .overview .line { gap: 9px; } }
 .quote :is(n-p, n-m) { color: inherit; } .quote.flat { color: #fff; }

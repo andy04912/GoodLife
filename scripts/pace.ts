@@ -1,21 +1,23 @@
 // 突發抉擇與公司狀況的頻率模擬：同一個世界裡放進不同上線習慣、不同賭法的玩家。改頻率、賭注或罰款後要跑。
-// 用法：[SEED=700] node scripts/pace.ts [輪數] [天數] [old]；old＝用 2026-12-30 以前的抉擇（次數少、全部都是大機會）當對照
+// 用法：[SEED=700] node scripts/pace.ts [輪數] [天數] [old|flat]；flat＝沒有連敗保底；old＝用 2026-12-30 以前的抉擇（次數少、全部都是大機會）當對照
 import { CFG, HOUR } from '../shared/economy.ts';
 import { GAMBLES, type Tier } from '../server/gambles.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
 import { cope, grow, recruit } from './bot.ts';
 
 const RUNS = Number(process.argv[2] ?? 3), DAYS = Number(process.argv[3] ?? 14);
-if (process.argv[4] === 'old') Object.assign(CFG, { offerGapH: [1.5, 3.5], offerSmall: 0 });
+if (process.argv[4] === 'old') Object.assign(CFG, { offerGapH: [1.5, 3.5], offerSmall: 0, offerPity: 0 });
+if (process.argv[4] === 'flat') Object.assign(CFG, { offerPity: 0 });
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
 const habits: [string, (h: number) => boolean][] = [
   ['一直在線', () => true], ['白天在線，睡 8 小時', (h) => h % 24 >= 8], ['一天上線三次', (h) => [8, 13, 22].includes(h % 24)], ['一天上線一次', (h) => h % 24 === 20],
 ];
-const plans: [string, Tier | null][] = [['都跳過', null], ['都選穩的', 'safe'], ['都賭一把', 'risky'], ['都全押', 'insane']];
+const plans: [string, Tier | 'wait' | null][] = [['都跳過', null], ['都選穩的', 'safe'], ['都賭一把', 'risky'], ['都全押', 'insane'], ['連輸兩次才全押', 'wait']];
 const bots = habits.flatMap(([habit, on]) => plans.map(([plan, tier]) => ({ habit, on, plan, tier, worth: 0, offers: 0, small: 0, troubles: 0, late: 0, busts: 0, worst: 0 })));
 
-function decide(g: Game, u: User, c: Company, tier: Tier | null) {
+function decide(g: Game, u: User, c: Company, plan: Tier | 'wait' | null) {
   if (!c.offer) return 0;
+  const tier = plan === 'wait' ? (c.cold >= 2 ? 'insane' : 'risky') : plan;
   const { choices } = GAMBLES[c.offer.gamble]!, i = choices.findIndex((x) => x.tier === tier), k = i < 0 && tier !== 'safe' ? choices.findIndex((x) => x.tier === (tier === 'insane' && choices.some((y) => y.tier === 'risky') ? 'risky' : 'safe')) : i;
   attempt(() => g.decide(u.id, k < 0 ? null : k)); // 沒有想選的就跳過；想賭但沒有那麼大的，改選小一級的
   return 1;

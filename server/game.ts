@@ -109,6 +109,7 @@ export interface Company extends Staffing {
   nextOffer: number;
   nextPerson: number; // 下一名員工的編號
   offered: number[]; // 最近出現過的事件
+  cold: number; // 突發抉擇連輸幾次；賭贏或換老闆就歸零
   debtUntil: number; // 負債的最後期限；0＝沒有負債
   buildUntil: number; // 加蓋完工時間；0＝沒有在加蓋
   moraleUntil: number; // 減薪後士氣低落到什麼時候
@@ -162,7 +163,7 @@ export const userDefaults = () => ({
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -935,7 +936,7 @@ export class Game {
       title: g.title, text: g.text, until, small: Boolean(g.small),
       choices: g.choices.map((x) => {
         const { tier, label } = x, t = TIERS[tier], loss = Math.round(base * t.loss);
-        return { tier, label, chance: this.chance(c, tier), gain: Math.round(base * t.gain * this.luck(c)), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > 0 && loss > c.treasury, win: this.extras(c, x, true, g.small), lose: tier === 'safe' ? [] : this.extras(c, x, false, g.small) };
+        return { tier, label, chance: this.chance(c, tier), pity: this.chance(c, tier) - this.chance(c, tier, 0), gain: Math.round(base * t.gain * this.luck(c)), loss, quit: Math.floor(c.people.length * t.quit), debt: loss > 0 && loss > c.treasury, win: this.extras(c, x, true, g.small), lose: tier === 'safe' ? [] : this.extras(c, x, false, g.small) };
       }),
     };
   }
@@ -958,7 +959,8 @@ export class Game {
 
   /** 黑馬賭贏時多拿一半。 */
   private luck = (c: Company) => (this.dog(c.ownerId!) >= DOG_MIN ? DOG_WIN : 1);
-  private chance = (c: Company, tier: Tier) => Math.min(1, TIERS[tier].chance + (tier === 'safe' ? 0 : skillSum(c.team, 'luck')));
+  /** 連敗保底疊在專長上面，不受專長上限限制，最高到 100%。 */
+  private chance = (c: Company, tier: Tier, cold = c.cold) => Math.min(1, TIERS[tier].chance + (tier === 'safe' ? 0 : skillSum(c.team, 'luck') + cold * CFG.offerPity));
 
   /** 選擇突發事件的做法；choice 是 null 代表跳過。 */
   decide(userId: number, choice: unknown) {
@@ -969,6 +971,7 @@ export class Game {
     need(typeof choice === 'number' && Number.isInteger(choice) && g.choices[choice], '沒有這個選項');
     const pick = g.choices[choice]!, tier: Tier = pick.tier, t = g.small ? { ...TIERS[tier], hype: 0 } : TIERS[tier]; // 小事不影響自家股價
     const win = this.rng.uniform() < this.chance(c, tier), delta = Math.round(base * (win ? t.gain * this.luck(c) : -t.loss));
+    if (tier !== 'safe') c.cold = win ? 0 : c.cold + 1; // 穩穩來和跳過不算輸贏
     c.treasury = round2(c.treasury + delta);
     if (delta > 0) c.tally.income += delta; else c.tally.spent -= delta;
     const quit = win ? 0 : Math.min(Math.floor(c.people.length * t.quit), Math.max(0, c.people.length - 1));
