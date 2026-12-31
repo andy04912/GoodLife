@@ -6,14 +6,14 @@ import { DEPTS, headcount, personPay, seats } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
 import { calm } from './effects.ts';
 import { PersonFace, TalentFace } from './Emblem.tsx';
-import { fund } from './Hire.tsx';
+import { fund, gapOf } from './Hire.tsx';
 import { tint } from './jsx/paint.ts';
 import { openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { Who, bidFor, gainOf, haggle, letGo, signAt } from './Pool.tsx';
 import { Seats } from './Swap.tsx';
-import { act, get, goTab, int, manage, set, span, suspense, useStore, wage } from './store.ts';
+import { act, get, goTab, int, manage, set, span, suspense, useStore, wage, lackOf } from './store.ts';
 
 // ───────── 詳細視窗 ─────────
 
@@ -64,14 +64,14 @@ const NOTHING: Line[] = [{ text: '沒事，不用花錢' }];
 // ───────── 公司出狀況 ─────────
 
 function TroubleBox({ firm, close }: { firm: number; close: () => void }) {
-  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), cash = useStore((x) => x.me!.cash), t = s?.trouble;
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), me = useStore((x) => x.me!), t = s?.trouble;
   if (!s || !t) return <Gone close={close} />;
   const run = async (i: number, w: TroubleView['ways'][number]) => {
     const r = await act<HandleResult>('studio/handle', { choice: i, own: w.cost > s.treasury, at: s.id });
     if (r) { close(); void report(r.result.win ? '處理好了' : '搞砸了', !r.result.win, { text: `${s.name}${r.result.text}。`, list: r.result.effects }); }
   };
   return <Decision close={close} until={t.until} text={t.text} tip={t.tip} miss={{ title: t.slack > 0 ? `時間到沒處理（連續第 ${t.slack + 1} 次，罰更重）` : '時間到沒處理', list: t.late }} choices={t.ways.map((w, i): Choice => ({
-    label: w.label, run: () => run(i, w), off: w.cost > s.treasury + cash ? '錢不夠' : undefined,
+    label: w.label, run: () => run(i, w), off: lackOf(me, gapOf(s, w.cost)) ? `還差 ${int(lackOf(me, gapOf(s, w.cost)))}` : undefined,
     ...(w.chance < 1 ? { yes: '賭了', danger: true, chance: w.chance, win: w.good.length ? w.good : NOTHING, lose: w.bad } : { yes: w.cost ? '付錢處理' : '就這麼辦', sure: [...(w.cost ? [{ text: `公司現金 −${int(w.cost)}` }] : []), ...(w.cost > s.treasury ? [{ text: `不夠的從個人現金補 −${int(Math.ceil(w.cost - s.treasury))}` }] : []), ...w.good] }),
   }))} />;
 }
@@ -81,7 +81,7 @@ export const openTrouble = (s: StudioView) => void openModal({ title: s.trouble!
 
 const TIER = { safe: '穩穩來', risky: '賭一把', insane: '全押' } as const;
 function OfferBox({ firm, close }: { firm: number; close: () => void }) {
-  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), cash = useStore((x) => x.me!.cash), o = s?.offer;
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), me = useStore((x) => x.me!), o = s?.offer;
   if (!s || !o) return <Gone close={close} />;
   const run = async (i: number, c: OfferView['choices'][number]) => {
     close();
@@ -91,7 +91,7 @@ function OfferBox({ firm, close }: { firm: number; close: () => void }) {
   };
   return <Decision close={close} until={o.until} text={o.text} miss={{ title: '時間到沒選', list: [{ text: '沒有損失，也沒有好處' }] }} choices={[
     ...o.choices.map((c, i): Choice => (c.tier === 'buy' ? {
-      label: c.label, yes: '付錢買', run: () => run(i, c), off: Math.ceil(c.loss - s.treasury) > cash ? '錢不夠' : undefined,
+      label: c.label, yes: '付錢買', run: () => run(i, c), off: lackOf(me, gapOf(s, c.loss)) ? `還差 ${int(lackOf(me, gapOf(s, c.loss)))}` : undefined,
       sure: [{ text: `公司現金 −${int(c.loss)}` }, ...(c.loss > s.treasury ? [{ text: `不夠的從個人現金補 −${int(Math.ceil(c.loss - s.treasury))}` }] : []), ...c.win],
     } : {
       label: `${c.label}（${TIER[c.tier]}）`, run: () => run(i, c), yes: c.tier === 'safe' ? '就這麼辦' : TIER[c.tier] === '全押' ? '全押' : '賭了', danger: c.tier !== 'safe',

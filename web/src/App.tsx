@@ -57,7 +57,7 @@ function Hud() {
       <div className="alarms">
         {swan && <p className="alarm wavy"><span>黑天鵝・{swan}</span></p>}
         {bull && <p className="alarm wavy boom"><span>牛市・{bull}</span></p>}
-        {me.owed > 0 && <button className="alarm" onClick={() => goTab('assets')}><span>槓桿欠款 {int(Math.ceil(me.owed))}</span><em>收入全部拿來還</em></button>}
+        {me.owed > 0 && <button className="alarm" onClick={() => goTab('assets')}><span>個人現金 −{int(Math.ceil(me.owed))}</span><em>收入會先補回來</em></button>}
         {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm fix" onClick={() => jumpTrouble(s.id)}><span>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}</span><em>剩 {span(s.trouble.until - now)}</em></button>)}
         {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}</span><em>剩 {span((s.wind?.until ?? s.warnUntil) - now)}</em></button>)}
         {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}</span><em>剩 {span((s.debtUntil || s.loan.callUntil) - now)}</em></button>)}

@@ -8,7 +8,7 @@ import { NumField, quickOf } from './NumField.tsx';
 import { ask, askAmount, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, big, change, favor, get, int, manage, set, span, useArena, useStore } from './store.ts';
+import { act, big, change, favor, get, int, manage, set, span, useArena, useStore, lackOf } from './store.ts';
 import { Delta, Icon } from './ui.tsx';
 import { PARTY_IDS, openVote } from './Vote.tsx';
 
@@ -32,7 +32,7 @@ function War({ a }: { a: ArenaView }) {
   return (
     <>
       {a.battles.map((b) => <Battle key={b.id} b={b} />)}
-      {a.claims.map((k) => <section key={k.companyId} className="card claim"><header><b>收購「{k.company}」剩下的股份</b><small>剩 {span(k.until - now)}</small></header><Facts2 rows={[['原老闆', k.from], ['剩下', `${int(k.qty)} 股`], ['價格', `市價加 ${DEAL.takePremium * 100}%`]]} /><button className="cta" disabled={me.cash < k.cost} onClick={() => void ask({ title: `買下${k.from}的股份？`, yes: `付 ${int(k.cost)}`, lines: [{ text: `你在「${k.company}」多 ${int(k.qty)} 股`, tone: 'up' }] }).then((ok) => { if (ok) void act('battle/claim', { companyId: k.companyId }).then((r) => r && report('全部買下來了')); })}>全部買下 {int(k.cost)}</button></section>)}
+      {a.claims.map((k) => <section key={k.companyId} className="card claim"><header><b>收購「{k.company}」剩下的股份</b><small>剩 {span(k.until - now)}</small></header><Facts2 rows={[['原老闆', k.from], ['剩下', `${int(k.qty)} 股`], ['價格', `市價加 ${DEAL.takePremium * 100}%`]]} /><button className="cta" disabled={me.cash < k.cost} onClick={() => void ask({ title: `買下${k.from}的股份？`, yes: `付 ${int(k.cost)}`, lines: [{ text: `你在「${k.company}」多 ${int(k.qty)} 股`, tone: 'up' }] }).then((ok) => { if (ok) void act('battle/claim', { companyId: k.companyId }).then((r) => r && report('全部買下來了')); })}>全部買下 {int(k.cost)}{me.cash < k.cost && <small>還差 {int(lackOf(me, k.cost))}</small>}</button></section>)}
       {a.traces.map((t) => <section key={t.companyId} className="card"><header><b>有人在打「{t.company}」</b><small>{t.n} 則壞消息來源不明</small></header><div className="line"><p className="hint">請徵信社查是誰買的。</p><button className="cta" onClick={() => void trace(t.companyId)}>去查 {int(MEDIA.detective)}</button></div></section>)}
       <Pacts />
       <section className="card"><header><b>選一家公司出手</b><small>{rivals.length} 家玩家公司</small></header>
@@ -80,7 +80,7 @@ function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; clos
       <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中：馬上拿到人情' : `在野：選贏才拿${times > 1 ? `，而且 ${times} 倍` : ''}`}</small></button>)}</div>
       <NumField autoFocus label="捐獻金額" min={GOV.donateMin} max={Math.floor(max)} value={raw} onChange={setRaw} quick={quickOf(max, '捐到上限')} />
       <Facts2 rows={[['這週還能捐', int(g.room)], [g.ruling === party ? '馬上換到人情約' : '選贏後換到人情約', n > 0 && `${(g.ruling === party ? gain : gain * times).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', '沒用完的人情剩一半']]} />
-      <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></Foot>
+      <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : me.gems < GEMS.donate ? `還差 ${int(GEMS.donate - me.gems)} 鑽` : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></Foot>
     </div>
   );
 }
@@ -107,4 +107,4 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
     </>
   );
 }
-const Favor = ({ name, note, n, off, have, onRun }: { name: string; note: string | string[]; n: number; off: boolean; have: number; onRun: () => void }) => <button className="move good" disabled={off || have < n} onClick={onRun}><span className="badge2"><b>{n}</b></span><span><b>{name}</b>{[note].flat().map((t) => <small key={t}>{t}</small>)}</span></button>;
+const Favor = ({ name, note, n, off, have, onRun }: { name: string; note: string | string[]; n: number; off: boolean; have: number; onRun: () => void }) => <button className="move good" disabled={off || have < n} onClick={onRun}><span className="badge2"><b>{n}</b></span><span><b>{name}</b>{[!off && have < n ? `人情還差 ${favor(Math.ceil((n - have) * 10) / 10)} 點` : note].flat().map((t) => <small key={t}>{t}</small>)}</span></button>;
