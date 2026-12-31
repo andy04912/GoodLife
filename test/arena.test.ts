@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, PARTIES, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
+import { DOOM, ADS, AID, ARENA, BANK, DEAL, GEMS, GOV, GROUP, LISTED, MEDIA, PARTIES, SHOP, SLOTS, adCost, dogBonus, favorOf, groupMax, groupParts, openingCash } from '../shared/arena.ts';
 import { CFG, DAY, DEPT_IDS, HOUR, INDUSTRY_IDS, execPrice, headcount, payroll, round2, seats } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { TALENTS } from '../shared/talents.ts';
@@ -427,6 +427,20 @@ test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、暫時�
   throws(() => hit(2), /全城都在聲援/);
   gang[0]!.u.favor = 10; throws(() => pol.audit(g, gang[0]!.u.id, v.c.id), /聲援/);
   assert.ok(g.factors(v.c).some((f) => f.name === '全城聲援'));
+  // 聲援結束就能再打：之前的攻擊不再算進次數，不會被打一下又馬上免疫
+  g.advance(v.c.fansUntil + 1000); assert.ok(pol.adRoom(g, v.c, false) < 0.01, '一天的跌幅還是滿的');
+  assert.equal(rig(g, [0], () => pol.audit(g, gang[0]!.u.id, v.c.id)).result, 'fined'); assert.ok(v.c.fansUntil < g.meta.now, '查稅一次不會又觸發聲援');
+});
+test('查稅：同一家公司一天最多被查到兩次，隔天可以再查', () => {
+  const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙'].map((n) => boss(g, n)), go = (i: number) => rig(g, [0], () => pol.audit(g, gang[i]!.u.id, v.c.id));
+  for (const x of gang) x.u.favor = 20;
+  go(0); go(1); throws(() => go(2), /24 小時內已經被查到 2 次/);
+  g.advance(g.meta.now + GOV.auditMs + 1000); assert.equal(go(0).result, 'fined');
+});
+test('經營權大戰：有一成股份就能開戰，少一點就不行', () => {
+  const g = world(), v = boss(g, '苦主'), a = boss(g, '甲', { cash: 5e8 }), c = v.c; c.founderShares = Math.floor(c.shares * 0.4);
+  g.setHolding(a.u.id, c.id, Math.floor(c.shares * 0.099), 1); throws(() => money.launch(g, a.u.id, c.id), /至少要持有 10% 的股份/);
+  g.setHolding(a.u.id, c.id, Math.ceil(c.shares * 0.1), 1); money.launch(g, a.u.id, c.id); assert.equal(g.meta.battles.length, 1);
 });
 test('以小博大：小公司打大公司更有效；好消息一天最多 15%', () => {
   const g = world(), big = boss(g, '大', { cash: 5e6 }), small = boss(g, '小', { cash: 5e6, floors: 4 });
@@ -477,17 +491,18 @@ test('查稅：罰款最多扣到零，罰款本身不會讓公司倒閉', () =>
   const g = world(3), v = boss(g, '苦主'), gang = Array.from({ length: 6 }, (_, i) => boss(g, `打手${i}`, { cash: 5e6 })); g.meta.nextSwan = Infinity;
   v.c.treasury = 0;
   for (let d = 0; d < 5; d++) {
+    v.c.trust = DOOM.full; // 這裡只看罰款，不看市場信心
     for (const x of gang) { x.u.favor = 20; try { pol.audit(g, x.u.id, v.c.id); } catch (e) { assert.ok(e instanceof GameError); } }
     assert.ok(v.c.treasury >= 0 && v.c.pending >= 0);
     g.advance(g.meta.now + DAY);
   }
   assert.equal(v.c.status, 'listed'); assert.equal(v.u.busts, 0); assert.equal(v.c.warnUntil, 0);
 });
-test('靠山擋一次查稅並抓到是誰；同一人三天內不能連查；標案與紓困', () => {
+test('靠山擋一次查稅並抓到是誰；同一人一天內不能連查；標案與紓困', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'); a.u.favor = b.u.favor = 20;
   pol.shield(g, b.u.id);
   assert.equal(pol.audit(g, a.u.id, b.c.id).result, 'blocked'); assert.match(notes(g, b.u), /甲檢舉/);
-  throws(() => pol.audit(g, a.u.id, b.c.id), /三天內只能/);
+  throws(() => pol.audit(g, a.u.id, b.c.id), /24 小時內只能/);
   assert.equal(a.u.favor, 20 - GOV.audit);
   pol.contract(g, a.u.id); assert.ok(Math.abs(g.boost(a.c) - 1 - LISTED.sign - GOV.contractPct - (g.meta.gov.ruling === 'grind' ? 0.06 : 0)) < 1e-9);
   throws(() => pol.contract(g, a.u.id), /進行中/);
