@@ -10,7 +10,8 @@ export const CAREER = {
   walk: 0.85, // 主動應徵的人開的價錢打幾折
   haggle: 0.6, // 直接談時，最低可以殺到開價的幾成
   same: 5, // 同一位玩家最多有幾位一樣的人才，所有公司加起來
-  most: { R: 15, SR: 10, SSR: Infinity } as Record<Rarity, number>, // 同一位玩家各種稀有度總共最多幾位，所有公司加起來；傳說不限。要調只改這裡
+  most: { R: 15, SR: 10, SSR: Infinity } as Record<Rarity, number>, // 只有一間公司時，同一位玩家各種稀有度總共最多幾位；傳說不限。實際上限用 mostOf 算
+  more: { R: 5, SR: 3, SSR: 0 } as Record<Rarity, number>, // 每多一間公司，總共可以多幾位；所有公司共用，放哪間由玩家決定（使用者 2026-12-31：「不能是兩倍，要讓他決定員工怎麼分配」）
   hunting: 14, // 隨時至少有幾位稀有人才在找工作（使用者 2026-12-29：7 → 10；2026-12-30 稀有從 12 種變 30 種，跟著 10 → 14，才不會找不到想要的）
   earners: 4, // 其中至少有幾位的專長是全公司營收
   tries: 3, // 殺價失敗幾次就不想再跟你談
@@ -112,6 +113,8 @@ const CARE: Record<string, 'brand' | 'rest'> = {
   einstein: 'rest', newton: 'rest', vangogh: 'rest', cat: 'rest', night: 'rest', ontime: 'rest', retired: 'rest', monk: 'rest', chair: 'rest',
   huatuo: 'rest', saiweng: 'rest', cheer: 'rest', architect: 'rest', supporter: 'rest', lunch: 'rest', intern: 'rest', saver: 'rest', scheduler: 'rest',
 };
+/** 有 firms 間公司的玩家，這種稀有度的人才總共最多幾位，所有公司和在家等座位的加起來。 */
+export const mostOf = (rarity: Rarity, firms: number) => CAREER.most[rarity] + CAREER.more[rarity] * Math.max(0, firms - 1);
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 export type Care = 'pay' | 'brand' | 'rest';
 export const careOf = (id: string): Care => CARE[id] ?? 'pay';

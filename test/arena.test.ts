@@ -10,7 +10,7 @@ import { Game, GameError, broken, makeRng, type Company, type User } from '../se
 import * as money from '../server/money.ts';
 import * as pol from '../server/politics.ts';
 import * as career from '../server/career.ts';
-import { calmNow, overtime, walkRate } from '../shared/career.ts';
+import { CAREER, calmNow, mostOf, overtime, walkRate } from '../shared/career.ts';
 import * as pros from '../server/pros.ts';
 import * as shop from '../server/shop.ts';
 import { handle } from '../server/troubles.ts';
@@ -590,6 +590,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
   const g = world(77), us = Array.from({ length: 8 }, (_, i) => boss(g, `玩家${i}`, { cash: 1e6, pct: 0.35, industry: INDUSTRY_IDS[i % 8] }).u), rng = makeRng(9), any = <T>(a: T[]) => a[Math.floor(rng.uniform() * a.length)]!;
   const attempt = (fn: () => unknown) => { try { fn(); } catch (e) { if (!(e instanceof GameError)) throw e; } };
   for (const u of us) g.addGems(u, 3000, '測試');
+  const held = new Map<string, { n: number; firms: number }>(); // 上一輪每位玩家有幾位稀有、史詩，開幾間公司
   for (let h = 0; h < 25 * 24; h += 3) {
     g.advance(g.meta.now + 3 * HOUR);
     if (h % 120 === 96) for (const [i, u] of us.entries()) { // 固定安排幾場經營權大戰，不靠運氣
@@ -625,7 +626,9 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       assert.ok(u.cash >= -0.01, `${u.name} 現金 ${u.cash}`); assert.ok(u.gems >= 0 && u.favor >= 0);
       const list = g.studiosOf(u.id), team = list.flatMap((c) => c.team.map((m) => m.pro));
       assert.equal(new Set(team).size, team.length, '同一位人才不會同時在兩間公司');
-      const own = pros.prosOf(g, u.id); for (const t of TALENTS) assert.ok(pros.spare(g, u.id, t.id) >= 0, `${t.name} 超過上限`); for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.pro === p.id && m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
+      const own = pros.prosOf(g, u.id); for (const t of TALENTS) assert.ok(own.filter((p) => p.talent === t.id).length <= CAREER.same, `${t.name} 超過上限`);
+      for (const k of ['R', 'SR'] as const) { const key = `${u.id}${k}`, was = held.get(key) ?? { n: 0, firms: 0 }, n = pros.countOf(g, u.id, k); assert.ok(n <= Math.max(was.n, mostOf(k, Math.max(was.firms, list.length))), `${u.name} 的 ${k} 有 ${n} 位，超過上限`); held.set(key, { n, firms: list.length }); } // 公司變少時可以超過，但不能再變多
+      for (const p of own) assert.ok(p.at === null || list.some((c) => c.id === p.at && c.team.some((m) => m.pro === p.id && m.id === p.talent && m.pay === p.pay && m.star === pros.starsOf(p))), '公司名單跟人才池一致'); assert.equal(own.filter((p) => p.at !== null).length, team.length);
       assert.ok(list.length <= SLOTS.length);
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }

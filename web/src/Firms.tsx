@@ -1,8 +1,10 @@
 // 多間公司：切換、開新公司、集團、賣公司，以及公司安全度與營收明細。
 import type { StudioView } from '../../shared/api.ts';
 import { BANK, BOOST_CAP, DEAL, GROUP, boostOf, groupPct, groupTitle } from '../../shared/arena.ts';
+import { mostOf } from '../../shared/career.ts';
 import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
+import { RARITY } from '../../shared/talents.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { ask, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
@@ -91,11 +93,12 @@ export function SellCard({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length), wait = s.sale.from - now;
   if (s.status !== 'listed') return <section className="card"><header><b>賣公司</b></header><p className="hint">上市滿 7 天就能把公司賣給其他玩家或創投。</p></section>;
   const talents = s.team.length ? [{ text: `裡面的 ${s.team.length} 位人才一起賣掉`, tone: 'down' as const }, { text: '想留的人才，先請他回家', tone: 'down' as const }] : [];
+  const fewer = many > 1 ? (['R', 'SR'] as const).map((k) => ({ text: `${RARITY[k].name}人才上限 ${mostOf(k, many)} → ${mostOf(k, many - 1)} 位`, tone: 'down' as const })) : [];
   const list = async () => {
     if (s.sale.on) { if (await act('deal/sell', { on: false })) report('不賣了'); return; }
-    if (await ask({ title: `掛牌出售「${s.name}」？`, yes: '掛牌', text: '價格跟著市價走，不能自己喊價。', lines: [{ text: `成交時你約拿到 ${int(s.sale.price * (1 - DEAL.tax))}（已扣 5% 稅）`, tone: 'up' }, { text: '有人買下後，公司就是他的了', tone: 'down' }, ...talents] }) && await act('deal/sell', { on: true })) report('掛牌了，全城都看得到');
+    if (await ask({ title: `掛牌出售「${s.name}」？`, yes: '掛牌', text: '價格跟著市價走，不能自己喊價。', lines: [{ text: `成交時你約拿到 ${int(s.sale.price * (1 - DEAL.tax))}（已扣 5% 稅）`, tone: 'up' }, { text: '有人買下後，公司就是他的了', tone: 'down' }, ...talents, ...fewer] }) && await act('deal/sell', { on: true })) report('掛牌了，全城都看得到');
   };
-  const fund = async () => { if (await ask({ title: `把「${s.name}」賣給創投？`, danger: true, yes: '賣掉', text: '立刻成交，不能反悔。', lines: [{ text: `個人現金 +${int(s.sale.price * DEAL.fund)}`, tone: 'up' }, { text: '公司之後由電腦經營', tone: 'down' }, ...talents, ...(many === 1 ? [{ text: '你會變成沒有公司', tone: 'down' as const }, { text: '可以免費重新開一間', tone: 'up' as const }] : [])] }) && await act('deal/fund')) { report('成交！錢已經進你的口袋'); set({ tab: 'company' }); } };
+  const fund = async () => { if (await ask({ title: `把「${s.name}」賣給創投？`, danger: true, yes: '賣掉', text: '立刻成交，不能反悔。', lines: [{ text: `個人現金 +${int(s.sale.price * DEAL.fund)}`, tone: 'up' }, { text: '公司之後由電腦經營', tone: 'down' }, ...talents, ...fewer, ...(many === 1 ? [{ text: '你會變成沒有公司', tone: 'down' as const }, { text: '可以免費重新開一間', tone: 'up' as const }] : [])] }) && await act('deal/fund')) { report('成交！錢已經進你的口袋'); set({ tab: 'company' }); } };
   return (
     <section className="card"><header><b>賣公司</b><small>估價 {int(s.sale.price)}</small></header>
       {wait > 0 ? <p className="hint">{span(wait)}後才能賣。</p> : <>{s.sale.on ? <p className="hint">掛牌中，任何人都能買下你的全部股份。</p> : <Facts2 rows={[['賣給玩家', `估價的 ${(1 - DEAL.tax) * 100}%，等人買`], ['賣給創投', `估價的 ${DEAL.fund * 100}%，馬上成交`]]} />}
