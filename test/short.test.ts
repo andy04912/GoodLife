@@ -30,7 +30,7 @@ test('跌了賺、漲了賠，錢加得起來；開空單的當下只少了手�
     const g = world(), u = player(g), c = npc(g), p = g.price(c), worth = g.networth(u.id);
     openShort(g, u.id, c.id, 100);
     near(u.cash, 1e6 - p * 100); const s = u.shorts[c.id]!; near(s.margin, p * 100);
-    near(g.networth(u.id), worth - (p * 100 - s.open)); near(g.worthParts(u.id).stocks, s.margin + s.open - g.price(c) * 100);
+    near(g.networth(u.id), worth - (g.price(c) * 100 - s.open)); assert.ok(g.price(c) < p, '做空把股價往下壓'); near(g.worthParts(u.id).stocks, s.margin + s.open - g.price(c) * 100);
     move(c, k); const q = g.price(c), r = coverShort(g, u.id, c.id, 100).sale;
     near(r.gain!, s.open - r.price * 100 * (1 + CFG.fee)); assert.equal(r.gain! > 0, k < 1); near(Math.abs(r.gain!), Math.abs(p - q) * 100, p * 100 * 0.02);
     near(u.cash, 1e6 + r.gain!); near(g.networth(u.id), u.cash); assert.deepEqual(u.shorts, {}); near(u.realized, r.gain!); assert.equal(r.kind, 'cover'); near(r.cost!, s.margin);
@@ -38,7 +38,7 @@ test('跌了賺、漲了賠，錢加得起來；開空單的當下只少了手�
 });
 test('分次做空會合併，分次回補照比例，加起來跟一次一樣', () => {
   const run = (list: number[]) => { const g = world(), u = player(g), c = npc(g); openShort(g, u.id, c.id, 60); openShort(g, u.id, c.id, 40); assert.equal(u.shorts[c.id]!.qty, 100); move(c, 0.9); for (const n of list) coverShort(g, u.id, c.id, n); return u.cash; };
-  near(run([100]), run([30, 70]), 1.5);
+  near(run([100]), run([30, 70]), 15); assert.ok(run([100]) >= run([30, 70]) - 1.5, '拆單不會比較便宜');
   const g = world(), u = player(g), c = npc(g); openShort(g, u.id, c.id, 10); throws(() => coverShort(g, u.id, c.id, 11), /只做空了 10 股/); throws(() => coverShort(g, u.id, npc(g, 1).id, 1), /沒有做空/);
 });
 test('漲太多會先通知、再自動回補；一口氣漲再多也只賠光押金，不會欠錢', () => {

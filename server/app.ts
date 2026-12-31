@@ -19,7 +19,7 @@ import type { PayConfig } from './ecpay.ts';
 import { createPay } from './pay.ts';
 import { createPush, type Post } from './push.ts';
 import { buyPass, cleanCode, finish, insure, renameCompany, renameUser, sprint } from './shop.ts';
-import type { WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
+import type { Forces, WhyGroup, ArenaView, AwayView, Can, Candle2, WorthPoint, CompanyDetail, CompanyView, MarketView, MeView, Mood, StudioView, TickMessage } from '../shared/api.ts';
 import type { Statement } from './db.ts';
 import { gainsOf } from './gains.ts';
 import { GameError, broken, nameKey, type Company, type Game, type LedgerRow, type User } from './game.ts';
@@ -90,12 +90,14 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return { hot: hot.filter((h) => h.from <= now).map((h) => h.id), crises: game.meta.crises.map((x) => x.id), swan: swan && swan.from <= now ? swan.name : null, bull: bull && bull.from <= now ? bull.name : null, wave: wave && now - wave.at < MEGA.showMs ? wave : null, mega, megaDone: megaDone && now - megaDone.at < MEGA.showMs ? megaDone : null };
   };
 
+  const forces = (): Forces => Object.fromEntries(game.active().filter((c) => c.bulls || c.bears).map((c) => [c.id, [Number(c.bulls.toFixed(6)), Number(c.bears.toFixed(6))]]));
+
   /** 每秒呼叫一次。 */
   function tick() {
     for (const id of new Set(streams.values())) if ((unread.get(id) ?? 0) < Date.now()) { unread.delete(id); game.touch(id); }
     const p: Record<number, number> = {};
     for (const c of game.active()) if (c.status === 'listed') p[c.id] = game.price(c);
-    broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, heat: heat(), ...mood() } satisfies TickMessage);
+    broadcast('tick', { b: build, t: game.meta.now, v: game.listVersion, i: round2(game.meta.index.v), p, f: forces(), heat: heat(), ...mood() } satisfies TickMessage);
     notify();
     void pushMega();
     void pay.work();
@@ -113,7 +115,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     owner: c.ownerId ? game.user(c.ownerId).name : null, ownerId: c.ownerId, group: c.ownerId ? game.user(c.ownerId).group?.name ?? null : null, forSale: c.forSale, open: contestable(c), battle: game.meta.battles.some((b) => b.companyId === c.id), fans: c.fansUntil > game.meta.now, trust: Math.round(c.trust), warnUntil: c.warnUntil, wind: c.wind && { until: c.wind.until, owe: c.wind.owe }, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
     price: c.status === 'listed' ? game.price(c) : 0, dayOpen: c.dayOpen, shares: c.shares, float: game.float(c), report: Math.round(c.report),
   });
-  const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, heat: heat(), ...mood(), companies: game.active().map(companyView) });
+  const marketView = (): MarketView => ({ index: round2(game.meta.index.v), indexOpen: round2(game.meta.index.open), t: game.meta.now, v: game.listVersion, f: forces(), heat: heat(), ...mood(), companies: game.active().map(companyView) });
 
   const backView = (s: Company): StudioView['back'] => {
     if (s.status !== 'listed') return { price: 0, least: 0, most: 0, stop: null };

@@ -1,8 +1,8 @@
 // 前端狀態、API 呼叫與每秒推播。
 import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
-import { CFG, HOUR, LEVER, SHORT, payoutOf, leverStop, leverWorth, shortWorth, type IndustryId } from '../../shared/economy.ts';
+import type { ArenaView, CompanyView, DecideResult, Forces, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
+import { CFG, HOUR, LEVER, SHORT, payoutOf, leverStop, leverWorth, pathPrice, shortWorth, type IndustryId, type Lever } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
@@ -16,6 +16,7 @@ interface State {
   me: Me | null;
   companies: CompanyView[];
   prices: Record<number, number>;
+  forces: Forces; // 多空力道
   heat: Heat | null;
   index: number; // 大盤指數
   indexOpen: number;
@@ -56,7 +57,7 @@ export function setLow(low: boolean) {
 
 let state: State = {
   mega: null, megaDone: null,
-  phase: 'loading', me: null, companies: [], prices: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
+  phase: 'loading', me: null, companies: [], prices: {}, forces: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
   online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, bull: null, wave: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
 };
 const listeners = new Set<() => void>();
@@ -176,7 +177,7 @@ async function enter(me: MeView) {
 }
 function applyMarket(m: MarketView) {
   set({
-    companies: m.companies, version: m.v, heat: m.heat, now: m.t, hot: m.hot, crises: m.crises, swan: m.swan, bull: m.bull, wave: m.wave, mega: m.mega, megaDone: m.megaDone, index: m.index, indexOpen: m.indexOpen,
+    companies: m.companies, version: m.v, heat: m.heat, now: m.t, hot: m.hot, crises: m.crises, swan: m.swan, bull: m.bull, wave: m.wave, mega: m.mega, megaDone: m.megaDone, index: m.index, indexOpen: m.indexOpen, forces: m.f,
     prices: Object.fromEntries(m.companies.filter((c) => c.status === 'listed').map((c) => [c.id, c.price])),
   });
 }
@@ -222,7 +223,7 @@ function connect() {
     const m = JSON.parse((e as MessageEvent).data) as TickMessage;
     lastTick = Date.now();
     if (m.b && build && m.b !== build) { toast('遊戲更新了，馬上重新整理'); build = ''; setTimeout(() => location.reload(), 2500); } else if (m.b) build ||= m.b;
-    set({ prices: m.p, heat: m.heat, now: m.t, index: m.i, swan: m.swan, bull: m.bull, wave: sameId(state.wave, m.wave), mega: sameId(state.mega, m.mega), megaDone: sameId(state.megaDone, m.megaDone), hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
+    set({ prices: m.p, forces: m.f, heat: m.heat, now: m.t, index: m.i, swan: m.swan, bull: m.bull, wave: sameId(state.wave, m.wave), mega: sameId(state.mega, m.mega), megaDone: sameId(state.megaDone, m.megaDone), hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
     if (m.v !== state.version) void refreshMarket();
   });
   source.addEventListener('notice', (e) => {
@@ -261,6 +262,10 @@ export function liveStake(s: State, st: StudioView) {
   const c = st.status === 'listed' ? s.companies.find((x) => x.id === st.id) : undefined;
   return c && s.prices[c.id] ? c.shares * st.ownership * s.prices[c.id]! : Math.max(0, st.value);
 }
+/** 做多的力道減掉做空的，占流通股幾成；玩家公司沒有力道，是 undefined。 */
+export const forceAt = (s: State, id: number) => { const f = s.forces[id]; return f ? f[0] - f[1] : s.companies.find((c) => c.id === id)?.kind === 'npc' ? 0 : undefined; };
+/** 槓桿單現在平倉的成交價，算進自己平倉會推動多少；跟 server/force.ts 一樣。 */
+export const outPrice = (s: State, id: number, l: Pick<Lever, 'dir' | 'qty'>) => { const c = s.companies.find((x) => x.id === id); return pathPrice(s.prices[id] ?? 0, forceAt(s, id) ?? 0, c?.float ? (-l.dir * l.qty) / c.float : 0); };
 /** 總資產的三個部分，跟著股價每秒變動。 */
 export function liveParts(s: State) {
   const { me, prices } = s;
@@ -269,7 +274,7 @@ export function liveParts(s: State) {
   for (const o of me.orders) if (o.side === 'buy') cash += o.qty * o.limit * (1 + CFG.fee);
   for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
   for (const x of me.shorts) stocks += shortWorth(x, prices[x.companyId] ?? 0);
-  for (const x of me.levers) stocks += leverWorth(x, prices[x.companyId] ?? 0);
+  for (const x of me.levers) stocks += leverWorth(x, outPrice(s, x.companyId, x));
   for (const st of me.studios) company += liveStake(s, st);
   return { cash, stocks, company, total: cash + stocks + company };
 }
@@ -280,15 +285,15 @@ export const spentOn = (me: MeView) => me.holdings.reduce((n, h) => n + h.cost, 
 /** 我有幾筆：持股、空單、槓桿單。 */
 export const countOf = (me: MeView) => me.holdings.length + me.shorts.length + me.levers.length;
 /** 持股、空單、槓桿單列在一起，值得多的在前面。cost：成本或押金；each：買進均價或賣出均價、開倉價；tag：寫在名稱旁邊的標籤。 */
-export const positions = (me: MeView, prices: State['prices']) => [
+export const positions = (me: MeView, prices: State['prices'], s: State = state) => [
   ...me.holdings.map((h) => ({ companyId: h.companyId, qty: h.qty, cost: h.cost, each: h.cost / h.qty, price: prices[h.companyId] ?? 0, value: h.qty * (prices[h.companyId] ?? 0), short: null, lever: null, tag: '' })),
   ...me.shorts.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.open / x.qty, price: prices[x.companyId] ?? 0, value: shortWorth(x, prices[x.companyId] ?? 0), short: x, lever: null, tag: '做空' })),
-  ...me.levers.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.entry, price: prices[x.companyId] ?? 0, value: leverWorth(x, prices[x.companyId] ?? 0), short: null, lever: x, tag: `${x.dir > 0 ? '做多' : '做空'} ${x.times} 倍` })),
+  ...me.levers.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.entry, price: prices[x.companyId] ?? 0, value: leverWorth(x, outPrice(s, x.companyId, x)), short: null, lever: x, tag: `${x.dir > 0 ? '做多' : '做空'} ${x.times} 倍` })),
 ].sort((a, b) => b.value - a.value);
 /** 全部槓桿單合計最多賠多少，跟 server/lever.ts 的 leverLimit 一樣。 */
-export const leverLimit = (s: State) => Math.max(0, LEVER.lose * (liveParts(s).total - s.me!.leverOff - s.me!.levers.reduce((n, x) => n + leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin, 0)));
-/** 這張槓桿單會被強制平倉的股價：全部單子合計賠到上限才會平，所以要算進其他單子的賺賠。0 是賠不到。 */
-export const stopOf = (s: State, l: Parameters<typeof leverWorth>[0], companyId = 0) => leverStop(l, leverLimit(s) + s.me!.levers.reduce((n, x) => n + (x.companyId === companyId ? 0 : leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin), 0));
+export const leverLimit = (s: State) => Math.max(0, LEVER.lose * (liveParts(s).total - s.me!.leverOff - s.me!.levers.reduce((n, x) => n + leverWorth(x, outPrice(s, x.companyId, x)) - x.margin, 0)));
+/** 這張槓桿單會被強制平倉的成交價：全部單子合計賠到上限才會平，所以要算進其他單子的賺賠。0 是賠不到。畫面上的股價要再除以 outPrice / 股價。 */
+export const stopOf = (s: State, l: Parameters<typeof leverWorth>[0], companyId = 0) => leverStop(l, leverLimit(s) + s.me!.levers.reduce((n, x) => n + (x.companyId === companyId ? 0 : leverWorth(x, outPrice(s, x.companyId, x)) - x.margin), 0));
 /** 做空一天約要付多少：借股票的費用，加上公司發的分紅。 */
 export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily + dividendOf(c)) * qty;
 /** 一股一天大約領多少分紅：照昨天公布的獲利，乘上分給股東的比例。 */
@@ -296,6 +301,8 @@ export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares' | 'kind' | '
 /** 每天配多少：照現價買，每天大約領回幾成。 */
 export const yieldOf = (c: Parameters<typeof dividendOf>[0], price: number | undefined) => (price ? dividendOf(c) / price : 0);
 export const yieldText = (c: Parameters<typeof dividendOf>[0], price: number | undefined) => `${(yieldOf(c, price) * 100).toFixed(1)}%`;
+/** 帶正負號的百分比，一位小數。 */
+export const signed1 = (x: number) => `${x < 0 ? '−' : '+'}${(Math.abs(x) * 100).toFixed(1)}%`;
 export const liveNetworth = (s: State) => Math.round(liveParts(s).total);
 
 /** 權謀頁資料；自己的狀態變了或每 15 秒重抓一次。 */
