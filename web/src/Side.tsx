@@ -1,7 +1,8 @@
 // 左側資訊欄：我的公司與我的持股，不用切換分頁就看得到。
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, useState, type RefObject } from 'react';
 import { CFG, INDUSTRIES, headcount, payroll, revenue, seats } from '../../shared/economy.ts';
 import type { StudioView } from '../../shared/api.ts';
+import { History } from './Assets.tsx';
 import { Diff, Emblem } from './Emblem.tsx';
 import { GearButton } from './Settings.tsx';
 import { Gem, openShop } from './Shop.tsx';
@@ -47,7 +48,10 @@ function Stocks() {
 
 /** 電腦版左欄要一次看得到所有財產數字：放不下就換緊湊一級的排法（樣式在 side.css），只有清單自己捲動。 */
 const LEVELS = 5, ROWS = 2.4; // 清單至少露出 2 列多一點，看得出來可以往下捲
+const GAP = 10, SPARE = 200; // 剩下 SPARE 以上才放總資產走勢
+/** 回傳左欄底下還空多高，用來放總資產走勢；放不下是 0。 */
 export function useFit(box: RefObject<HTMLElement | null>, bar: boolean) {
+  const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     const el = box.current!, wide = matchMedia('(min-width: 961px)');
     const roomy = () => {
@@ -56,9 +60,16 @@ export function useFit(box: RefObject<HTMLElement | null>, bar: boolean) {
       return !list || !row || list.clientHeight + 1 >= Math.min(list.scrollHeight, row.offsetHeight * ROWS);
     };
     const fit = () => {
-      if (!wide.matches) { delete el.dataset.fit; return; }
+      el.classList.remove('full'); // 量的時候先不要撐到底
+      if (!wide.matches) { delete el.dataset.fit; setRoom(0); return; }
       const kept = [...el.querySelectorAll('ul, .alarms')].map((x) => [x, x.scrollTop] as const);
       for (let n = 0; n < LEVELS; n++) { el.dataset.fit = String(n); if (roomy()) break; }
+      if (document.documentElement.dataset.skin !== 'note') {
+        const left = el.querySelector<HTMLElement>('.leftbar')!, chart = left.querySelector<HTMLElement>('.worthcard');
+        const spare = Math.floor(el.clientHeight - left.offsetTop - left.offsetHeight + (chart ? chart.offsetHeight : -GAP));
+        setRoom(el.dataset.fit !== '0' || spare < SPARE ? 0 : spare);
+        el.classList.add('full');
+      } else setRoom(0); // 記事本只有文字，不放圖
       for (const [x, top] of kept) x.scrollTop = top; // 量的時候會換排法，捲到哪要記得
     };
     fit();
@@ -70,9 +81,11 @@ export function useFit(box: RefObject<HTMLElement | null>, bar: boolean) {
     void document.fonts.ready.then(() => { if (el.isConnected) fit(); });
     return () => { inside.disconnect(); skin.disconnect(); removeEventListener('resize', fit); };
   }, [box, bar]);
+  return room;
 }
 
-export const Side = () => <div className="leftbar"><Firms /><Stocks /></div>;
+const FRAME = 78; // 走勢圖上面的切換鈕與卡片留白
+export const Side = ({ room }: { room: number }) => <div className="leftbar"><Firms /><Stocks />{room > 0 && <History title="總資產走勢" className="sidecard worthcard" height={room - FRAME} />}</div>;
 
 /** 手機版：總資產下面一條，隨時看得到公司現金與淨賺；鑽石與設定也放這裡，才好按。 */
 export function FirmStrip() {

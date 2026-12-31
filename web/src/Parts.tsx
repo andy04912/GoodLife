@@ -6,7 +6,8 @@ import { HOURS, brandGoal, brandParts, overtime, walkRate } from '../../shared/c
 import { CFG, DEPTS, INDUSTRIES, hrDiscount, marketBoost, studioRate, type DeptId } from '../../shared/economy.ts';
 import { deptParts, incomeParts, isFull, limits, payParts, skillLimits, worthParts, type Limit, type Part } from '../../shared/parts.ts';
 import { tint } from './jsx/paint.ts';
-import { SKILL_CAP, skillSum, type SkillKind } from '../../shared/talents.ts';
+import { SKILL_CAP, skillSum, talentById, type SkillKind } from '../../shared/talents.ts';
+import { TalentFace } from './Emblem.tsx';
 import { openModal } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
@@ -143,7 +144,7 @@ export function openTrust(s: StudioView) {
   ));
 }
 
-/** 行銷、財務、人資另外幫的忙：部門戰力給多少、專長給多少，各自的上限。人資的專長分成好幾種，看「加成上限」。 */
+/** 行銷、財務、人資另外幫的忙：部門戰力給多少、專長給多少，各自的上限。人資的專長分成好幾種，看「人才專長」。 */
 const helps = (s: StudioView, d: DeptId): [title: string, sign: '+' | '−', all: number, max: number, skill: SkillKind | null] | null => (d === 'mkt' ? ['公司評價', '+', marketBoost(s), 0.8, 'market'] : d === 'fin' ? ['全公司薪水', '−', payParts(s).fin.pct + payParts(s).skill.pct, 0.3, 'pay'] : d === 'hr' ? ['請人與升級費用', '−', hrDiscount(s), 0.3, null] : null);
 /** 部門展開後的明細。 */
 export function DeptParts({ s, d }: { s: StudioView; d: DeptId }) {
@@ -160,15 +161,23 @@ export function DeptParts({ s, d }: { s: StudioView; d: DeptId }) {
 }
 
 const SKILL: Record<SkillKind, [name: string, sign: '+' | '−']> = { revenue: ['全公司營收', '+'], pay: ['薪水', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], build: ['加蓋時間', '−'], auto: ['代收多收', '+'] };
-interface Line { name: string; now: ReactNode; max: string; full: boolean }
-/** 所有有上限的加成：長期、限時，以及每一種人才專長。 */
-export function capLines(s: StudioView): Line[] {
-  const { long, brief } = limits(s.factors), row = (name: string, x: Limit): Line => ({ name, now: pct(x.raw), max: `${x.low === undefined ? '' : '±'}${bare(x.max)}`, full: isFull(x) });
-  return [row('長期加成', long), row('限時加成', brief), ...skillLimits(s).map((x) => { const k = x.kind === 'auto' ? 0.1 : 1, [name, sign] = SKILL[x.kind]; return { name: `專長：${name}`, now: sign === '−' ? saved(`−${bare(x.raw * k)}`) : `+${bare(x.raw * k)}`, max: bare(x.max * k), full: isFull(x) }; })];
+/** 一項加成的量表：現在多少、長條佔上限幾成、還能加多少。到頂時寫多出來、沒有用到的部分。k：畫面上的單位換算。 */
+function Meter({ x, sign = '+', k = 1 }: { x: Limit; sign?: '+' | '−'; k?: number }) {
+  const real = Math.max(x.low ?? -Infinity, Math.min(x.max, x.raw)), full = isFull(x), over = Math.abs(x.raw) - Math.abs(real), low = real < 0;
+  return <><b>{sign === '−' ? saved(`−${bare(real * k)}`) : pct(real * k)}</b><span className={`fillbar${full ? ' full' : ''}${low ? ' low' : ''}`}><i style={{ width: `${Math.min(100, (Math.abs(real) / x.max) * 100)}%` }} /></span><em>{full ? <><i>到頂</i>{over >= 5e-4 && ` 多出 ${bare(over * k)}`}</> : `還能${sign === '−' ? '減' : '加'} ${bare((x.max - real) * k)}`}</em></>;
 }
-export function Caps({ s }: { s: StudioView }) {
+/** 營收的長期、限時加成各到哪裡；放在加分、扣分的清單下面，兩條的上限分開算。 */
+export function Pools({ s }: { s: StudioView }) {
+  const { long, brief } = limits(s.factors);
+  return <ul className="meters">{([['長期', long], ['限時', brief]] as const).map(([name, x]) => <li key={name}><span>{name}</span><Meter x={x} /></li>)}</ul>;
+}
+/** 人才專長：每一項是誰帶來的、現在多少、還能加多少。 */
+export function Skills({ s }: { s: StudioView }) {
   return (
-    <div className="card capcard"><header><b>加成上限</b></header><table className="caps"><thead><tr><th>項目</th><th>加起來</th><th>上限</th></tr></thead>
-      <tbody>{capLines(s).map((x) => <tr key={x.name}><td>{x.name}</td><td>{x.now}{x.full && <i>到頂</i>}</td><td>{x.max}</td></tr>)}</tbody></table></div>
+    <div className="card skillcard"><header><b>人才專長</b></header>
+      <ul className="meters">{skillLimits(s).map((x) => { const k = x.kind === 'auto' ? 0.1 : 1, [name, sign] = SKILL[x.kind]; return (
+        <li key={x.kind}><span>{name}</span><Meter x={x} sign={sign} k={k} />
+          <p>{x.from.map((g) => <span key={g.id}><TalentFace id={g.id} />{talentById.get(g.id)!.name}{g.n > 1 && ` ×${g.n}`}<b>{bare(g.v * k)}</b></span>)}</p></li>
+      ); })}</ul></div>
   );
 }
