@@ -41,7 +41,7 @@ export interface CompanyDetail extends CompanyView {
   holders: { name: string; pct: number; owner: boolean }[];
   available: number;
   short: Can & { room: number }; // 能不能做空、還能做空幾股
-  lever: Can & { room: [long: number, short: number]; most: number; shut: 0 | 1 | -1; own: number; book: number }; // 能不能開槓桿、做多和做空各還能開到幾股、現在最高幾倍、剛有大消息先不能開的方向、賠得起的押金最多多少、還能再開多少股票金額
+  lever: Can & { most: number; shut: 0 | 1 | -1; own: number; book: [long: number, short: number] }; // 能不能開槓桿、現在最高幾倍、剛有大消息先不能開的方向、賠得起的押金最多多少、做多和做空各還能再開多少股票金額
   prior: { buy: number; sell: number }; // 你最近一小時的成交股數，影響滑價
   banned: boolean; // 你剛買過它的新聞，暫時不能交易
   sale: { price: number; rate: number; talents: number; lost: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數、你到上限所以不會過來的人才數
@@ -67,7 +67,7 @@ export interface PlotView {
   moles: { n: number; until: number; cost: number } | null;
 }
 /** 買新聞的報價：每個方案的現金價、鑽石價與預估漲跌範圍。 */
-export interface AdQuote extends Can { room: number; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
+export interface AdQuote extends Can { room: number | null; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
 export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
 /** 權謀頁的公開與個人資料。 */
 export interface ArenaView {
@@ -216,7 +216,7 @@ export interface MeView {
   gemsUsed: Record<string, number>; // 今天各項目用過幾次
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];
   shorts: (Short & { companyId: number })[]; // 空單
-  owed: number; // 槓桿欠款
+  owed: number; // 現金負多少（含槓桿欠款）；cash 是能動用的，最少是 0
   leverOff: number; // 算槓桿最多賠多少時，總資產要先扣掉多少：補助金，還有公司賣掉時拿不到的部分
   levers: (Lever & { companyId: number })[]; // 槓桿單
   orders: OrderView[];

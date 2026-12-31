@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { CFG, floorCost, floorTimeMs, underwriteFee } from '../../shared/economy.ts';
 import type { StudioView } from '../../shared/api.ts';
 import { BUYBACK, CASHOUT, LISTED } from '../../shared/arena.ts';
-import { act, big, int, span, useStore } from './store.ts';
+import { act, big, int, span, useStore, purse, lackOf } from './store.ts';
 import { CompanyNav } from './Company.tsx';
 import { fund } from './Hire.tsx';
 import { GroupCard, SellCard } from './Firms.tsx';
@@ -17,7 +17,7 @@ const control = (own: number) => (own < 0.5 ? '低於一半，別人可以搶' :
 const after = (get: string, money: number, left: number): [string, string][] => [[get, int(money)], ['持股剩', `${(left * 100).toFixed(1)}%`], ['經營權', control(left)]];
 
 export function Expand() {
-  const s = useStore((x) => x.me!.studio)!, cash = useStore((x) => x.me!.cash), now = useStore((x) => x.now);
+  const s = useStore((x) => x.me!.studio)!, me = useStore((x) => x.me!), { cash } = me, now = useStore((x) => x.now);
   const [amount, setAmount] = useState(''), [typed, setPct] = useState('15'), [busy, setBusy] = useState(false), [open, setOpen] = useState<string | null>(null), fold = (id: string) => ({ open: open === id, flip: () => setOpen(open === id ? null : id) });
   const run = async (fn: () => Promise<unknown>) => { setBusy(true); await fn(); setBusy(false); };
   const cost = floorCost(s.floors), listed = s.status === 'listed', pct = Number(typed), least = (listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100, most = (listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100, fits = pct >= least && pct <= most, p = pct / 100, wait = s.raiseAt - now;
@@ -36,11 +36,11 @@ export function Expand() {
         {s.buildUntil > now ? (
           <><Facts2 rows={[['施工中', `${s.floors + 1} 樓`], ['還要', span(s.buildUntil - now)]]} /><div className="meter"><i style={{ width: `${Math.min(100, 100 - ((s.buildUntil - now) / floorTimeMs(s)) * 100)}%` }} /></div></>
         ) : (
-          <><Facts2 two rows={[['座位', `+${CFG.seatsPerFloor}`], ['工期', span(floorTimeMs(s))], ['公司現金', int(s.treasury)]]} /><button className="cta" data-guide="build" disabled={busy || s.treasury + cash < cost} onClick={() => void run(async () => { const pay = await fund(s, cost, `加蓋 ${s.floors + 1} 樓`); if (pay && await act('studio/build', pay)) report('開工了'); })}>加蓋 {int(cost)}</button></>
+          <><Facts2 two rows={[['座位', `+${CFG.seatsPerFloor}`], ['工期', span(floorTimeMs(s))], ['公司現金', int(s.treasury)]]} /><button className="cta" data-guide="build" disabled={busy || s.treasury + cash < cost} onClick={() => void run(async () => { const pay = await fund(s, cost, `加蓋 ${s.floors + 1} 樓`); if (pay && await act('studio/build', pay)) report('開工了'); })}>加蓋 {int(cost)}{s.treasury + cash < cost && <small>還差 {int(lackOf(me, cost - s.treasury))}</small>}</button></>
         )}
       </section>
       <form className="card" onSubmit={inject}>
-        <header><b>把個人現金投進公司</b><small>現金 {int(cash)}</small></header>
+        <header><b>把個人現金投進公司</b><small>現金 {purse(me)}</small></header>
         <NumField label="投入金額" max={Math.floor(cash)} value={amount} onChange={setAmount} quick={quickOf(cash, '全部')} />
         <div className="line"><Points list={['不投也沒關係', '投進去不能拿回來', listed && '持股比例不變']} /><button className="cta" disabled={busy || !Number(amount) || Number(amount) > cash}>投入</button></div>
       </form>

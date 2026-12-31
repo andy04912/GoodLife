@@ -22,7 +22,7 @@ export function needShort(g: Game, u: User, c: Company) {
   const { meta } = g, { now } = meta;
   need(c.status === 'listed', '上市的公司才能做空');
   need(c.ownerId !== u.id, '老闆不能做空自家股票');
-  need(!banned(g, u.id, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
+  need(!banned(g, u.id, c.id), '你剛買過這家公司的新聞，半小時內不能買賣它的股票');
   need(![...c.foes, ...c.plot.log].some((f) => f.by === u.id && now - f.t < DAY), '你剛對這家公司出手，24 小時內不能做空它');
   need(!g.holding(u.id, c.id).qty, '你手上有這檔股票，先賣掉才能做空');
   need(![...g.orders.values()].some((o) => o.userId === u.id && o.companyId === c.id), '這檔股票還有掛單，先取消才能做空');
@@ -73,7 +73,7 @@ function close(g: Game, u: User, c: Company, qty: number, price: number, fee: nu
 export function coverShort(g: Game, userId: number, companyId: number, rawQty: unknown, seen?: unknown) {
   const u = g.user(userId), c = g.company(companyId), s = u.shorts[c.id];
   need(s, '你沒有做空這檔股票');
-  need(!banned(g, userId, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
+  need(!banned(g, userId, c.id), '你剛買過這家公司的新聞，半小時內不能買賣它的股票');
   const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
   needSeen(g.price(c), seen, 'up');
   need(qty <= s.qty, `你只做空了 ${s.qty.toLocaleString('zh-TW')} 股`);

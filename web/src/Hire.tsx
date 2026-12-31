@@ -7,7 +7,7 @@ import { PersonFace } from './Emblem.tsx';
 import { ask, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
-import { act, get, goTab, int, span, useStore, wage } from './store.ts';
+import { act, get, goTab, int, span, useStore, wage, lackOf } from './store.ts';
 import { Icon } from './ui.tsx';
 
 /** 還差多少要從個人現金補。 */
@@ -36,7 +36,7 @@ export function compare(s: StudioView, to: StudioView, d: DeptId) {
 export const bestDept = (s: StudioView): DeptId => (hireGain(s, 'rd') > hireGain(s, 'sales') ? 'rd' : 'sales');
 
 function Hire({ first, close }: { first?: DeptId; close: () => void }) {
-  const s = useStore((x) => x.me!.studio)!, cash = useStore((x) => x.me!.cash), now = useStore((x) => x.now);
+  const s = useStore((x) => x.me!.studio)!, me = useStore((x) => x.me!), { cash } = me, now = useStore((x) => x.now);
   const best = useMemo(() => bestDept(s), [s]), [picked, setPicked] = useState<DeptId | null>(first ?? null), [busy, setBusy] = useState(false), [came, setCame] = useState(0);
   const d = picked ?? best, cost = hireCost(s), gap = gapOf(s, cost), used = headcount(s), room = seats(s.floors), full = used >= room;
   const hire = async () => {
@@ -67,7 +67,7 @@ function Hire({ first, close }: { first?: DeptId; close: () => void }) {
         <><Facts2 rows={[['座位', `${used}／${room}，滿了`], s.buildUntil > now ? [`${s.floors + 1} 樓蓋好還要`, span(s.buildUntil - now)] : ['加蓋一層樓', `座位 +${CFG.seatsPerFloor}`]]} />
           <Foot><button className="cta big ghost" onClick={close}>關閉</button><button className="cta big" onClick={() => { close(); goTab('expand'); }}>{s.buildUntil > now ? '看施工進度' : '去加蓋'}</button></Foot></>
       ) : (
-        <><Facts2 rows={[['座位', `${used}／${room}`], ['公司現金付', cost > gap && int(cost - gap)], ['個人現金付', gap > 0 && gap <= cash && int(gap)], ['付完公司現金剩', gap === 0 && int(s.treasury - cost)], ['還差', gap > cash && int(gap - cash)]]} />
+        <><Facts2 rows={[['座位', `${used}／${room}`], ['公司現金付', cost > gap && int(cost - gap)], ['個人現金付', gap > 0 && gap <= cash && int(gap)], ['付完公司現金剩', gap === 0 && int(s.treasury - cost)], ['還差', gap > cash && int(lackOf(me, gap))]]} />
           <Foot><button className="cta big ghost" onClick={close}>{came ? '完成' : '取消'}</button><button className="cta big" disabled={busy || gap > cash} onClick={() => void hire()}>請一位（{int(cost)}）</button></Foot></>
       )}
     </div>

@@ -20,7 +20,7 @@ import { Facts2 } from './Table.tsx';
 import { usePersonFace, useTalentFace } from './portrait.ts';
 import { ProDetail } from './Pro.tsx';
 import { openSwapStaff } from './Swap.tsx';
-import { act, int, load, set, span, useStore, wage } from './store.ts';
+import { act, int, load, set, span, useStore, wage, purse, lackOf } from './store.ts';
 import { Confirm } from './ui.tsx';
 
 /** 卡片外框；一般員工是 N，人才依稀有度變色。 */
@@ -99,7 +99,7 @@ export const earning = (s: StudioView, now: number) => revenue(s, s.cycle) * (s.
 export const netOfPerson = (s: StudioView, id: number, now: number) => earning(s, now) - earning(withoutPerson(s, id), now);
 
 function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () => void }) {
-  const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), cash = useStore((k) => k.me!.cash), cost = moveCost(s), gap = gapOf(s, cost), short = Math.ceil(gap - cash), poor = short > 0, face = usePersonFace(s.id, id), now = useStore((k) => k.now); // gap：公司現金不夠的部分，用個人現金補；short：補了還是不夠
+  const p = s.people.find((x) => x.id === id), [busy, setBusy] = useState(false), me = useStore((k) => k.me!), cost = moveCost(s), gap = gapOf(s, cost), short = lackOf(me, gap), poor = short > 0, face = usePersonFace(s.id, id), now = useStore((k) => k.now); // gap：公司現金不夠的部分，用個人現金補；short：補了還是不夠
   if (!p) return <Sheet title="員工資料" close={close}><p className="says">他已經離職了。</p><Foot kind="one"><button className="cta big" onClick={close}>知道了</button></Foot></Sheet>;
   const { name, quirk } = personInfo(s.id, id), x = s.leaving.find((k) => k.id === id);
   const run = async (path: string, body: object, done: string) => { setBusy(true); const r = await act(path, { person: id, ...body }); setBusy(false); if (r) { close(); void report(done); } };
@@ -110,7 +110,7 @@ function PersonDetail({ id, s, close }: { id: number; s: StudioView; close: () =
       <header className="prohead"><span className="proface">{face ? <img src={face} alt="" /> : <i>{name[0]}</i>}</span><div><p className="protags"><i>一般員工</i><i>{DEPTS[p.d].name}</i></p><p className="proquote">{quirk}</p></div></header>
       <Facts2 rows={[['每小時帶來', signed(netOfPerson(s, id, now))], ['部門', DEPTS[p.d].name], ['薪水', `${wage(personPay(s, p.d) + (p.up ?? 0))}／時`], ['留人時加的薪水', p.up ? `+${wage(p.up)}／時` : null], ['戰力', '100'], ['狀態', x ? <i className={`lean l${x.level}`}>{LEAVE.names[x.level]}</i> : '正常'], ...calmRow(p.bonus, now)]} />
       <PersonBonus s={s} p={p} name={name} />
-      {gap > 0 && <Facts2 rows={[['調職費、資遣費', int(cost)], ['公司現金', int(s.treasury)], ['個人現金', int(cash)], poor ? ['還差', <b className="fail">{int(short)}</b>] : ['用個人現金補', int(gap)]]} />}
+      {gap > 0 && <Facts2 rows={[['調職費、資遣費', int(cost)], ['公司現金', int(s.treasury)], ['個人現金', purse(me)], poor ? ['還差', <b className="fail">{int(short)}</b>] : ['用個人現金補', int(gap)]]} />}
       <section className="moveto"><h3>調到別的部門<small>調職費 {int(cost)}</small></h3><div>{DEPT_IDS.filter((d) => d !== p.d).map((d) => <button key={d} className="chip" disabled={busy || poor} onClick={() => void move(d)}>{DEPTS[d].name}</button>)}</div></section>
     </div>
       <Foot kind="proexit"><Confirm className="chip danger" about={{ title: `請${name}離職？`, text: '離職後就找不回來了。', yes: '請他離職', danger: true, lines: [...bill, { text: '空座位 +1', tone: 'up' }] }} disabled={busy || poor} onRun={() => void run('studio/fire', { own: gap > 0 }, `${name}離職了`)}>請他離職<small>{poor ? `還差 ${int(short)}` : `資遣費 ${int(cost)}`}</small></Confirm><button className="cta swapbtn" disabled={busy} onClick={() => void openSwapStaff(s, p)}>換人</button></Foot>
