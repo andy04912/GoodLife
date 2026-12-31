@@ -230,9 +230,10 @@ test('對抗玩法的 API：動作、報價、權謀頁與通知；存檔後讀�
   const ad = await a.post('media/buy', { companyId: cid, up: false, plan: 'front' });
   assert.equal(ad.status, 200, JSON.stringify(ad.data)); assert.ok(ad.data.result.effects.length >= 2);
   assert.ok(!JSON.stringify((await b.get('arena')).data).includes('對抗甲') || ad.data.result.caught, '沒被抓到就不能洩漏是誰');
+  const before = (await b.get('arena')).data.gov.poll; // 執政黨可能剛連任過，起點不一定是一半
   assert.equal((await a.post('gov/donate', { party: 'chill', amount: 5000 })).status, 200);
   const arena = (await b.get('arena')).data;
-  assert.ok(arena.gov.donors.some((x: any) => x.name === '對抗甲' && x.amount === 5000) && arena.gov.poll > 0.5);
+  assert.ok(arena.gov.donors.some((x: any) => x.name === '對抗甲' && x.amount === 5000) && arena.gov.poll > before);
   assert.equal((await a.post('bank/borrow', { amount: 2000 })).data.me.studios[0].loan.owed, 2000);
   assert.equal((await a.post('pact/propose', { companyId: cid })).status, 200);
   assert.equal((await b.get('me')).data.studios[0].pacts[0].ok, false);

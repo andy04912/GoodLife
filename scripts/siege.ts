@@ -28,10 +28,11 @@ function run(g: Game, u: User, h: number, save = false) {
   attempt(() => g.collectAll(u.id));
   for (const c of g.studiosOf(u.id)) g.at(c.id, () => { cope(g, u, c); recruit(g, u, c); if (c.status === 'private') attempt(() => g.inject(u.id, Math.floor(u.cash))); if (!save) grow(g, u, c); attempt(() => g.ipo(u.id, 0.25)); });
 }
-/** 出手的人：每週捐一次獻金換人情，能用的手法都用，最後才把剩的錢拿去買壞消息。 */
+/** 出手的人：人情不夠就捐獻金，能用的手法都用，最後才把剩的錢拿去買壞消息。 */
 function strike(g: Game, u: User, c: Company, style: Style) {
   if (style === 'mix') {
-    attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, pol.donateRoom(g, u)));
+    pol.dailyFavor(g, u.id);
+    if (u.favor < 6) attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, Math.floor(u.cash * 0.3))); // 捐款沒有上限：不夠用就捐三成現金
     attempt(() => pol.audit(g, u.id, c.id));
     const home = g.studiosOf(u.id)[0];
     for (const p of g.meta.pros.filter((x) => x.owner === c.ownerId && x.at === c.id)) if (home) g.at(home.id, () => { if (!attempt(() => pros.buyout(g, u.id, p.id))) { const hit = stirHit(g, c, u.id); if (hit && hit.trust + hit.owe > 0) attempt(() => pros.stir(g, u.id, p.id)); } }); // 挑撥不限次數，今天打到上限就先把錢留著

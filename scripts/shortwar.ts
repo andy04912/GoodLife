@@ -19,7 +19,7 @@ const STYLES = {
   全部收買: (g: Game, u: User, c: Company) => { const home = g.studiosOf(u.id)[0]!; for (const p of crew(g, c)) g.at(home.id, () => attempt(() => pros.buyout(g, u.id, p.id))); },
   挑撥加收買: (g: Game, u: User, c: Company) => { STYLES.全部收買(g, u, c); STYLES.一直挑撥(g, u, c); },
   買壞消息: (g: Game, u: User, c: Company) => { for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, false, plan))) break; },
-  全部手法: (g: Game, u: User, c: Company) => { attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, pol.donateRoom(g, u))); attempt(() => pol.audit(g, u.id, c.id)); STYLES.挑撥加收買(g, u, c); STYLES.買壞消息(g, u, c); },
+  全部手法: (g: Game, u: User, c: Company) => { if (u.favor < 6) attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, Math.floor(u.cash * 0.3))); attempt(() => pol.audit(g, u.id, c.id)); STYLES.挑撥加收買(g, u, c); STYLES.買壞消息(g, u, c); },
 } satisfies Record<string, (g: Game, u: User, c: Company) => void>;
 type Style = keyof typeof STYLES;
 function run(g: Game, u: User, h: number) {
