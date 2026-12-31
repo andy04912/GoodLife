@@ -510,6 +510,7 @@ html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6p
 .dealbox { container-type: inline-size; display: grid; gap: 11px; min-width: 0; } .times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .times .chip { min-width: 0; padding-inline: 6px; text-align: center; font-family: var(--num); } .times .chip[aria-pressed=true] { background: var(--blue); }
 .levered { display: grid; gap: 12px; } .levertrade .kv.two > div { align-items: baseline; } .levertrade .kv dd small { display: block; margin: 0; padding: 0; text-align: inherit; } .held.longed { background: #a8322c; } .held:is(.longed, .shorted) { white-space: nowrap; } small > .held { margin: 0; padding: 0 5px; font-size: 12px; font-style: normal; }
 @container (min-width: 560px) { .dealbox .times { grid-template-columns: repeat(6, 1fr); } }
+.force header b { font-weight: 700; } .force .line b { font-variant-numeric: tabular-nums; } .forcebar { display: flex; gap: 3px; height: 9px; } .forcebar i { flex: 0 1 0; min-width: 4px; border-radius: 4px; background: var(--up); } .forcebar i.down { background: var(--down); }
 
 /* ───── 固定在底部的按鈕列：收成、買賣方向 ───── */
 .stack:has(> .harvest), .stack:has(> .buybar) { display: flex; flex-direction: column; } /* 格線排版的固定範圍各家瀏覽器不一樣，改成直排才保證貼在底部 */ .stack > .back { align-self: flex-start; }

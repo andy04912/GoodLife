@@ -100,6 +100,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   // 主角的稀有人才留幾個空位（少一位換給合約快到期的人），才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
   for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 8)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
+  if (process.env.FORCE) for (const f of g.active()) if (f.kind === 'npc') Object.assign(f, { bulls: 0.06, bears: 0.24 }); // FORCE=1：每一檔都有人做多、更多人做空，看多空力道
   if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補
   if (process.env.SOLD) { Object.assign(c!, { owed: g.worthParts(c!.id).stocks + 100_000, cash: 0 }); sellOff(g, c!); } // SOLD=1：大寶槓桿賠光現金和股票，公司股份被賣掉一部分

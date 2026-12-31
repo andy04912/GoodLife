@@ -1,8 +1,9 @@
 // 做空：先借股票來賣，之後買回來還。跌了賺、漲了賠。數值在 shared/economy.ts 的 SHORT。
-// 押金和賣股票的錢都鎖在空單裡，所以最多賠光押金，玩家不會因為做空欠錢；股價不受玩家買賣影響，做空也一樣。
+// 押金和賣股票的錢都鎖在空單裡，所以最多賠光押金，玩家不會因為做空欠錢；電腦公司的股價會被做空往下壓、回補時推回來，見 force.ts。
 import { needClear } from './owe.ts';
 import type { Can, GainView } from '../shared/api.ts';
-import { CFG, DAY, SHORT, execPrice, round2, shortStop, shortWorth, type Short } from '../shared/economy.ts';
+import { CFG, DAY, SHORT, pathPrice, pushOf, round2, shortStop, shortWorth, type Short } from '../shared/economy.ts';
+import { forceOf, pushBy } from './force.ts';
 import { gainView } from './gains.ts';
 import { GameError, MOST, int, need, needSeen, type Company, type Game, type ShortEnd, type User } from './game.ts';
 import { banned } from './politics.ts';
@@ -30,7 +31,7 @@ export function needShort(g: Game, u: User, c: Company) {
   need(!meta.drifts.some((d) => d.target === 'tide' && d.perMs < 0 && (d.from ?? 0) < now), '全部股票正在急跌，借不到股票');
   need(c.lendAt <= now, `股價剛大漲過，${Math.ceil((c.lendAt - now) / 3_600_000)} 小時後才借得到股票`);
   const top = g.calmAverage(c) * SHORT.heat;
-  need(g.calmPrice(c) <= top, `最近漲太多，借不到股票。跌回 ${(top * Math.exp(c.tide)).toFixed(2)} 以下才能做空`);
+  need(g.calmPrice(c) <= top, `最近漲太多，借不到股票。跌回 ${(top * Math.exp(c.tide + pushOf(forceOf(c)))).toFixed(2)} 以下才能做空`);
 }
 export function shortView(g: Game, u: User, c: Company): Can & { room: number } {
   if (c.status !== 'listed') return { ok: false, room: 0 };
@@ -46,15 +47,17 @@ export function openShort(g: Game, userId: number, companyId: number, rawQty: un
   needSeen(now, seen, 'down');
   need(qty <= room, room ? `現在最多再做空 ${room.toLocaleString('zh-TW')} 股` : '這檔股票已經借光了');
   need(u.cash >= margin, '現金不夠付押金');
-  const price = execPrice(now, 'sell', qty, g.float(c), g.prior(userId, c.id, 'sell')), gross = round2(price * qty), old = u.shorts[c.id];
+  const price = g.deal(userId, c, 'sell', qty), gross = round2(price * qty), old = u.shorts[c.id];
   g.filled(userId, c.id, 'sell', qty);
   u.shorts[c.id] = {
     qty: qty + (old?.qty ?? 0), margin: round2(margin + (old?.margin ?? 0)), open: round2(gross - round2(gross * CFG.fee) + (old?.open ?? 0)), paid: old?.paid ?? 0,
     at: [old?.at[0] ?? g.meta.now, g.meta.now], warned: false,
   };
   g.credit(userId, -margin, 'short', c, qty, price);
+  const stop = shortStop(u.shorts[c.id]!);
+  pushBy(g, c, -1, qty, 'open');
   g.count(userId, 'trade');
-  return { side: 'short', qty, price, total: margin, stop: shortStop(u.shorts[c.id]!) };
+  return { side: 'short', qty, price, total: margin, stop };
 }
 
 /** 結束空單（全部或一部分），把剩下的錢還給玩家。賠超過押金的部分由系統吸收，所以拿回的錢最少是 0。 */
@@ -74,9 +77,10 @@ export function coverShort(g: Game, userId: number, companyId: number, rawQty: u
   const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
   needSeen(g.price(c), seen, 'up');
   need(qty <= s.qty, `你只做空了 ${s.qty.toLocaleString('zh-TW')} 股`);
-  const price = execPrice(g.price(c), 'buy', qty, g.float(c), g.prior(userId, c.id, 'buy'));
+  const price = g.deal(userId, c, 'buy', qty);
   g.filled(userId, c.id, 'buy', qty);
   const sale = close(g, u, c, qty, price, round2(price * qty * CFG.fee), 'self');
+  pushBy(g, c, -1, qty, 'close');
   g.count(userId, 'trade');
   return { side: 'cover', qty, price, sale, total: sale.amount };
 }
@@ -101,9 +105,9 @@ export function shortFees(g: Game) {
 /** 每一步都看：賠到押金只剩兩成就自動回補，離線也一樣；賠到剩一半先通知一次。 */
 export function shortStep(g: Game) {
   for (const u of g.users.values()) for (const [id, s] of Object.entries(u.shorts) as [string, Short][]) {
-    const c = g.company(Number(id)), price = g.price(c), left = shortWorth(s, price) / s.margin;
+    const c = g.company(Number(id)), price = g.price(c), out = c.kind === 'npc' ? pathPrice(price, forceOf(c), s.qty / g.float(c)) : price, left = shortWorth(s, price) / s.margin;
     if (left <= SHORT.keep) {
-      const { gain, amount } = close(g, u, c, s.qty, price, round2(price * s.qty * CFG.fee), 'auto');
+      const { gain, amount } = close(g, u, c, s.qty, out, round2(out * s.qty * CFG.fee), 'auto');
       g.notice(u.id, `「${c.name}」漲太多，空單自動回補，賠 ${num(-gain!)}，拿回 ${num(amount)}`, 'down', { tab: 'assets' });
     } else if (left <= SHORT.warn && !s.warned) {
       s.warned = true;
