@@ -5,7 +5,8 @@ import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, pushOf, round2, sh
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { Force } from './Force.tsx';
-import { groupTitle } from '../../shared/arena.ts';
+import { SiegeCards } from './Gang.tsx';
+import { GANG, groupTitle } from '../../shared/arena.ts';
 import { Doomed } from './Doom.tsx';
 import { LeverTrade, Levered } from './Lever.tsx';
 import { Flags } from './Power.tsx';
@@ -37,12 +38,13 @@ export function Quote({ id }: { id: number }) {
         <>
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <MegaCard id={id} price={price} qty={mine?.qty ?? -(short?.qty ?? 0)} />
+          {detail && <SiegeCards c={detail} own={c.ownerId === me.id} done={refresh} />}
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : short ? short.open / short.qty : null} />
           {c.kind === 'npc' && <Force c={c} price={price} />}
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {short && <Shorted c={c} s={short} price={price} />}
           {lever && <Levered c={c} l={lever} price={price} done={refresh} />}
-          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，半小時內不能買賣這檔股票。</p> : detail && <Deal key={String(Boolean(short))} short={Boolean(short)} held={Boolean(mine?.qty)} c={detail} price={price} done={refresh} lever={lever}>{(side) => <Trade c={detail} price={price} side={side} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}</Deal>}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，半小時內不能買賣這檔股票。</p> : detail && <Deal key={String(Boolean(short))} short={Boolean(short)} held={Boolean(mine?.qty)} c={detail} price={price} done={refresh} lever={lever}>{(side) => side === 'buy' && detail.gang?.noBuy ? <p className="tip">你剛號召大家看衰它，{GANG.noBuyMs / 3_600_000} 小時內不能買它的股票。</p> : side === 'cover' && detail.gang?.report?.mine && detail.gang.report.result === null ? <p className="tip">你的放空報告還沒揭曉，揭曉後才能回補。</p> : <Trade c={detail} price={price} side={side} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}</Deal>}
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
             <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(myDividend(c, mine?.qty ?? 0))}</dd></div></dl>

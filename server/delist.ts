@@ -5,6 +5,7 @@ import { skillSum } from '../shared/talents.ts';
 import { BUST } from './gambles.ts';
 import { GameError, need, type Company, type Game } from './game.ts';
 import { settleShorts } from './short.ts';
+import { newGang } from './gang.ts';
 import { moleOf, newPlot } from './tricks.ts';
 import { breakPacts, cap, flagship } from './politics.ts';
 
@@ -70,7 +71,7 @@ export function restore(g: Game, c: Company, points: number) {
   g.touchCompany(c);
 }
 /** 換老闆：重新給市場一點信心。 */
-export const freshStart = (c: Company) => Object.assign(c, { trust: Math.max(c.trust, DOOM.fresh), warnUntil: 0, foes: [], plot: newPlot() });
+export const freshStart = (c: Company) => Object.assign(c, { trust: Math.max(c.trust, DOOM.fresh), warnUntil: 0, foes: [], plot: newPlot(), gang: newGang() });
 
 export const rallyCost = (g: Game, c: Company) => Math.round(Math.max(DOOM.rallyMin, cap(g, c) * DOOM.rallyFee));
 /** 開記者會：花公司的錢，把市場信心救回來。 */
@@ -102,6 +103,7 @@ export function delist(g: Game, c: Company) {
     g.notice(uid, `「${c.name}」下市了，你的 ${h.qty.toLocaleString('zh-TW')} 股換回 ${money(got)}`, null, { tab: 'assets' });
   }
   breakPacts(g, c);
+  c.gang = newGang();
   c.plot.war = null; // 沒有股價了，沒有客人可以搶
   const { meta } = g;
   meta.claims = meta.claims.filter((k) => k.companyId !== c.id);

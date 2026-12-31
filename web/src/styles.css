@@ -429,6 +429,8 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 .rescue .cta.two { min-width: 92px; padding: 6px 12px; } @media (max-width: 960px) { .rescue.danger { order: -5; } }
 /* 小動作 */
 .tricks { display: grid; gap: 8px; margin-top: 14px; } .tricks > small { font-size: 13px; }
+/* 抵制與放空報告 */
+.siege { display: grid; gap: 10px; box-shadow: inset 0 0 0 1.5px rgb(255 140 120 / .45); } .crowd { display: flex; flex-wrap: wrap; gap: 6px; } .crowd li { padding: 6px 12px; border-radius: 10px; font-size: 13px; color: var(--mute); background: rgb(255 255 255 / .06); } .crowd li.on { color: #fff; font-weight: 700; background: rgb(200 60 48 / .75); }
 /* 搭配手法 */
 .combos { display: grid; gap: 7px; margin-bottom: 10px; } .combos small { font-size: 13px; } .combos ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } .combos li { padding: 5px 4px; border-radius: 10px; text-align: center; font-size: 13px; color: var(--mute); background: rgb(255 255 255 / .06); } .combos li.on { color: #2a1700; font-weight: 700; background: linear-gradient(var(--warm-1), var(--warm-2)); }
 /* 搶對手的人才：臉放大、底色照稀有度，兩個按鈕上下排 */

@@ -1,4 +1,5 @@
 // HTTP API、登入與每秒推播。
+import { boycott, coupon, gangView, guardView, openBooks, publish } from './gang.ts';
 import { handle, troubleView } from './troubles.ts';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -127,7 +128,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
     floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
-    treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
+    treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), guard: guardView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     worth: s.status === 'listed' ? null : { rate: s.ema, works: s.works },
     price: s.status === 'listed' ? game.price(s) : 0,
@@ -179,7 +180,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
       banned: banned(game, viewer, id), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
-      combo: comboFor(game, c, viewer), tricks: tricksView(game, u, c),
+      combo: comboFor(game, c, viewer), tricks: tricksView(game, u, c), gang: gangView(game, u, c),
       strikes: Object.fromEntries(STRIKE_IDS.map((k) => { const cost = favorCost(game, u, STRIKES[k].cost); return [k, { ...can(() => { checkStrike(game, u, c, k); needFavor(u, cost); }), cost }]; })) as CompanyDetail['strikes'],
       audit: { ...can(() => { checkAudit(game, u, c); needFavor(u, favorCost(game, u, GOV.audit)); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
       pact: { ...can(() => { if (!rival) throw new GameError('只能跟其他玩家的上市公司結盟'); if (!home) throw new GameError('你要先有一間上市公司'); checkPact(game, home, c); }), state: !pact ? 'none' : pact.ok ? 'allied' : game.company(pact.by).ownerId === viewer ? 'asked' : 'invited' },
@@ -456,6 +457,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'trick/use': (u, b) => playTrick(game, u, b.companyId, b.trick, b.seen),
     'trick/match': (u) => matchWar(game, u),
     'trick/hunt': (u, b) => huntMole(game, u, b.own === true),
+    'gang/join': (u, b) => boycott(game, u, b.companyId, b.seen),
+    'gang/coupon': (u, b) => coupon(game, u, b.own === true),
+    'gang/report': (u, b) => publish(game, u, b.companyId, b.seen),
+    'gang/books': (u, b) => openBooks(game, u, b.own === true),
     'trick/power': (u, b) => fixPower(game, u, b.own === true),
     'gov/donate': (u, b) => donate(game, u, b.party, b.amount, b.gem === true),
     'gov/audit': (u, b) => audit(game, u, b.companyId),

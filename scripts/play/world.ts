@@ -14,6 +14,7 @@ import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
+import { openShort } from '../../server/short.ts';
 import { delist } from '../../server/delist.ts';
 import { GAMBLES } from '../../server/gambles.ts';
 import { tipPrice } from '../../server/insider.ts';
@@ -123,6 +124,13 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   if (process.env.DOOM) { g.meta.battles = []; warn(fa); delist(g, fb!); fb!.treasury = Math.round(fb!.wind!.owe * 0.4); b!.cash = 5000; }
   // TRICK=1：主角的公司正被拉電源、削價搶客、有臥底，看怎麼擋；機器大雄跟主角同產業，可以對它用六招
   if (process.env.TRICK) { const f = firm('機器大雄'), { now } = g.meta; g.meta.battles = []; f.industry = fb!.industry; f.trust = 80; f.warnUntil = 0; f.trouble = null; f.nextTrouble = Infinity; fa!.plot = { war: { by: f.id, from: f.ownerId!, cut: 0.25, until: now + 12 * HOUR, met: false }, dark: { from: now, until: now + 2 * HOUR }, moles: [{ by: f.ownerId!, until: now + DAY }], log: [] }; g.addBuff(fa!, '被削價搶客', -0.25, 12); a!.cash = Math.max(a!.cash, 500_000); }
+  // GANG=1：主角的公司被兩個人抵制、又被發放空報告；機器大雄正被小魚抵制，主角已經做空它，可以加入抵制、發報告
+  if (process.env.GANG) {
+    const f = firm('機器大雄'), h = firm('機器小美'), { now } = g.meta; g.meta.battles = []; Object.assign(f, { trust: 80, warnUntil: 0, fansUntil: 0 }); fa!.fansUntil = 0; g.meta.ads = [];
+    fa!.gang = { ...fa!.gang, boycott: { until: now + 20 * HOUR, who: [f.ownerId!, h.ownerId!] }, report: { by: f.ownerId!, at: now - 2 * HOUR, due: now + 10 * HOUR, open: false, done: 0, won: false } }; g.addBuff(fa!, '全城抵制', -0.08, 20);
+    f.gang = { ...f.gang, boycott: { until: now + 21 * HOUR, who: [b!.id] } }; g.addBuff(f, '全城抵制', -0.04, 21);
+    a!.cash = 500_000; g.setHolding(a!.id, f.id, 0, 0); f.lendAt = 0; attempt(() => openShort(g, a!.id, f.id, Math.ceil(g.float(f) * 0.03)));
+  }
   // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;

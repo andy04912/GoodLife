@@ -2,7 +2,7 @@
 import { TRICK_ABOUT } from './Tricks.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
-import { TRICKS, TRICK_IDS, ARENA, DEAL, DOOM, LISTED, RING } from '../../shared/arena.ts';
+import { GANG, TRICKS, TRICK_IDS, ARENA, DEAL, DOOM, LISTED, RING } from '../../shared/arena.ts';
 import { BONUS, CAREER, LEAVE, NEEDS } from '../../shared/career.ts';
 import { SKILL_CAP } from '../../shared/talents.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
@@ -146,6 +146,7 @@ const TOPICS: [string, ReactNode][] = [
   ['上市之後', <><Facts2 rows={[['上市條件', `大樓 ${CFG.ipoFloors} 層`], ['上市滿', `${hours(ARENA.listedMs)}，可以用權謀`]]} /><b>權謀可以做的事</b><Points list={['買新聞影響股價', '檢舉查稅', '搶經營權', '別人也能這樣對你']} /></>],
   ['把對手打到倒閉', <><b>打掉市場信心的方法</b><Points list={['買壞消息', '檢舉查稅', '挑撥人才', '挖走人才', '用小動作']} /><b>怎麼打比較快</b><Facts2 rows={[['一招一直打', '一個人也打得倒'], ['搭配幾種手法', '更快'], ['找人一起打', '更快']]} /><b>倒閉的過程</b><Facts2 rows={[[`低於 ${DOOM.warn}`, '收到下市警告'], [`${hours(DOOM.warnMs)}內沒回到 ${DOOM.safe}`, '下市'], [`下市後 ${hours(DOOM.windMs)}沒還清`, '倒閉']]} /><b>打倒之後</b><Facts2 rows={[['有出力的人', `營收最多 +${DOOM.prize * 100}%（${hours(DOOM.prizeMs)}）`], ['它的人才', '大家都能搶']]} /></>],
   ['小動作', <><b>花個人現金就能用</b><Facts2 rows={TRICK_IDS.map((id) => [TRICKS[id].name, TRICK_ABOUT[id]])} /><b>自己被用的時候</b><Points list={['「公司」頁的「要你決定」會列出來', '削價大戰：可以跟進降價，不用錢', '臥底：花錢抓', '停電：租發電機']} /></>],
+  ['抵制與放空報告', <><b>壓低別家公司的股價，誰出手全城都知道</b><Facts2 rows={[['揪團抵制', `每人營收 −${GANG.each * 100}%，最多 ${GANG.most} 人`], ['抵制多久', hours(GANG.ms)], ['放空報告', `先做空，股價跌約 ${GANG.first * 100}%`], ['沒回應', `${hours(GANG.waitMs)}後再跌約 ${GANG.next * 100}%`]]} /><b>自己被打的時候</b><Points list={['被抵制：發折扣券，馬上結束', '被發報告：公開帳本，一半機會拆穿', '營收被打，股價也會跟著跌']} /></>],
   ['公司被搶走怎麼辦', <><b>還是你的</b><Points list={['個人現金和其他股票', '原本公司的股份，會變成一般股票']} /><b>重新開始</b><Facts2 rows={[['手上沒有公司', '開新公司免費'], ['24 小時內', '沒人能攻擊你'], [`總資產不到 ${CFG.comeback.toLocaleString('zh-TW')}`, `補到 ${CFG.comeback.toLocaleString('zh-TW')}`], ['這筆錢多久能領一次', `${DEAL.rescueMs / 86_400_000} 天`]]} /></>],
   ['怎樣會倒閉', <><b>只掛機、沒人打你，不會倒閉。這三種才會</b><Points list={['借錢還不出來', '突發抉擇全押賭輸，負債沒補上', '被打到下市，還不出股東的錢']} /><b>市場信心變低時</b><Points list={['到「公司」頁開記者會', '買自己的好消息']} /></>],
 ];

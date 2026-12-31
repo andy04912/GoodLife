@@ -24,7 +24,7 @@ export interface Audit { t: number; target: number; by: number; hit: boolean }
 export const cap = (g: Game, c: Company) => (c.wind ? c.wind.value : c.shares * Math.min(g.calmPrice(c), g.calmAverage(c)));
 /** 自己最大的上市公司；攻擊的本錢與被抓包時的代價都看它。 */
 export const flagship = (g: Game, u: User) => g.studiosOf(u.id).filter((c) => c.status === 'listed').sort((a, b) => cap(g, b) - cap(g, a))[0] ?? null;
-const push = (g: Game, c: Company, move: number, keep = 1) => g.meta.drifts.push({ target: 'price', id: c.id, perMs: move / (20 * MINUTE), until: g.meta.now + 20 * MINUTE, keep });
+export const push = (g: Game, c: Company, move: number, keep = 1) => g.meta.drifts.push({ target: 'price', id: c.id, perMs: move / (20 * MINUTE), until: g.meta.now + 20 * MINUTE, keep });
 const weight = (a: Ad) => Math.log(a.up ? 1 + a.hit : 1 - a.hit);
 /** 買來的新聞在一天內持續壓著（或撐著）股價。 */
 export const smear = (g: Game, c: Company) => g.meta.ads.reduce((n, a) => n + (a.target === c.id && !a.caught && !a.faded ? weight(a) * Math.min(1, (g.meta.now - a.t) / (20 * MINUTE)) : 0), 0);
