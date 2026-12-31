@@ -1,5 +1,5 @@
 // 公司分頁：部門、薪資與收成；還沒開公司時是開業表單。
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Factor, Harvest, StudioView } from '../../shared/api.ts';
 import {
   CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
@@ -13,7 +13,7 @@ import { Rescue } from './Doom.tsx';
 import { Safety, Switcher, explain } from './Firms.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { BonusCard } from './Bonus.tsx';
-import { ask, report } from './Modal.tsx';
+import { Effects, ask, report } from './Modal.tsx';
 import { Bar, Brand } from './Pool.tsx';
 import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
 import { PersonCard, TalentCard } from './Talent.tsx';
@@ -23,7 +23,7 @@ import { LogoMark, pickLogo } from './Logo.tsx';
 import { renameCompany } from './Rename.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
-import { Confirm, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
+import { Confirm, Fold, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const plus = (x: number) => `+${Math.round(x * 1000) / 10}%`;
 /** 選好產業後，逐間列出新公司會拿到多少加成。 */
@@ -100,11 +100,6 @@ export function CompanyTab() {
       <HarvestBar s={s} />
     </div>
   );
-}
-
-/** 不是天天要動的設定：手機收成一行，寫著現在是多少，點了才展開；電腦直接看到整張卡片。 */
-function Fold({ name, now, open, flip, children }: { name: string; now?: string; open: boolean; flip: () => void; children: ReactNode }) {
-  return <div className={open ? 'fold open' : 'fold'}><button className="foldhead" aria-expanded={open} onClick={flip}><b>{name}</b>{now && <span>{now}</span>}</button>{children}</div>;
 }
 
 /** 公司與擴展共用一個分頁，上方切換。 */
@@ -231,14 +226,15 @@ function harvestLines({ treasury, income, due, wind, loan }: Harvest) {
 }
 function HarvestBar({ s }: { s: StudioView }) {
   const pending = useStore((x) => Math.floor(livePending(x))), now = useStore((x) => x.now), many = useStore((x) => x.me!.studios.length > 1), waiting = useStore((x) => x.me!.studios.some((k) => k.pending >= 1));
-  const [busy, setBusy] = useState(false), btn = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false), [got, setGot] = useState<Harvest | null>(null), btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!got) return; const t = setTimeout(() => setGot(null), 6000); return () => clearTimeout(t); }, [got]);
   const left = s.fullAt - now, fill = Math.min(1, Math.max(0, 1 - left / (CFG.offlineH * HOUR)));
   const collect = async () => {
     setBusy(true);
     const r = await act<Harvest>(many ? 'studio/collect-all' : 'studio/collect');
     if (r) {
       if (btn.current) { coins(btn.current, [...document.querySelectorAll<HTMLElement>('.treasury')].find((e) => e.getClientRects().length > 0) ?? null); coins(btn.current, document.getElementById('cash'), 7); }
-      void report(`收成 ${int(r.result.profit)}`, false, { list: harvestLines(r.result) });
+      setGot(r.result);
     }
     setBusy(false);
   };
@@ -248,6 +244,7 @@ function HarvestBar({ s }: { s: StudioView }) {
         <div className="meter" role="meter" aria-label="離線累積時間" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}><i style={{ width: `${fill * 100}%` }} /></div>
         <small>{left > 0 ? `${span(left)}後滿` : '滿了，快收成'}</small></div>
       <button ref={btn} className={left > 0 ? 'cta big' : 'cta big call'} disabled={busy || (pending < 1 && !(many && waiting))} onClick={collect}>{many ? '全部收成' : '收成'}</button>
+      <div role="status">{got && <button key={got.profit} className="got" aria-label="關閉收成結果" onClick={() => setGot(null)}><b>收成 {int(got.profit)}</b><Effects list={harvestLines(got)} /></button>}</div>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { LogoMark } from './Logo.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { openToday } from './Why.tsx';
 import { act, change, countOf, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, positions, set, spentOn, tone, useSparks, useStore } from './store.ts';
-import { Delta, Rolling } from './ui.tsx';
+import { Delta } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
 
@@ -43,8 +43,7 @@ export function Assets() {
     <div className="stack">
       {me.owed > 0 && <Owed n={me.owed} />}
       <section className="hero">
-        <small>總資產</small><strong><Rolling value={total} /></strong>
-        <div className="pls"><div><small>今日總資產變動<button className="whybtn" onClick={() => void openToday()}>看原因</button></small><Diff v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週總資產變動</small><Diff v={total - me.baseline} base={me.baseline} /></div></div>
+        <div className="pls"><div><small>今日變動<button className="whybtn" onClick={() => void openToday()}>看原因</button></small><Diff v={total - me.dayWorth} base={me.dayWorth} /></div><div><small>本週變動</small><Diff v={total - me.baseline} base={me.baseline} /></div></div>
       </section>
       <History />
       <section className="card">
@@ -92,7 +91,7 @@ function Holdings() {
       {rows.map((h) => { const v = h.value, c = h.c!; return (
         <li key={`${h.companyId}${h.tag}`}><button onClick={() => set({ sheet: h.companyId })}>
           <Emblem c={c} />
-          <span className="who2"><b>{c.name}{h.tag && <i className={h.lever?.dir === 1 ? 'held longed' : 'held shorted'}>{h.tag}</i>}</b><small>{int(h.qty)} 股・均 <span className="quote">{h.each.toFixed(2)}</span></small></span>
+          <span className="who2"><b>{c.name}{h.tag && <i className={h.lever?.dir === 1 ? 'held longed' : 'held shorted'}>{h.tag}</i>}</b><small>均 <span className="quote">{h.each.toFixed(2)}</span>・{int(h.qty)} 股</small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
           <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.lever ? <><small>押金 {int(h.cost)}</small><small>{h.lever.dir > 0 ? '跌' : '漲'} 1% 賠 {int(h.qty * h.price * 0.01)}</small></> : h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>

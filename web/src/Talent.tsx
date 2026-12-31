@@ -45,8 +45,8 @@ export function TalentTab() {
   const [view, setView] = useState<'pool' | 'mine' | 'goals'>('pool'), n = useStore((s) => s.me!.mates.length + (s.me!.studio?.people.length ?? 0));
   return (
     <div className="stack">
-      <Todos />
       <div className="seg">{([['pool', '人才池'], ['mine', `我的員工 ${n || ''}`], ['goals', '任務成就']] as const).map(([k, l]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
+      {view !== 'goals' && <Todos />}
       {view === 'pool' ? <Pool /> : view === 'mine' ? <Crew /> : <><Tasks /><Goals /></>}
     </div>
   );
