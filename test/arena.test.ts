@@ -229,8 +229,9 @@ test('賣公司：要上市滿 7 天，價格由市場決定，雙方總財富�
   throws(() => money.buyCompany(g, poor.id, a.c.id), /現金不夠/);
   g.trade(b.u.id, a.c.id, 'buy', 10);
   const cash = a.u.cash, price = money.salePrice(g, a.c);
+  a.c.cold = 4;
   money.buyCompany(g, b.u.id, a.c.id);
-  assert.equal(a.c.ownerId, b.u.id);
+  assert.equal(a.c.ownerId, b.u.id); assert.equal(a.c.cold, 0, '連敗不跟著公司賣給別人');
   assert.ok(Math.abs(a.u.cash - cash - price * (1 - DEAL.tax)) < 0.02);
   assert.equal(g.holding(b.u.id, a.c.id).qty, 0, '原本的持股併進老闆股份');
   assert.ok(jobs.owner === b.u.id && pros.starsOf(jobs) === 5, '人才跟著公司走，星等不變');

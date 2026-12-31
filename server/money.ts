@@ -169,6 +169,7 @@ function handOver(g: Game, c: Company, buyer: User | null) {
   handPros(g, c, buyer);
   c.team = [];
   c.offer = null;
+  c.cold = 0;
   c.forSale = false;
   c.dealAt = g.meta.now;
   c.repaid = 0; // 新老闆從接手時的欠款開始算

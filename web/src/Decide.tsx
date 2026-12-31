@@ -23,6 +23,7 @@ export interface Choice {
   yes: string; // 選了之後，下面按鈕寫什麼
   off?: string; // 不能選的原因
   chance?: number; // 看機率的才有
+  pity?: number; // 成功率裡有多少是連敗加的
   sure?: Line[]; // 一定會發生
   win?: Line[];
   lose?: Line[];
@@ -44,7 +45,7 @@ export function Decision({ text, face, choices, miss, tip, until, close }: { unt
       {face}{text && <div className="says">{text}</div>}
       <div className="options" role="radiogroup" aria-label="怎麼做">{choices.map((x, i) => (
         <button key={i} type="button" role="radio" aria-checked={pick === i} disabled={busy || Boolean(x.off)} onClick={() => setPick(i)}>
-          <span className="opt"><i aria-hidden="true" /><b>{x.label}</b>{x.off ? <em>{x.off}</em> : x.chance !== undefined && <em>成功率 {Math.round(x.chance * 100)}%</em>}</span>
+          <span className="opt"><i aria-hidden="true" /><b>{x.label}</b>{x.off ? <em>{x.off}</em> : x.chance !== undefined && <em>成功率 {Math.round(x.chance * 100)}%{x.pity ? <small>連敗 {tint(`+${Math.round(x.pity * 100)}%`, { label: '成功率' })}</small> : null}</em>}</span>
           {x.sure && x.sure.length > 0 && <Fate kind="sure" title="結果" list={x.sure} />}
           {x.win && <Fate kind="win" title="✓ 成功" list={x.win} />}
           {x.lose && <Fate kind="lose" title="✗ 失敗" list={x.lose} />}
@@ -94,7 +95,7 @@ function OfferBox({ firm, close }: { firm: number; close: () => void }) {
       sure: [{ text: `公司現金 −${int(c.loss)}` }, ...(c.loss > s.treasury ? [{ text: `不夠的從個人現金補 −${int(Math.ceil(c.loss - s.treasury))}` }] : []), ...c.win],
     } : {
       label: `${c.label}（${TIER[c.tier]}）`, run: () => run(i, c), yes: c.tier === 'safe' ? '就這麼辦' : TIER[c.tier] === '全押' ? '全押' : '賭了', danger: c.tier !== 'safe',
-      ...(c.tier === 'safe' ? { sure: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win] } : { chance: c.chance, win: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win], lose: [{ text: `公司現金 −${int(c.loss)}` }, ...c.lose, ...(c.quit ? [{ text: `員工 −${c.quit}` }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉' }] : [])] }),
+      ...(c.tier === 'safe' ? { sure: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win] } : { chance: c.chance, pity: c.pity, win: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win], lose: [{ text: `公司現金 −${int(c.loss)}` }, ...c.lose, ...(c.quit ? [{ text: `員工 −${c.quit}` }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉' }] : [])] }),
     })),
     { label: o.choices.some((c) => c.tier === 'buy') ? '不買' : '當作沒看到', yes: '跳過', sure: [{ text: '沒有損失，也沒有好處' }], run: async () => { if (await act('studio/decide', { choice: null, at: s.id })) close(); } },
   ]} />;
