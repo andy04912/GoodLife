@@ -103,6 +103,12 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   if (process.env.FORCE) for (const f of g.active()) if (f.kind === 'npc') Object.assign(f, { bulls: 0.06, bears: 0.24 }); // FORCE=1：每一檔都有人做多、更多人做空，看多空力道
   if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補
+  if (process.env.RING) { // RING=1：主角開著賺錢的槓桿單，小魚買過同一檔的好消息，而且兩人兩天內已經配合過兩次；一平倉就被抓內線交易
+    const f = g.active().find((x) => x.kind === 'npc' && !g.holding(a!.id, x.id).qty)!, p = g.price(f), t = g.meta.now;
+    a!.cash = Math.max(a!.cash, 60_000); a!.levers[f.id] = { dir: 1, times: 50, qty: Math.floor(100_000 / p), margin: 2000, entry: p * 0.94, paid: 0, at: t - 25 * 60_000, fed: t, warned: false };
+    g.meta.ads.push({ id: ++g.meta.serial, t: t - 24 * 60_000, buyer: b!.id, target: f.id, up: true, hit: 0.06, caught: false, known: false });
+    for (const [k, gain] of [[9, 5200], [20, 3100]] as const) g.meta.ring.push({ a: a!.id, b: b!.id, t: t - k * HOUR, gain, deal: ++g.meta.serial });
+  }
   if (process.env.SOLD) { Object.assign(c!, { owed: g.worthParts(c!.id).stocks + 100_000, cash: 0 }); sellOff(g, c!); } // SOLD=1：大寶槓桿賠光現金和股票，公司股份被賣掉一部分
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
@@ -129,6 +135,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const held = g.active().filter((f) => f.kind === 'npc' && f.id !== mega.companyId).slice(-3);
   for (const [i, f] of held.entries()) { const qty = [800, Math.floor(g.float(f) * 0.04), 200][i]!; g.setHolding(a!.id, f.id, qty, Math.round(qty * g.price(f) * [0.8, 1.15, 1][i]!), [[g.meta.now - 50 * HOUR, g.meta.now - 3 * HOUR], [g.meta.now - 20 * HOUR, g.meta.now - 20 * HOUR], null][i] as Bought); attempt(() => g.trade(a!.id, f.id, 'sell', Math.ceil(qty / 2))); if (i === 2) { const r = g.dirty.ledger.at(-1)!; r.cost = null; delete r.quote; } }
   g.credit(a!.id, 126.4, 'dividend', held[0]!, 400); g.credit(a!.id, 3.27, 'dividend', held[2]!, 100);
+  if (process.env.BROKE) a!.cash = Number(process.env.BROKE); // BROKE=3000：主角的個人現金是這麼多，可以是負的，看買新聞等按鈕怎麼寫
   await store.commit(g, [], true);
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);
 }

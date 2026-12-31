@@ -109,6 +109,12 @@ export const MEDIA = {
   detective: 1000, reveal: 0.6,
   fans: 0.05, fansMs: 12 * HOUR, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
 };
+/** 抓內線交易（server/ring.ts）：同一組人一個開槓桿、一個買同方向的新聞，平倉有賺算一次。改完跑 node scripts/ads.ts 和 node scripts/ring.ts。 */
+export const RING = {
+  ms: 2 * DAY, times: 3, // 多久內第幾次就抓，不管是哪一檔（使用者 2026-12-31：「一天三次，然後兩天去紀錄」「不管哪一隻」）
+  beforeMs: HOUR / 6, // 開倉前多久內買的新聞也算：先買新聞再馬上開一樣穩賺，等超過 10 分鐘再開就賺不到了；放到半小時的話，看到快報才跟著開的人會常被誤抓
+  fine: 0.5, // 沒收這幾次賺的以外，每個人再罰多少（占沒收的幾成）
+};
 /** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
 export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));
 /** 以小博大：打比自己大的公司更有效，打小的比較弱。 */

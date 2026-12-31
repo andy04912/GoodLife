@@ -10,6 +10,7 @@ import { GameError, int, MOST, need, needSeen, type Company, type Game, type Lev
 import { cashable } from './money.ts';
 import { charge, needClear, sellOff } from './owe.ts';
 import { pressed } from './politics.ts';
+import { ringStep } from './ring.ts';
 
 const FAST = '股價剛剛動得太快，等幾分鐘再開', WILD = '整個股市剛剛動得太快，等幾分鐘再開';
 const num = (n: number) => Math.round(n).toLocaleString('zh-TW'), side = (l: Pick<Lever, 'dir'>) => (l.dir > 0 ? '做多' : '做空');
@@ -94,7 +95,7 @@ export function openLever(g: Game, userId: number, companyId: number, raw: { dir
 }
 
 /** 平倉。拿回的錢是負的，代表賠超過押金：先扣現金，再賣股票，還不夠的變成欠款。帳本記全部要付的錢，和總資產少掉的一樣多。 */
-function close(g: Game, u: User, c: Company, end: LeverEnd, set?: number): GainView {
+function close(g: Game, u: User, c: Company, end: LeverEnd, set?: number): GainView & { seized: number } {
   const l = u.levers[c.id]!;
   feed(g, l, set ?? outPrice(g, c, l));
   delete u.levers[c.id];
@@ -108,7 +109,7 @@ function close(g: Game, u: User, c: Company, end: LeverEnd, set?: number): GainV
     lever.owed = Math.min(rest, u.owed);
     g.notice(u.id, u.owed ? `槓桿賠的錢還不夠付，欠 ${num(u.owed)}。之後的收入會全部拿來還` : '槓桿賠的錢，現金不夠付，賣了你的資產來還', 'down', { tab: 'assets' });
   }
-  return gainView(row, c.name);
+  return { ...gainView(row, c.name), seized: set === undefined ? ringStep(g, u, c, l, round2(back - l.margin)) : 0 };
 }
 export function closeLever(g: Game, userId: number, companyId: number) {
   const u = g.user(userId), c = g.company(companyId);

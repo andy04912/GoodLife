@@ -23,7 +23,7 @@ import { defaultLogo, type Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { renameCompany } from './Rename.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, big, get, int, livePending, manage, set, span, useStore, wage } from './store.ts';
+import { act, big, get, int, livePending, manage, set, span, useStore, wage, purse, lackOf } from './store.ts';
 import { Confirm, Fold, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
 
 const plus = (x: number) => `+${Math.round(x * 1000) / 10}%`;
@@ -43,7 +43,7 @@ function Synergy({ industry }: { industry: IndustryId }) {
 }
 
 export function Founding() {
-  const heat = useStore((s) => s.heat)!, count = useStore((s) => s.me!.studios.length), fee = useStore((s) => s.me!.slotFee ?? 0), cash = useStore((s) => s.me!.cash), firms = useStore((s) => s.me!.studios), group = useStore((s) => s.me!.group);
+  const heat = useStore((s) => s.heat)!, count = useStore((s) => s.me!.studios.length), fee = useStore((s) => s.me!.slotFee ?? 0), me = useStore((s) => s.me!), { cash } = me, firms = useStore((s) => s.me!.studios), group = useStore((s) => s.me!.group);
   const gain = (id: IndustryId) => groupMax(id, firms), order = firms.length ? [...INDUSTRY_IDS].sort((a, b) => gain(b) - gain(a)) : INDUSTRY_IDS, best = gain(order[0]!); // 加成高的排前面
   const [industry, setIndustry] = useState<IndustryId>(firms.length ? order[0]! : 'food'), [name, setName] = useState(''), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Logo | null>(null), logo = picked ?? defaultLogo('', industry, 0);
   useEffect(() => { set({ preview: { name: name.trim(), industry, logo } }); return () => set({ preview: null }); }, [name, industry, picked]);
@@ -59,7 +59,7 @@ export function Founding() {
     <form className="stack founding" onSubmit={submit}>
       {count > 0 && <Switcher />}
       <h2>{count ? `開第 ${count + 1} 間公司` : '開一間公司'}</h2>
-      {count ? <Facts2 rows={[['開辦資金', int(fee)], ['開辦資金會放進', '新公司的公司現金'], ['你的個人現金', int(cash)], ['稀有人才上限', `${mostOf('R', count)} → ${mostOf('R', count + 1)} 位`], ['史詩人才上限', `${mostOf('SR', count)} → ${mostOf('SR', count + 1)} 位`]]} /> : <Points list={['開張免費', '放著也會自己賺錢', '沒上線不會倒閉', '公司出狀況沒處理，會被罰錢']} />}
+      {count ? <Facts2 rows={[['開辦資金', int(fee)], ['開辦資金會放進', '新公司的公司現金'], ['你的個人現金', purse(me)], ['稀有人才上限', `${mostOf('R', count)} → ${mostOf('R', count + 1)} 位`], ['史詩人才上限', `${mostOf('SR', count)} → ${mostOf('SR', count + 1)} 位`]]} /> : <Points list={['開張免費', '放著也會自己賺錢', '沒上線不會倒閉', '公司出狀況沒處理，會被罰錢']} />}
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setPicked)}><LogoMark logo={logo} size={64} /><span><b>公司標誌</b><small>選圖案、顏色和外框，之後隨時可以換</small></span><em>設計</em></button>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
@@ -70,7 +70,7 @@ export function Founding() {
         ))}</div>
       </fieldset>
       {count > 0 && <Synergy industry={industry} />}
-      <button className="cta big" disabled={busy || cash < fee}>{cash < fee ? `還差 ${int(fee - cash)}` : count ? `投入 ${int(fee)}，開張` : '開張'}</button>
+      <button className="cta big" disabled={busy || cash < fee}>{cash < fee ? `還差 ${int(lackOf(me, fee))}` : count ? `投入 ${int(fee)}，開張` : '開張'}</button>
     </form>
   );
 }
@@ -146,7 +146,7 @@ const effect = (s: StudioView, d: DeptId, morale: number) => {
 };
 
 function Dept({ s, d }: { s: StudioView; d: DeptId }) {
-  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), morale = useStore((x) => (s.moraleUntil > x.now ? CFG.payCutOutput : 1));
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), me = useStore((x) => x.me!), { cash } = me, morale = useStore((x) => (s.moraleUntil > x.now ? CFG.payCutOutput : 1));
   const { n, lv } = s.dept[d], cost = trainCost(s, d), stars = s.team.filter((m) => talentById.get(m.id)!.dept === d), size = n + stars.length;
   const next = useMemo(() => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], lv: lv + 1 } } }), [s, d, lv]), more = useMemo(() => studioRate(next, s.cycle) - studioRate(s, s.cycle), [next, s]);
   const upgrade = async () => {
@@ -168,7 +168,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
         <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em>{(size || d === 'sales' ? effect(s, d, morale) : [BRIEF[d]]).map((x) => <small key={x}>{x}</small>)}</span>
         <span className="crew">{stars.slice(0, 3).map((m) => <TalentFace key={m.id} id={m.id} />)}{s.people.filter((p) => p.d === d).slice(0, Math.max(0, 3 - stars.length)).map((p) => <PersonFace key={p.id} companyId={s.id} id={p.id} />)}</span>
       </button>
-      {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
+      {size ? <button className="cta two" disabled={busy || s.treasury + cash < cost} onClick={() => void upgrade()}><small>升級</small>{int(cost)}{s.treasury + cash < cost ? <small>還差 {int(lackOf(me, cost - s.treasury))}</small> : more >= 1 && <small className="plus">+{int(more)}/時</small>}</button> : <button className="chip" onClick={() => openHire(d)}>請人</button>}
       {open && (
         <div className="more"><p>{DEPTS[d].about}。{size > 0 ? '點員工可以調職或請他離職。' : ''}</p>
           <DeptParts s={s} d={d} />

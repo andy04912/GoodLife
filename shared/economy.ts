@@ -284,7 +284,7 @@ export const pullOf = (y: number) => (Math.atanh(Math.max(-1 + 1e-12, Math.min(1
 /** 力道從 a 推到 b，整段平均推了多少（對數）。 */
 export const pushMean = (a: number, b: number) => {
   if (Math.abs(b - a) < 1e-7) return pushOf((a + b) / 2);
-  const k = FORCE.slope / FORCE.max, area = (x: number) => (FORCE.max / k) * Math.log(Math.cosh(k * x));
+  const k = FORCE.slope / FORCE.max, area = (x: number) => { const z = Math.abs(k * x); return (FORCE.max / k) * (z + Math.log1p(Math.exp(-2 * z)) - Math.LN2); }; // 就是 log(cosh)；直接算 cosh，單子大到流通股的兩百多倍時會變成無限大，錢就壞了
   return (area(b) - area(a)) / (b - a);
 };
 /** 現在股價 price、力道 x，買進 move（占流通股幾成，賣出是負的）的平均成交價。 */

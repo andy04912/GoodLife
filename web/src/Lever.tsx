@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
 import { CFG, LEVER, leverAt, leverMerge, leverQty, leverWorth, pathPrice, pushOf, shortWorth, type Lever } from '../../shared/economy.ts';
+import { RING } from '../../shared/arena.ts';
 import { Diff } from './Emblem.tsx';
 import { GainFacts, gainTitle } from './Gains.tsx';
 import { ask, report } from './Modal.tsx';
@@ -18,8 +19,8 @@ export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price
   const close = async () => {
     if (lack && !await ask({ title: '平倉會賣到你的公司', text: <Points list={['現金和股票不夠付', '上市的公司會賣掉你的股份', '沒上市的公司先拿公司現金，不夠就整間賣掉']} />, yes: `平倉，再付 ${int(-v)}` })) return;
     setBusy(true);
-    const r = await act<{ sale: GainView }>('lever/close', { companyId: c.id }), sale = r?.result.sale;
-    if (sale) report(gainTitle(sale), sale.gain! < 0, { text: <GainFacts x={sale} /> });
+    const r = await act<{ sale: GainView & { seized: number } }>('lever/close', { companyId: c.id }), sale = r?.result.sale;
+    if (sale) report(sale.seized ? '內線交易被抓了' : gainTitle(sale), sale.seized > 0 || sale.gain! < 0, { text: <>{sale.seized > 0 && <p className="tip seized">同一個人又幫你的槓桿單買新聞，兩天內第 {RING.times} 次以上。沒收加罰款 {int(sale.seized)}，已經從現金扣掉</p>}<GainFacts x={sale} /></> });
     setBusy(false);
     done();
   };

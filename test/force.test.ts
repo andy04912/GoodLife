@@ -77,3 +77,7 @@ test('每週比成長不算力道；存檔讀回來力道還在，舊存檔從 0
   near((await new Store(db).load(g.meta.now, makeRng(4))).company(c.id).bulls, c.bulls, 1e-9);
   await db.query(`UPDATE companies SET data = data - 'bulls' - 'bears'`); const old = await new Store(db).load(g.meta.now, makeRng(5)); assert.equal(old.company(c.id).bulls, 0); old.advance(old.meta.now + 5 * MINUTE); assert.equal(broken(old), null);
 });
+test('單子大到流通股的幾百倍，成交價還是正常的數字', () => {
+  for (const move of [300, 5000, -300]) { const p = pathPrice(100, 0, move); assert.ok(Number.isFinite(p) && Math.abs(Math.log(p / 100)) <= 0.1 + 1e-9 && (p - 100) * move > 0, `${move} ${p}`); }
+  const k = FORCE.slope / FORCE.max; assert.ok(Math.abs(pathPrice(100, 0.1, 0.2) - 100 * Math.exp((FORCE.max / k) * Math.log(Math.cosh(k * 0.3) / Math.cosh(k * 0.1)) / 0.2 - pushOf(0.1))) < 1e-9);
+});

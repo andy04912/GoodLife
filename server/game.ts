@@ -20,7 +20,8 @@ import type { Buff, Effect, Factor, GainView, Harvest, Impact, MegaDone, MegaVie
 import { megaStep, settleMega } from './mega.ts';
 import { WAVE, bullPerMs, waveStep, type Bull, type Shock } from './waves.ts';
 import { bankStep, battleStep, groupBonus, needSlot, pay as payLoan, type Battle, type Claim } from './money.ts';
-import { needClear, oweHour, skim } from './owe.ts';
+import { debtOf, needClear, oweHour, skim } from './owe.ts';
+import type { Hit } from './ring.ts';
 import { cutForBust, leverFees, leverStep, leversOn, settleLevers } from './lever.ts';
 import { chargeShorts, settleShorts, shortFees, shortStep, shortsOn } from './short.ts';
 import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './delist.ts';
@@ -251,6 +252,7 @@ export interface Meta {
   claims: Claim[];
   pacts: Pact[];
   ads: Ad[];
+  ring: Hit[]; // 兩天內槓桿配合買新聞的紀錄，抓內線交易用
   audits: Audit[];
   gov: Gov;
   lord: { id: number; since: number } | null; // 城主：總資產第一名
@@ -342,7 +344,7 @@ export class Game {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], tips: [], insider: [], pulse: {},
-    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
+    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
@@ -641,7 +643,7 @@ export class Game {
     need(logo === undefined || validLogo(logo), '沒有這個標誌');
     const fee = needSlot(this, u);
     if (fee) needClear(u);
-    need(u.cash >= fee, `開辦資金要 ${fee.toLocaleString('zh-TW')}，個人現金不夠`);
+    need(!fee || u.cash >= fee, `開辦資金要 ${fee.toLocaleString('zh-TW')}，個人現金不夠`);
     const c = this.blankCompany('studio', name, industry as IndustryId, motto);
     c.ownerId = userId;
     if (logo) c.logo = { i: logo.i, c: logo.c, s: logo.s };
@@ -1044,7 +1046,7 @@ export class Game {
   /** 東山再起金：看全部身家，不只看現金；不然把現金換成股票再故意倒閉就能一直領。回傳補了多少。 */
   comeback(u: User, c: Company) {
     cutForBust(this, u);
-    const gift = round2(CFG.comeback - this.networth(u.id) - u.owed); // 欠款不算，不然欠越多補越多
+    const gift = round2(CFG.comeback - this.networth(u.id) - debtOf(u)); // 欠款、負的現金不算，不然欠越多補越多
     if (gift <= 0) return 0;
     this.grant(u, gift);
     this.credit(u.id, gift, 'comeback', c);
@@ -1579,7 +1581,7 @@ export class Game {
   /** 黑馬加成：跟三天內上線過的玩家平均比，每天算一次。 */
   private markDogs() {
     const now = this.meta.now, live = [...this.users.values()].filter((u) => now - u.seen.t < DOG_ACTIVE), average = live.reduce((n, u) => n + this.networth(u.id), 0) / Math.max(1, live.length);
-    for (const u of this.users.values()) u.dog = live.length >= 3 && live.includes(u) ? dogBonus(this.networth(u.id) + u.owed, average) : 0;
+    for (const u of this.users.values()) u.dog = live.length >= 3 && live.includes(u) ? dogBonus(this.networth(u.id) + debtOf(u), average) : 0;
   }
 
   /** 每天 00:00 選城主。只有頭銜沒有獎勵，免得兩個人輪流刷。 */
@@ -1612,7 +1614,7 @@ export class Game {
     });
     for (const u of this.users.values()) {
       const worth = this.networth(u.id, true);
-      u.baseline = u.owed || worth <= 0 ? Math.max(worth, CFG.comeback) : worth; // 欠債欠到總資產接近 0 或是負的，成長率會算錯
+      u.baseline = debtOf(u) || worth <= 0 ? Math.max(worth, CFG.comeback) : worth; // 欠債欠到總資產接近 0 或是負的，成長率會算錯
       u.baselineAt = this.meta.now;
       this.dirty.users.add(u.id);
     }
