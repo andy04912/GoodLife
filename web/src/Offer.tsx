@@ -12,18 +12,19 @@ export function Reveal() {
   useEffect(() => {
     if (!r?.result) return;
     ok.current?.focus();
-    if (r.result.win && r.result.tier !== 'safe' && canvas.current) fireworks(canvas.current, r.result.tier === 'insane' ? 5 : 2);
+    if (r.result.win && r.result.tier !== 'safe' && r.result.tier !== 'buy' && canvas.current) fireworks(canvas.current, r.result.tier === 'insane' ? 5 : 2);
   }, [r]);
   if (!r) return null;
-  const x = r.result;
+  const x = r.result, tip = x?.tier === 'buy' ? x.effects.find((e) => e.companyId)?.companyId : undefined, open = (id: number) => set({ reveal: null, sheet: id, tab: 'market', tall: true });
   return (
     <div className={`reveal ${!x ? 'rolling' : x.win ? 'won' : 'lost'}`} role="alertdialog" aria-label={x ? (x.win ? '成功' : '失敗') : '揭曉中'}>
       <canvas ref={canvas} aria-hidden="true" />
       <div className="box">
         {!x ? <><small>你選了</small><strong>{r.label}</strong><p className="drum"><i /><i /><i /></p></> : (
-          <><small>{r.label}</small><strong>{x.win ? '成功！' : '失敗…'}</strong>
-            <p>{name}{x.text}。</p><Effects list={x.effects} onPick={(id) => set({ reveal: null, sheet: id, tab: 'market', tall: true })} />{x.debt && <p className="debt">公司負債了，24 小時內沒補上就會倒閉。</p>}
-            <button ref={ok} className="cta big" onClick={() => set({ reveal: null })}>{x.win ? '太爽了' : '再給我一次機會'}</button></>
+          <><small>{r.label}</small><strong>{tip ? '情報到手' : x.win ? '成功！' : '失敗…'}</strong>
+            <p>{name}{x.text}。</p><Effects list={x.effects} onPick={open} />{x.debt && <p className="debt">公司負債了，24 小時內沒補上就會倒閉。</p>}
+            <div className="two">{tip && <button className="cta big ghost" onClick={() => set({ reveal: null })}>知道了</button>}
+              <button ref={ok} className="cta big" onClick={() => (tip ? open(tip) : set({ reveal: null }))}>{tip ? '去看這檔股票' : x.win ? '太爽了' : '再給我一次機會'}</button></div></>
         )}
       </div>
     </div>

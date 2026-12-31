@@ -465,7 +465,7 @@ test('突發抉擇的頻率：一直在線一天十二次以上，小事約六�
     for (let m = 0; m < days * 24 * 12; m++) { g.touch(u.id); c.trouble = null; c.nextTrouble = Infinity; g.advance(g.meta.now + 5 * 60_000); if (c.offer) { seen.push(c.offer.gamble); g.decide(u.id, null); assert.ok(c.nextOffer - g.meta.now >= HOUR); } }
     assert.ok(seen.length / days >= 12 && seen.length / days <= 17, `${id} 一天 ${seen.length / days} 次`);
     const small = seen.filter((k) => GAMBLES[k]!.small).length / seen.length; assert.ok(small > 0.4 && small < 0.78, `${id} 小事 ${small}`);
-    seen.forEach((k, i) => assert.ok(!seen.slice(Math.max(0, i - 24), i).includes(k), id));
+    seen.forEach((k, i) => assert.ok(GAMBLES[k]!.tip || !seen.slice(Math.max(0, i - 24), i).includes(k), id));
     g.advance(c.nextOffer + 1000); const { until } = c.offer!; g.advance(until + 1000); assert.equal(c.offer, null); assert.ok(c.nextOffer - g.meta.now <= HOUR);
   }
 });
@@ -578,14 +578,15 @@ test('財務危機：不是倒閉歸零就是大反彈，市場始終 20 家', (
 });
 
 test('抉擇文字完整：每個都有跳過以外的賭注，產業專屬也齊全', () => {
-  for (const x of GAMBLES) {
+  assert.equal(GAMBLES.filter((x) => x.tip).length, 1);
+  for (const x of GAMBLES.filter((k) => !k.tip)) {
     assert.ok(x.choices.length >= 2 && x.choices.some((o) => o.tier !== 'safe'), x.title);
     for (const o of x.choices) assert.ok(o.win && (o.tier === 'safe' || o.lose), x.title);
   }
   for (const i of INDUSTRY_IDS) assert.ok(GAMBLES.some((x) => x.only === i), `${i} 沒有專屬抉擇`);
   assert.equal(new Set(GAMBLES.map((x) => x.title)).size, GAMBLES.length, '題目重複');
   for (const x of GAMBLES.filter((k) => k.small)) for (const o of x.choices) assert.ok(o.tier !== 'insane' && !o.picks && (o.boost?.[0] ?? 0) <= 0.05 && (o.bane?.[0] ?? 0) >= -0.05, x.title);
-  for (const i of INDUSTRY_IDS) for (const small of [true, false]) assert.ok(GAMBLES.filter((x) => Boolean(x.small) === small && (!x.only || x.only === i)).length > CFG.offerSkip, `${i} 題目不夠`);
+  for (const i of INDUSTRY_IDS) for (const small of [true, false]) assert.ok(GAMBLES.filter((x) => !x.tip && Boolean(x.small) === small && (!x.only || x.only === i)).length > CFG.offerSkip, `${i} 題目不夠`);
   const used = new Set(NPC.map((n) => n[0]));
   for (const n of NEWCOMERS) assert.ok(!used.has(n[0]) && [...n[0]].length <= 8, n[0]);
 });
