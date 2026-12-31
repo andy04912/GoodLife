@@ -10,7 +10,7 @@ import { NumField } from './NumField.tsx';
 import { Foot } from './Sheet.tsx';
 import { asMember } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, get, int, useStore } from './store.ts';
+import { act, get, int, useStore, lackOf } from './store.ts';
 import { Line } from './ui.tsx';
 
 type Rows = [string, ReactNode][];
@@ -18,10 +18,10 @@ interface Give { title: string; firm: number; perHour: number; path: string; bod
 const less = (x: number) => `−${Math.round(x * 1000) / 10}%`;
 
 function GiveBox({ g, close }: { g: Give; close: (ok: boolean) => void }) {
-  const floor = g.leaving ? 100 : g.floor ?? 1, day = g.perHour * BONUS.hours, full = bonusCost(g.perHour, 100), least = Math.min(full, Math.ceil((day * floor) / 100 - 1e-6)), [raw, setRaw] = useState(String(Math.max(least, bonusCost(g.perHour, 50)))), [busy, setBusy] = useState(false), cash = useStore((x) => x.me!.cash), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
+  const floor = g.leaving ? 100 : g.floor ?? 1, day = g.perHour * BONUS.hours, full = bonusCost(g.perHour, 100), least = Math.min(full, Math.ceil((day * floor) / 100 - 1e-6)), [raw, setRaw] = useState(String(Math.max(least, bonusCost(g.perHour, 50)))), [busy, setBusy] = useState(false), me = useStore((x) => x.me!), s = useStore((x) => x.me!.studios.find((k) => k.id === g.firm));
   if (!s) return null;
   const typed = Number(raw), fits = typed >= least && typed <= full, pct = typed >= full ? 100 : Math.max(floor, Math.min(100, (typed / day) * 100)); // 伺服器收的是一天薪水的百分之幾
-  const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = Math.ceil(gap - cash), rows = g.rows(pct);
+  const cost = bonusCost(g.perHour, pct), gap = gapOf(s, cost), short = lackOf(me, gap), rows = g.rows(pct);
   const give = async () => {
     setBusy(true);
     const r = await act(g.path, { ...g.body, pct, own: gap > 0, at: g.firm });

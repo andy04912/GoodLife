@@ -12,7 +12,7 @@ import { Stars, TalentFace } from './Emblem.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { TalentCard, netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
-import { act, get, goTab, int, load, set, span, useStore, wage } from './store.ts';
+import { act, get, goTab, int, load, set, span, useStore, wage, purse, lackOf } from './store.ts';
 import { Confirm } from './ui.tsx';
 
 const nameOf = (p: ProView) => talentById.get(p.talent)!.name;
@@ -160,7 +160,7 @@ async function buyOut(p: ProView) {
 }
 async function stirUp(p: ProView) {
   const me = get().me!, hit = p.stirHit;
-  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', int(me.cash)], ['忠誠度低於', p.full ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
+  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', purse(me)], ['忠誠度低於', p.full ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
   const r = await act<{ hit: number; caught: boolean; loy: number; open: boolean; effects: Effect[] }>('talent/stir', { id: p.id });
   if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.full ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
@@ -173,7 +173,7 @@ export function Moves({ p }: { p: ProView }) {
   const me = useStore((x) => x.me)!, now = useStore((x) => x.now), s = me.studio, hired = p.company !== null || p.boss !== null;
   if (!s) return <button className="cta" onClick={() => goTab('company')}>先開公司</button>;
   if (p.status === 'rest') return null;
-  const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={p.stir - me.cash} main={main} onRun={() => void stirUp(p)} />;
+  const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={lackOf(me, p.stir)} main={main} onRun={() => void stirUp(p)} />;
   if (p.why) return <><span className="nope">{p.why}</span>{p.canStir && stir()}</>;
   if (p.full) return stir(true);
   if (p.direct) return <><Deal name={headcount(s) >= seats(s.floors) ? '簽約，先在家等' : '簽約'} note={`${wage(p.ask)}／時`} main guide="sign" onRun={() => void signAt(p)} /><Deal name="殺價" onRun={() => haggle(p, s)} /></>;
@@ -237,7 +237,7 @@ function PoolRow({ row, s, now }: { row: Row; s: StudioView; now: number }) {
   return (
     <li className={t.rarity}>
       <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i><Have p={p} /></b><span className="poolgood">每小時多賺 <strong>{signed(net)}</strong></span><small>專長：{skillShort({ id: p.talent, star: p.star })}{capText(s.team, p.talent) && '（已到上限）'}</small>{where && <small>{where}</small>}{race && <small>{race}</small>}{way === 'no' && lacks(p, s, now).map((x) => <i key={x} className="poollack">{x}</i>)}</span></button>
-      {way !== 'no' && <span className="pooldo"><button className={way === 'buy' ? 'cta ghost' : 'cta'} data-guide={way === 'sign' ? 'sign' : undefined} disabled={short} onClick={() => void (way === 'sign' ? signAt(p) : way === 'buy' ? buyOut(p) : bidFor(p))}>{doing(row)}{place > 0 ? <small>你現在第 {place}</small> : fee > 0 && <small>先付 {int(fee)}</small>}</button>{place > 0 && mineOf(p)!.back > 0 && <button className="cta ghost" disabled={tooLate(p, now)} onClick={() => void dropBid(p)}>放棄<small>{tooLate(p, now) ? '來不及了' : `拿回 ${int(mineOf(p)!.back)}`}</small></button>}<small>{short ? '公司現金不夠' : `${place > 0 ? '已出' : way === 'bid' ? '要出' : '薪水'} ${wage(pay)}／時`}</small></span>}
+      {way !== 'no' && <span className="pooldo"><button className={way === 'buy' ? 'cta ghost' : 'cta'} data-guide={way === 'sign' ? 'sign' : undefined} disabled={short} onClick={() => void (way === 'sign' ? signAt(p) : way === 'buy' ? buyOut(p) : bidFor(p))}>{doing(row)}{place > 0 ? <small>你現在第 {place}</small> : fee > 0 && <small>先付 {int(fee)}</small>}</button>{place > 0 && mineOf(p)!.back > 0 && <button className="cta ghost" disabled={tooLate(p, now)} onClick={() => void dropBid(p)}>放棄<small>{tooLate(p, now) ? '來不及了' : `拿回 ${int(mineOf(p)!.back)}`}</small></button>}<small>{short ? `公司現金還差 ${int(Math.ceil(fee - s.treasury))}` : `${place > 0 ? '已出' : way === 'bid' ? '要出' : '薪水'} ${wage(pay)}／時`}</small></span>}
     </li>
   );
 }
@@ -286,7 +286,7 @@ export function Brand({ s }: { s: StudioView }) {
     <section className="card brandcard"><header><b>公司形象</b></header>
       <div className="score"><strong><Num label="公司形象明細" onClick={() => openBrand(s)}>{Math.round(s.brand)}</Num></strong><span><b>{brandWord(s.brand)}</b><small>{goal > s.brand + 1.5 ? '正在變好' : goal < s.brand - 1.5 ? '正在變差' : '穩定'}・平均一天 {walkRate(s.brand).toFixed(1)} 人主動應徵</small></span></div>
       <Bar v={s.brand} tone={toneOf(s.brand, 40, 62)} mark={goal} />
-      <div className="line"><Points list={[`形象廣告 +${CAREER.adGain}`, '一天一次']} /><Confirm className="chip" disabled={wait > 0 || s.treasury < s.adCost} about={{ title: '打形象廣告？', yes: '刊登', lines: [{ text: `公司現金 −${int(s.adCost)}`, tone: 'down' }, { text: `公司形象 +${CAREER.adGain}`, tone: 'up' }, { text: '更多人主動應徵', tone: 'up' }] }} onRun={() => void act('studio/image').then((r) => r && report('廣告登出去了，形象變好了'))}>{wait > 0 ? `${span(wait)}後` : int(s.adCost)}</Confirm></div>
+      <div className="line"><Points list={[`形象廣告 +${CAREER.adGain}`, '一天一次']} /><Confirm className="chip" disabled={wait > 0 || s.treasury < s.adCost} about={{ title: '打形象廣告？', yes: '刊登', lines: [{ text: `公司現金 −${int(s.adCost)}`, tone: 'down' }, { text: `公司形象 +${CAREER.adGain}`, tone: 'up' }, { text: '更多人主動應徵', tone: 'up' }] }} onRun={() => void act('studio/image').then((r) => r && report('廣告登出去了，形象變好了'))}>{wait > 0 ? `${span(wait)}後` : <>{int(s.adCost)}{s.treasury < s.adCost && <small>還差 {int(Math.ceil(s.adCost - s.treasury))}</small>}</>}</Confirm></div>
     </section>
   );
 }

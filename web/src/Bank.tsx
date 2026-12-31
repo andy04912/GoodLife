@@ -27,7 +27,7 @@ export function Bank() {
         {loan.callUntil <= now && !(loan.stop && s.debtUntil > now) && (loan.stop ? <div className="tip">{loan.stop}</div> : over > 0 && <div className="tip"><Points list={['超過的不用馬上還', `還到 ${int(loan.cap)} 以下，才能再借`]} /></div>)}
         {loan.owed > 0 && <label className="toggle"><input type="checkbox" checked={loan.autoPay} onChange={(e) => void act('bank/auto', { on: e.target.checked })} />收成時自動還款<small>公司那份的三成拿去還錢</small></label>}
       </section>
-      {loan.callUntil > now && <section className="card"><header><b>政府紓困</b><small>人情 {favorText(favor)}</small></header><div className="line"><Points list={['催收延後兩天', '期間不計利息']} /><button className="cta" disabled={favor < 1 || now - loan.bailoutAt < GOV.bailoutRestMs} onClick={() => void bail()}>申請</button></div></section>}
+      {loan.callUntil > now && <section className="card"><header><b>政府紓困</b><small>人情 {favorText(favor)}</small></header><div className="line"><Points list={['催收延後兩天', '期間不計利息']} /><button className="cta" disabled={favor < 1 || now - loan.bailoutAt < GOV.bailoutRestMs} onClick={() => void bail()}>申請{now - loan.bailoutAt < GOV.bailoutRestMs ? <small>14 天只能用一次</small> : favor < 1 && <small>人情不夠</small>}</button></div></section>}
       <section className="card"><header><b>借錢前先看</b></header>
         <Points list={['借的錢只能花在公司', '總資產不會因為借錢變多', '公司賺得變少，催收線會往下降', s.status === 'listed' && '股價下跌，能借的和催收線都會變少', s.status === 'listed' && '別人買壞消息，也會讓你的股價下跌', s.status === 'listed' ? '還不出來，銀行會賣掉你的股份' : '還不出來，公司直接倒閉']} /></section>
     </div>
