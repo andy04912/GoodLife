@@ -141,8 +141,8 @@ export const poll = (g: Game) => {
   const { gov } = g.meta, base = Math.min(GOV.most, Math.max(1 - GOV.most, 0.5 + lean));
   return Math.min(GOV.most, Math.max(1 - GOV.most, base - (gov.ruling === 'chill' ? 1 : -1) * tired(gov)));
 };
-/** 這一屆還能捐多少；現金夠不夠付款時才看。 */
-export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.max(5000, g.networth(u.id) * GOV.perTerm) - (x ? x.chill + x.grind : 0))); };
+/** 換人情時看的身家：加回這一屆已經捐掉的，不然捐越多身家越小、人情反而越便宜，拆成很多筆也會佔便宜。 */
+const giver = (g: Game, id: number, x: Gift) => g.networth(id) + x.chill + x.grind;
 
 export function donate(g: Game, userId: number, party: unknown, rawAmount: unknown, gem = false) {
   const u = g.user(userId), { gov } = g.meta;
@@ -152,13 +152,12 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   if (gem) g.payGems(u, 'donate', GEMS.donate);
   else {
     need(amount >= GOV.donateMin, `最少捐 ${GOV.donateMin.toLocaleString('zh-TW')}`);
-    need(amount <= donateRoom(g, u), `這一屆最多還能捐 ${donateRoom(g, u).toLocaleString('zh-TW')}（每屆最多總資產的 ${GOV.perTerm * 100}%）`);
     g.pay(u, amount, 'donate', null);
   }
-  const x = giftOf(g, userId), worth = g.networth(userId), before = favorOf(x[party], worth);
+  const x = giftOf(g, userId), had = x[party];
   x[party] += amount;
   if (gov.term - g.meta.now > GOV.lateMs) x.early[party] += amount;
-  const gain = gem ? GOV.gemFavor : favorOf(x[party], worth) - before;
+  const gain = gem ? GOV.gemFavor : favorOf(x[party], giver(g, userId, x)) - favorOf(had, giver(g, userId, x));
   u.favor = round2(u.favor + gain);
   g.dirty.users.add(userId);
   g.count(userId, 'donate');
@@ -169,7 +168,7 @@ function elect(g: Game) {
   const { gov } = g.meta, share = 0.5 + (poll(g) - 1 + g.rng.uniform()) / 2, winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
   for (const u of g.users.values()) if (u.favor) { u.favor = round2(u.favor * GOV.keep); g.dirty.users.add(u.id); }
   if (flip) for (const [id, x] of Object.entries(gov.gifts)) if (x.early[winner] > 0) {
-    const u = g.user(Number(id)), gain = round2(favorOf(x.early[winner], g.networth(u.id)) * GOV.bonus);
+    const u = g.user(Number(id)), gain = round2(favorOf(x.early[winner], giver(g, u.id, x)) * GOV.bonus);
     u.favor = round2(u.favor + gain);
     g.dirty.users.add(u.id);
     g.notice(u.id, `你押的${PARTIES[winner].name}選贏了，人情 +${gain.toFixed(1)}`, 'up', { tab: 'power' });
@@ -197,7 +196,7 @@ function catchUp(g: Game) {
   const { gov } = g.meta, party: PartyId = gov.ruling === 'chill' ? 'grind' : 'chill';
   gov.again = 0;
   for (const [id, x] of Object.entries(gov.gifts)) if (x[party] > 0) {
-    const u = g.user(Number(id)), gain = round2(favorOf(x[party], g.networth(u.id)));
+    const u = g.user(Number(id)), gain = round2(favorOf(x[party], giver(g, u.id, x)));
     u.favor = round2(u.favor + gain);
     g.dirty.users.add(u.id);
     g.notice(u.id, `捐在野黨現在也馬上有人情，補給你 +${gain.toFixed(1)}`, 'up', { tab: 'power' });

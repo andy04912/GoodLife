@@ -152,7 +152,7 @@ export const GOV = {
   daily: 0.5, // 每天第一次操作送的人情；要有上市滿 12 小時的公司，免得開小號領
   keep: 0.8, // 每次選舉後人情留下幾成
   audit: 3, shield: 2, contract: 3, bailout: 4, // 花費的人情
-  auditWin: 0.6, auditDirty: 0.3, auditHours: 6, auditCap: 0.05, perTerm: 0.05, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: 3 * DAY, // 每家公司三天內最多被查稅成功幾次；同一人三天內也只能檢舉同一家一次
+  auditWin: 0.6, auditDirty: 0.3, auditHours: 6, auditCap: 0.05, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: 3 * DAY, // 每家公司三天內最多被查稅成功幾次；同一人三天內也只能檢舉同一家一次
  
   shieldMs: 2 * DAY, contractPct: 0.2,
   bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金

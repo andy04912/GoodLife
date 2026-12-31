@@ -74,13 +74,13 @@ function Pacts() {
 }
 
 function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; close: (ok: boolean) => void }) {
-  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, me.networth) - favorOf(g.gift[party], me.networth), more = useStore((s) => g.term - s.now > GOV.lateMs) && g.ruling !== party;
+  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.max(0, me.cash), worth = me.networth + g.gift.chill + g.gift.grind, used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, worth) - favorOf(g.gift[party], worth), more = useStore((s) => g.term - s.now > GOV.lateMs) && g.ruling !== party;
   const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); report(`捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}`); };
   return (
     <div className="amount">
       <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中' : '在野'}</small></button>)}</div>
-      <NumField autoFocus label="捐獻金額" min={GOV.donateMin} max={Math.floor(max)} value={raw} onChange={setRaw} quick={quickOf(max, '捐到上限')} />
-      <Facts2 rows={[['這一屆還能捐', int(g.room)], ['馬上換到人情約', n > 0 && `${gain.toFixed(1)} 點`], ['選贏再多拿約', n > 0 && more && `${(gain * GOV.bonus).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', `沒用完的人情剩 ${GOV.keep * 100}%`]]} />
+      <NumField autoFocus label="捐獻金額" min={GOV.donateMin} max={Math.floor(max)} value={raw} onChange={setRaw} quick={quickOf(max, '全部')} />
+      <Facts2 rows={[['馬上換到人情約', n > 0 && `${gain.toFixed(1)} 點`], ['選贏再多拿約', n > 0 && more && `${(gain * GOV.bonus).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', `沒用完的人情剩 ${GOV.keep * 100}%`]]} />
       <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></Foot>
     </div>
   );

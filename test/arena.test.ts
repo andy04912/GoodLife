@@ -451,13 +451,15 @@ test('徵信社查得出是誰；新手與沒上市的公司不會被打', (t) =
 
 // ───────── 政府 ─────────
 
-test('獻金換人情：拆單沒有好處，每屆有上限，身家越大越貴', () => {
+test('獻金換人情：拆單沒有好處，沒有上限，身家越大越貴', () => {
   const g = world(), a = boss(g, '甲', { cash: 5e5 }), b = boss(g, '乙', { cash: 5e5 }); g.meta.gov.ruling = 'chill';
   b.u.cash = a.u.cash;
   const one = pol.donate(g, a.u.id, 'chill', 20_000).gain;
   let many = 0; for (let i = 0; i < 20; i++) many += pol.donate(g, b.u.id, 'chill', 1000).gain;
   assert.ok(Math.abs(one - many) < 0.15, `${one} ${many}`);
-  throws(() => pol.donate(g, a.u.id, 'chill', 1e6), /最多還能捐/);
+  { const w = world(), [c, d] = ['丙', '丁'].map((n) => boss(w, n, { cash: 5e6 })) as [ReturnType<typeof boss>, ReturnType<typeof boss>]; d.u.cash = c.u.cash; // 捐掉大半身家也一樣：拆單、先後都不會變便宜
+    const big = Math.floor(c.u.cash * 0.9), whole = pol.donate(w, c.u.id, 'chill', big).gain; let parts = 0; for (let i = 0; i < 9; i++) parts += pol.donate(w, d.u.id, 'chill', Math.floor(big / 9)).gain; assert.ok(whole > 20 && Math.abs(whole - parts) < 0.2, `${whole} ${parts}`); }
+  throws(() => pol.donate(g, a.u.id, 'chill', 1e6), /個人現金不夠/);
   assert.ok(favorOf(9000, 1e5) > favorOf(9000, 2e7) * 3);
   assert.ok(pol.donate(g, a.u.id, 'grind', 5000).gain > 1, '在野黨也馬上有');
 });
