@@ -109,6 +109,7 @@ function Income() {
 }
 
 function Panel() {
+  const vote = useStore((s) => Boolean(s.me?.toVote));
   const offer = useStore((s) => Boolean(s.me?.studios.some((x) => x.offer || x.trouble || x.leaving.length))), poached = useStore((s) => Boolean(s.me?.mates.some((p) => p.contest || p.idle || lapsing(p)) || s.me?.bids.some((p) => p.walk))), invited = useStore((s) => Boolean(s.me?.studios.some((x) => x.battle || x.pacts.some((p) => !p.ok && !p.mine))));
   const tab = useStore((s) => s.tab), sheet = useStore((s) => s.sheet), tall = useStore((s) => s.tall), founded = useStore((s) => Boolean(s.me?.studio)), body = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -127,7 +128,7 @@ function Panel() {
     <section ref={panel} className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>
       <nav aria-label="主選單" style={{ '--at': TABS.findIndex(([id]) => id === tab || (id === 'company' && inCompany(tab))), '--of': TABS.length } as React.CSSProperties}>
-        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, ...(id === 'company' && { tall: false }) })}><Icon name={id} /><span>{label}</span>{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</button>)}
+        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, ...(id === 'company' && { tall: false }) })}><Icon name={id} /><span>{label}</span>{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && (invited || vote))) && <i className="dot" aria-label="有事情等你決定" />}</button>)}
       </nav>
       <div className="body" ref={body}>
         <Guard key={sheet ?? tab}>{sheet ? <Quote key={sheet} id={sheet} /> : tab === 'market' ? <Market /> : tab === 'power' ? <Power /> : tab === 'assets' ? <Assets /> : tab === 'talent' ? <TalentTab /> : tab === 'rank' ? <Ranking /> : tab === 'log' ? <Log /> : !founded || tab === 'found' ? <Founding /> : tab === 'expand' ? <Expand /> : tab === 'bank' ? <Bank /> : <CompanyTab />}</Guard>
