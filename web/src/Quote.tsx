@@ -1,9 +1,10 @@
 // 個股頁：走勢圖、買賣、股東。
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Candle2, CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
-import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Short } from '../../shared/economy.ts';
+import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, pushOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Short } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
+import { Force } from './Force.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Doomed } from './Doom.tsx';
 import { LeverTrade, Levered } from './Lever.tsx';
@@ -13,7 +14,7 @@ import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, big, change, dividendOf, int, load, set, shortDaily, tone, useStore, yieldText } from './store.ts';
+import { act, big, change, dividendOf, forceAt, int, load, set, shortDaily, signed1, tone, useStore, yieldText } from './store.ts';
 import { NumField, quickOf } from './NumField.tsx';
 import { Delta, HEAT, Tick, heatLevel } from './ui.tsx';
 
@@ -37,6 +38,7 @@ export function Quote({ id }: { id: number }) {
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <MegaCard id={id} price={price} qty={mine?.qty ?? -(short?.qty ?? 0)} />
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : short ? short.open / short.qty : null} />
+          {c.kind === 'npc' && <Force c={c} price={price} />}
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
             <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
@@ -73,15 +75,15 @@ function Deal({ c, price, done, open, children }: { c: CompanyDetail; price: num
 type Side = 'buy' | 'sell' | 'short' | 'cover';
 const SIDES: Record<Side, { name: string; look: 'buy' | 'sell' }> = { buy: { name: '買進', look: 'buy' }, sell: { name: '賣出', look: 'sell' }, short: { name: '做空', look: 'sell' }, cover: { name: '回補', look: 'buy' } };
 function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail; price: number; held: number; cost: number; locked: number; short: Short | undefined; done: () => void }) {
-  const cash = useStore((s) => s.me!.cash);
+  const cash = useStore((s) => s.me!.cash), x = useStore((s) => forceAt(s, c.id));
   const [pick, setPick] = useState<Side>(short ? 'cover' : 'buy'), [limited, setLimited] = useState(false);
   const [qty, setQty] = useState(''), [limit, setLimit] = useState(''), [busy, setBusy] = useState(false);
   const sides: Side[] = short ? ['cover', 'short'] : held > 0 ? ['buy', 'sell'] : ['buy', 'short'], side = sides.includes(pick) ? pick : sides[0]!; // 同一檔不能又持有又做空，所以永遠只有兩顆
   const { look } = SIDES[side], q = Number(qty) || 0, buy = look === 'buy', lim = Number(limit) || 0, bare = side === 'short' || side === 'cover', byLimit = limited && !bare; // 做空與回補只有立即成交
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
-  const max = side === 'cover' ? short!.qty : side === 'short' ? Math.min(c.short.room, Math.floor(cash / price)) : !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
+  const max = side === 'cover' ? short!.qty : side === 'short' ? Math.min(c.short.room, Math.floor(cash / price)) : !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy, x);
   const slip = slipFor(q + 2 * c.prior[look], c.float), unit = byLimit ? round2(lim / (buy ? 1 + slip : 1 - slip)) : price; // 掛單要等股價好到付得起大量交易費才會成交
-  const deal = byLimit ? lim : execPrice(price, look, q, c.float, c.prior[look]), bill = tradeBill(unit, deal, look, q), sign = buy ? '+' : '−', ready = q > 0 && q <= max && unit > 0, go = useRef<HTMLButtonElement>(null);
+  const deal = byLimit ? lim : execPrice(price, look, q, c.float, c.prior[look], x), bill = tradeBill(unit, deal, look, q), sign = buy ? '+' : '−', ready = q > 0 && q <= max && unit > 0, go = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, side, byLimit]); // 輸入股數後，試算和按鈕自動捲進畫面
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -102,7 +104,8 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
     done();
   };
   const part = short && { qty: q, margin: (short.margin * q) / short.qty, open: (short.open * q) / short.qty, paid: (short.paid * q) / short.qty }, back = part && Math.max(0, shortWorth(part, deal) - deal * q * CFG.fee);
-  const fees: [string, React.ReactNode][] = [['手續費', bill.fee > 0 && `${bare ? '−' : sign}${int(bill.fee)}`], ['大量交易費', bill.big > 0 && `${bare ? '−' : sign}${int(bill.big)}`]];
+  const moved = x === undefined || byLimit ? 0 : Math.expm1(pushOf(x + (buy ? q : -q) / c.float) - pushOf(x));
+  const fees: [string, React.ReactNode][] = [['推動股價', Math.abs(moved) >= 0.0005 && signed1(moved)], ['手續費', bill.fee > 0 && `${bare ? '−' : sign}${int(bill.fee)}`], ['大量交易費', bill.big > 0 && `${bare ? '−' : sign}${int(bill.big)}`]];
   const rows: [string, React.ReactNode][] = side === 'short' ? [
     ['單價', unit.toFixed(2)], ['押金', int(price * q)], ...fees,
     ['每天要付約', int(shortDaily(c, price, q))],

@@ -96,7 +96,8 @@ export const LEVER = {
   part: 3, // 全部押金加起來，最多是個人資產的幾分之一。大事件一口氣反著跳 15% 時，20 倍剛好賠光全部，再多就變成賠的有底、賺的沒底
   founding: 30_000, // 沒上市的公司賣給創投時，估值先扣掉這麼多：公司一開張就有兩三萬的估值
   cap: 0.2, // 一個人在同一檔最多開到流通股的幾成
-  total: 0.4, // 全部玩家加起來最多幾成
+  total: 0.4, // 全部玩家加起來最多幾成；做多、做空各算各的，不然一邊先占滿，另一邊就沒辦法對做
+  book: 20, // 全部單子的股票金額，最多是個人資產的幾倍。沒有上限的話，拿很少錢開滿的人一推就倒，同夥可以靠他強制平倉來賺
   mega: 20, // 大事件倒數中最高幾倍；最多反著跳 15%，押金又最多三分之一，20 倍剛好賠光，倍數再高就變成賠的有底、賺的沒底
   fast: [[1, 0.015], [3, 0.025], [10, 0.04]], // 幾分鐘內漲跌超過多少，就先不能開
   tide: 0.009, // 大盤五分鐘內漲跌超過多少，也先不能開
@@ -264,17 +265,40 @@ export const newStaffing = (): Staffing => ({
 
 export const slipFor = (qty: number, float: number) => Math.min(CFG.maxSlip, (CFG.slip * qty) / Math.max(1, float));
 
-/** 含滑價的成交單價。prior 是同一方向最近一小時已成交的股數：拆成很多小單，總成本跟一次買一樣。 */
-export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, float: number, prior = 0) => {
-  const s = slipFor(qty + 2 * prior, float);
+/**
+ * 多空力道：買進、做多、回補把電腦公司的股價往上推，賣出、做空、平掉多單往下推。改完跑 node scripts/force.ts。
+ * 不能變成印錢，靠的是這三件事，少一件就會被刷：
+ *  1. 每一筆都用「自己從頭推到尾」的平均價成交，不能用推之前的價錢。
+ *  2. 股票、做空、槓桿推動的力道一樣大、消退一樣快；不然會有人用推得動的去拉、用推不動的去賣。
+ *  3. 消退的是累積的股數，不是漲跌幅。這樣一群人不管怎麼輪流買賣，全部平掉之後，力道賺賠合計一定 ≤ 0。
+ */
+export const FORCE = {
+  max: 0.1, // 最多把股價推高或壓低多少（對數）
+  slope: 0.25, // 剛開始推的時候，每買進流通股的 1% 推多少
+  halfH: 3, // 過多久散掉一半
+} as const;
+/** 力道把股價推了多少（對數）。x：多空相抵後剩下的股數占流通股幾成，做空多是負的。 */
+export const pushOf = (x: number) => FORCE.max * Math.tanh((FORCE.slope * x) / FORCE.max);
+/** 力道從 a 推到 b，整段平均推了多少（對數）。 */
+export const pushMean = (a: number, b: number) => {
+  if (Math.abs(b - a) < 1e-7) return pushOf((a + b) / 2);
+  const k = FORCE.slope / FORCE.max, area = (x: number) => (FORCE.max / k) * Math.log(Math.cosh(k * x));
+  return (area(b) - area(a)) / (b - a);
+};
+/** 現在股價 price、力道 x，買進 move（占流通股幾成，賣出是負的）的平均成交價。 */
+export const pathPrice = (price: number, x: number, move: number) => price * Math.exp(pushMean(x, x + move) - pushOf(x));
+
+/** 含滑價的成交單價。prior 是同一方向最近一小時已成交的股數：拆成很多小單，總成本跟一次買一樣。x 是現在的力道：自己把股價推動的比大量交易費還多時，照推動的算。 */
+export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, float: number, prior = 0, x?: number) => {
+  const move = (side === 'buy' ? qty : -qty) / Math.max(1, float), s = Math.max(slipFor(qty + 2 * prior, float), x === undefined ? 0 : Math.abs(pathPrice(1, x, move) - 1));
   return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
 };
 
 /** 在現金、持股上限與市場剩餘股數（limit）內最多能買幾股；畫面和伺服器共用。 */
-export function maxBuy(cash: number, price: number, float: number, limit: number, prior: number) {
+export function maxBuy(cash: number, price: number, float: number, limit: number, prior: number, x?: number) {
   let lo = 0, hi = Math.max(0, limit);
   while (lo < hi) {
-    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior) * q);
+    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior, x) * q);
     if (gross + round2(gross * CFG.fee) <= cash) lo = q;
     else hi = q - 1;
   }

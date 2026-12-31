@@ -1,19 +1,19 @@
 // 槓桿：放一筆押金，賺賠照好幾倍算，做多做空都可以。規則在 server/lever.ts，數值在 shared/economy.ts 的 LEVER。
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
-import { CFG, LEVER, leverAt, leverQty, leverWorth, shortWorth, type Lever } from '../../shared/economy.ts';
+import { CFG, LEVER, leverAt, leverQty, leverWorth, pathPrice, pushOf, shortWorth, type Lever } from '../../shared/economy.ts';
 import { Diff } from './Emblem.tsx';
 import { GainFacts, gainTitle } from './Gains.tsx';
 import { ask, report } from './Modal.tsx';
 import { NumField, quickOf } from './NumField.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, int, leverLimit, stopOf, useStore } from './store.ts';
+import { act, forceAt, int, leverLimit, outPrice, signed1, stopOf, useStore } from './store.ts';
 
 const nameOf = (dir: Lever['dir']) => (dir > 0 ? '做多' : '做空');
 
 /** 我的槓桿單：現在拿得回多少、股價到哪裡會自動平倉，平倉按鈕就在上面。 */
 export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price: number; done: () => void }) {
-  const [busy, setBusy] = useState(false), v = leverWorth(l, price), stop = useStore((s) => stopOf(s, l, c.id)), zero = leverAt(l, 0), limit = useStore((s) => Math.round(leverLimit(s)));
+  const [busy, setBusy] = useState(false), out = useStore((s) => outPrice(s, c.id, l)), k = out / price || 1, v = leverWorth(l, out), stop = useStore((s) => stopOf(s, l, c.id)) / k, zero = leverAt(l, 0) / k, limit = useStore((s) => Math.round(leverLimit(s)));
   const lack = useStore((s) => { const free = s.me!.cash + s.me!.orders.reduce((n, o) => n + (o.side === 'buy' ? o.qty * o.limit * (1 + CFG.fee) : 0), 0), stocks = s.me!.holdings.reduce((n, h) => n + h.qty * (s.prices[h.companyId] ?? 0), 0) + s.me!.shorts.reduce((n, x) => n + shortWorth(x, s.prices[x.companyId] ?? 0), 0); return s.me!.studios.length > 0 && -v > free + stocks * 0.96; }); // 現金和股票付不出來，要賣公司
   const close = async () => {
     if (lack && !await ask({ title: '平倉會賣到你的公司', text: <Points list={['現金和股票不夠付', '上市的公司會賣掉你的股份', '沒上市的公司先拿公司現金，不夠就整間賣掉']} />, yes: `平倉，再付 ${int(-v)}` })) return;
@@ -35,11 +35,12 @@ export function Levered({ c, l, price, done }: { c: CompanyView; l: Lever; price
 export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number; done: () => void }) {
   const cash = useStore((s) => Math.floor(s.me!.cash)), { most, shut } = c.lever;
   const [side, setDir] = useState<Lever['dir']>(1), dir = side === shut ? (-side as Lever['dir']) : side, [want, setWant] = useState(10), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), go = useRef<HTMLButtonElement>(null);
-  const times = Math.min(want, most), margin = Number(raw) || 0, max = Math.max(0, Math.min(cash, c.lever.own, Math.floor((c.lever.room * price) / times))), min = Math.ceil(price / times), qty = leverQty(margin, times, price), stock = qty * price, ready = margin >= min && margin <= max && qty > 0;
-  const l = { dir, qty, margin, entry: price, paid: stock * LEVER.fee }, stop = useStore((s) => (ready ? stopOf(s, l) : 0)), limit = useStore((s) => Math.round(leverLimit(s))), worst = Math.min(limit, dir > 0 ? stock : Infinity);
+  const times = Math.min(want, most), margin = Number(raw) || 0, max = Math.max(0, Math.min(cash, c.lever.own, Math.floor((c.lever.room[dir > 0 ? 0 : 1] * price) / times), Math.floor(c.lever.book / times))), min = Math.ceil(price / times), qty = leverQty(margin, times, price), x = useStore((s) => forceAt(s, c.id) ?? 0), part = (dir * qty) / c.float, entry = pathPrice(price, x, part), after = price * Math.exp(pushOf(x + part) - pushOf(x)), stock = qty * entry, ready = margin >= min && margin <= max && qty > 0;
+  const l = { dir, qty, margin, entry, paid: stock * LEVER.fee }, k = entry / after, stop = useStore((s) => (ready ? stopOf(s, l) : 0)) / k, zero = leverAt(l, 0) / k, // 開倉後股價到了 after，平倉會照 entry 成交
+     limit = useStore((s) => Math.round(leverLimit(s))), worst = Math.min(limit, dir > 0 ? stock : Infinity);
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, dir, times]);
   if (!c.lever.ok) return <div className="card trade"><p className="tip">{c.lever.why}</p></div>;
-  const move = (p: number) => <>{p.toFixed(2)}<small>{p > price ? '漲' : '跌'} {(Math.abs(p / price - 1) * 100).toFixed(1)}%</small></>;
+  const move = (p: number) => <>{p.toFixed(2)}<small>{p > after ? '漲' : '跌'} {(Math.abs(p / after - 1) * 100).toFixed(1)}%</small></>;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -55,8 +56,8 @@ export function LeverTrade({ c, price, done }: { c: CompanyDetail; price: number
       <div className="times" role="group" aria-label="倍數">{LEVER.times.map((n) => <button key={n} type="button" className="chip" disabled={n > most} aria-pressed={times === n} onClick={() => setWant(n)}>{n} 倍</button>)}</div>
       {most < 100 && <p className="hint">大事件倒數中，這檔最高 {most} 倍。</p>}
       <NumField className="margin" label="押金" min={min} max={max} value={raw} onChange={setRaw} quick={quickOf(max)} />
-      {ready ? <Facts2 two rows={[['股票金額', int(stock)], ['開倉手續費', `−${int(stock * LEVER.fee)}`], ['押金賠光', leverAt(l, 0) > 0 && move(leverAt(l, 0))], ['強制平倉', stop > 0 && move(stop)], ['最多會賠', int(worst)], ['每漲跌 1%', int(stock * 0.01)], ['每小時利息', int((stock * LEVER.daily) / 24)]]} />
-        : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', '押金賠光就扣現金，不夠就賣你的股票，再不夠就賣你公司的股份', `最多賠到總資產的 ${LEVER.lose * 100}%，就強制平倉（補助金不算）`]} />}
+      {ready ? <Facts2 two rows={[['成交價', entry.toFixed(2)], ['推動股價', signed1(after / price - 1)], ['股票金額', int(stock)], ['開倉手續費', `−${int(stock * LEVER.fee)}`], ['押金賠光', zero > 0 && move(zero)], ['強制平倉', stop > 0 && move(stop)], ['最多會賠', int(worst)], ['每漲跌 1%', int(stock * 0.01)], ['每小時利息', int((stock * LEVER.daily) / 24)]]} />
+        : <Points list={[dir > 0 ? '股價漲了賺，跌了賠' : '股價跌了賺，漲了賠', `開得越多，自己把股價${dir > 0 ? '推得越高，成交價越貴' : '壓得越低，成交價越差'}`, '押金賠光就扣現金，不夠就賣你的股票，再不夠就賣你公司的股份', `最多賠到總資產的 ${LEVER.lose * 100}%，就強制平倉（補助金不算）`]} />}
       <button ref={go} className={`cta big ${dir > 0 ? 'buy' : 'sell'}`} disabled={busy || !ready}>{nameOf(dir)} {times} 倍</button>
     </form>
   );

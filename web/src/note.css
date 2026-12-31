@@ -167,3 +167,4 @@ input::placeholder{color:var(--mute)!important}
 /* 自己輸入數量：記事本只留輸入框自己的框線 */
 .numbox{border:0!important;background:none!important;padding:0!important;gap:8px}.numbox input:not([type=radio],[type=range],[type=checkbox]){font-size:16px!important;font-weight:600!important}.numrow{display:flex!important;align-items:center;gap:14px!important}.numrow .numbox{flex:1}.num .quick{justify-content:flex-start!important;gap:10px!important}.num .quick .chip{flex:none!important}
 }
+html[data-skin=note] .forcebar{display:none!important}
