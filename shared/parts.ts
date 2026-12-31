@@ -53,7 +53,7 @@ export function payParts(c: Staffing) {
 export function worthParts(s: StudioView) {
   if (!s.worth) return null;
   const profit = s.worth.rate * 24 * CFG.peDays, market = marketBoost(s);
-  const rows: Part[] = [{ name: `${CFG.peDays} 天的獲利`, v: profit }, { name: '評價加成', pct: market, v: profit * market }, { name: '公司現金', v: s.treasury }, { name: '蓋樓投入', v: s.worth.works }, { name: `待收成的 ${Math.round((1 - CFG.payout) * 100)}%`, v: s.pending * (1 - CFG.payout) }, { name: '貸款', v: -s.loan.owed }, { name: '欠繳罰款', v: -s.due }, { name: '還股東的錢', v: -(s.wind?.owe ?? 0) }];
+  const rows: Part[] = [{ name: `${CFG.peDays} 天的獲利`, v: profit }, { name: '評價加成', pct: market, v: profit * market }, { name: '公司現金', v: s.treasury }, { name: '蓋樓投入', v: s.worth.works }, { name: `待收成的 ${Math.round((1 - CFG.payout) * 100)}%`, v: s.pending * (1 - CFG.payout) }, { name: '貸款', v: -s.loan.owed }, { name: '欠繳罰款', v: -s.due }, { name: '還股東的錢', v: -(s.wind?.owe ?? 0) }, { name: `股價超過 ${CFG.bigPrice.toLocaleString('zh-TW')} 的打折`, v: -s.worth.cut }];
   return { rows: rows.filter((x) => Math.abs(x.v) >= 0.5), total: rows.reduce((n, x) => n + x.v, 0) };
 }
 

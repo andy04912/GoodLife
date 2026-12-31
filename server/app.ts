@@ -127,10 +127,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   };
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
-    floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
+    floors: s.floors, size: game.size(s), dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), guard: guardView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
-    worth: s.status === 'listed' ? null : { rate: s.ema, works: s.works },
+    worth: s.status === 'listed' ? null : { rate: s.ema, works: s.works, cut: game.bigLoss(s) },
     price: s.status === 'listed' ? game.price(s) : 0,
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
     tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), bonus: s.bonus, raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,

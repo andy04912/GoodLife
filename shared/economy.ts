@@ -14,6 +14,10 @@ export const CFG = {
   maxSlip: 0.03, // 使用者 2026-12-29：8% 太重，最多扣 3%
   holdCap: 0.4, // 單一玩家最多持有流通股的比例
   peDays: 14, // 合理市值＝日獲利 × peDays
+  bigPrice: 1000, // 使用者 2026-12-31：「超過一千的股票就有」。玩家公司股價超過這麼多才會越來越難漲、蓋樓升級變貴、抉擇賭注變小；以下完全照舊
+  bigPower: 0.6, // 超過 bigPrice 後，本來該漲到 x 倍的只漲到 x 的幾次方倍
+  bigEaseMs: 14 * DAY, // 上線時已經超過的公司，花多久慢慢過渡
+  ipoShares: 10_000, // 上市時總股數最多這麼多；不然養大了再上市，股數很多、股價很低，永遠到不了 bigPrice
   salesRate: 34, // 每位業務每小時帶來的營收
   rdBoost: 0.07, // 每點研發戰力提高的營收比例
   help: { R: 0.25, SR: 0.35, SSR: 0.6 }, // 行銷、財務、人資的人才也會帶進營收，戰力打幾折算
@@ -210,8 +214,11 @@ export const hrDiscount = (c: Staffing) => soft(0.3, 0.06, power(c, 'hr'));
 
 export const hireCost = (c: Staffing) => Math.round(1200 * 1.13 ** (regulars(c) - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'hire')));
 export const moveCost = (c: Staffing) => Math.round(hireCost(c) * CFG.moveCost);
-export const trainCost = (c: Staffing, d: DeptId) => Math.round(DEPTS[d].train * 1.95 ** (c.dept[d].lv - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'train')));
-export const floorCost = (floors: number) => Math.round(6000 * 1.75 ** (floors - 1));
+/** 本來該是 raw 的股價，超過 bigPrice 的部分打折。剛好 bigPrice 時不變，越高折越多，但本來越高的還是越高。 */
+export const bigCut = (raw: number) => (raw <= CFG.bigPrice ? raw : CFG.bigPrice * (raw / CFG.bigPrice) ** CFG.bigPower);
+/** 加蓋與升級的價錢；size：均價是 bigPrice 的幾倍，沒超過的是 1。 */
+export const trainCost = (c: Staffing, d: DeptId, size = 1) => Math.round(size * DEPTS[d].train * 1.95 ** (c.dept[d].lv - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'train')));
+export const floorCost = (floors: number, size = 1) => Math.round(size * 6000 * 1.75 ** (floors - 1));
 export const floorTimeMs = (c: Pick<Staffing, 'floors' | 'team'>) => Math.min(24, 0.25 * 2 ** (c.floors - 1)) * HOUR * cut(skillSum(c.team, 'build'));
 
 /** 人才直接帶進營收的戰力：業務部全算，其他部門打折。 */
