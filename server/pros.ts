@@ -600,6 +600,25 @@ export function repay(g: Game) {
   g.meta.earners = true;
   syncAll(g);
 }
+/** 還沒記錄過行情比例的存檔，用的是這一組。 */
+const FIRST: Record<Rarity, number> = { R: 0.2, SR: 0.28, SSR: 0.45 };
+/** 行情比例（CAREER.value）調高之後，既有人才的薪水照各自的漲幅調，忠誠度才不會一更新就一起掉。比例存在 meta.value，和現在不同才調，重開機不會重複調。 */
+export function reprice(g: Game) {
+  const old = g.meta.value ?? FIRST;
+  g.meta.value = { ...CAREER.value };
+  if ((Object.keys(old) as Rarity[]).every((k) => old[k] === CAREER.value[k])) return;
+  for (const u of g.users.values()) {
+    const list = prosOf(g, u.id).flatMap((p) => {
+      const c = firmOf(g, p) ?? bestFirm(g, u, p).c, m = memberOf(p), rate = c ? fairPay(c, m) / fairPay(c, m, undefined, old) : 1; // 在家等座位的人，照他最能賺的那間公司算
+      return rate > 1 ? [{ p, rate }] : [];
+    }); // 全部算完再一起改，順序才不會影響結果
+    if (!list.length) continue;
+    const sum = () => list.reduce((n, { p }) => n + p.pay, 0), was = sum();
+    for (const { p, rate } of list) { p.pay = round2(Math.max(p.pay, Math.min(RAISE.pay, p.pay * rate))); if (p.quit) p.quit = round2(p.quit * rate); } // 正在談離職的，他要的薪水一起調，不然會比現薪還低
+    g.notice(u.id, `人才的行情調高了，你的 ${list.length} 位人才薪水跟著調，每小時一共多 ${Math.round(sum() - was).toLocaleString('zh-TW')}，忠誠度不受影響`, null, { tab: 'talent' });
+  }
+  syncAll(g);
+}
 /** 到職保護期從 48 小時縮短成 12 小時：原本還剩超過 12 小時的，改成還剩 12 小時；剩不到 12 小時的直接開放。只在讀到改版前的存檔時做一次。 */
 export function resettle(g: Game) {
   const { now } = g.meta;

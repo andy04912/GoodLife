@@ -3,7 +3,7 @@ import { DAY, HOUR, talentValue, type Staffing } from './economy.ts';
 import { basePay, skillSum, talentById, type Bonus, type Member, type Rarity } from './talents.ts';
 
 export const CAREER = {
-  value: { R: 0.2, SR: 0.28, SSR: 0.45 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴
+  value: { R: 0.35, SR: 0.45, SSR: 0.65 } as Record<Rarity, number>, // 人才期待拿到「他幫公司多賺的錢」的幾成；越稀有的越貴。改了之後，既有人才讀檔時會照漲幅調薪（pros.ts 的 reprice）
   low: { R: 0.6, SR: 0.8, SSR: 1 } as Record<Rarity, number>, // 公開搶人時，最低要開到行情的幾成
   star: 0.15, // 每多一星，行情多多少
   mood: [1, 1.35], // 直接談時，開價是行情的幾倍，每個人不一樣
@@ -29,7 +29,7 @@ export const CAREER = {
   signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水
   poachFee: 24, // 挖角的簽約金再加上他幾小時幫你多賺的錢
   locks: 2, // 可以鎖定幾位不給挖
-  guard: 0.6, guardBase: 2, // 自動留人：最多加到他每小時幫公司多賺的六成，至少底薪兩倍
+  guard: 0.8, guardBase: 2, // 自動留人：最多加到他每小時幫公司多賺的八成，至少底薪兩倍；要比 value 高，不然連行情都加不到
   termMs: 7 * DAY, longMs: 14 * DAY, longFee: 48, // 一般合約、長約；簽長約要先付幾小時薪水
   start: { ask: 70, walk: 82, won: 65, poach: 55, moved: 45, buyout: [15, 50] }, // 剛來時的忠誠度
   drift: 0.04, // 忠誠度每小時往目標靠近多少
@@ -157,7 +157,7 @@ export const starOf = (xp: number) => CAREER.xp.filter((x) => xp >= x).length;
 
 const tenth = (x: number) => Math.round(x * 10) / 10;
 /** 行情（value：他幫這間公司多賺多少，已經算過就傳進來）：底薪和「他幫公司多賺的幾成」取高的。公司越大，行情越高。 */
-export const fairPay = (c: Staffing | null, m: Member, value?: number) => tenth(Math.max(basePay(m.id) * (1 + CAREER.star * (Math.max(1, m.star) - 1)), c ? (value ?? talentValue(c, { ...m, star: Math.max(1, m.star) })) * CAREER.value[talentById.get(m.id)!.rarity] : 0));
+export const fairPay = (c: Staffing | null, m: Member, value?: number, share = CAREER.value) => tenth(Math.max(basePay(m.id) * (1 + CAREER.star * (Math.max(1, m.star) - 1)), c ? (value ?? talentValue(c, { ...m, star: Math.max(1, m.star) })) * share[talentById.get(m.id)!.rarity] : 0));
 /** 期望薪水：公司形象好可以少付，形象差要多付。 */
 export const askPay = (fair: number, mood: number, brand: number, walk: boolean) => tenth(fair * mood * (1.25 - brand / 200) * (walk ? CAREER.walk : 1));
 /** 殺價成功的機率；照他開的條件一定成。 */

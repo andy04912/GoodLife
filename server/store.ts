@@ -5,7 +5,7 @@ import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
 import { fillCosts } from './gains.ts';
-import { adopt, repay, resettle, syncAll } from './pros.ts';
+import { adopt, repay, reprice, resettle, syncAll } from './pros.ts';
 import { coldStreak } from './gambles.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
@@ -109,6 +109,8 @@ export class Store {
     if (!game.meta.pros.length) adopt(game);
     syncAll(game); // 舊存檔的公司名單沒寫是哪一位，照人才池重新排一次
     if (meta.state.earners === undefined) repay(game);
+    if (meta.state.value === undefined) delete game.meta.value; // 還沒記錄過行情比例的舊存檔
+    reprice(game);
     if (meta.state.settle12 === undefined) resettle(game);
     return game;
   }
