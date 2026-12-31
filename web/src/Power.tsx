@@ -94,7 +94,7 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
       <section className="card gov"><header><b>{PARTIES[g.ruling].name}執政中<button className="info2" aria-label="選舉說明" onClick={() => openVote(g, cost)}>?</button></b><small>{span(g.term - now)}後選舉</small></header>
         <div className="poll">{PARTY_IDS.map((p) => <button key={p} onClick={() => donate(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中' : '在野'}</small>{PARTIES[p].perks.map(([k, v]) => <span key={k} className="perk"><span>{k}</span><strong>{v}</strong></span>)}</button>)}</div>
         <div className="tug poll2" role="img" aria-label={`民調：躺著賺黨 ${chill}%，衝衝衝黨 ${100 - chill}%`}><i className="chill" style={{ flexGrow: chill }}>{chill}%</i><i className="grind" style={{ flexGrow: 100 - chill }}>{100 - chill}%</i></div>
-        <Facts2 rows={[['連任太久，執政黨民調', g.tired > 0 && `−${Math.round(g.tired * 100)}%`], ['民調誤差', `${GOV.swing * 100}%`], ['你這一屆捐給躺著賺黨', g.gift.chill > 0 && int(g.gift.chill)], ['你這一屆捐給衝衝衝黨', g.gift.grind > 0 && int(g.gift.grind)]]} />
+        <Facts2 rows={[['連任太久，執政黨民調', g.tired > 0 && `−${Math.round(g.tired * 100)}%`], ['贏的機會', '跟民調一樣'], ['你這一屆捐給躺著賺黨', g.gift.chill > 0 && int(g.gift.chill)], ['你這一屆捐給衝衝衝黨', g.gift.grind > 0 && int(g.gift.grind)]]} />
         <button className="cta" onClick={() => donate(g.ruling)}>捐政治獻金</button>
       </section>
       <section className="card"><header><b>用人情辦事</b><small>{g.daily === 'got' ? `今天已送 ${GOV.daily} 點` : g.daily === 'wait' ? `今天還會送 ${GOV.daily} 點` : `上市滿 ${ARENA.listedMs / HOUR} 小時，每天送 ${GOV.daily} 點`}</small></header>

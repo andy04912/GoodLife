@@ -144,9 +144,8 @@ export type PartyId = 'chill' | 'grind';
 export const GOV = {
   offline: 4 * HOUR, loan: 0.75, revenue: 0.06, build: 0.2,
   donateMin: 1000, sway: 0.15, swayHalf: 20_000, // 一個人最多影響民調多少；兩黨捐款的差額到 swayHalf 時影響一半
-  most: 0.85, // 光靠獻金，民調最多到多少
+  most: 0.85, // 民調最多到多少；民調就是贏的機率，所以再怎麼領先也有一成五會翻盤（使用者 2026-12-31：75% 根本不可能輸）
   tired: 0.1, tiredMax: 0.3, // 執政黨每連任一次，民調少多少；最多少多少
-  swing: 0.15, // 開票時民調隨機加減最多多少
   everyMs: 3 * DAY, // 幾天選一次
   bonus: 1, // 捐在野黨又選贏，除了當下拿到的，再多拿幾份
   lateMs: DAY, // 選前多久捐的沒有多的那一份

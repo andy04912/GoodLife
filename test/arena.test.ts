@@ -477,9 +477,14 @@ test('選舉：三天一次晚上八點，捐在野黨選贏再多拿一份，�
 test('連任包袱：全部的人都捐執政黨，連任三次後也不會穩贏；換黨就歸零', () => {
   const g = world(), { gov } = g.meta; gov.ruling = 'grind'; for (let i = 1; i < 10; i++) gov.gifts[i] = { chill: 0, grind: 1e7, early: { chill: 0, grind: 0 } };
   assert.ok(Math.abs(pol.poll(g) - (1 - GOV.most)) < 1e-9); gov.again = 9;
-  assert.ok(Math.abs(1 - pol.poll(g) - (GOV.most - GOV.tiredMax)) < 1e-9); assert.ok(1 - pol.poll(g) - GOV.swing < 0.5);
+  assert.ok(Math.abs(1 - pol.poll(g) - (GOV.most - GOV.tiredMax)) < 1e-9);
   gov.gifts = {}; gov.again = 0; const old = g.rng.uniform, vote = (x: number) => { g.advance(gov.term - 1000); g.rng.uniform = () => x; g.advance(g.meta.now + 2000); g.rng.uniform = old; };
   vote(0); assert.equal(gov.ruling, 'grind'); assert.equal(gov.again, 1); vote(0.999); assert.equal(gov.ruling, 'chill'); assert.equal(gov.again, 0);
+});
+test('民調就是贏的機率：75% 的執政黨四次輸一次，得票率和贏家一致', () => {
+  const g = world(), a = boss(g, '甲', { cash: 5e5 }), b = boss(g, '乙'), { gov } = g.meta, old = g.rng.uniform;
+  const vote = (x: number) => { gov.ruling = 'chill'; gov.again = 0; gov.gifts = {}; for (const id of [a.u.id, b.u.id]) gov.gifts[id] = { chill: GOV.swayHalf * 5, grind: 0, early: { chill: 0, grind: 0 } }; assert.ok(Math.abs(pol.poll(g) - 0.75) < 1e-9); gov.term = g.meta.now; g.rng.uniform = () => x; pol.politicsStep(g); g.rng.uniform = old; assert.ok(gov.last!.share >= 0.5 && gov.last!.share <= 1); return gov.ruling; };
+  assert.equal(vote(0.24), 'grind'); assert.equal(vote(0.26), 'chill');
 });
 test('每天送人情：一天一次，沒有上市滿 12 小時的公司不送；舊存檔補發在野黨的人情一次', () => {
   const g = world(), a = boss(g, '甲', { cash: 5e5 }), alt = g.addUser('小號'); a.u.favor = 0;

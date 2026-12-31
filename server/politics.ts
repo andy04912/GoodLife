@@ -134,12 +134,12 @@ export const newGov = (t: number): Gov => ({ ruling: 'chill', term: nextElection
 /** 執政黨連任太久，民調少多少。 */
 export const tired = (gov: Gov) => Math.min(GOV.tiredMax, GOV.tired * (gov.again ?? 0));
 const giftOf = (g: Game, id: number) => (g.meta.gov.gifts[id] ??= { chill: 0, grind: 0, early: { chill: 0, grind: 0 } });
-/** 躺著賺黨目前的民調。 */
+/** 躺著賺黨目前的民調，也就是它選贏的機率。 */
 export const poll = (g: Game) => {
   const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + GOV.swayHalf); }, 0);
   // 先限制獻金能推多高，再扣連任包袱，所以大家都捐執政黨也不會永遠穩贏
   const { gov } = g.meta, base = Math.min(GOV.most, Math.max(1 - GOV.most, 0.5 + lean));
-  return Math.min(0.9, Math.max(0.1, base - (gov.ruling === 'chill' ? 1 : -1) * tired(gov)));
+  return Math.min(GOV.most, Math.max(1 - GOV.most, base - (gov.ruling === 'chill' ? 1 : -1) * tired(gov)));
 };
 /** 這一屆還能捐多少；現金夠不夠付款時才看。 */
 export const donateRoom = (g: Game, u: User) => { const x = g.meta.gov.gifts[u.id]; return Math.max(0, Math.floor(Math.max(5000, g.networth(u.id) * GOV.perTerm) - (x ? x.chill + x.grind : 0))); };
@@ -164,8 +164,9 @@ export function donate(g: Game, userId: number, party: unknown, rawAmount: unkno
   g.count(userId, 'donate');
   return { gain: round2(gain) };
 }
+/** 開票：民調 75% 就是 75% 會贏；得票率只影響快報上寫幾 %。 */
 function elect(g: Game) {
-  const { gov } = g.meta, share = Math.min(0.95, Math.max(0.05, poll(g) + (g.rng.uniform() - 0.5) * 2 * GOV.swing)), winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
+  const { gov } = g.meta, share = 0.5 + (poll(g) - 1 + g.rng.uniform()) / 2, winner: PartyId = share >= 0.5 ? 'chill' : 'grind', flip = winner !== gov.ruling;
   for (const u of g.users.values()) if (u.favor) { u.favor = round2(u.favor * GOV.keep); g.dirty.users.add(u.id); }
   if (flip) for (const [id, x] of Object.entries(gov.gifts)) if (x.early[winner] > 0) {
     const u = g.user(Number(id)), gain = round2(favorOf(x.early[winner], g.networth(u.id)) * GOV.bonus);
