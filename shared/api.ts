@@ -58,7 +58,7 @@ export interface AdQuote extends Can { room: number | null; team: number; plans:
 export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
 /** 權謀頁的公開與個人資料。 */
 export interface ArenaView {
-  gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; room: number; donors: { name: string; party: PartyId; amount: number }[] };
+  gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; tired: number; daily: 'got' | 'wait' | 'no'; donors: { name: string; party: PartyId; amount: number }[] };
   battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; noPay: string | null; mySpend: number; room: { atk: number; def: number } }[];
   claims: { companyId: number; company: string; from: string; qty: number; cost: number; until: number }[];
   traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息

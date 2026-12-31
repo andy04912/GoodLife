@@ -54,10 +54,10 @@ function push(g: Game, start: number, span: number, by: (c: Company) => number) 
 }
 const say = (g: Game, t: number, kind: GameEvent['kind'], tone: 'up' | 'down', text: string, move?: number) => void g.meta.queue.push({ t, kind, tone, text, companyId: null, ...(move && { impact: [onMarket(move)], wave: move }) });
 
-/** 大事件倒數時不插隊：從 start 起 span 毫秒撞到倒數，就延到揭曉之後。 */
+/** 大事件倒數時不插隊：從 start 起 span 毫秒撞到倒數（前面多留 5 分鐘，免得同一步裡剛好碰上），就延到揭曉之後。 */
 export function clearStart(g: Game, start: number, span: number) {
   const { mega, nextMega } = g.meta, lead = MEGA.leadMs, ends = [mega?.at ?? 0, nextMega ? nextMega + lead : 0];
-  for (const at of ends) if (start < at && start + span > at - lead) start = at + between(g, [2 * MINUTE, 15 * MINUTE]);
+  for (const at of ends) if (start < at && start + span > at - lead - 5 * MINUTE) start = at + between(g, [2 * MINUTE, 15 * MINUTE]);
   return start;
 }
 

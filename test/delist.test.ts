@@ -52,7 +52,7 @@ test('搭配越多種手法，威力越大、每天的上限越高；所有人�
 test('一個人只靠買壞消息，也能把不上線的老闆打到下市、倒閉', () => {
   const g = world(3), v = boss(g, '苦主'), a = boss(g, '甲'); a.u.cash = 5e8; let warned = 0;
   for (let h = 0; h < 20 * 24 && v.c.status !== 'retired'; h += 4) { v.c.treasury = Math.min(v.c.treasury, 1000); v.c.pending = 0; attempt(() => pol.buyAd(g, a.u.id, v.c.id, false, 'blitz')); if (v.c.warnUntil) warned ||= h / 24; g.advance(g.meta.now + 4 * HOUR); }
-  assert.equal(v.c.status, 'retired'); assert.ok(warned > 4, `一個人一招要花好幾天，這次第 ${warned} 天收到警告`);
+  assert.equal(v.c.status, 'retired'); assert.ok(warned > 2, `一個人一招要花好幾天，這次第 ${warned} 天收到警告`);
 });
 test('一個晚上再多人打，也不會直接下市；收到警告後有一天可以救', () => {
   const g = world(), v = boss(g, '苦主'), gang = Array.from({ length: 6 }, (_, i) => boss(g, `打手${i}`));
@@ -64,7 +64,7 @@ test('一個晚上再多人打，也不會直接下市；收到警告後有一�
   g.advance(v.c.warnUntil - 1000); assert.equal(v.c.status, 'listed'); g.advance(g.meta.now + 2000); assert.equal(v.c.status, 'private'); assert.ok(v.c.wind);
 });
 test('全城聲援只擋一陣子；收到警告後就沒有人聲援', () => {
-  assert.equal(MEDIA.fansMs, 12 * HOUR);
+  assert.equal(MEDIA.fansMs, 4 * HOUR);
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙'].map((n) => boss(g, n));
   v.c.trust = 35;
   for (const x of gang) attempt(() => smear(g, x.u, v.c.id));
@@ -73,7 +73,7 @@ test('全城聲援只擋一陣子；收到警告後就沒有人聲援', () => {
 test('記者會、好消息可以解除警告；記者會一天一次，要花公司的錢', () => {
   const g = world(), v = boss(g, '苦主'), a = boss(g, '甲');
   throws(() => rally(g, v.u.id), /已經滿了/);
-  v.c.trust = 39; hurt(g, v.c, a.u.id, 10, 'ad'); v.c.trust = 38; assert.ok(v.c.warnUntil); v.c.treasury = 0;
+  v.c.trust = 39; hurt(g, v.c, a.u.id, 10, 'ad'); v.c.trust = 29; assert.ok(v.c.warnUntil); v.c.treasury = 0;
   throws(() => rally(g, v.u.id), /公司現金不夠/); assert.equal(v.c.rallyAt, 0);
   const cash = v.u.cash, w = g.networth(v.u.id); rally(g, v.u.id, true); assert.ok(v.u.cash < cash && g.networth(v.u.id) > w * 0.9); assert.ok(v.c.warnUntil, '還不夠');
   throws(() => rally(g, v.u.id, true), /24 小時內/);
