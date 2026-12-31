@@ -106,10 +106,10 @@ export const openOffer = (s: StudioView) => void openModal({ title: s.offer!.tit
 
 // ───────── 一般員工想離職 ─────────
 
-/** 「有點想走」的人，獎金發滿就會留下來。 */
+/** 「有點想走」的人，發一天薪水的獎金就會留下來。 */
 const stayBonus = (s: StudioView, pay: number, name: string, o: { path: string; body: object; loy?: number; close: () => void }) => {
   const cost = bonusCost(pay, 100);
-  return { label: '發獎金留人', yes: '發獎金', sure: [{ text: `公司現金 −${int(cost)}，${BONUS.hours} 小時的薪水` }, ...(o.loy ? [{ text: `忠誠 +${o.loy}` }] : []), { text: '他會留下來' }], run: async () => { const own = await fund(s, cost, '獎金'); if (own && await act(o.path, { ...o.body, ...own, at: s.id, pct: 100 })) { o.close(); void report(`${name}決定留下來`, false, { list: [{ text: `獎金 ${int(cost)}`, tone: 'up' }] }); } } };
+  return { label: '發獎金留人', yes: '發獎金', sure: [{ text: `公司現金 −${int(cost)}，一天的薪水` }, ...(o.loy ? [{ text: `忠誠 +${o.loy}` }] : []), { text: '他會留下來' }], run: async () => { const own = await fund(s, cost, '獎金'); if (own && await act(o.path, { ...o.body, ...own, at: s.id, pct: 100 })) { o.close(); void report(`${name}決定留下來`, false, { list: [{ text: `獎金 ${int(cost)}`, tone: 'up' }] }); } } };
 };
 export const Level = ({ v }: { v: 0 | 1 | 2 }) => <i className={`lean l${v}`}>{LEAVE.names[v]}</i>;
 function LeaveBox({ firm, id, close }: { firm: number; id: number; close: () => void }) {

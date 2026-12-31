@@ -492,7 +492,7 @@ export function bonusPro(g: Game, userId: number, id: unknown, raw: unknown, own
   if (stays) checkStay(p.level ?? 0, pct);
   const loy = bonusGain(BONUS.one.loy, pct, p.loy);
   need(stays || loy > 0, '他的忠誠度已經滿了');
-  payBonus(g, userId, c, cost, `發獎金給${nameOf(p)}（${BONUS.hours} 小時薪水的 ${Math.round(pct * 10) / 10}%）`, own);
+  payBonus(g, userId, c, cost, `發獎金給${nameOf(p)}（一天薪水的 ${Math.round(pct * 10) / 10}%）`, own);
   if (stays) { for (const o of p.contest?.offers ?? []) if (o.user !== null) g.notice(o.user, `${nameOf(p)}被原公司慰留了，簽約金退回`, 'down', { tab: 'talent' }); cancel(g, p); }
   p.loy = round2(p.loy + loy);
   sync(g, p.at);
