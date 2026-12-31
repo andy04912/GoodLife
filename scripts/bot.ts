@@ -34,9 +34,9 @@ export function grow(g: Game, u: User, c: Company) {
       const hired = copy(c), trained = copy(c);
       hired.dept[d].n++; trained.dept[d].lv++;
       if (room > 0) options.push({ run: () => g.hire(u.id, d), gain: studioRate(hired) - now, cost: hireCost(c) });
-      options.push({ run: () => g.train(u.id, d), gain: studioRate(trained) - now, cost: trainCost(c, d) });
+      options.push({ run: () => g.train(u.id, d), gain: studioRate(trained) - now, cost: trainCost(c, d, g.size(c)) });
     }
-    if (room <= 0 && !c.buildUntil) { const next = copy(c); next.dept.sales.n += 3; next.dept.rd.n += 3; options.push({ run: () => g.build(u.id), gain: studioRate(next) - now, cost: floorCost(c.floors) + 6 * hireCost(c) }); }
+    if (room <= 0 && !c.buildUntil) { const next = copy(c); next.dept.sales.n += 3; next.dept.rd.n += 3; options.push({ run: () => g.build(u.id), gain: studioRate(next) - now, cost: floorCost(c.floors, g.size(c)) + 6 * hireCost(c) }); }
     const best = options.sort((a, b) => b.gain / b.cost - a.gain / a.cost)[0];
     if (!best || best.gain <= 0 || !attempt(best.run)) break;
   }

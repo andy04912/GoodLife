@@ -20,7 +20,7 @@ export function Expand() {
   const s = useStore((x) => x.me!.studio)!, me = useStore((x) => x.me!), { cash } = me, now = useStore((x) => x.now);
   const [amount, setAmount] = useState(''), [typed, setPct] = useState('15'), [busy, setBusy] = useState(false), [open, setOpen] = useState<string | null>(null), fold = (id: string) => ({ open: open === id, flip: () => setOpen(open === id ? null : id) });
   const run = async (fn: () => Promise<unknown>) => { setBusy(true); await fn(); setBusy(false); };
-  const cost = floorCost(s.floors), listed = s.status === 'listed', pct = Number(typed), least = (listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100, most = (listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100, fits = pct >= least && pct <= most, p = pct / 100, wait = s.raiseAt - now;
+  const cost = floorCost(s.floors, s.size), listed = s.status === 'listed', pct = Number(typed), least = (listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100, most = (listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100, fits = pct >= least && pct <= most, p = pct / 100, wait = s.raiseAt - now;
   const money = ((s.issue * p) / (1 - p)) * (1 - underwriteFee(s)); // 增資照現價與 24 小時均價較低的那個
   const low = s.ownership * (1 - p) < 0.5;
   const inject = (e: FormEvent) => {

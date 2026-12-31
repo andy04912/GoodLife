@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAREER, NEEDS, fairPay } from '../shared/career.ts';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, moveCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, profitWorth, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, moveCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, bigCut, floorCost, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
 import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
@@ -11,6 +11,7 @@ import { spawnSwan } from '../server/waves.ts';
 import * as pros from '../server/pros.ts';
 import { stage } from './help.ts';
 import { borrow, callLine, creditCap } from '../server/money.ts';
+import { delist } from '../server/delist.ts';
 import { GUIDE, GUIDE_REWARD } from '../shared/guide.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4); // 週三中午（台北）
@@ -474,7 +475,7 @@ test('小事的賭注是平常的四成，不影響自家股價也不上快報�
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'); c.trouble = null; c.nextTrouble = Infinity;
   const next = (away: boolean) => { c.offer = null; if (!away) g.touch(u.id); else u.seen.t = g.meta.now - CFG.offerAwayMs; c.nextOffer = g.meta.now; g.advance(g.meta.now + 60_000); return GAMBLES[c.offer!.gamble]!; };
   for (let i = 0; i < 80; i++) assert.ok(!next(true).small);
-  let small = 0; for (let i = 0; i < 80; i++) if (next(false).small) { small++; assert.equal(c.offer!.base, Math.round(CFG.offerSmallBet * Math.max(3000, c.ema * CFG.offerBetH))); }
+  let small = 0; for (let i = 0; i < 80; i++) if (next(false).small) { small++; assert.equal(c.offer!.base, Math.round(CFG.offerSmallBet * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24)))); }
   assert.ok(small > 30 && small < 65, `${small}`);
   c.floors = 5; c.treasury = 300_000; g.ipo(u.id, 0.3);
   const x = GAMBLES.findIndex((k) => k.small && !k.choices.some((o) => o.boost || o.bane)); c.offer = { gamble: x, until: g.meta.now + HOUR, base: 1000 };
@@ -933,23 +934,33 @@ test('電腦公司股價忽冷忽熱：變動大的產業幅度大，長期平�
   assert.ok(Math.abs(mean(seen.wild)) < 0.15 && Math.abs(mean(seen.steady)) < 0.06, `${mean(seen.wild)} ${mean(seen.steady)}`); assert.ok(sd(seen.wild) > 2 * sd(seen.steady), `${sd(seen.wild)} ${sd(seen.steady)}`);
 });
 
-test('公司越大股價越難漲：獲利分段算市值，既有的世界慢慢過渡', () => {
-  assert.equal(CFG.peTiers[0]![0], 100_000); assert.equal(CFG.peTiers[0]![1], CFG.peDays);
-  assert.equal(profitWorth(80_000), 80_000 * 14); assert.equal(profitWorth(500_000), 100_000 * 14 + 200_000 * 10 + 200_000 * 6);
-  assert.equal(profitWorth(500_000, 0), 500_000 * 14); assert.equal(profitWorth(500_000, 0.5), (500_000 * 14 + 4_600_000) / 2);
-  for (let d = 10_000; d < 1e6; d += 10_000) assert.ok(profitWorth(d + 10_000) > profitWorth(d), '多賺一定比較值錢');
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '大公司', 'food'); c.ema = 20_000; c.treasury = c.works = c.pending = 0;
-  assert.equal(g.tierEase(), 1); g.meta.tiersAt = g.meta.now; assert.equal(g.tierEase(), 0); assert.equal(Math.round(g.fairValue(c)), 480_000 * 14);
-  g.meta.tiersAt = g.meta.now - CFG.peEaseMs / 2; const half = g.fairValue(c); g.meta.tiersAt = g.meta.now - CFG.peEaseMs; assert.ok(half > g.fairValue(c)); assert.equal(Math.round(g.fairValue(c)), Math.round(profitWorth(480_000)));
+/** 一間上市公司，本來該是 raw 元。 */
+const big = (raw: number) => { const g = world(), u = g.addUser('甲'), c = g.found(u.id, '大公司', 'food'); Object.assign(c, { status: 'listed', shares: 4000, founderShares: 3000, ema: 10_000, treasury: 0, works: 0, pending: 0 }); c.treasury = raw * 4000 - g.rawValue(c); c.lp = c.mean = Math.log(raw); c.tide = c.tideMean = 0; return { g, u, c }; };
+
+test('股價超過 1,000 才會越來越難漲，以下完全照舊', () => {
+  assert.equal(bigCut(999), 999); assert.equal(bigCut(1000), 1000); assert.ok(bigCut(1001) > 1000 && bigCut(1001) < 1001);
+  for (let p = 1000; p < 50_000; p += 100) assert.ok(bigCut(p + 100) > bigCut(p), '本來越高的還是越高');
+  const a = big(900); assert.equal(a.g.fairValue(a.c), a.g.rawValue(a.c)); assert.equal(a.g.size(a.c), 1); assert.equal(trainCost(a.c, 'sales', a.g.size(a.c)), trainCost(a.c, 'sales'));
+  const { g, c } = big(3000); assert.ok(Math.abs(g.fairValue(c) / c.shares - bigCut(3000)) < 0.01); assert.ok(Math.abs(g.size(c) - 3) < 1e-9); assert.ok(Math.abs(floorCost(5, g.size(c)) - 3 * floorCost(5)) <= 2);
+  Object.assign(c, { status: 'private', shares: 0, founderShares: 0 }); assert.equal(g.fairValue(c), g.rawValue(c), '沒上市的照舊'); assert.equal(g.size(c), 1);
 });
 
-test('獲利分段後，銀行催收線照舊的倍數算，借款額度照新的市值', () => {
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '大公司', 'food'); c.ema = 20_000; c.treasury = c.works = c.pending = 0;
-  g.meta.tiersAt = g.meta.now; const line = callLine(g, c), cap = creditCap(g, c); g.meta.tiersAt = 0;
-  assert.ok(Math.abs(callLine(g, c) - line) <= 1); assert.ok(creditCap(g, c) < cap);
+test('已經超過 1,000 的公司慢慢過渡；銀行催收線不變，借款額度照新的市值', () => {
+  const { g, c } = big(3000), now = g.meta.now; g.meta.bigAt = now;
+  assert.equal(g.fairValue(c), g.rawValue(c)); assert.equal(g.size(c), 1);
+  g.meta.bigAt = now - CFG.bigEaseMs / 2; assert.ok(Math.abs(g.size(c) - 2) < 1e-9); const half = g.fairValue(c); assert.ok(half < g.rawValue(c));
+  const at = (p: number) => { c.lp = c.mean = Math.log(p); return [callLine(g, c), creditCap(g, c)] as const; };
+  g.meta.bigAt = now; const [line, cap] = at(3000); g.meta.bigAt = 0; assert.ok(g.fairValue(c) < half); const [line2, cap2] = at(g.fairValue(c) / c.shares); assert.ok(Math.abs(line - line2) <= 2); assert.ok(cap2 < cap);
 });
 
-test('抉擇的賭注看獲利，不看公司現金', () => {
-  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'), base = (cash: number) => { u.seen.t = g.meta.now - CFG.offerAwayMs; Object.assign(c, { ema: 10_000, treasury: cash, offer: null, nextOffer: g.meta.now, offered: GAMBLES.map((_, i) => i).filter((i) => GAMBLES[i]!.tip) }); (g as unknown as { makeOffer: (x: typeof c) => void }).makeOffer(c); return GAMBLES[c.offer!.gamble]!.tip ? null : c.offer!.base; };
-  for (const cash of [0, 100_000, 10_000_000]) for (let i = 0; i < 5; i++) { const b = base(cash); if (b !== null) assert.equal(b, 100_000); }
+test('抉擇的賭注：股價超過 1,000 後，現金再多上限也會降到十小時獲利', () => {
+  const bet = (raw: number) => { const { g, c } = big(raw); Object.assign(c, { ema: 10_000, treasury: 1e7, offer: null, offered: GAMBLES.flatMap((x, i) => (x.tip ? [i] : [])) }); g.user(c.ownerId!).seen.t = g.meta.now - CFG.offerAwayMs; for (;;) { (g as unknown as { makeOffer: (x: typeof c) => void }).makeOffer(c); if (!GAMBLES[c.offer!.gamble]!.tip) return c.offer!.base; } };
+  assert.equal(bet(900), 240_000); assert.ok(Math.abs(bet(2000) - 120_000) <= 1); assert.equal(bet(5000), 100_000);
+});
+
+test('躲不掉 1,000 的規則：養大再上市股數有上限，下市後估值照原本的股數算', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '養大公司', 'food'); c.floors = 5; c.ema = 30_000; const value = g.fairValue(c); g.ipo(u.id, 0.2);
+  assert.ok(c.shares <= CFG.ipoShares + 1); assert.ok(Math.abs(g.price(c) - value / c.founderShares) < 0.02);
+  const s = g.found(g.addUser('乙').id, '小公司', 'food'); s.floors = 5; s.ema = 1000; g.ipo(s.ownerId!, 0.2); assert.ok(Math.abs(g.price(s) - CFG.ipoPrice) < 1, '一般公司照舊 50 元上市');
+  const x = big(3000), before = x.g.fairValue(x.c); delist(x.g, x.c); assert.equal(x.c.oldShares, 4000); assert.ok(x.g.fairValue(x.c) <= before + 1);
 });

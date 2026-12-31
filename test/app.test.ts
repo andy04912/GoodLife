@@ -273,10 +273,10 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.query(`UPDATE users SET data = jsonb_set(data, '{stats}', (data->'stats') - 'poach' - 'ad')`);
   for (const k of ['loan', 'repaid', 'mean', 'losers', 'fansUntil', 'autoPay', 'callUntil', 'bailoutAt', 'logo', 'buffs', 'tally', 'brand', 'tired', 'hours', 'brandAt', 'trouble', 'nextTrouble', 'troubled', 'slack', 'due', 'leaving']) await d2.query(`UPDATE companies SET data = data - '${k}'`);
   await d2.query(`UPDATE companies SET data = jsonb_set(data, '{team}', '[{"id":"jobs","star":2}]') WHERE id = ${c.id}`);
-  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'pros' - 'gov' - 'ads' - 'pacts' - 'battles' - 'claims' - 'audits' - 'serial' - 'tiersAt') WHERE key = 'game'`);
+  await d2.query(`UPDATE meta SET value = jsonb_set(value, '{state}', (value->'state') - 'pros' - 'gov' - 'ads' - 'pacts' - 'battles' - 'claims' - 'audits' - 'serial' - 'bigAt') WHERE key = 'game'`);
   const g2 = await new Store(d2).load(Date.now(), makeRng(4)), u2 = g2.user(u.id);
   assert.equal(u2.stats.poach, 0); assert.equal(u2.safeUntil, 0);
-  assert.equal(g1.tierEase(), 1); assert.ok(g2.tierEase() < 0.01, '既有的世界從現在開始過渡，股價不會一次掉下來');
+  assert.equal(g1.bigEase(), 1); assert.ok(g2.bigEase() < 0.01, '既有的世界從現在開始過渡，股價不會一次掉下來');
   g2.advance(Date.now() + 6 * HOUR);
   const { broken } = await import('../server/game.ts');
   assert.equal(broken(g2), null); assert.ok(g2.rate(g2.studioOf(u.id)!) > 0);
