@@ -16,7 +16,7 @@ import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { BonusCard } from './Bonus.tsx';
 import { Effects, ask, report } from './Modal.tsx';
 import { Bar, Brand } from './Pool.tsx';
-import { HOURS, brandWord, overtime, type Hours } from '../../shared/career.ts';
+import { HOURS, brandWord, mostOf, overtime, type Hours } from '../../shared/career.ts';
 import { PersonCard, TalentCard } from './Talent.tsx';
 import { PersonFace, TalentFace } from './Emblem.tsx';
 import { defaultLogo, type Logo } from '../../shared/logos.ts';
@@ -59,7 +59,7 @@ export function Founding() {
     <form className="stack founding" onSubmit={submit}>
       {count > 0 && <Switcher />}
       <h2>{count ? `開第 ${count + 1} 間公司` : '開一間公司'}</h2>
-      {count ? <Facts2 rows={[['開辦資金', int(fee)], ['開辦資金會放進', '新公司的公司現金'], ['你的個人現金', int(cash)]]} /> : <Points list={['開張免費', '放著也會自己賺錢', '沒上線不會倒閉', '公司出狀況沒處理，會被罰錢']} />}
+      {count ? <Facts2 rows={[['開辦資金', int(fee)], ['開辦資金會放進', '新公司的公司現金'], ['你的個人現金', int(cash)], ['稀有人才上限', `${mostOf('R', count)} → ${mostOf('R', count + 1)} 位`], ['史詩人才上限', `${mostOf('SR', count)} → ${mostOf('SR', count + 1)} 位`]]} /> : <Points list={['開張免費', '放著也會自己賺錢', '沒上線不會倒閉', '公司出狀況沒處理，會被罰錢']} />}
       <button type="button" className="brand" onClick={() => void pickLogo(logo, setPicked)}><LogoMark logo={logo} size={64} /><span><b>公司標誌</b><small>選圖案、顏色和外框，之後隨時可以換</small></span><em>設計</em></button>
       <label>公司名稱<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={8} placeholder="2 到 8 個字" /></label>
       <label>標語（可不填）<input name="motto" maxLength={30} /></label>
