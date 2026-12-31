@@ -77,7 +77,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   money.launch(g, c!.id, fb!.id);
   g.at(fc!.id, () => money.setForSale(g, c!.id, true));
   // 人才：居裡夫人在找工作、牛蹲在大寶那裡沒有合約、百萬業務在小魚那裡有合約、話很多的業務主動來應徵、愛因斯袒是阿德的人
-  const stage = (talent: string, o: Partial<pros.Pro>) => { const same = g.meta.pros.filter((p) => p.talent === talent); for (const p of same) pros.leave(g, p, false); const p = same[0]!; Object.assign(p, { xp: 30, since: 0, ...o }); return p; };
+  const stage = (talent: string, o: Partial<pros.Pro>) => { const same = g.meta.pros.filter((p) => p.talent === talent); for (const p of same) pros.leave(g, p, false); const p = same[0] ?? (g.meta.pros.push({ ...structuredClone(g.meta.pros.find((x) => x.talent === 'curie')!), id: ++g.meta.serial, talent }), g.meta.pros.at(-1)!); Object.assign(p, { xp: 30, since: 0, ...o }); return p; };
   for (const f of [fa!, fb!, fc!]) f.floors += 2;
   Object.assign(fa!, { floors: Math.max(8, fa!.floors), brand: 92, tired: 20 }); // 主角達到傳說人才的條件；小魚沒有
   stage('curie', {}); stage('newton', { owner: c!.id, at: fc!.id, pay: 20, loy: 30, term: 0 }); stage('million', { owner: b!.id, at: fb!.id, pay: 12, loy: 70, term: g.meta.now + 5 * DAY }); stage('einstein', { owner: a!.id, at: fa!.id, pay: 20, loy: 55, term: g.meta.now + 3 * DAY });
@@ -101,6 +101,12 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   // 主角的稀有人才留幾個空位（少一位換給合約快到期的人），才簽得了新的人；自動經營的結果每次改規則都會變，不能靠運氣
   for (const p of g.meta.pros.filter((x) => x.owner === a!.id && pros.rarityOf(x) === 'R' && !['phone', 'gossip', 'retired', 'meme'].includes(x.talent)).slice(CAREER.most.R - 8)) pros.leave(g, p, false);
   pros.syncAll(g); g.addGems(a!, 2000, '測試');
+  // SKILLS=1：主角有兩間公司、成立集團，請了幾位股票、分公司、集團專長的人才，用來看新專長的畫面
+  if (process.env.SKILLS) {
+    g.found(a!.id, '阿德分店', 'farm'); const f2 = g.studiosOf(a!.id)[1]!; f2.floors = 4; g.recount(f2); a!.cash += 1e6; money.setGroup(g, a!.id, '阿德集團', { i: 'crown', c: 1, s: 2 });
+    for (const [talent, at] of [['lubuwei', fa!], ['zhenghe', fa!], ['treasurer', fa!], ['saiweng', f2], ['expander', f2], ['lunch', f2]] as const) { const p = g.meta.pros.find((x) => x.talent === talent && x.owner === null) ?? (g.meta.pros.push({ ...structuredClone(g.meta.pros.find((x) => x.talent === 'curie')!), id: ++g.meta.serial, talent }), g.meta.pros.at(-1)!); Object.assign(p, { xp: 110, owner: a!.id, at: at.id, pay: 30, loy: 78, term: g.meta.now + 5 * DAY, rest: 0, idle: 0, contest: null, eye: null }); }
+    pros.syncAll(g);
+  }
   if (process.env.FORCE) for (const f of g.active()) if (f.kind === 'npc') Object.assign(f, { bulls: 0.06, bears: 0.24 }); // FORCE=1：每一檔都有人做多、更多人做空，看多空力道
   if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補

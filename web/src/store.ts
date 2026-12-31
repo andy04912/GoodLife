@@ -3,6 +3,7 @@ import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Forces, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
 import { CFG, HOUR, LEVER, SHORT, payoutOf, leverStop, leverWorth, pathPrice, shortWorth, type IndustryId, type Lever } from '../../shared/economy.ts';
+import { skillAll } from '../../shared/talents.ts';
 import type { Logo } from '../../shared/logos.ts';
 
 export type Tab = 'company' | 'talent' | 'expand' | 'bank' | 'found' | 'market' | 'power' | 'assets' | 'rank' | 'log';
@@ -296,7 +297,11 @@ export const leverLimit = (s: State) => Math.max(0, LEVER.lose * (liveParts(s).t
 /** 這張槓桿單會被強制平倉的成交價：全部單子合計賠到上限才會平，所以要算進其他單子的賺賠。0 是賠不到。畫面上的股價要再除以 outPrice / 股價。 */
 export const stopOf = (s: State, l: Parameters<typeof leverWorth>[0], companyId = 0) => leverStop(l, leverLimit(s) + s.me!.levers.reduce((n, x) => n + (x.companyId === companyId ? 0 : leverWorth(x, outPrice(s, x.companyId, x)) - x.margin), 0));
 /** 做空一天約要付多少：借股票的費用，加上公司發的分紅。 */
-export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily + dividendOf(c)) * qty;
+export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily * (1 - perk('borrow')) + dividendOf(c)) * qty;
+/** 我手上人才的專長加起來多少，用在我自己的股票。 */
+const perk = (kind: 'divi' | 'borrow') => skillAll(get().me?.studios ?? [], kind);
+/** 我持有這檔股票，每天大約領多少分紅；人才專長多領的也算。 */
+export const myDividend = (c: Parameters<typeof dividendOf>[0], qty: number) => dividendOf(c) * qty * (1 + perk('divi'));
 /** 一股一天大約領多少分紅：照昨天公布的獲利，乘上分給股東的比例。 */
 export const dividendOf = (c: Pick<CompanyView, 'report' | 'shares' | 'kind' | 'industry'>) => (c.shares ? (c.report * payoutOf(c)) / c.shares : 0);
 /** 每天配多少：照現價買，每天大約領回幾成。 */

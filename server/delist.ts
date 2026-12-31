@@ -1,6 +1,7 @@
 // 市場信心、下市與倒閉：被打到信心見底的公司先收到下市警告，沒救回來就下市，下市後還不出股東的錢就倒閉。
 import { DOOM, blowOf, trustAfter, type Combo, type Way } from '../shared/arena.ts';
 import { DAY, HOUR, round2 } from '../shared/economy.ts';
+import { skillSum } from '../shared/talents.ts';
 import { BUST } from './gambles.ts';
 import { GameError, need, type Company, type Game } from './game.ts';
 import { settleShorts } from './short.ts';
@@ -22,7 +23,7 @@ export function comboFor(g: Game, c: Company, by: number): Combo {
 }
 /** 這一招現在實際會打掉多少：已經算進搭配加成、每天的上限和剩下的信心。 */
 function blast(g: Game, c: Company, by: number, points: number, way: Way) {
-  const blow = blowOf(comboFor(g, c, by), way, points), n = c.wind ? blow : Math.min(blow, c.trust);
+  const blow = blowOf(comboFor(g, c, by), way, points * (1 - skillSum(c.team, 'trust'))), n = c.wind ? blow : Math.min(blow, c.trust);
   return { n, owe: c.wind ? Math.round((c.wind.base * n) / 100) : 0 };
 }
 /** 攻擊成功：上市公司掉信心；已經下市的公司，股東催得更急，要還的錢變多。回傳寫給出手的人看的結果。 */

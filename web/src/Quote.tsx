@@ -15,7 +15,7 @@ import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, big, change, dividendOf, forceAt, get, int, load, set, shortDaily, signed1, tone, useStore, yieldText } from './store.ts';
+import { act, big, change, dividendOf, forceAt, get, int, load, myDividend, set, shortDaily, signed1, tone, useStore, yieldText } from './store.ts';
 import { NumField, quickOf } from './NumField.tsx';
 import { Delta, HEAT, Tick, heatLevel } from './ui.tsx';
 
@@ -47,7 +47,7 @@ export function Quote({ id }: { id: number }) {
           {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，半小時內不能買賣這檔股票。</p> : detail && <Deal key={String(Boolean(short))} short={Boolean(short)} held={Boolean(mine?.qty)} c={detail} price={price} done={refresh} lever={lever}>{(side) => side === 'buy' && detail.gang?.noBuy ? <p className="tip">你剛號召大家看衰它，{GANG.noBuyMs / 3_600_000} 小時內不能買它的股票。</p> : side === 'cover' && detail.gang?.report?.mine && detail.gang.report.result === null ? <p className="tip">你的放空報告還沒揭曉，揭曉後才能回補。</p> : <Trade c={detail} price={price} side={side} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}</Deal>}
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
-            <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
+            <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(myDividend(c, mine?.qty ?? 0))}</dd></div></dl>
             <small className="hint">照昨天公布的獲利估算，公司把獲利的 {Math.round(payoutOf(c) * 100)}% 分給股東。</small></section>
           {detail && <Strike c={detail} done={refresh} />}
           {detail && detail.holders.length > 0 && <><h3>股東</h3><ul className="holders">{detail.holders.map((h, i) => <li key={i}><span>{h.name}{h.owner && '（老闆）'}</span><i style={{ width: `${Math.max(1, h.pct * 100)}%` }} /><b>{(h.pct * 100).toFixed(h.pct < 0.01 ? 2 : 1)}%</b></li>)}</ul></>}
@@ -123,7 +123,7 @@ function Trade({ c, price, side, held, cost, locked, short, done }: { c: Company
     ['股票金額', int(bill.stock)], ...fees,
     [buy ? '共付' : '實收', int(bill.total)],
     ['這筆', !buy && cost > 0 && <Gain v={bill.paid - cost * q} plain />],
-    ['每天分紅約', buy && c.report > 0 && int(dividendOf(c) * q)],
+    ['每天分紅約', buy && c.report > 0 && int(myDividend(c, q))],
   ];
   if (side === 'short' && !c.short.ok) return <div className="card trade"><p className="tip">{c.short.why}</p></div>;
   return (

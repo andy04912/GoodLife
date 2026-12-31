@@ -369,11 +369,13 @@ function noStir(g: Game, u: User, p: Pro) {
   if (p.owner === null) return fullOf(g, u.id, p.talent);
   try { mayStir(g, u, p); return null; } catch (e) { if (e instanceof GameError) return e.message; throw e; }
 }
+/** 同公司的人才能讓挑撥的效果剩幾成。 */
+const calmed = (c: Company) => 1 - skillSum(c.team, 'calm');
 /** 挑撥：放話讓他對現任老闆失望。忠誠度夠低時，合約就綁不住他。 */
 export function stir(g: Game, userId: number, id: unknown) {
   const p = find(g, id), u = g.user(userId), at = mayStir(g, u, p), home = flagship(g, u)!, name = nameOf(p); // 一定有上市公司，mayStir 檢查過了
   g.pay(u, stirCost(g, u, p), 'ad', at);
-  const { rng } = g, [lo, hi] = CAREER.stir.hit as [number, number], hit = Math.round(lo + (hi - lo) * rng.uniform()), caught = rng.uniform() < CAREER.stir.caught;
+  const { rng } = g, [lo, hi] = CAREER.stir.hit as [number, number], hit = Math.round((lo + (hi - lo) * rng.uniform()) * calmed(at)), caught = rng.uniform() < CAREER.stir.caught;
   p.loy = Math.max(0, p.loy - hit);
   if (caught) { fame(g, home, FAME.stir); g.event('expose', 'down', `${u.name}私下對「${at.name}」的員工放話，被人錄音了`, home); }
   const effects = p.owner !== null && at.ownerId === p.owner ? poached(g, at, userId, DOOM.stir, 'stir') : [];
@@ -613,16 +615,19 @@ export function fillPool(g: Game, first = false) {
     const p = spawn(g, t.id, { xp: xp() }), firms = npcs(g);
     if (first && firms.length && rng.uniform() < (t.rarity === 'SSR' ? 0.75 : 0.6)) atNpc(g, p, g.pick(firms));
   }
-  const hunting = pros.filter((p) => rarityOf(p) === 'R' && statusOf(g, p) === 'hunt'), dept = (p: Pro) => talentById.get(p.talent)!.dept, add = (d?: string) => { const same = TALENTS.filter((t) => t.rarity === 'R' && (!d || t.dept === d) && !hunting.some((p) => p.talent === t.id)); if (same.length) hunting.push(spawn(g, g.pick(same).id, { xp: xp() * (rng.uniform() < 0.5 ? 1 : 0) })); };
+  const hunting = pros.filter((p) => rarityOf(p) === 'R' && statusOf(g, p) === 'hunt'), dept = (p: Pro) => talentById.get(p.talent)!.dept, earns = (id: string) => talentById.get(id)!.skill.kind === 'revenue', add = (d?: string, earn = false) => { const same = TALENTS.filter((t) => t.rarity === 'R' && (!d || t.dept === d) && (!earn || earns(t.id)) && !hunting.some((p) => p.talent === t.id)); if (same.length) hunting.push(spawn(g, g.pick(same).id, { xp: xp() * (rng.uniform() < 0.5 ? 1 : 0) })); };
   while (hunting.filter((p) => dept(p) === 'sales').length < 2) add('sales');
   while (hunting.filter((p) => dept(p) === 'rd').length < 1) add('rd');
+  while (hunting.filter((p) => earns(p.talent)).length < CAREER.earners) add(undefined, true); // 種類變多之後，直接加營收的人還是隨時找得到
   while (hunting.length < CAREER.hunting) add();
 }
 /** 離開城市：找工作太久、又不缺人的稀有人才。 */
 function thin(g: Game) {
   const old = g.meta.pros.filter((p) => rarityOf(p) === 'R' && statusOf(g, p) === 'hunt' && !p.eye && g.meta.now - p.free > 2 * DAY);
   const settled = g.meta.pros.filter((p) => rarityOf(p) === 'R' && p.owner === null && p.at !== null && !p.contest); // 電腦公司裡的稀有人才最多留 12 位，其他的搬走了
-  const gone = new Set([...old, ...settled.slice(0, Math.max(0, settled.length - 12))].map((p) => p.id));
+  // 史詩的種類變多、每種的位數變少（2026-12-30），多出來又沒有玩家老闆的慢慢搬走，全城的史詩才不會變多
+  const extra = TALENTS.filter((t) => t.rarity === 'SR').flatMap((t) => { const all = g.meta.pros.filter((p) => p.talent === t.id), n = all.length - copiesOf('SR', g.users.size); return n > 0 ? all.filter((p) => p.owner === null && !p.contest && !p.eye).slice(0, n) : []; });
+  const gone = new Set([...extra, ...old, ...settled.slice(0, Math.max(0, settled.length - 12))].map((p) => p.id));
   if (gone.size) g.meta.pros = g.meta.pros.filter((p) => !gone.has(p.id));
 }
 
@@ -645,12 +650,14 @@ function npcMoves(g: Game, p: Pro, h: number) {
   }
 }
 /** 每小時：心情、經驗、合約與離職。 */
+/** 同公司其他人才讓他升星快多少；自己教自己不算。 */
+const teachFor = (c: Company, p: Pro) => skillSum(teamWithout(c.team, p.id), 'teach');
 function mood(g: Game, p: Pro, h: number) {
   const { now } = g.meta, { rng } = g, c = firmOf(g, p), u = bossOf(g, p);
   if (!c) return;
   const npc = c.kind === 'npc';
-  grow(g, p, npc ? h * 0.5 : h);
-  const fair = fairPay(npc ? null : c, memberOf(p)), goal = npc ? 48 + ((p.id * 13) % 28) : loyaltyGoal(p.pay, fair, c.brand, c.tired);
+  grow(g, p, npc ? h * 0.5 : h * (1 + teachFor(c, p)));
+  const fair = fairPay(npc ? null : c, memberOf(p)), goal = npc ? 48 + ((p.id * 13) % 28) : loyaltyGoal(p.pay, fair, c.brand, c.tired, skillSum(c.team, 'loyal'));
   p.loy = round2(p.loy + (goal - p.loy) * (1 - (1 - CAREER.drift) ** h));
   if (npc && rng.uniform() < 0.016 * h) p.loy = Math.max(5, p.loy - 20 - 25 * rng.uniform()); // 電腦公司的員工偶爾也會對公司失望
   if (p.contest) return;
@@ -682,7 +689,7 @@ function mood(g: Game, p: Pro, h: number) {
 function walkIn(g: Game, u: User) {
   const best = g.studiosOf(u.id).sort((a, b) => b.brand - a.brand)[0], { rng } = g;
   if (!best) return;
-  const weight = (p: Pro) => ({ R: 1, SR: 0.8, SSR: 0.25 * (best.brand / 60) })[rarityOf(p)], pool = g.meta.pros.filter((p) => statusOf(g, p) === 'hunt' && !p.eye && wantsMet(p.talent, asFirm(best)) && spare(g, u.id, p.talent) > 0 && (p.no[u.id] ?? 0) < CAREER.tries);
+  const weight = (p: Pro) => ({ R: 1, SR: 0.8, SSR: 0.25 * (best.brand / 60) })[rarityOf(p)] * (u.met.includes(p.talent) ? 0.4 : 1), pool = g.meta.pros.filter((p) => statusOf(g, p) === 'hunt' && !p.eye && wantsMet(p.talent, asFirm(best)) && spare(g, u.id, p.talent) > 0 && (p.no[u.id] ?? 0) < CAREER.tries);
   if (!pool.length || g.meta.pros.some((p) => p.eye?.user === u.id)) return;
   let r = rng.uniform() * pool.reduce((n, p) => n + weight(p), 0);
   const p = pool.find((x) => (r -= weight(x)) <= 0) ?? pool.at(-1)!;
@@ -716,7 +723,7 @@ export function proView(g: Game, me: User, p: Pro): ProView {
     id: p.id, talent: p.talent, star: starsOf(p), status: statusOf(g, p), care: careOf(p.talent), mine: own, company: c?.name ?? null, companyId: p.at, boss: boss?.name ?? null, pay: p.pay, happy: p.loy >= 50, term: p.term > g.meta.now ? p.term : 0, rest: p.rest, idle: p.owner !== null && p.at === null ? p.idle + CAREER.idleMs : 0, lock: p.lock,
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
     contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null, back: o.user === me.id && payer(g, o) ? o.fee : 0 })).sort((a, b) => b.score - a.score) },
-    buyout: own || !hired ? 0 : buyoutCost(g, me, p), buyoutPay: own || !hired ? 0 : buyoutPay(g, p), bought: own || !hired ? 0 : boughtFrom(g, p), calm: own || k ? 0 : calmUntil(g, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), canStir: !own && c !== null && (full ? !why : !guarded(g, p)), full, worth: own ? 0 : hired ? round2(best.v) : 0, wait: waitOf(g, me.id, p),
+    buyout: own || !hired ? 0 : buyoutCost(g, me, p), buyoutPay: own || !hired ? 0 : buyoutPay(g, p), bought: own || !hired ? 0 : boughtFrom(g, p), calm: own || k ? 0 : calmUntil(g, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), stirLoy: CAREER.stir.hit.map((x) => Math.round(x * (own || !c ? 1 : calmed(c)))) as [number, number], canStir: !own && c !== null && (full ? !why : !guarded(g, p)), full, worth: own ? 0 : hired ? round2(best.v) : 0, wait: waitOf(g, me.id, p),
     ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null, end: ending(g, p) ? { pay: renewPay(g, p, fairPay(c, memberOf(p))) } : null } }),
   };
 }

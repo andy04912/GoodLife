@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Effect, ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, DOG_SCORE, brandGoal, brandWord, dealChance, loyaltyWord, mostOf, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Want } from '../../shared/career.ts';
 import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
-import { RARITY, SKILL_CAP, skillRaw, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
+import { RARITY, SKILL_CAP, skillNum, skillRaw, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { NumField } from './NumField.tsx';
 import { Foot } from './Sheet.tsx';
@@ -47,11 +47,13 @@ export function stateRows(p: ProView, now: number): [string, ReactNode][] {
   ];
 }
 /** 專長的短寫法，表格放得下。 */
-const SHORT: Record<SkillKind, [string, string]> = { revenue: ['全公司營收', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], build: ['加蓋時間', '−'], pay: ['全公司薪水', '−'], auto: ['自動收成', ''] };
-export const skillShort = (m: Member) => { const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), [name, sign] = SHORT[kind]; return kind === 'auto' ? name : `${name} ${sign}${Math.round(v * 100)}%`; };
+const SHORT: Record<SkillKind, [string, string]> = { revenue: ['全公司營收', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], build: ['加蓋時間', '−'], pay: ['全公司薪水', '−'], auto: ['自動收成', ''], tired: ['員工疲勞', '−'], brand: ['公司形象', '+'], loyal: ['人才忠誠', '+'], teach: ['其他人才升星快', ' '], calm: ['被挑撥效果', '−'], trust: ['市場信心受的傷害', '−'], branch: ['分公司營收', '+'], group: ['集團營收', '+'], divi: ['股票分紅', '+'], borrow: ['做空借股費', '−'] };
+export const skillShort = (m: Member) => { const { kind } = talentById.get(m.id)!.skill, v = skillValue(m), [name, sign] = SHORT[kind]; return kind === 'auto' ? name : `${name} ${sign.trim()}${skillNum(kind, v)}`; };
 
 /** 這間公司的這項專長已經加到上限了：寫出上限是多少；還沒到就是 null。 */
-export const capText = (team: Member[], id: string) => { const { kind } = talentById.get(id)!.skill, max = SKILL_CAP[kind], [name, sign] = SHORT[kind]; return skillRaw(team, kind) < max - 1e-9 ? null : kind === 'auto' ? `每次多收 ${max * 10}%` : `${name} ${sign}${Math.round(max * 100)}%`; };
+export const capText = (team: Member[], id: string) => { const { kind } = talentById.get(id)!.skill, max = SKILL_CAP[kind], [name, sign] = SHORT[kind]; return skillRaw(team, kind) < max - 1e-9 ? null : kind === 'auto' ? `每次多收 ${max * 10}%` : `${name} ${sign.trim()}${skillNum(kind, max)}`; };
+/** 要先有集團或分公司才有用的專長，現在還沒有的話寫出差什麼。 */
+export const skillNeed = (id: string, me: { studios: unknown[]; group: unknown }) => { const { kind } = talentById.get(id)!.skill; return kind === 'group' && !me.group ? '成立集團後才有用' : kind === 'branch' && me.studios.length < 2 ? '開第二間公司後才有用' : null; };
 
 // ───────── 動作 ─────────
 
@@ -160,7 +162,7 @@ async function buyOut(p: ProView) {
 }
 async function stirUp(p: ProView) {
   const me = get().me!, hit = p.stirHit;
-  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', purse(me)], ['忠誠度低於', p.full ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${CAREER.stir.hit[0]}～${CAREER.stir.hit[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
+  if (!await ask({ title: '挑撥他和老闆？', face: <Who p={p} />, yes: `花 ${int(p.stir)}`, text: <Facts2 rows={[['個人現金', purse(me)], ['忠誠度低於', p.full ? `${CAREER.breakAt} 就可能離職` : `${CAREER.openAt} 就能高薪挖角`]]} />, lines: [{ text: `個人現金 −${int(p.stir)}`, tone: 'down' }, { text: `忠誠度 −${p.stirLoy[0]}～${p.stirLoy[1]}`, tone: 'up', foe: true }, ...(hit ? [{ text: hit.owe ? `${p.company}要還的錢 +${int(hit.owe)}` : hit.trust ? `${p.company}市場信心 −${hit.trust}` : `${p.company}今天已經打到上限`, tone: 'up' as const, foe: true }] : []), { text: `被抓到的機率 ${CAREER.stir.caught * 100}%`, tone: 'down' }, { text: '被抓到：公司形象 −6', tone: 'down' }, { text: '被抓到：全城都會知道', tone: 'down' }] })) return;
   const r = await act<{ hit: number; caught: boolean; loy: number; open: boolean; effects: Effect[] }>('talent/stir', { id: p.id });
   if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.full ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
