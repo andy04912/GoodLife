@@ -673,7 +673,7 @@ export class Game {
     const pool = profit * CFG.payout;
     const total = c.status === 'listed' ? c.shares : 1;
     const own = c.status === 'listed' ? c.founderShares : 1;
-    const income = round2((pool * own) / total), extra = this.vip(userId) ? round2(income * SHOP.passBonus) : 0;
+    const income = round2((pool * own) / total), extra = this.vip(userId) ? round2(pool * SHOP.passBonus) : 0; // 月卡照整筆分紅算，跟持股多少無關（使用者 2026-12-31）
     c.pending -= raw;
     c.treasury = round2(c.treasury + profit - pool);
     c.totalProfit += profit;

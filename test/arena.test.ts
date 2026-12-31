@@ -552,6 +552,17 @@ test('鑽石：不夠不能買、每日次數有限、進出都有帳本；月�
   // 月卡的分紅加成由系統付
   c.pending = 1000; const fund = c.treasury, res = g.collect(u.id); assert.equal(res.profit, 1000); assert.equal(c.treasury, round2(fund + 700));
 });
+test('月卡多給整筆分紅的 20%，跟老闆持股多少無關；由系統付，不動公司現金和其他股東', () => {
+  const g = world(), { u, c } = boss(g, '甲'), fan = g.addUser('股東'); assert.equal(c.status, 'listed');
+  c.founderShares = Math.round(c.shares * 0.6); g.holdings.set(fan.id, new Map([[c.id, { qty: Math.round(c.shares * 0.1), cost: 1, bought: null }]]));
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1, `${a} 應該約 ${b}`);
+  const once = () => { c.pending = 10_000; const mine = u.cash, his = fan.cash, fund = c.treasury; const r = g.collect(u.id); assert.equal(r.income, round2(u.cash - mine)); return { income: r.income, fan: round2(fan.cash - his), fund: round2(c.treasury - fund) }; };
+  const free = once(); near(free.income, 1800);
+  u.passUntil = g.meta.now + DAY; const paid = once(); near(paid.income, 2400);
+  assert.equal(paid.fan, free.fan, '其他股東不變'); assert.equal(paid.fund, free.fund, '公司現金不變');
+  assert.equal(g.dirty.ledger.filter((r) => r.kind === 'bonus').at(-1)!.amount, 600);
+  c.founderShares = Math.round(c.shares * 0.15); near(once().income, 450 + 600);
+});
 test('破產保險：倒閉後開新公司，保留一半樓層與員工', () => {
   const g = world(), { u, c } = boss(g, '甲'); u.insured = true;
   g.goBust(c, '{c}倒了'); assert.equal(u.insured, false);
