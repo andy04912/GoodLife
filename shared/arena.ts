@@ -128,16 +128,42 @@ export const DOOM = {
   memoryMs: 7 * DAY, // 幾天內出過手的才算有出力
 };
 /** 打掉對手市場信心的手法。 */
-export const WAYS = { ad: '壞消息', audit: '查稅', stir: '挑撥', poach: '挖角' } as const;
+export const WAYS = { ad: '壞消息', audit: '查稅', stir: '挑撥', poach: '挖角', trick: '小動作' } as const;
 export type Way = keyof typeof WAYS;
-/** 出手的人最近的紀錄：用過哪些手法、自己今天打掉多少、所有人今天打掉多少。 */
-export interface Combo { used: Way[]; mine: number; all: number }
+/** 出手的人最近的紀錄：用過哪些手法、自己今天打掉多少、所有人今天打掉多少；mole：有臥底在裡面，威力更大。 */
+export interface Combo { used: Way[]; mine: number; all: number; mole?: boolean }
 export const comboPower = (n: number) => 1 + DOOM.combo * Math.max(0, n - 1);
 /** 再用一招會打掉多少。搭配越多種，威力越大、每天的上限也越高；所有人加起來也有上限，再多人都不會一個晚上就打倒一間公司。 */
-export function blowOf({ used, mine, all }: Combo, way: Way, points: number) {
+export function blowOf({ used, mine, all, mole }: Combo, way: Way, points: number) {
   const n = new Set([...used, way]).size;
-  return Math.max(0, Math.min(points * comboPower(n), DOOM.perDay + DOOM.perWay * (n - 1) - mine, DOOM.allDay - all));
+  return Math.max(0, Math.min(points * comboPower(n) * (mole ? 1 + TRICK.moleHit : 1), DOOM.perDay + DOOM.perWay * (n - 1) - mine, DOOM.allDay - all));
 }
+
+/** 小動作：六種花個人現金就能用的招。hit：打掉多少市場信心；caught：被發現的機率；費用算法跟買新聞一樣，看兩家公司的規模。 */
+export const TRICKS = {
+  karen: { name: '派奧客上門', rate: 0.004, min: 1000, hit: 4, caught: 0.3 },
+  booze: { name: '請員工喝通宵', rate: 0.004, min: 1000, hit: 4, caught: 0 },
+  stars: { name: '一星負評灌爆', rate: 0.005, min: 1500, hit: 4, caught: 0.25 },
+  war: { name: '削價大戰', rate: 0.008, min: 2000, hit: 6, caught: 0 },
+  mole: { name: '安插臥底', rate: 0.004, min: 1000, hit: 0, caught: 0 },
+  plug: { name: '拉掉總電源', rate: 0.02, min: 4000, hit: 8, caught: 0.3 },
+} as const;
+export type TrickId = keyof typeof TRICKS;
+export const TRICK_IDS = Object.keys(TRICKS) as TrickId[];
+export const TRICK = {
+  again: 1.5, // 奧客、喝通宵、負評：同一個人 24 小時內對同一家再用一次，費用變幾倍；沒有冷卻時間
+  tired: 25, tiredMax: 90, // 喝通宵：疲勞加多少；已經這麼累就不能再灌
+  brand: 10, brandMin: 5, // 負評：公司形象扣多少；已經這麼低就不能再扣
+  shame: 8, // 被抓到，自己最大的公司形象扣多少
+  warMs: 12 * HOUR, warCut: 0.25, warOwn: 0.1, warLeast: 0.05, // 削價大戰：對方營收最多扣多少（自己比較小就打折）、自己扣多少、至少要能扣多少才能開
+  met: 0.1, metOwn: 0.2, // 對方跟進降價後：對方扣多少、發動的人扣多少
+  moleMs: DAY, moleHit: 0.25, huntRate: 0.002, huntMin: 1000, hunt: 0.6, // 臥底：待多久、市場信心多打掉幾成；抓臥底的費用與機率
+  plugMs: 2 * HOUR, restMs: DAY, fix: 0.5, // 拉電源：停工多久、同一個人與同一家公司多久一次；發電機的價錢是剩下停工損失的幾成
+};
+/** 一招要多少錢；times：這 24 小時內對同一家用過幾次。 */
+export const trickCost = (id: TrickId, mine: number, target: number, times = 0) => Math.round(Math.max(TRICKS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * TRICKS[id].rate) * TRICK.again ** times);
+/** 削價大戰能搶走對方多少營收：自己比較小就打折。 */
+export const warCut = (mine: number, target: number) => Math.round(TRICK.warCut * Math.min(1, Math.sqrt(Math.max(1, mine) / Math.max(1, target))) * 100) / 100;
 export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);
 
 export type PartyId = 'chill' | 'grind';

@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Factor, Harvest, StudioView } from '../../shared/api.ts';
 import {
-  CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay, revenue,
+  CFG, DEPTS, DEPT_IDS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES, earnings, finDiscount, headcount, hrDiscount, marketBoost, payroll, personPay,
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
 } from '../../shared/economy.ts';
 import { DOOM, GROUP, groupMax, groupParts, synergyOf } from '../../shared/arena.ts';
 import { coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Todos } from './Decide.tsx';
+import { flowOf } from './Side.tsx';
 import { Rescue } from './Doom.tsx';
 import { Safety, Switcher } from './Firms.tsx';
 import { Caps, DeptParts, Num, capLines, openBrand, openIncome, openPay, openTired, openTrust, openWorth } from './Parts.tsx';
@@ -114,7 +115,7 @@ export function CompanyNav() {
 const Boosts = ({ name, list }: { name: string; list: Factor[] }) => <section><h4>{name}</h4>{list.length ? <ul>{[...list].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).map((f, i) => <li key={i}><span>{f.name}</span><b>{f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</b></li>)}</ul> : <p>目前沒有</p>}</section>;
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
 function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
-  const now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
+  const { income, pay, net } = flowOf(s, useStore((x) => x.now));
   return (
     <section className="overview">
       <div className="line"><button className="mylogo" aria-label="換公司標誌" onClick={() => void pickLogo(s.logo, (logo) => void act('studio/logo', { logo }).then((r) => { if (r) report('換上新標誌了'); }))}><LogoMark logo={s.logo} size={50} /></button><span className="who2"><button className="link myname" aria-label="改公司名稱" onClick={() => renameCompany(s)}>{s.name}<i aria-hidden="true">✎</i></button><small>{INDUSTRIES[s.industry].name}・{s.floors} 層樓・{used}／{room} 人</small></span><span className="px"><small>{s.status === 'listed' ? '公司市值' : '公司估值'}</small><Num label="市值明細" onClick={() => openWorth(s)}>{big(s.value)}</Num></span></div>

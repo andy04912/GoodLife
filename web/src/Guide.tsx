@@ -1,7 +1,8 @@
 // 新手教學：光圈指著現在該按的地方，做完自動換下一步。另外有「玩法說明」。
+import { TRICK_ABOUT } from './Tricks.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../../shared/guide.ts';
-import { ARENA, DEAL, DOOM, LISTED } from '../../shared/arena.ts';
+import { TRICKS, TRICK_IDS, ARENA, DEAL, DOOM, LISTED } from '../../shared/arena.ts';
 import { BONUS, CAREER, LEAVE, NEEDS } from '../../shared/career.ts';
 import { SKILL_CAP } from '../../shared/talents.ts';
 import { TROUBLE } from '../../shared/trouble.ts';
@@ -143,7 +144,8 @@ const TOPICS: [string, ReactNode][] = [
   ['黑天鵝和牛市', <><b>黑天鵝：全部股票一起跌</b><Points list={['來得很突然，看到快報時已經跌完', '之後可能反彈，也可能再跌一段', '剩下的會慢慢補回來']} /><b>牛市：全部股票一起漲</b><Points list={['會慢慢漲，什麼時候結束沒人知道', '結束的時候會跌回一段']} /><b>你的公司</b><Points list={['上市的公司，股價也會一起漲跌', '賺的錢不變', '不會因為黑天鵝被銀行催收，也不會因此下市']} /></>],
   ['數字的顏色', <Facts2 rows={[['對你有利', <b className="plus">紅色</b>], ['對你不利', <b className="minus">綠色</b>], ['股價', '漲紅跌綠'], ['其他數字', '一般顏色']]} />],
   ['上市之後', <><Facts2 rows={[['上市條件', `大樓 ${CFG.ipoFloors} 層`], ['上市滿', `${hours(ARENA.listedMs)}，可以用權謀`]]} /><b>權謀可以做的事</b><Points list={['買新聞影響股價', '檢舉查稅', '搶經營權', '別人也能這樣對你']} /></>],
-  ['把對手打到倒閉', <><b>打掉市場信心的方法</b><Points list={['買壞消息', '檢舉查稅', '挑撥人才', '挖走人才']} /><b>怎麼打比較快</b><Facts2 rows={[['一招一直打', '一個人也打得倒'], ['搭配幾種手法', '更快'], ['找人一起打', '更快']]} /><b>倒閉的過程</b><Facts2 rows={[[`低於 ${DOOM.warn}`, '收到下市警告'], [`${hours(DOOM.warnMs)}內沒回到 ${DOOM.safe}`, '下市'], [`下市後 ${hours(DOOM.windMs)}沒還清`, '倒閉']]} /><b>打倒之後</b><Facts2 rows={[['有出力的人', `營收最多 +${DOOM.prize * 100}%（${hours(DOOM.prizeMs)}）`], ['它的人才', '大家都能搶']]} /></>],
+  ['把對手打到倒閉', <><b>打掉市場信心的方法</b><Points list={['買壞消息', '檢舉查稅', '挑撥人才', '挖走人才', '用小動作']} /><b>怎麼打比較快</b><Facts2 rows={[['一招一直打', '一個人也打得倒'], ['搭配幾種手法', '更快'], ['找人一起打', '更快']]} /><b>倒閉的過程</b><Facts2 rows={[[`低於 ${DOOM.warn}`, '收到下市警告'], [`${hours(DOOM.warnMs)}內沒回到 ${DOOM.safe}`, '下市'], [`下市後 ${hours(DOOM.windMs)}沒還清`, '倒閉']]} /><b>打倒之後</b><Facts2 rows={[['有出力的人', `營收最多 +${DOOM.prize * 100}%（${hours(DOOM.prizeMs)}）`], ['它的人才', '大家都能搶']]} /></>],
+  ['小動作', <><b>花個人現金就能用</b><Facts2 rows={TRICK_IDS.map((id) => [TRICKS[id].name, TRICK_ABOUT[id]])} /><b>自己被用的時候</b><Points list={['「公司」頁的「要你決定」會列出來', '削價大戰：可以跟進降價，不用錢', '臥底：花錢抓', '停電：租發電機']} /></>],
   ['公司被搶走怎麼辦', <><b>還是你的</b><Points list={['個人現金和其他股票', '原本公司的股份，會變成一般股票']} /><b>重新開始</b><Facts2 rows={[['手上沒有公司', '開新公司免費'], ['24 小時內', '沒人能攻擊你'], [`總資產不到 ${CFG.comeback.toLocaleString('zh-TW')}`, `補到 ${CFG.comeback.toLocaleString('zh-TW')}`], ['這筆錢多久能領一次', `${DEAL.rescueMs / 86_400_000} 天`]]} /></>],
   ['怎樣會倒閉', <><b>只掛機、沒人打你，不會倒閉。這三種才會</b><Points list={['借錢還不出來', '突發抉擇全押賭輸，負債沒補上', '被打到下市，還不出股東的錢']} /><b>市場信心變低時</b><Points list={['到「公司」頁開記者會', '買自己的好消息']} /></>],
 ];

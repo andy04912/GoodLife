@@ -23,7 +23,7 @@ export function needShort(g: Game, u: User, c: Company) {
   need(c.status === 'listed', '上市的公司才能做空');
   need(c.ownerId !== u.id, '老闆不能做空自家股票');
   need(!banned(g, u.id, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
-  need(!c.foes.some((f) => f.by === u.id && now - f.t < DAY), '你剛對這家公司出手，24 小時內不能做空它');
+  need(![...c.foes, ...c.plot.log].some((f) => f.by === u.id && now - f.t < DAY), '你剛對這家公司出手，24 小時內不能做空它');
   need(!g.holding(u.id, c.id).qty, '你手上有這檔股票，先賣掉才能做空');
   need(![...g.orders.values()].some((o) => o.userId === u.id && o.companyId === c.id), '這檔股票還有掛單，先取消才能做空');
   need(!meta.crises.some((x) => x.id === c.id), '財務危機中，借不到股票');

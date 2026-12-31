@@ -8,8 +8,9 @@ import { tint } from './jsx/paint.ts';
 import { Facts2 } from './Table.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
+import { Tricks } from './Tricks.tsx';
 import { act, favor, int, manage, set, useStore } from './store.ts';
-import { Icon } from './ui.tsx';
+import { Move } from './ui.tsx';
 
 const see = (id: number) => set({ sheet: id, tab: 'market', tall: true });
 
@@ -42,11 +43,6 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
   );
 }
 const buyAd = (c: CompanyDetail, up: boolean, q: AdQuote) => void openModal({ title: up ? `幫「${c.name}」買好消息` : `買「${c.name}」的壞消息`, tone: up ? 'gold' : 'danger', wide: true, body: (close) => <AdForm c={c} up={up} q={q} close={close} /> });
-
-/** 一個動作按鈕；不能做時直接寫原因。 */
-function Move({ icon, name, note, why, onRun, tone }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: string | string[]; why?: string; onRun: () => void; tone?: string }) {
-  return <button className={`move ${tone ?? ''}`} disabled={Boolean(why)} onClick={onRun}><span className="badge2"><Icon name={icon} /></span><span><b>{name}</b>{[why ?? note].flat().map((t) => <small key={t}>{t}</small>)}</span></button>;
-}
 
 export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const me = useStore((s) => s.me)!, mine = c.ownerId === me.id, rival = c.kind === 'studio' && !mine, home = me.studios.find((s) => s.status === 'listed');
@@ -82,6 +78,7 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
           {!c.wind && <>          <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
           <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}</>}
       </div>
+      {rival && <Tricks c={c} done={done} />}
     </section>
     {rival && <Rivals c={c} />}
     </>

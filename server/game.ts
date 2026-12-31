@@ -12,6 +12,7 @@ import { addBuy, gainView } from './gains.ts';
 import { personInfo, skillSum, talentById, type Bonus } from '../shared/talents.ts';
 import { AID, openingCash, ARENA, BANK, BOOST_CAP, BUYBACK, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
+import { darkFor, newPlot, tricksStep, type Plot } from './tricks.ts';
 import { forceOf, outPrice, pushBy, xOf } from './force.ts';
 import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
 import { calmSway, snap, type Snap, type Sway } from './why.ts';
@@ -141,6 +142,7 @@ export interface Company extends Staffing {
   warnUntil: number; // 下市警告的期限；0＝沒有警告
   rallyAt: number; // 上次開記者會的時間
   foes: Foe[]; // 最近是誰打的
+  plot: Plot; // 別人對這家公司用的小動作，見 tricks.ts
   wind: Wind | null; // 被打到下市，正在還股東的錢
   lendAt: number; // 飆漲或危機過後，最早什麼時候可以做空
   relistAt: number; // 下市後最早什麼時候可以重新上市
@@ -166,7 +168,7 @@ export const userDefaults = () => ({
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -200,7 +202,7 @@ export type LeverEnd = 'self' | 'auto' | 'mega' | 'ad' | 'bust' | 'retire';
 export interface LedgerRow {
   userId: number;
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'trick';
   amount: number; // 個人現金的變化
   companyId: number | null;
   qty: number;
@@ -1073,6 +1075,7 @@ export class Game {
     c.loan = c.callUntil = c.due = 0;
     c.status = 'retired';
     c.offer = c.trouble = c.wind = null;
+    c.plot = newPlot();
     c.debtUntil = 0;
     this.live.m.delete(c.id);
     this.live.h.delete(c.id);
@@ -1172,6 +1175,7 @@ export class Game {
     c.status = 'listed';
     c.trust = DOOM.full;
     c.foes = [];
+    c.plot = newPlot();
     c.listedAt = c.lastRaise = this.meta.now;
     this.dirty.companies.add(c.id);
     this.listVersion++;
@@ -1462,7 +1466,7 @@ export class Game {
           c.autoUsed = true;
           this.at(c.id, () => this.collect(c.ownerId!, true)); c.ema = c.ema * emaKeep + this.steady(c) * (1 - emaKeep); c.works *= emaKeep; }
         else {
-        const h = Math.max(0, Math.min(now, full) - prev) / HOUR, wages = rate > 0 ? payroll(c) : revenue(c, this.cycle(c.industry) * this.boost(c)) * this.morale(c); // 賺不夠發薪水時，營收全部拿去發薪水
+        const h = (Math.max(0, Math.min(now, full) - prev) - darkFor(c, prev, Math.min(now, full))) / HOUR, wages = rate > 0 ? payroll(c) : revenue(c, this.cycle(c.industry) * this.boost(c)) * this.morale(c); // 賺不夠發薪水時，營收全部拿去發薪水
         c.pending += rate * h;
         c.tally.income += (rate + wages) * h;
         c.tally.spent += wages * h;
@@ -1514,6 +1518,7 @@ export class Game {
     battleStep(this);
     politicsStep(this);
     delistStep(this, dt);
+    tricksStep(this);
     megaStep(this);
     waveStep(this, dt);
     if (now >= meta.nextCrisis) this.spawnCrisis();

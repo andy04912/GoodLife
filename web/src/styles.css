@@ -427,8 +427,10 @@ p, small, li, .says { text-wrap: pretty; } .says, .quote, .about p, .about small
 /* 市場信心、下市警告與還債 */
 .rescue .cta { flex: none; } .rescue.danger { background: rgb(200 50 40 / .34); box-shadow: inset 0 0 0 1.5px rgb(255 140 120 / .55); } .rescue .line b { font: 700 20px var(--num); } .doomed { display: grid; gap: 7px; margin-bottom: 10px; } .doomed small { font-size: 13px; }
 .rescue .cta.two { min-width: 92px; padding: 6px 12px; } @media (max-width: 960px) { .rescue.danger { order: -5; } }
+/* 小動作 */
+.tricks { display: grid; gap: 8px; margin-top: 14px; } .tricks > small { font-size: 13px; }
 /* 搭配手法 */
-.combos { display: grid; gap: 7px; margin-bottom: 10px; } .combos small { font-size: 13px; } .combos ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .combos li { padding: 5px 4px; border-radius: 10px; text-align: center; font-size: 13px; color: var(--mute); background: rgb(255 255 255 / .06); } .combos li.on { color: #2a1700; font-weight: 700; background: linear-gradient(var(--warm-1), var(--warm-2)); }
+.combos { display: grid; gap: 7px; margin-bottom: 10px; } .combos small { font-size: 13px; } .combos ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } .combos li { padding: 5px 4px; border-radius: 10px; text-align: center; font-size: 13px; color: var(--mute); background: rgb(255 255 255 / .06); } .combos li.on { color: #2a1700; font-weight: 700; background: linear-gradient(var(--warm-1), var(--warm-2)); }
 /* 搶對手的人才：臉放大、底色照稀有度，兩個按鈕上下排 */
 .raid { --edge: #5aa9ff; gap: 8px; padding: 14px 12px 12px; } .raid .poollist { display: grid; gap: 8px; } .raid .poollist li { --edge: #5aa9ff; padding: 10px; border: 0; border-radius: 18px; background: linear-gradient(100deg, color-mix(in srgb, var(--edge) 24%, transparent), rgb(255 255 255 / .05) 55%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 32%, transparent); } .raid .poollist .SR { --edge: #c78bff; } .raid .poollist .SSR { --edge: #ffc24d; }
 .raid .poolwho { grid-template-columns: 66px minmax(0, 1fr); gap: 12px; } .raid .poolwho .face1 { width: 66px; height: 78px; border-radius: 16px; font-size: 26px; } .raid .status { margin-top: 3px; } .raid .pooldo { gap: 6px; } .raid .nope { padding: 6px 8px; font-size: 13px; line-height: 1.4; text-align: center; }

@@ -4,6 +4,7 @@ import { DAY, HOUR, round2 } from '../shared/economy.ts';
 import { BUST } from './gambles.ts';
 import { GameError, need, type Company, type Game } from './game.ts';
 import { settleShorts } from './short.ts';
+import { moleOf, newPlot } from './tricks.ts';
 import { breakPacts, cap, flagship } from './politics.ts';
 
 /** 下市後的還債期。base：一開始要還多少；value：下市時公司值多少，用來算贏家的好處。 */
@@ -16,7 +17,7 @@ export const isTarget = (c: Company) => c.status === 'listed' || Boolean(c.wind)
 /** 這個人最近對這家公司出手的紀錄。 */
 export function comboFor(g: Game, c: Company, by: number): Combo {
   const { now } = g.meta, sum = (list: Foe[]) => list.reduce((n, f) => n + f.n, 0), today = c.foes.filter((f) => now - f.t < DAY);
-  return { used: [...new Set(c.foes.filter((f) => f.by === by && now - f.t < DOOM.comboMs).map((f) => f.way))], mine: sum(today.filter((f) => f.by === by)), all: sum(today) };
+  return { used: [...new Set(c.foes.filter((f) => f.by === by && now - f.t < DOOM.comboMs).map((f) => f.way))], mine: sum(today.filter((f) => f.by === by)), all: sum(today), mole: moleOf(c, by, now) };
 }
 /** 這一招現在實際會打掉多少：已經算進搭配加成、每天的上限和剩下的信心。 */
 function blast(g: Game, c: Company, by: number, points: number, way: Way) {
@@ -68,7 +69,7 @@ export function restore(g: Game, c: Company, points: number) {
   g.touchCompany(c);
 }
 /** 換老闆：重新給市場一點信心。 */
-export const freshStart = (c: Company) => Object.assign(c, { trust: Math.max(c.trust, DOOM.fresh), warnUntil: 0, foes: [] });
+export const freshStart = (c: Company) => Object.assign(c, { trust: Math.max(c.trust, DOOM.fresh), warnUntil: 0, foes: [], plot: newPlot() });
 
 export const rallyCost = (g: Game, c: Company) => Math.round(Math.max(DOOM.rallyMin, cap(g, c) * DOOM.rallyFee));
 /** 開記者會：花公司的錢，把市場信心救回來。 */
@@ -100,6 +101,7 @@ export function delist(g: Game, c: Company) {
     g.notice(uid, `「${c.name}」下市了，你的 ${h.qty.toLocaleString('zh-TW')} 股換回 ${money(got)}`, null, { tab: 'assets' });
   }
   breakPacts(g, c);
+  c.plot.war = null; // 沒有股價了，沒有客人可以搶
   const { meta } = g;
   meta.claims = meta.claims.filter((k) => k.companyId !== c.id);
   meta.hot = meta.hot.filter((h) => h.id !== c.id);

@@ -109,6 +109,8 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));
   if (process.env.DOOM) { const f = firm('機器大雄'); for (const p of g.meta.pros) if (['million', 'newton'].includes(p.talent) && p.owner !== null) Object.assign(p, { owner: f.ownerId, at: f.id, loy: 60, since: 0, term: g.meta.now + 5 * DAY }); pros.syncAll(g); }
   if (process.env.DOOM) { g.meta.battles = []; warn(fa); delist(g, fb!); fb!.treasury = Math.round(fb!.wind!.owe * 0.4); b!.cash = 5000; }
+  // TRICK=1：主角的公司正被拉電源、削價搶客、有臥底，看怎麼擋；機器大雄跟主角同產業，可以對它用六招
+  if (process.env.TRICK) { const f = firm('機器大雄'), { now } = g.meta; g.meta.battles = []; f.industry = fb!.industry; f.trust = 80; f.warnUntil = 0; f.trouble = null; f.nextTrouble = Infinity; fa!.plot = { war: { by: f.id, from: f.ownerId!, cut: 0.25, until: now + 12 * HOUR, met: false }, dark: { from: now, until: now + 2 * HOUR }, moles: [{ by: f.ownerId!, until: now + DAY }], log: [] }; g.addBuff(fa!, '被削價搶客', -0.25, 12); a!.cash = Math.max(a!.cash, 500_000); }
   // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;

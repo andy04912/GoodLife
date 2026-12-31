@@ -12,6 +12,7 @@ import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany,
 import { audit, bailout, betray, buyAd, canDaily, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
+import { darkFor, fixPower, huntMole, matchWar, playTrick, plotView, tricksView } from './tricks.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { closeLever, leverView, openLever, leverOff } from './lever.ts';
 import { coverShort, openShort, shortView } from './short.ts';
@@ -124,7 +125,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   const studioView = (s: Company): StudioView => ({
     id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
     floors: s.floors, dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
-    treasury: s.treasury, pending: s.pending, rate: game.rate(s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
+    treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
     worth: s.status === 'listed' ? null : { rate: s.ema, works: s.works },
     price: s.status === 'listed' ? game.price(s) : 0,
@@ -174,7 +175,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
       banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
-      combo: comboFor(game, c, viewer),
+      combo: comboFor(game, c, viewer), tricks: tricksView(game, u, c),
       audit: { ...can(() => { checkAudit(game, u, c); if (u.favor < favorCost(game, u, GOV.audit)) throw new GameError(`人情不夠，需要 ${favorCost(game, u, GOV.audit)} 點`); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
       pact: { ...can(() => { if (!rival) throw new GameError('只能跟其他玩家的上市公司結盟'); if (!home) throw new GameError('你要先有一間上市公司'); checkPact(game, home, c); }), state: !pact ? 'none' : pact.ok ? 'allied' : game.company(pact.by).ownerId === viewer ? 'asked' : 'invited' },
       fight: { ...can(() => needLaunch(game, u, c)), stake: c.status === 'listed' ? game.holding(viewer, id).qty / c.shares : 0, fee: billing(game, c) },
@@ -442,6 +443,10 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'battle/claim': (u, b) => claimShares(game, u, b.companyId),
     'media/buy': (u, b) => buyAd(game, u, b.companyId, b.up, b.plan as AdId, b.gem === true),
     'media/trace': (u) => investigate(game, u),
+    'trick/use': (u, b) => playTrick(game, u, b.companyId, b.trick, b.seen),
+    'trick/match': (u) => matchWar(game, u),
+    'trick/hunt': (u, b) => huntMole(game, u, b.own === true),
+    'trick/power': (u, b) => fixPower(game, u, b.own === true),
     'gov/donate': (u, b) => donate(game, u, b.party, b.amount, b.gem === true),
     'gov/audit': (u, b) => audit(game, u, b.companyId),
     'gov/shield': (u) => shield(game, u),
