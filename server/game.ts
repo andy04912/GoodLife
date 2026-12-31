@@ -2,7 +2,7 @@
 // 每個動作先檢查完所有條件才開始改狀態，所以丟出錯誤時狀態一定沒變。
 import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
-  dayIndex, decay, execPrice, maxBuy, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
+  bigCut, dayIndex, decay, execPrice, maxBuy, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
   FORCE, LEVER, SHORT, leverWorth, pushOf, shortWorth, type DeptId, type IndustryId, type Lever, type Short, type Staffing, type Wage, payoutOf,
 } from '../shared/economy.ts';
@@ -157,6 +157,7 @@ export interface Company extends Staffing {
   brand: number; // 公司形象 0～100，影響人才的開價、忠誠度與主動應徵
   tired: number; // 員工疲勞 0～100
   hours: Hours; // 工時
+  oldShares: number; // 被打到下市前有幾股；沒下市過是 0
   brandAt: number; // 上次打形象廣告的時間
   bonus: Bonus; // 上次發全公司獎金
   bought: number[]; // 最近被強制收買走人的時間，用來算下一位要貴多少
@@ -175,7 +176,7 @@ export const userDefaults = () => ({
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, summonUntil: 0, summonAt: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), gang: newGang(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ oldShares: 0, tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), gang: newGang(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -231,6 +232,7 @@ interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone'
 export interface Meta {
   now: number;
   cycles: Record<IndustryId, number>;
+  bigAt: number; // 「股價超過 1,000」的規則從什麼時候開始過渡；新的世界是 0，一開始就有
   drifts: Drift[];
   queue: Scheduled[]; // 預定時間到了才發布的消息
   hot: { id: number; from: number; until: number }[]; // 正在飆漲的公司
@@ -350,7 +352,7 @@ export class Game {
   orders = new Map<number, Order>();
   live = { m: new Map<number, Candle>(), h: new Map<number, Candle>() };
   meta: Meta = {
-    now: 0,
+    now: 0, bigAt: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], tips: [], insider: [], pulse: {},
     serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
@@ -576,10 +578,23 @@ export class Game {
   log(userId: number, text: string, c: Company | null = null, amount: number | null = null, tone: LogRow['tone'] = amount === null ? null : amount >= 0 ? 'up' : 'down') {
     this.dirty.logs.push({ userId, t: this.meta.now, text, amount: amount === null ? null : round2(amount), tone, companyId: c?.id ?? null });
   }
+  /** 「股價超過 1,000」的規則過渡到哪裡，0～1。 */
+  bigEase = () => Math.min(1, Math.max(0, (this.meta.now - this.meta.bigAt) / CFG.bigEaseMs));
+  /** 24 小時均價是 bigPrice 的幾倍，沒超過或沒上市的是 1。看均價（不算黑天鵝與牛市），免得有人短暫壓低股價來躲。 */
+  size = (c: Company) => (c.kind === 'studio' && c.status === 'listed' ? 1 + Math.max(0, this.calmAverage(c) / CFG.bigPrice - 1) * this.bigEase() : 1);
   fairValue(c: Company) {
     return c.kind === 'npc'
       ? c.fund * this.cycle(c.industry) * CFG.peDays
-      : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due - (c.wind?.owe ?? 0);
+      : this.rawValue(c) - this.bigLoss(c);
+  }
+  /** 股價超過 bigPrice 被打掉的市值。沒上市過的公司沒有股數，不受影響；下市的照下市前的股數算，免得故意下市躲掉。 */
+  bigLoss(c: Company) {
+    const n = c.shares || c.oldShares, raw = n ? this.rawValue(c) / n : 0;
+    return Math.max(0, raw - bigCut(raw)) * n * this.bigEase();
+  }
+  /** 打折前的公司價值。 */
+  rawValue(c: Company) {
+    return c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due - (c.wind?.owe ?? 0);
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
@@ -798,7 +813,7 @@ export class Game {
   }
 
   train(userId: number, dept: unknown, own = false) {
-    const c = this.ownStudio(userId), d = this.dept(dept), cost = trainCost(c, d);
+    const c = this.ownStudio(userId), d = this.dept(dept), cost = trainCost(c, d, this.size(c));
     need(c.dept[d].n > 0 || c.team.some((m) => talentById.get(m.id)!.dept === d), `${DEPTS[d].name}還沒有人，先招募`);
     if (own) this.cover(userId, cost);
     this.spend(c, cost, `${DEPTS[d].name}升到 ${c.dept[d].lv + 1} 級`);
@@ -927,7 +942,7 @@ export class Game {
   }
 
   build(userId: number, own = false) {
-    const c = this.ownStudio(userId), cost = floorCost(c.floors);
+    const c = this.ownStudio(userId), cost = floorCost(c.floors, this.size(c));
     need(!c.buildUntil, '已經在加蓋了');
     if (own) this.cover(userId, cost);
     this.spend(c, cost, `加蓋 ${c.floors + 1} 樓`);
@@ -944,8 +959,8 @@ export class Game {
     const pool = GAMBLES.map((_, k) => k).filter((k) => !GAMBLES[k]!.tip && Boolean(GAMBLES[k]!.small) === small && (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
     const gamble = !small && this.rng.uniform() < CFG.offerTip ? GAMBLES.findIndex((x) => x.tip) : this.pick(pool);
     c.offered = [...c.offered, gamble].slice(-CFG.offerSkip);
-    // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%
-    const base = Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24)));
+    // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%。股價超過 bigPrice 後這個上限慢慢降到十小時，免得越有錢賭越大
+    const base = Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24 / this.size(c))));
     c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: GAMBLES[gamble]!.tip ? tipPrice(this, base) : base };
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
@@ -1177,7 +1192,7 @@ export class Game {
     need(c.floors >= CFG.ipoFloors, `大樓要蓋到 ${CFG.ipoFloors} 層才能上市`);
     need(typeof pct === 'number' && pct >= CFG.ipoMinPct && pct <= CFG.ipoMaxPct, `釋股比例要在 ${CFG.ipoMinPct * 100}% 到 ${CFG.ipoMaxPct * 100}% 之間`);
     const value = this.fairValue(c);
-    const founder = Math.max(1000, Math.round(value / CFG.ipoPrice));
+    const founder = Math.max(1000, Math.min(Math.round(value / CFG.ipoPrice), Math.round((c.oldShares || CFG.ipoShares) * (1 - pct))));
     const issued = Math.round((founder * pct) / (1 - pct));
     const price = value / founder;
     const raised = round2(issued * price * (1 - underwriteFee(c)));

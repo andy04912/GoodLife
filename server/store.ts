@@ -74,6 +74,7 @@ export class Store {
     const last = async (table: string) => ((await this.db.query(`SELECT max(id) AS id FROM ${table}`))[0]?.id ?? 0) + 1;
     // 舊存檔沒有的欄位用預設值補上
     game.meta = { ...game.meta, ...meta.state };
+    if (meta.state.bigAt === undefined) game.meta.bigAt = game.meta.now; // 既有的世界從現在開始慢慢過渡，股價才不會一次掉下來
     for (const r of await this.db.query('SELECT data FROM users')) game.users.set(r.data.id, { ...userDefaults(), ...r.data, stats: { ...newStats(), ...r.data.stats }, daily: { ...r.data.daily, count: { ...newStats(), ...r.data.daily.count } } });
     for (const r of await this.db.query('SELECT data FROM companies ORDER BY id')) game.companies.set(r.data.id, { ...companyDefaults(r.data), ...r.data });
     for (const r of await this.db.query('SELECT data FROM orders ORDER BY id')) game.orders.set(r.data.id, r.data);

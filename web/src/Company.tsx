@@ -163,7 +163,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
     const go = setTimeout(() => { const el = box.current?.querySelector('.here'), page = el?.closest<HTMLElement>('.body'); if (!el || !page) return; const a = el.getBoundingClientRect(), b = page.getBoundingClientRect(); page.scrollBy({ top: ((a.top - b.top - (b.height - a.height) / 2.5) * page.offsetHeight) / b.height, behavior: calm() ? 'auto' : 'smooth' }); }, 340), off = setTimeout(() => setHere(null), 4000);
     return () => { clearTimeout(go); clearTimeout(off); };
   }, [here]);
-  const { n, lv } = s.dept[d], cost = trainCost(s, d), stars = s.team.filter((m) => talentById.get(m.id)!.dept === d), size = n + stars.length;
+  const { n, lv } = s.dept[d], cost = trainCost(s, d, s.size), stars = s.team.filter((m) => talentById.get(m.id)!.dept === d), size = n + stars.length;
   const next = useMemo(() => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], lv: lv + 1 } } }), [s, d, lv]), more = useMemo(() => studioRate(next, s.cycle) - studioRate(s, s.cycle), [next, s]);
   const upgrade = async () => {
     const gap = gapOf(s, cost);
