@@ -39,7 +39,7 @@ console.log(`${N} 個世界各 ${days} 天，${move.length} 則情報（${INSIDE
 console.log(`不準的：${wrong} 則\n實際動了：平均 ${pct(mean(move))}，中間 ${pct(at(move, 0.5))}，最大 ${pct(at(move, 1))}`);
 console.log('— 不開槓桿，用這麼多現金，一次賺多少（扣掉手續費和大量交易費；沒扣情報費）—');
 CASH.forEach((k, i) => console.log(`${k === Infinity ? '錢用不完' : wan(k)}｜平均 ${wan(mean(gain[i]!))}｜最多 ${wan(at(gain[i]!, 1))}`));
-console.log(`情報費：最便宜 ${3000 * INSIDER.bet}，公司越大越貴，封頂平均 ${Math.round(mean(dear))}\n如果可以開槓桿，每個帳號一次平均多賺 ${wan(mean(lever))}，最多 ${wan(at(lever, 1))}；要放的押金最少只要 ${Math.round(mean(lever) / mean(move) / Math.max(...LEVER.times))}（所以現在擋掉）`);
+console.log(`情報費：最便宜 ${3000 * INSIDER.bet}，公司越大越貴，封頂平均 ${Math.round(mean(dear))}\n開槓桿，每個帳號一次平均多賺 ${wan(mean(lever))}，最多 ${wan(at(lever, 1))}；要放的押金最少只要 ${Math.round(mean(lever) / mean(move) / Math.max(...LEVER.times))}`);
 console.log('— 沒買的人跟著猜，到時間平均賺幾成（還沒扣至少 0.6% 的手續費）—');
 for (const [k, v] of Object.entries(watch)) console.log(`${k}｜${pct(mean(v))}`);
 console.log('— 時間到之後，股價繼續往同方向走多少 —');

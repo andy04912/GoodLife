@@ -947,7 +947,7 @@ export class Game {
   private extras(c: Company, x: Choice, win: boolean, small = false): Effect[] {
     const out: Effect[] = [], change = win ? x.boost : x.bane, hype = small ? 0 : TIERS[x.tier].hype * (win ? 1 : -1.2), sign = (n: number) => `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) * 100)}%`;
     if (change) out.push({ text: `營收 ${sign(change[0])}，持續 ${change[1]} 小時`, tone: win ? 'up' : 'down' });
-    if (x.tier === 'buy') return [{ text: '馬上知道哪一檔股票會漲或會跌', tone: 'up' }, { text: `${INSIDER.ms / MINUTE} 分鐘內一定發生，保證準`, tone: 'up' }, { text: '全城會知道你有內線情報', tone: 'down' }, { text: `這 ${INSIDER.ms / MINUTE} 分鐘，所有人都不能開槓桿`, tone: 'down' }];
+    if (x.tier === 'buy') return [{ text: '馬上知道哪一檔股票會漲或會跌', tone: 'up' }, { text: `${INSIDER.ms / MINUTE} 分鐘內一定發生，保證準`, tone: 'up' }, { text: '全城會知道你有內線情報', tone: 'down' }];
     if (win && x.picks) out.push({ text: `${x.picks} 檔股票會真的上漲，選完就告訴你是哪${x.picks > 1 ? '幾檔' : '一檔'}`, tone: 'up' });
     if (c.status === 'listed' && hype) out.push({ text: `自家股價 ${sign(hype)}`, tone: win ? 'up' : 'down' });
     return out;
@@ -1016,7 +1016,7 @@ export class Game {
     this.meta.insider.push(tip);
     this.log(userId, `${title}：買情報`, c, -cost);
     this.log(userId, `情報：${x.name} ${minutes} 分鐘內至少${up ? '漲' : '跌'} ${Math.round(Math.abs(grow(tip.move)) * 100)}%`, x, null, tone);
-    this.event('insider', null, `${u.name}得到內線情報！${minutes} 分鐘內有一檔股票會大漲或大跌`, null, { impact: [{ text: `${minutes} 分鐘內都不能開槓桿`, tone: 'down' }] });
+    this.event('insider', null, `${u.name}得到內線情報！${minutes} 分鐘內有一檔股票會大漲或大跌`);
     this.closeOffer(c);
     this.count(userId, 'decide');
     const effects: Effect[] = [

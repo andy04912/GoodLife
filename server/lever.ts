@@ -6,7 +6,6 @@ import type { Can, GainView } from '../shared/api.ts';
 import { DAY, HOUR, LEVER, leverStop, leverQty, leverWorth, round2, type Lever } from '../shared/economy.ts';
 import { gainView } from './gains.ts';
 import { GameError, int, MOST, need, needSeen, type Company, type Game, type LeverEnd, type User } from './game.ts';
-import { insiders } from './insider.ts';
 import { cashable } from './money.ts';
 import { charge, needClear, sellOff } from './owe.ts';
 import { banned } from './politics.ts';
@@ -42,7 +41,6 @@ export function needLever(g: Game, u: User, c: Company, dir?: Lever['dir']) {
   needClear(u);
   need(c.kind === 'npc', '只有電腦公司的股票能開槓桿');
   need(c.status === 'listed', '上市的公司才能開槓桿');
-  need(!insiders(g), '有人得到內線情報，10 分鐘內都不能開槓桿'); // 全部一起擋：只擋那一檔就等於說出是哪一檔
   need(now - c.dealAt >= 7 * DAY, '這家公司剛換老闆，7 天內不能開槓桿');
   need(!banned(g, u.id, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
   need(!u.levers[c.id], '這檔股票你已經有槓桿單，先平倉才能再開');

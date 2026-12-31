@@ -1,4 +1,4 @@
-// 內線情報：買了一定準、只有買的人知道是哪一檔；這十分鐘所有人都不能開槓桿。
+// 內線情報：買了一定準、只有買的人知道是哪一檔；槓桿照平常的規則，不另外擋。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CFG, DAY, HOUR } from '../shared/economy.ts';
@@ -46,12 +46,12 @@ test('已經排好的黑天鵝會撞上：情報說的一定是跌；還沒排�
 test('買的人一定用得上：會跌的手上有或借得到；大事件、危機、自己買過新聞的不挑', () => {
   for (let s = 1; s <= 12; s++) { const g = world(s), u = g.addUser('甲'), u2 = u.id; const mega = announce(g, g.meta.now + HOUR)!; for (let i = 0; i < 20; i++) { const { c, move } = pickTip(g, u2); assert.notEqual(c.id, mega.companyId); assert.equal(c.kind, 'npc'); if (move < 0) { assert.ok(shortView(g, u, c).room > 0); openShort(g, u2, c.id, 1); delete u.shorts[c.id]; } else g.trade(u2, c.id, 'buy', 1), g.setHolding(u2, c.id, 0, 0); } }
 });
-test('公告只說誰買到，不說哪一檔；別人和自己都看不出是哪一檔不能開槓桿；時間到恢復', () => {
-  const g = world(), { u } = boss(g), other = g.addUser('乙'); other.aid = 0; other.cash = 1e6; g.dirty.events = []; const { tip, x } = buy(g, u.id), e = g.dirty.events.find((k) => k.kind === 'insider')!;
+test('公告只說誰買到，不說哪一檔；槓桿不另外擋，也不會因此看出是哪一檔', () => {
+  const g = world(), { u } = boss(g), other = g.addUser('乙'); other.aid = 0; other.cash = 1e6; g.dirty.events = []; u.aid = 0; u.cash = 1e6; const can = (who: typeof u) => npcs(g).map((c) => leverView(g, who, c).ok), before = [can(u), can(other)], { tip, x } = buy(g, u.id), e = g.dirty.events.find((k) => k.kind === 'insider')!;
   assert.match(e.text, /^甲得到內線情報/); assert.equal(e.companyId, null); assert.equal(e.industry, null); assert.ok(!JSON.stringify(g.dirty.events).includes(x.name)); assert.ok(!e.tone);
   assert.ok(g.dirty.logs.filter((l) => l.companyId === x.id || l.text.includes(x.name)).every((l) => l.userId === u.id));
-  for (const who of [u, other]) assert.deepEqual([...new Set(npcs(g).map((c) => leverView(g, who, c).why))], ['有人得到內線情報，10 分鐘內都不能開槓桿']);
-  g.meta.now = tip.until; assert.ok(npcs(g).some((c) => leverView(g, other, c).ok)); assert.ok(!isTipped(g, x.id));
+  assert.deepEqual([can(u), can(other)], before); assert.ok(before[0]!.some(Boolean) && before[1]!.some(Boolean)); assert.equal(e.impact, undefined);
+  g.meta.now = tip.until; assert.ok(!isTipped(g, x.id));
 });
 test('盡量不挑已經有人開槓桿的；兩個人同時買，拿到的是不同檔', () => {
   const g = world(), { u } = boss(g), b = boss(g, '乙'), list = npcs(g), free = list.slice(0, 6); for (const c of list) if (!free.includes(c)) b.u.levers[c.id] = { dir: 1, times: 2, qty: 1, margin: 1, entry: 1, paid: 0, at: 0, fed: 0, warned: true };

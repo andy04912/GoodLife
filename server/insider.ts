@@ -1,5 +1,6 @@
 // 內線情報：突發抉擇花錢買，馬上知道哪一檔電腦公司的股票十分鐘內會漲或會跌，一定準。數值只改這裡。
 // 誰買到是公開的，哪一檔、漲還是跌只有買的人知道：這些內容不能出現在公告、股市畫面，也不能從哪一檔不能買賣看出來。
+// 開槓桿沒有另外限制，買的人和聽到消息的朋友都能開：使用者 2026-12-31 看過數字後選的。
 import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
 import { need, type Company, type Game } from './game.ts';
 import { leversOn } from './lever.ts';
@@ -15,7 +16,7 @@ export const INSIDER = {
 /** 一則情報。from：買的時候的股價（對數）；move：時間到時至少要動多少（對數，負的是跌）。 */
 export interface Insider { id: number; by: number; at: number; until: number; from: number; move: number }
 
-/** 現在有人手上有內線情報。這件事已經公告，可以拿來擋單；是哪一檔不行。 */
+/** 現在有人手上有內線情報。 */
 export const insiders = (g: Game) => g.meta.insider.some((x) => g.meta.now < x.until);
 export const isTipped = (g: Game, id: number) => g.meta.insider.some((x) => x.id === id && g.meta.now < x.until);
 
