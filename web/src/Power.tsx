@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { ArenaView, CompanyView } from '../../shared/api.ts';
 import { ARENA, DEAL, DOG_MIN, GEMS, GOV, MEDIA, PARTIES, favorOf, groupTitle, type PartyId } from '../../shared/arena.ts';
+import { HOUR } from '../../shared/economy.ts';
 import { Emblem } from './Emblem.tsx';
 import { LogoMark } from './Logo.tsx';
 import { NumField, quickOf } from './NumField.tsx';
@@ -73,13 +74,13 @@ function Pacts() {
 }
 
 function Donate({ g, start, close }: { g: ArenaView['gov']; start: PartyId; close: (ok: boolean) => void }) {
-  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.min(g.room, me.cash), used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, me.networth) - favorOf(g.gift[party], me.networth), times = useStore((s) => g.term - s.now > GOV.lateMs) ? GOV.underdogWin : 1;
-  const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); report(r.result.gain > 0 ? `捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}` : `捐給${PARTIES[party].name}，選贏就拿到${times > 1 ? `${times} 倍` : ''}人情`); };
+  const me = useStore((s) => s.me)!, [party, setParty] = useState(start), [raw, setRaw] = useState(''), [busy, setBusy] = useState(false), n = Number(raw) || 0, max = Math.max(0, me.cash), worth = me.networth + g.gift.chill + g.gift.grind, used = (me.gemsUsed.donate ?? 0) > 0, gain = favorOf(g.gift[party] + n, worth) - favorOf(g.gift[party], worth), more = useStore((s) => g.term - s.now > GOV.lateMs) && g.ruling !== party;
+  const give = async (gem: boolean) => { setBusy(true); const r = await act<{ gain: number }>('gov/donate', { party, amount: n, gem }); setBusy(false); if (!r) return; close(true); report(`捐給${PARTIES[party].name}，人情 +${r.result.gain.toFixed(1)}`); };
   return (
     <div className="amount">
-      <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中：馬上拿到人情' : `在野：選贏才拿${times > 1 ? `，而且 ${times} 倍` : ''}`}</small></button>)}</div>
-      <NumField autoFocus label="捐獻金額" min={GOV.donateMin} max={Math.floor(max)} value={raw} onChange={setRaw} quick={quickOf(max, '捐到上限')} />
-      <Facts2 rows={[['這週還能捐', int(g.room)], [g.ruling === party ? '馬上換到人情約' : '選贏後換到人情約', n > 0 && `${(g.ruling === party ? gain : gain * times).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', '沒用完的人情剩一半']]} />
+      <div className="plans two">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中' : '在野'}</small></button>)}</div>
+      <NumField autoFocus label="捐獻金額" min={GOV.donateMin} max={Math.floor(max)} value={raw} onChange={setRaw} quick={quickOf(max, '全部')} />
+      <Facts2 rows={[['馬上換到人情約', n > 0 && `${gain.toFixed(1)} 點`], ['選贏再多拿約', n > 0 && more && `${(gain * GOV.bonus).toFixed(1)} 點`], ['捐越多', '每一點越貴'], ['每次選舉後', `沒用完的人情剩 ${GOV.keep * 100}%`]]} />
       <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < GEMS.donate} onClick={() => void give(true)}>{GEMS.donate} 鑽<small>{used ? '今天捐過了' : `人情 +${GOV.gemFavor}`}</small></button><button className="cta big" disabled={busy || n < GOV.donateMin || n > max} onClick={() => void give(false)}>捐獻<small>用現金</small></button></Foot>
     </div>
   );
@@ -93,17 +94,17 @@ function Gov({ g }: { g: ArenaView['gov'] }) {
       <section className="card gov"><header><b>{PARTIES[g.ruling].name}執政中<button className="info2" aria-label="選舉說明" onClick={() => openVote(g, cost)}>?</button></b><small>{span(g.term - now)}後選舉</small></header>
         <div className="poll">{PARTY_IDS.map((p) => <button key={p} onClick={() => donate(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中' : '在野'}</small>{PARTIES[p].perks.map(([k, v]) => <span key={k} className="perk"><span>{k}</span><strong>{v}</strong></span>)}</button>)}</div>
         <div className="tug poll2" role="img" aria-label={`民調：躺著賺黨 ${chill}%，衝衝衝黨 ${100 - chill}%`}><i className="chill" style={{ flexGrow: chill }}>{chill}%</i><i className="grind" style={{ flexGrow: 100 - chill }}>{100 - chill}%</i></div>
-        <Facts2 rows={[['民調誤差', `${GOV.swing * 100}%`], ['你這週捐給躺著賺黨', g.gift.chill > 0 && int(g.gift.chill)], ['你這週捐給衝衝衝黨', g.gift.grind > 0 && int(g.gift.grind)]]} />
+        <Facts2 rows={[['連任太久，執政黨民調', g.tired > 0 && `−${Math.round(g.tired * 100)}%`], ['贏的機會', '跟民調一樣'], ['你這一屆捐給躺著賺黨', g.gift.chill > 0 && int(g.gift.chill)], ['你這一屆捐給衝衝衝黨', g.gift.grind > 0 && int(g.gift.grind)]]} />
         <button className="cta" onClick={() => donate(g.ruling)}>捐政治獻金</button>
       </section>
-      <section className="card"><header><b>用人情辦事</b><small>你有 {favor(me.favor)} 點</small></header>
+      <section className="card"><header><b>用人情辦事</b><small>{g.daily === 'got' ? `今天已送 ${GOV.daily} 點` : g.daily === 'wait' ? `今天還會送 ${GOV.daily} 點` : `上市滿 ${ARENA.listedMs / HOUR} 小時，每天送 ${GOV.daily} 點`}</small></header>
         {!s ? <p className="hint">先開一間公司。</p> : <div className="moves">
           <Favor name="找靠山" note={s.shieldUntil > now ? `靠山還在，剩 ${span(s.shieldUntil - now)}` : '兩天內擋一次查稅'} n={cost(GOV.shield)} off={s.shieldUntil > now || s.status !== 'listed'} have={me.favor} onRun={() => void use('gov/shield', `幫「${s.name}」找靠山？`, GOV.shield, ['擋下一次查稅（48 小時內）', '你會知道是誰檢舉的'], '有靠山了')} />
           <Favor name="政府標案" note={[`營收 +${GOV.contractPct * 100}%`, '持續 12 小時']} n={cost(GOV.contract)} off={s.factors.some((f) => f.name === '政府標案')} have={me.favor} onRun={() => void use('gov/contract', `讓「${s.name}」接標案？`, GOV.contract, [`營收 +${GOV.contractPct * 100}%（12 小時）`], '標案到手')} />
           <Favor name="檢舉查稅" note="到對手的頁面使用" n={cost(GOV.audit)} off have={me.favor} onRun={() => {}} />
         </div>}
       </section>
-      {g.donors.length > 0 && <section className="card"><header><b>這週的金主</b><small>獻金全部公開</small></header><ul className="rows inner">{g.donors.map((d, i) => <li key={i}><span>{d.name}<small>{PARTIES[d.party].name}</small></span><b>{int(d.amount)}</b></li>)}</ul></section>}
+      {g.donors.length > 0 && <section className="card"><header><b>這一屆的金主</b><small>獻金全部公開</small></header><ul className="rows inner">{g.donors.map((d, i) => <li key={i}><span>{d.name}<small>{PARTIES[d.party].name}</small></span><b>{int(d.amount)}</b></li>)}</ul></section>}
     </>
   );
 }
