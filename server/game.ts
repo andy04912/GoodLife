@@ -47,7 +47,7 @@ export interface User {
   baselineAt: number;
   crowns: number;
   busts: number; // 倒閉次數
-  daily: { day: number; count: Stats; paid: number[]; bonus: boolean };
+  daily: { day: number; count: Stats; paid: number[]; bonus: boolean; favor?: boolean }; // favor 是今天送的人情領了沒
   stats: Stats;
   goals: string[]; // 已完成的成就
   realized: number; // 賣出、收購與倒閉的累計損益
@@ -838,7 +838,7 @@ export class Game {
 
   // ───────── 每日任務與成就 ─────────
 
-  private today(u: User) {
+  today(u: User) {
     const day = dayIndex(this.meta.now);
     if (u.daily.day !== day) u.daily = { day, count: newStats(), paid: [], bonus: false };
     return u.daily;

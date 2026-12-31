@@ -451,7 +451,7 @@ test('徵信社查得出是誰；新手與沒上市的公司不會被打', (t) =
 
 // ───────── 政府 ─────────
 
-test('獻金換人情：拆單沒有好處，每週有上限，身家越大越貴', () => {
+test('獻金換人情：拆單沒有好處，每屆有上限，身家越大越貴', () => {
   const g = world(), a = boss(g, '甲', { cash: 5e5 }), b = boss(g, '乙', { cash: 5e5 }); g.meta.gov.ruling = 'chill';
   b.u.cash = a.u.cash;
   const one = pol.donate(g, a.u.id, 'chill', 20_000).gain;
@@ -459,19 +459,34 @@ test('獻金換人情：拆單沒有好處，每週有上限，身家越大越�
   assert.ok(Math.abs(one - many) < 0.15, `${one} ${many}`);
   throws(() => pol.donate(g, a.u.id, 'chill', 1e6), /最多還能捐/);
   assert.ok(favorOf(9000, 1e5) > favorOf(9000, 2e7) * 3);
-  assert.equal(pol.donate(g, a.u.id, 'grind', 5000).gain, 0, '在野黨要選贏才有');
+  assert.ok(pol.donate(g, a.u.id, 'grind', 5000).gain > 1, '在野黨也馬上有');
 });
-test('選舉：週日晚上八點，押中在野黨人情加倍，舊人情打對折', () => {
+test('選舉：三天一次晚上八點，捐在野黨選贏再多拿一份，舊人情剩八成', () => {
   const g = world(), a = boss(g, '甲', { cash: 5e5 }); g.meta.gov.ruling = 'chill';
   assert.equal(new Date(g.meta.gov.term + 8 * HOUR).toISOString().slice(11, 16), '20:00');
-  assert.equal(new Date(g.meta.gov.term + 8 * HOUR).getUTCDay(), 0);
+  assert.equal(pol.nextElection(Date.UTC(2027, 0, 1)), Date.UTC(2027, 0, 3, 12), '跟舊規則排好的那次接得上');
+  assert.equal(pol.nextElection(Date.UTC(2027, 0, 3, 12)), Date.UTC(2027, 0, 6, 12));
   a.u.favor = 4; pol.donate(g, a.u.id, 'grind', 9000);
-  const g2 = g.meta.gov.gifts[a.u.id]!; assert.equal(g2.early.grind, 9000);
+  const had = a.u.favor, g2 = g.meta.gov.gifts[a.u.id]!; assert.ok(had > 5); assert.equal(g2.early.grind, 9000);
   const old = g.rng.uniform; g.advance(g.meta.gov.term - 1000); g.rng.uniform = () => 0; g.advance(g.meta.now + 2000); g.rng.uniform = old;
   assert.equal(g.meta.gov.ruling, 'grind');
-  assert.ok(Math.abs(a.u.favor - 2 - favorOf(9000, g.networth(a.u.id)) * GOV.underdogWin) < 0.3, `${a.u.favor}`);
+  assert.ok(Math.abs(a.u.favor - had * GOV.keep - favorOf(9000, g.networth(a.u.id)) * GOV.bonus) < 0.3, `${a.u.favor}`);
   assert.ok(g.factors(a.c).some((f) => f.name === '衝衝衝黨執政'));
-  assert.ok(g.meta.gov.term > g.meta.now + 6 * DAY);
+  assert.ok(g.meta.gov.term > g.meta.now + 2.9 * DAY && g.meta.gov.term <= g.meta.now + 3 * DAY);
+});
+test('連任包袱：全部的人都捐執政黨，連任三次後也不會穩贏；換黨就歸零', () => {
+  const g = world(), { gov } = g.meta; gov.ruling = 'grind'; for (let i = 1; i < 10; i++) gov.gifts[i] = { chill: 0, grind: 1e7, early: { chill: 0, grind: 0 } };
+  assert.ok(Math.abs(pol.poll(g) - (1 - GOV.most)) < 1e-9); gov.again = 9;
+  assert.ok(Math.abs(1 - pol.poll(g) - (GOV.most - GOV.tiredMax)) < 1e-9); assert.ok(1 - pol.poll(g) - GOV.swing < 0.5);
+  gov.gifts = {}; gov.again = 0; const old = g.rng.uniform, vote = (x: number) => { g.advance(gov.term - 1000); g.rng.uniform = () => x; g.advance(g.meta.now + 2000); g.rng.uniform = old; };
+  vote(0); assert.equal(gov.ruling, 'grind'); assert.equal(gov.again, 1); vote(0.999); assert.equal(gov.ruling, 'chill'); assert.equal(gov.again, 0);
+});
+test('每天送人情：一天一次，沒有上市滿 12 小時的公司不送；舊存檔補發在野黨的人情一次', () => {
+  const g = world(), a = boss(g, '甲', { cash: 5e5 }), alt = g.addUser('小號'); a.u.favor = 0;
+  pol.dailyFavor(g, a.u.id); pol.dailyFavor(g, a.u.id); assert.equal(a.u.favor, GOV.daily); pol.dailyFavor(g, alt.id); assert.equal(alt.favor, 0);
+  g.advance(g.meta.now + DAY); pol.dailyFavor(g, a.u.id); assert.equal(a.u.favor, GOV.daily * 2);
+  const { gov } = g.meta; gov.ruling = 'chill'; gov.gifts = { [a.u.id]: { chill: 0, grind: 9000, early: { chill: 0, grind: 9000 } } }; delete gov.again;
+  pol.politicsStep(g); const got = a.u.favor; assert.ok(got > GOV.daily * 2 + 1); pol.politicsStep(g); assert.equal(a.u.favor, got);
 });
 test('查稅：罰款最多扣到零，罰款本身不會讓公司倒閉', () => {
   const g = world(3), v = boss(g, '苦主'), gang = Array.from({ length: 6 }, (_, i) => boss(g, `打手${i}`, { cash: 5e6 })); g.meta.nextSwan = Infinity;

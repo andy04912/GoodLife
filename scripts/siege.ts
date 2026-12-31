@@ -28,9 +28,10 @@ function run(g: Game, u: User, h: number, save = false) {
   attempt(() => g.collectAll(u.id));
   for (const c of g.studiosOf(u.id)) g.at(c.id, () => { cope(g, u, c); recruit(g, u, c); if (c.status === 'private') attempt(() => g.inject(u.id, Math.floor(u.cash))); if (!save) grow(g, u, c); attempt(() => g.ipo(u.id, 0.25)); });
 }
-/** 出手的人：每週捐一次獻金換人情，能用的手法都用，最後才把剩的錢拿去買壞消息。 */
+/** 出手的人：每屆捐一次獻金換人情，能用的手法都用，最後才把剩的錢拿去買壞消息。 */
 function strike(g: Game, u: User, c: Company, style: Style) {
   if (style === 'mix') {
+    pol.dailyFavor(g, u.id);
     attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, pol.donateRoom(g, u)));
     attempt(() => pol.audit(g, u.id, c.id));
     const home = g.studiosOf(u.id)[0];

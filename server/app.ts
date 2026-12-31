@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { ARENA, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
-import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
+import { audit, bailout, betray, buyAd, canDaily, checkAudit, checkPact, contract, dailyFavor, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
@@ -185,6 +185,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return {
       gov: {
         ruling: gov.ruling, term: gov.term, poll: poll(game), last: gov.last && { winner: gov.last.winner, share: gov.last.share }, gift: { chill: gift?.chill ?? 0, grind: gift?.grind ?? 0 }, room: donateRoom(game, u),
+        tired: tired(gov), daily: game.today(u).favor ? 'got' : canDaily(game, u) ? 'wait' : 'no',
         donors: Object.entries(gov.gifts).flatMap(([id, x]) => (['chill', 'grind'] as const).filter((p) => x[p] > 0).map((p) => ({ name: game.user(Number(id)).name, party: p, amount: x[p] }))).sort((a, b) => b.amount - a.amount).slice(0, 8),
       },
       battles: battles.map((b) => {
@@ -492,7 +493,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         return pay.start(uid, b.pack, opts.origin ?? origin);
       }
       if (path === 'shop/redeem') return redeem(uid, b.code);
-      if (Object.hasOwn(actions, path)) return act(uid, () => game.at(b.at, () => actions[path]!(uid, b))); // at：對哪一間公司做
+      if (Object.hasOwn(actions, path)) return act(uid, () => { const r = game.at(b.at, () => actions[path]!(uid, b)); dailyFavor(game, uid); return r; }); // at：對哪一間公司做
       throw new GameError('沒有這個功能', 404);
     }
     if (req.method !== 'GET') throw new GameError('不支援的方法', 405);
