@@ -232,3 +232,4 @@ input::placeholder{color:var(--mute)!important}
 /* 數字明細：名稱用一般文字色，只有數字上色 */
 .app .parts li:is(.up,.down)>span,dialog .parts li:is(.up,.down)>span{color:var(--text)!important}.app .parts .part>span{color:var(--mute)!important}.app .parts li span small,dialog .parts li span small{color:var(--mute)!important}
 }
+html[data-skin=note] .forcebar{display:none!important}

@@ -106,6 +106,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
     for (const [talent, at] of [['lubuwei', fa!], ['zhenghe', fa!], ['treasurer', fa!], ['saiweng', f2], ['expander', f2], ['lunch', f2]] as const) { const p = g.meta.pros.find((x) => x.talent === talent && x.owner === null) ?? (g.meta.pros.push({ ...structuredClone(g.meta.pros.find((x) => x.talent === 'curie')!), id: ++g.meta.serial, talent }), g.meta.pros.at(-1)!); Object.assign(p, { xp: 110, owner: a!.id, at: at.id, pay: 30, loy: 78, term: g.meta.now + 5 * DAY, rest: 0, idle: 0, contest: null, eye: null }); }
     pros.syncAll(g);
   }
+  if (process.env.FORCE) for (const f of g.active()) if (f.kind === 'npc') Object.assign(f, { bulls: 0.06, bears: 0.24 }); // FORCE=1：每一檔都有人做多、更多人做空，看多空力道
   if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補
   if (process.env.SOLD) { Object.assign(c!, { owed: g.worthParts(c!.id).stocks + 100_000, cash: 0 }); sellOff(g, c!); } // SOLD=1：大寶槓桿賠光現金和股票，公司股份被賣掉一部分

@@ -1,7 +1,9 @@
-// 內線情報：突發抉擇花錢買，馬上知道哪一檔電腦公司的股票十分鐘內會漲或會跌，一定準。數值只改這裡。
+// 內線情報：突發抉擇花錢買，馬上知道哪一檔電腦公司的股票十分鐘內會漲或會跌。數值只改這裡。
+// 準的是「沒有多空力道的股價」；很多人跟他對做時，畫面上的股價會漲不上去、跌不下去（使用者 2026-12-31 要的，見 force.ts）。
 // 誰買到是公開的，哪一檔、漲還是跌只有買的人知道：這些內容不能出現在公告、股市畫面，也不能從哪一檔不能買賣看出來。
 // 開槓桿沒有另外限制，買的人和聽到消息的朋友都能開：使用者 2026-12-31 看過數字後選的。
-import { CFG, DAY, HOUR, round2 } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, pushOf, round2 } from '../shared/economy.ts';
+import { forceOf } from './force.ts';
 import { need, type Company, type Game } from './game.ts';
 import { leversOn } from './lever.ts';
 import { banned } from './politics.ts';
@@ -46,8 +48,8 @@ export function pickTip(g: Game, userId: number): Insider & { c: Company } {
   }
   need(false, '現在問不到可靠的消息，晚點再來');
 }
-/** 時間到時至少到哪個股價。 */
-export const goalOf = (x: Insider) => round2(Math.exp(x.from + x.move));
+/** 時間到時至少到哪個股價：照現在的多空力道算，之後有人對做就不一定到得了。 */
+export const goalOf = (x: Insider, c: Company) => round2(Math.exp(x.from + x.move + pushOf(forceOf(c))));
 
 /** 每一步都看：股價落後預定的路線就補上，補的算進情緒溢價，之後跟其他急漲急跌一樣慢慢退。超前的不動。回傳補了多少（對數）。 */
 export function keepTip(g: Game, c: Company, prev: number) {

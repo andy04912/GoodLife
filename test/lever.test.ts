@@ -1,7 +1,8 @@
 // 槓桿：賺賠放大，賠到個人資產的 90% 強制平倉，可以賠到欠債；看得出漲跌的時候不能開，大事件揭曉前高倍數先結束。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DAY, HOUR, LEVER, leverWorth } from '../shared/economy.ts';
+import { DAY, HOUR, LEVER, leverWorth, pushOf } from '../shared/economy.ts';
+import { forceOf, outPrice } from '../server/force.ts';
 import { GOALS } from '../shared/goals.ts';
 import { openEmbedded } from '../server/db.ts';
 import { gainsOf } from '../server/gains.ts';
@@ -23,20 +24,22 @@ function world(seed = 1) { const g = new Game(makeRng(seed)); g.seed(Date.UTC(20
 function player(g: Game, name = '甲', cash = 1e6) { const u = g.addUser(name); u.cash = cash; u.aid = 0; u.goals = GOALS.map((x) => x.id); return u; }
 const npc = (g: Game, i = 0) => g.active().filter((c) => c.kind === 'npc')[i]!;
 const move = (c: Company, k: number) => { c.lp += Math.log(k); c.mean = c.lp; };
+/** 讓畫面上的股價剛好是 p，力道照舊。 */
+const priceAt = (c: Company, p: number) => { c.lp = Math.log(p) - pushOf(forceOf(c)); };
 const open = (g: Game, id: number, c: Company, dir: 1 | -1, times: number, margin = 1000, seen?: number) => openLever(g, id, c.id, { dir, times, margin, seen });
 
 test('做多漲了賺、做空跌了賺；賺賠是股價變動乘上倍數，錢加得起來', () => {
   for (const dir of [1, -1] as const) for (const k of [0.98, 1.02]) {
     const g = world(), u = player(g), c = npc(g), p = g.price(c); open(g, u.id, c, dir, 20, 10_000);
-    const l = { ...u.levers[c.id]! }; near(u.cash, 990_000); near(g.networth(u.id), 990_000 + leverWorth(l, p)); assert.ok(Math.abs(l.qty * p - 200_000) <= p);
-    move(c, k); const q = g.price(c), { sale } = closeLever(g, u.id, c.id);
-    near(sale.gain!, dir * l.qty * (q - p) - l.qty * (p + q) * LEVER.fee, 0.1); assert.equal(sale.gain! > 0, dir > 0 === k > 1); near(u.cash, 1e6 + sale.gain!); near(u.realized, sale.gain!); near(g.networth(u.id), u.cash); assert.deepEqual(u.levers, {});
+    const l = { ...u.levers[c.id]! }; near(u.cash, 990_000); near(g.networth(u.id), 990_000 + leverWorth(l, l.entry), 5); assert.ok(Math.abs(l.qty * p - 200_000) <= p); assert.ok(dir * (l.entry - p) > 0 && dir * (g.price(c) - l.entry) > 0, '自己推高自己的進場價');
+    move(c, k); const q = outPrice(g, c, l), { sale } = closeLever(g, u.id, c.id); near(q / l.entry, k, 1e-4);
+    near(sale.gain!, dir * l.qty * (q - l.entry) - l.qty * (l.entry + q) * LEVER.fee, 0.1); assert.equal(sale.gain! > 0, dir > 0 === k > 1); near(u.cash, 1e6 + sale.gain!); near(u.realized, sale.gain!); near(g.networth(u.id), u.cash); assert.deepEqual(u.levers, {});
     assert.equal(sale.kind, 'unlever'); assert.equal(sale.lever!.end, 'self'); assert.equal(sale.cost, 10_000);
   }
 });
 test('賠到個人資產的 90% 強制平倉，畫面寫的價錢算得準；賺錢沒有上限', () => {
   for (const dir of [1, -1] as const) for (const times of LEVER.times) {
-    const run = (slack: number) => { const g = world(), u = player(g, '甲', 3000), c = npc(g), { stop } = open(g, u.id, c, dir, times); if (stop <= 0) return null; c.lp = Math.log(stop * (1 + slack)); leverStep(g); return { g, u, c }; };
+    const run = (slack: number) => { const g = world(), u = player(g, '甲', 3000), c = npc(g), { stop } = open(g, u.id, c, dir, times, Math.min(1000, (3000 * LEVER.book) / times - 1)); if (stop <= 0) return null; priceAt(c, stop * (1 + slack)); leverStep(g); return { g, u, c }; };
     const ok = run(dir * 1e-3), a = run(-dir * 1e-4); { const g = world(); near(leverLimit(g, player(g, '乙', 3000)), 2700); }
     if (ok) assert.ok(ok.u.levers[ok.c.id], '還沒到');
     if (a) { assert.deepEqual(a.u.levers, {}); assert.equal(a.g.dirty.ledger.at(-1)!.lever!.end, 'auto'); near(a.u.cash, 300, times * 0.2 + 1); assert.equal(a.u.owed, 0); }
@@ -44,8 +47,8 @@ test('賠到個人資產的 90% 強制平倉，畫面寫的價錢算得準；賺
   }
 });
 test('好幾張單合起來算 90%，到了全部平倉；資產多的人一張小單賠很多倍也不平', () => {
-  const g = world(), u = player(g, '甲', 9000), [c, d] = [npc(g), npc(g, 1)]; open(g, u.id, c, 1, 100, 1000); open(g, u.id, d, 1, 100, 1000);
-  const drop = 0.042; for (const x of [c, d]) move(x, 1 - drop / 2); leverStep(g); assert.equal(Object.keys(u.levers).length, 2); for (const x of [c, d]) move(x, 1 - drop / 2); leverStep(g); assert.deepEqual(u.levers, {}); assert.ok(u.cash > 0 && u.cash < 900); assert.equal(u.owed, 0);
+  const g = world(), u = player(g, '甲', 10_500), [c, d] = [npc(g), npc(g, 1)]; open(g, u.id, c, 1, 100, 1000); open(g, u.id, d, 1, 100, 1000);
+  const drop = 0.046; for (const x of [c, d]) move(x, 1 - drop / 2); leverStep(g); assert.equal(Object.keys(u.levers).length, 2); for (const x of [c, d]) move(x, 1 - drop / 2); leverStep(g); assert.deepEqual(u.levers, {}); assert.ok(u.cash > 0 && u.cash < 1055); assert.equal(u.owed, 0);
   const h = world(), r = player(h), k = npc(h); open(h, r.id, k, 1, 100, 1000); move(k, 0.9); leverStep(h); assert.ok(r.levers[k.id]); closeLever(h, r.id, k.id); near(r.cash, 1e6 - 10_000, 400);
 });
 /** 一間上市公司，老闆持有七成。 */
@@ -56,7 +59,7 @@ test('賠超過現金：先賣股票，賣到夠為止，公司不動', () => {
 });
 test('現金 1 萬、股票 2 萬、公司 7 萬，賠到九成：剩下約一成的公司股份，變成一般持股，不欠錢', () => {
   const g = world(), u = player(g, '甲', 1e6), [c, d] = [npc(g), npc(g, 1)], f = firm(g, u.id, '甲公司', 7e4); g.trade(u.id, d.id, 'buy', Math.floor(2e4 / g.price(d))); u.cash = 1e4; const all = g.networth(u.id), limit = leverLimit(g, u); assert.ok(limit > all * 0.84 && limit < all * 0.9, `${limit} ${all}`);
-  const { stop } = open(g, u.id, c, 1, 100, 1e4); c.lp = Math.log(stop * 0.9999); leverStep(g); assert.deepEqual(u.levers, {}); assert.equal(u.owed, 0); near(g.networth(u.id), 30_000, 1); assert.ok(u.aid > 15_000); assert.equal(g.holding(u.id, d.id).qty, 0); // 沒有公司了，東山再起金補到 3 萬
+  const { stop } = open(g, u.id, c, 1, 100, 1e4); priceAt(c, stop * 0.9999); leverStep(g); assert.deepEqual(u.levers, {}); assert.equal(u.owed, 0); near(g.networth(u.id), 30_000, 1); assert.ok(u.aid > 15_000); assert.equal(g.holding(u.id, d.id).qty, 0); // 沒有公司了，東山再起金補到 3 萬
   assert.equal(f.kind, 'npc'); assert.equal(f.ownerId, null); const { qty } = g.holding(u.id, f.id); assert.ok(qty > 500 && qty < 1500, `${qty}`); assert.equal(broken(g), null); g.advance(g.meta.now + HOUR); assert.equal(broken(g), null);
 });
 test('賠得少只賣一部分公司股份，老闆還是你；股價不變，買得回來', () => {
@@ -94,9 +97,9 @@ test('公司倒閉時還有賠很多的單：先結清變成欠款，東山再�
   const g = world(), u = player(g, '甲', 5000), c = npc(g), f = g.found(u.id, '甲公司', 'food'); f.treasury += 1e5; open(g, u.id, c, 1, 100, 1000); u.cash = 0; move(c, 0.6); assert.ok(g.networth(u.id) > 0); g.goBust(f, '{c}倒了'); assert.deepEqual(u.levers, {}); assert.ok(u.owed > 35_000, `${u.owed}`); near(u.cash, 30_000, 1);
 });
 test('一多一空：兩個小號加起來賺不到；開倉後把錢給別人，會提早強制平倉', () => {
-  const g = world(), a = player(g, '甲', 9000), b = player(g, '乙', 9000), c = npc(g); throws(() => open(g, a.id, c, 1, 100, 3001), /押金最多 3,000/); open(g, a.id, c, 1, 100, 3000); open(g, b.id, c, -1, 100, 3000); throws(() => open(g, a.id, npc(g, 1), 1, 100, 100), /資產不夠/);
-  move(c, 1.026); leverStep(g); closeLever(g, a.id, c.id); assert.deepEqual(b.levers, {}); assert.equal(b.owed, 0); assert.ok(a.cash + b.cash < 18_000);
-  const h = world(), x = player(h, '丙', 9000), k = npc(h); open(h, x.id, k, 1, 100, 3000); x.cash = 0; near(leverLimit(h, x), 2700, 300); move(k, 0.99); leverStep(h); assert.deepEqual(x.levers, {}); // 錢給了別人就提早平倉
+  const g = world(), a = player(g, '甲', 9000), b = player(g, '乙', 9000), c = npc(g); throws(() => open(g, a.id, c, 1, 50, 3001), /押金最多 3,000/); throws(() => open(g, a.id, c, 1, 100, 1801), /資產的 20 倍，100 倍現在押金最多 1,800/); open(g, a.id, c, 1, 50, 3000); open(g, b.id, c, -1, 50, 3000); throws(() => open(g, a.id, npc(g, 1), 1, 100, 100), /資產不夠/);
+  move(c, 1.057); leverStep(g); closeLever(g, a.id, c.id); assert.deepEqual(b.levers, {}); assert.equal(b.owed, 0); assert.ok(a.cash + b.cash < 18_000);
+  const h = world(), x = player(h, '丙', 9000), k = npc(h); open(h, x.id, k, 1, 50, 3000); x.cash = 0; near(leverLimit(h, x), 2700, 300); move(k, 0.98); leverStep(h); assert.deepEqual(x.levers, {}); // 錢給了別人就提早平倉
 });
 test('押金賠光只通知一次；借錢的費用照持有時間收，從押金扣，不動現金', () => {
   const g = world(), u = player(g), c = npc(g); open(g, u.id, c, 1, 5); const l = u.levers[c.id]!, paid = l.paid, cash = u.cash;
@@ -145,11 +148,11 @@ test('補助金不能拿來開；自己賺到的部分可以；開公司的估�
   { const g = world(), u = player(g, '新人', 1e5); u.aid = 1e5; g.found(u.id, '新人公司', 'food'); assert.ok(g.ownWorth(u) > 2000); throws(() => open(g, u.id, npc(g), 1, 100, 1000), /補助金/); }
   const g = world(), u = player(g); u.aid = 1e6; assert.equal(leverView(g, u, npc(g)).ok, false); throws(() => open(g, u.id, npc(g), 1, 5), /補助金/); u.cash += LEVER.part * 1500; assert.equal(leverView(g, u, npc(g)).own, 1500); open(g, u.id, npc(g), 1, 5); throws(() => open(g, u.id, npc(g, 1), 1, 5), /押金最多/);
 });
-test('每人和全部人合計都有上限；不影響股價，也不占市場上的股數', () => {
-  const g = world(), c = npc(g), lp = c.lp, max = leverRoom(g, c), p = g.price(c), full = Math.floor((max * p) / 10), n = Math.round(LEVER.total / LEVER.cap);
+test('每人和全部人合計都有上限，做多做空分開算；不占市場上的股數', () => {
+  const g = world(), c = npc(g), lp = c.lp, max = leverRoom(g, c, 1), p = g.price(c), n = Math.round(LEVER.total / LEVER.cap);
   throws(() => open(g, player(g, '多', 1e9).id, c, 1, 10, Math.ceil((max * p) / 10) + Math.ceil(p)), /押金最多/);
-  for (let i = 0; i < n; i++) open(g, player(g, `人${i}`, 1e9).id, c, i % 2 ? 1 : -1, 10, full);
-  throws(() => open(g, player(g, '尾', 1e9).id, c, 1, 2, 1e5), /押金最多|用完/); assert.equal(c.lp, lp); assert.equal(g.heldTotal(c.id), 0);
+  for (let i = 0; i < n; i++) open(g, player(g, `人${i}`, 1e9).id, c, 1, 10, Math.floor((max * g.price(c)) / 10));
+  throws(() => open(g, player(g, '尾', 1e9).id, c, 1, 2, 1e5), /押金最多|用完/); assert.equal(c.lp, lp); assert.ok(g.price(c) > p * 1.05); assert.equal(g.heldTotal(c.id), 0); assert.equal(leverRoom(g, c, -1), max); open(g, player(g, '空', 1e9).id, c, -1, 10, 1e4);
 });
 test('大事件倒數中最高 20 倍；揭曉前超過的先平倉，留下的照結果算', () => {
   const g = world(), c = npc(g), a = player(g, '甲'), b = player(g, '乙'), d = player(g, '丙'); open(g, a.id, c, 1, 100); open(g, b.id, c, 1, 20);
@@ -160,8 +163,8 @@ test('大事件倒數中最高 20 倍；揭曉前超過的先平倉，留下的�
 });
 test('有人買新聞：股價動之前全部平倉，買家和小號都賺不到；之後半小時不能開', () => {
   const g = world(), c = npc(g), rich = player(g, '老闆', 5e7), alt = player(g, '小號'), f = g.found(rich.id, '老闆公司', 'food'); f.status = 'listed'; f.shares = 1000; f.founderShares = 700; f.lp = f.mean = Math.log(1000); f.listedAt = 0;
-  open(g, alt.id, c, 1, 50); const p = g.price(c); buyAd(g, rich.id, c.id, true, 'front'); const r = g.dirty.ledger.findLast((x) => x.userId === alt.id)!;
-  assert.deepEqual(alt.levers, {}); assert.equal(r.lever!.end, 'ad'); assert.equal(r.price, p); assert.ok(alt.cash < 1e6); throws(() => open(g, alt.id, c, 1, 50), /動得太快/); g.meta.ads[0]!.t -= LEVER.adMs; needLever(g, alt, c);
+  open(g, alt.id, c, 1, 50); const p = alt.levers[c.id]!.entry; buyAd(g, rich.id, c.id, true, 'front'); const r = g.dirty.ledger.findLast((x) => x.userId === alt.id)!;
+  assert.deepEqual(alt.levers, {}); assert.equal(r.lever!.end, 'ad'); near(r.price, p, 0.02); assert.ok(alt.cash < 1e6); throws(() => open(g, alt.id, c, 1, 50), /動得太快/); g.meta.ads[0]!.t -= LEVER.adMs; needLever(g, alt, c);
 });
 test('公司倒閉：做多賠股票金額，做空全賺；不會留下孤兒單', () => {
   const g = world(), c = npc(g), a = player(g, '甲'), b = player(g, '乙'); open(g, a.id, c, 1, 2); open(g, b.id, c, -1, 50); g.goBust(c, '{c}倒了');
