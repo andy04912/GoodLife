@@ -283,6 +283,18 @@ test('舊版存檔讀得進來：缺的欄位補預設值，統計不會變成 N
   await d2.close();
 });
 
+test('舊存檔沒有連敗次數：照公司紀錄往回數到上一次賭贏，之後重開機不再重算', async () => {
+  const { openEmbedded: open } = await import('../server/db.ts'), d = await open(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), u = g.addUser('老玩家'), c = g.found(u.id, '老公司', 'food');
+  const bet = (win: boolean) => { c.cold = win ? 99 : -99; c.treasury = 1e6; c.offer = { gamble: 2, until: g.meta.now + HOUR, base: 1000 }; assert.equal(g.decide(u.id, 1)!.win, win); };
+  bet(false); bet(true); bet(false); g.log(u.id, '一百箱橘子特賣', c, -50); c.offer = { gamble: 2, until: g.meta.now + HOUR, base: 1000 }; g.decide(u.id, 0); bet(false); bet(false);
+  await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]);
+  await d.query(`UPDATE companies SET data = data - 'cold'`);
+  const s2 = new Store(d), g2 = await s2.load(Date.now(), makeRng(4)); assert.equal(g2.company(c.id).cold, 3);
+  g2.company(c.id).cold = 0; await s2.commit(g2);
+  assert.equal((await new Store(d).load(Date.now(), makeRng(5))).company(c.id).cold, 0);
+  await d.close();
+});
+
 test('公測後不能清檔：季數固定是 1', () => { assert.equal(BETA.season, 1); });
 
 test('換季：帳號與進度全部清空重來，舊資料留在 season_1；重開機或退回舊版都不會再清一次', async () => {
