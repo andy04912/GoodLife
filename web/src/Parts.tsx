@@ -1,7 +1,7 @@
 // 數字的明細：點公司頁的數字就打開，逐項列出由什麼組成。計算在 shared/parts.ts。
 import type { ReactNode } from 'react';
 import type { StudioView } from '../../shared/api.ts';
-import { DOOM } from '../../shared/arena.ts';
+import { TRICKS, DOOM } from '../../shared/arena.ts';
 import { HOURS, brandGoal, brandParts, overtime, walkRate } from '../../shared/career.ts';
 import { CFG, DEPTS, INDUSTRIES, hrDiscount, marketBoost, studioRate, type DeptId } from '../../shared/economy.ts';
 import { deptParts, incomeParts, isFull, limits, payParts, skillLimits, worthParts, type Limit, type Part } from '../../shared/parts.ts';
@@ -133,6 +133,7 @@ export function openTrust(s: StudioView) {
         <li className="up"><span>開記者會<small>一天一次</small></span><em /><b>+{DOOM.rally}</b></li>
         <li className="up"><span>買自己的好消息<small>股價漲 1%</small></span><em /><b>+1</b></li>
         <li className="part"><span>會減少</span><small className="cap">一天最多 −{DOOM.allDay}</small></li>
+        <li className="down"><span>被用小動作</span><em /><b>−{TRICKS.karen.hit}～{TRICKS.plug.hit}</b></li>
         <li className="down"><span>被買壞消息</span><em /><b>−{ad.whisper}～{ad.blitz}</b></li>
         <li className="down"><span>被查稅</span><em /><b>−{DOOM.audit}</b></li>
         <li className="down"><span>人才被挖走</span><em /><b>−{DOOM.poach}</b></li>
