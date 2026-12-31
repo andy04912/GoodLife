@@ -3,6 +3,7 @@
 import { HOUR, MEGA, megaMove, megaPitch, signedPct } from '../shared/economy.ts';
 import { MEGAS } from './content.ts';
 import type { Game } from './game.ts';
+import { isTipped } from './insider.ts';
 import { cutForMega, leversOn } from './lever.ts';
 import { shortsOn } from './short.ts';
 
@@ -30,7 +31,7 @@ export function megaStep(g: Game) {
 
 /** 預告：只挑電腦公司，玩家的公司不會被點名；正在飆漲、危機、黑天鵝或被買新聞的股票也不挑。 */
 export function announce(g: Game, at: number) {
-  const { meta, rng } = g, pool = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed' && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id) && !meta.drifts.some((d) => d.target === 'price' && d.id === c.id && (d.from ?? 0) < at));
+  const { meta, rng } = g, pool = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed' && !isTipped(g, c.id) && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id) && !meta.drifts.some((d) => d.target === 'price' && d.id === c.id && (d.from ?? 0) < at));
   if (!pool.length) return null;
   const fresh = pool.filter((c) => !meta.megaPast.includes(c.id)), c = g.lively(fresh.length ? fresh : pool, 1), up = rng.uniform() < ODDS.upShare, size = g.pick([...ODDS.sizes]), text = g.fresh(MEGAS[up ? 'up' : 'down'].map((x) => x.say)).replace('{c}', c.name);
   meta.mega = { id: ++meta.serial, companyId: c.id, name: c.name, up, size, at, text };

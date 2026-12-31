@@ -56,7 +56,7 @@ export function Log() {
   );
 }
 
-const LABEL: Record<NewsView['kind'], string> = { industry: '產業', company: '公司', rumor: '傳聞', ipo: '上市', raise: '增資', retire: '下市', crown: '金冠', founded: '開張', floor: '擴建', surge: '飆漲', swan: '黑天鵝', bull: '牛市', meme: '趣聞', gossip: '八卦', gamble: '豪賭', crisis: '危機', bust: '倒閉', talent: '人才', ad: '新聞', expose: '抓包', gov: '政府', pact: '結盟', deal: '收購', battle: '大戰', group: '集團', mega: '大事件' };
+const LABEL: Record<NewsView['kind'], string> = { industry: '產業', company: '公司', rumor: '傳聞', ipo: '上市', raise: '增資', retire: '下市', crown: '金冠', founded: '開張', floor: '擴建', surge: '飆漲', swan: '黑天鵝', bull: '牛市', meme: '趣聞', gossip: '八卦', gamble: '豪賭', insider: '內線', crisis: '危機', bust: '倒閉', talent: '人才', ad: '新聞', expose: '抓包', gov: '政府', pact: '結盟', deal: '收購', battle: '大戰', group: '集團', mega: '大事件' };
 function News() {
   const news = useStore((s) => s.news), now = useMinute();
   return (
