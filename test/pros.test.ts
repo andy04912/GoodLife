@@ -174,6 +174,24 @@ test('強制收買：很貴、對方不能留人、忠誠度低、公司形象�
   throws(() => pros.buyout(g, b.u.id, stage(g, 'einstein').id), /沒有工作/);
 });
 
+test('強制收買的違約金，七成進原公司；電腦公司不付，在家等座位的付給第一間公司', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), p = stage(g, 'million', a.c, { loy: 80, pay: 10 }); a.u.aid = b.u.aid = 0; b.c.treasury = 1e7;
+  const cash = b.c.treasury, had = a.c.treasury, income = a.c.tally.income, cost = pros.buyoutCost(g, b.u, p), back = Math.floor(cost * 0.7); assert.equal(pros.amendsOf(g, b.u, p), back);
+  assert.equal(pros.buyout(g, b.u.id, p.id).cost, cost); assert.equal(b.c.treasury, cash - cost); assert.equal(a.c.treasury, had + back); assert.equal(a.c.tally.income, income + back);
+  assert.ok(notes(g, a.u).includes(`「${a.c.name}」公司現金 +${back.toLocaleString('zh-TW')}`)); assert.match(notes(g, a.u), /收到違約金/);
+  g.meta.now += DAY; const home = stage(g, 'engineer', a.c, { loy: 80, pay: 10, term: g.meta.now + DAY }); pros.bench(g, a.u.id, home.id); a.c.treasury = -500; a.c.debtUntil = g.meta.now + HOUR;
+  const more = pros.amendsOf(g, b.u, home); assert.ok(more > 500); pros.buyout(g, b.u.id, home.id); assert.equal(a.c.treasury, more - 500); assert.equal(a.c.debtUntil, 0, '先補洞，不用倒閉');
+  const npc = g.active().find((c) => c.kind === 'npc')!, till = npc.treasury, q = stage(g, 'curie', null, { at: npc.id, loy: 60, term: g.meta.now + DAY }); assert.equal(pros.amendsOf(g, b.u, q), 0); pros.buyout(g, b.u.id, q.id); assert.equal(npc.treasury, till);
+});
+
+test('違約金不管多少都付七成；補助金和欠款的人不付給原公司', () => {
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), [x, y] = (['million', 'engineer'] as const).map((id) => stage(g, id, a.c, { loy: 80, pay: 10 })) as [pros.Pro, pros.Pro]; a.u.aid = b.u.aid = 0; b.c.treasury = 1e9; pros.syncAll(g);
+  const seven = (p: pros.Pro) => Math.floor(pros.buyoutCost(g, b.u, p) * 0.7); x.pay = 1000; assert.equal(pros.amendsOf(g, b.u, x), seven(x), '天價薪水也照付'); x.pay = 10;
+  pros.buyout(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, y).bought, 1); assert.equal(pros.amendsOf(g, b.u, y), seven(y), '連續收買變貴的部分也照付');
+  b.u.aid = g.networth(b.u.id); assert.equal(pros.amendsOf(g, b.u, y), 0); b.u.aid = 0; b.u.owed = 1; assert.equal(pros.amendsOf(g, b.u, y), 0); b.u.owed = 0;
+  b.u.aid = g.networth(b.u.id); const had = a.c.treasury; pros.buyout(g, b.u.id, y.id); assert.equal(a.c.treasury, had, '還是買得到，只是錢照舊消失'); assert.doesNotMatch(notes(g, a.u).split('\n').at(-1)!, /公司現金 \+/);
+});
+
 test('強制收買可以連續買同一間公司，每多一位費用和薪水都往上乘；過 24 小時回到原價', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), team = (['million', 'engineer', 'foreman'] as const).map((id) => stage(g, id, a.c, { loy: 80, pay: 10 })), [x, y, z] = team as [pros.Pro, pros.Pro, pros.Pro]; b.c.treasury = 1e8; pros.syncAll(g);
   const start = g.meta.now, price = (p: pros.Pro) => pros.buyoutCost(g, b.u, p), fresh = pros.proView(g, b.u, y); assert.deepEqual([fresh.bought, fresh.buyoutPay], [0, 15]);

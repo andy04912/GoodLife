@@ -2,7 +2,7 @@
 import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, RAISE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, mostOf, offerScore, proItch, raiseLoyalty, raisedPay, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
-import { CFG, DAY, HOUR, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, LEVER, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
 import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
@@ -327,13 +327,20 @@ export function settle(g: Game, p: Pro, go = false) {
   if (k.why !== 'hunt' || rarityOf(p) === 'SSR') g.event('talent', null, `${name}被「${c.name}」搶走了`, c);
 }
 
-/** 強制收買：替他付清違約金，馬上過來，對方不能留人；但是人不一定甘願。 */
 /** 他的公司最近被強制收買走幾位；在家等座位的人算老闆的第一間公司。 */
 const source = (g: Game, p: Pro) => firmOf(g, p) ?? (p.owner === null ? null : g.studiosOf(p.owner)[0] ?? null);
 const boughtFrom = (g: Game, p: Pro) => source(g, p)?.bought.filter((t) => g.meta.now - t < CAREER.again.ms).length ?? 0;
 export const buyoutPay = (g: Game, p: Pro) => tenth(p.pay * 1.5 * CAREER.again.pay ** boughtFrom(g, p));
 export const buyoutCost = (g: Game, u: User, p: Pro) => Math.round(buyoutFee(signingOf(p.talent, tenth(p.pay * 1.5), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now) * CAREER.again.fee ** boughtFrom(g, p));
-/** seen：畫面上寫的薪水；被別人先買走一位、變貴了就不買，免得多付。 */
+/** 違約金付給原公司多少：不管多少都照 CAREER.amends 的比例（使用者 2027-01-01 選的，知道朋友可以把薪水調高來搬錢）。
+ *  補助金和開公司就有的估值不能付給其他玩家，有槓桿欠款的人也不能付錢給別人，這些照舊消失。電腦公司沒有公司現金，不用付。 */
+export function amendsOf(g: Game, u: User, p: Pro) {
+  const c = source(g, p);
+  if (!c || c.kind !== 'studio' || u.owed) return 0;
+  return Math.floor(Math.min(buyoutCost(g, u, p) * CAREER.amends, u.aid ? Math.max(0, g.ownWorth(u) - LEVER.founding) : Infinity));
+}
+/** 強制收買：替他付清違約金，馬上過來，對方不能留人；但是人不一定甘願。
+ *  seen：畫面上寫的薪水；被別人先買走一位、變貴了就不買，免得多付。 */
 export function buyout(g: Game, userId: number, id: unknown, seen?: unknown) {
   const p = find(g, id), { u, c } = ready(g, userId, p), boss = bossOf(g, p), why = guarded(g, p), name = nameOf(p), from = firmOf(g, p), lost = source(g, p);
   need(p.at !== null || p.owner !== null, '他沒有工作，不用收買');
@@ -343,11 +350,13 @@ export function buyout(g: Game, userId: number, id: unknown, seen?: unknown) {
   const cost = buyoutCost(g, u, p), pay = buyoutPay(g, p), [lo, hi] = CAREER.start.buyout as [number, number], loy = Math.round(lo + (hi - lo) * g.rng.uniform());
   need(typeof seen !== 'number' || pay <= seen, '剛剛有人先收買走一位，他變貴了，請再看一次價錢');
   need(c.treasury >= cost, `公司現金不夠付違約金 ${money(cost)}`);
+  const back = amendsOf(g, u, p); // 要在扣錢、換公司之前算
   g.fund(c, -cost, `強制收買${name}`);
+  if (lost && back) g.fund(lost, back, `${name}被強制收買，收到違約金`);
   if (lost) { lost.bought = [...lost.bought.filter((t) => g.meta.now - t < CAREER.again.ms), g.meta.now]; g.dirty.companies.add(lost.id); }
   cancel(g, p);
   if (boss && from) poached(g, from, userId);
-  if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `「${c.name}」付清違約金，把${name}強制收買走了`, 'down', { tab: 'talent' }); }
+  if (boss) { boss.poachedAt = g.meta.now; g.dirty.users.add(boss.id); g.notice(boss.id, `「${c.name}」付清違約金，把${name}強制收買走了${lost && back ? `，「${lost.name}」公司現金 +${money(back)}` : ''}`, 'down', { tab: 'talent' }); }
   join(g, p, c, pay, loy);
   fame(g, c, FAME.buyout);
   g.count(userId, 'scout', 'poach', 'won');
