@@ -51,13 +51,20 @@ export const BONUS = {
   one: { loy: 20, calm: 1 }, // 單獨發：人才加忠誠；一般員工沒有忠誠度，改成 lastMs 內比較不會想離職，不影響公司形象
   all: { loy: 10, calm: 0.5, brand: 10 }, // 全公司發：每個人的效果是單獨發的一半，再加公司形象
 };
+/** 全部加薪：一次最少、最多加幾成（%）；pay 是每小時薪水最高多少。加了就不能減，所以最多一次加一倍。 */
+export const RAISE = { min: 1, max: 100, pay: 1e5 };
+/** 加 pct% 之後的薪水；已經到最高薪水就不變。 */
+export const raisedPay = (pay: number, pct: number) => Math.max(pay, Math.min(RAISE.pay, Math.round(pay * (100 + pct)) / 100));
+/** 加薪馬上多多少忠誠：照加了幾成算，一次最多 25。分很多次小幅加，合起來不會比一次加到同樣薪水多（25 以內）。 */
+export const raiseLoyalty = (from: number, to: number) => Math.min(25, 50 * (to / from - 1));
 export const bonusCost = (perHour: number, pct: number) => Math.max(1, Math.round((perHour * BONUS.hours * pct) / 100));
 /** 獎金現在讓一般員工想離職的機率少幾成；過期就是 0。 */
 export const calmNow = (b: Bonus | undefined, now: number) => (b && now - (b.from ?? b.at) < BONUS.lastMs ? b.calm : 0);
 /** 全公司再發一次：比上次少的話，維持上次的效果和到期時間，免得愈發愈差，也不能用 1% 一直延長。 */
 export const calmAgain = (b: Bonus | undefined, calm: number, now: number): Bonus => (b && calmNow(b, now) > calm ? { at: now, calm: b.calm, from: b.from ?? b.at } : { at: now, calm });
-/** 加多少分；now 是現在的分數，加到 100 為止。 */
-export const bonusGain = (full: number, pct: number, now: number) => Math.round(Math.min((full * pct) / 100, 100 - now) * 10) / 10;
+/** 加多少分；now 是現在的分數，加到 100 為止。
+ *  玩家輸入的金額不是整數百分比時一律捨去，免得專挑剛好進位的小金額一直發。 */
+export const bonusGain = (full: number, pct: number, now: number) => (Number.isInteger(pct) ? Math.round : (x: number) => Math.floor(x + 1e-9))(Math.min((full * pct) / 100, 100 - now) * 10) / 10;
 /** 自請離職：工時正常也會有人想走。程度 0 有點想走、1 很想走（加薪留得住）、2 心意已決（留不住）。 */
 export type Leaning = 0 | 1 | 2;
 export const LEAVE = {

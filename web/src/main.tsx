@@ -9,9 +9,10 @@ import { registerWorker } from './Install.tsx';
 import { startPush } from './push.tsx';
 import { startSkin } from './skin.ts';
 import { start } from './store.ts';
-import { fitScreen } from './viewport.ts';
+import { fitScreen, watchKeyboard } from './viewport.ts';
 
 fitScreen();
+watchKeyboard();
 startSkin();
 startPush();
 createRoot(document.getElementById('root')!).render(<App />);

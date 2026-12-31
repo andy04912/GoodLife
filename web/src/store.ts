@@ -2,7 +2,7 @@
 import { report } from './Modal.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ArenaView, CompanyView, DecideResult, Heat, MarketView, MegaDone, MegaView, MeView, NewsView, ProView, StudioView, TickMessage, WaveView } from '../../shared/api.ts';
-import { CFG, HOUR, SHORT, payoutOf, shortWorth, type IndustryId } from '../../shared/economy.ts';
+import { CFG, HOUR, LEVER, SHORT, payoutOf, leverStop, leverWorth, shortWorth, type IndustryId } from '../../shared/economy.ts';
 import { skillAll } from '../../shared/talents.ts';
 import type { Logo } from '../../shared/logos.ts';
 
@@ -122,6 +122,7 @@ export async function act<T = unknown>(path: string, body: object = {}): Promise
     return r;
   } catch (e) {
     void report((e as Error).message, true);
+    void refreshMe(); // 被擋下來多半是畫面上的數字舊了，換成新的再讓他按一次
     return null;
   }
 }
@@ -265,22 +266,30 @@ export function liveStake(s: State, st: StudioView) {
 export function liveParts(s: State) {
   const { me, prices } = s;
   if (!me) return { cash: 0, stocks: 0, company: 0, total: 0 };
-  let cash = me.cash, stocks = 0, company = 0;
+  let cash = me.cash - me.owed, stocks = 0, company = 0;
   for (const o of me.orders) if (o.side === 'buy') cash += o.qty * o.limit * (1 + CFG.fee);
   for (const h of me.holdings) stocks += h.qty * (prices[h.companyId] ?? 0);
   for (const x of me.shorts) stocks += shortWorth(x, prices[x.companyId] ?? 0);
+  for (const x of me.levers) stocks += leverWorth(x, prices[x.companyId] ?? 0);
   for (const st of me.studios) company += liveStake(s, st);
   return { cash, stocks, company, total: cash + stocks + company };
 }
 /** 股票的未實現損益：現在的市值減掉買進成本。只有股票才分已實現與未實現。 */
 export const livePaper = (s: State) => liveParts(s).stocks - (s.me ? spentOn(s.me) : 0);
-/** 放在股票上的本錢：持股的買進成本，加上空單的押金。 */
-export const spentOn = (me: MeView) => me.holdings.reduce((n, h) => n + h.cost, 0) + me.shorts.reduce((n, x) => n + x.margin, 0);
-/** 持股和空單列在一起，值得多的在前面。cost：成本或押金；each：買進均價或賣出均價。 */
+/** 放在股票上的本錢：持股的買進成本，加上空單和槓桿單的押金。 */
+export const spentOn = (me: MeView) => me.holdings.reduce((n, h) => n + h.cost, 0) + me.shorts.reduce((n, x) => n + x.margin, 0) + me.levers.reduce((n, x) => n + x.margin, 0);
+/** 我有幾筆：持股、空單、槓桿單。 */
+export const countOf = (me: MeView) => me.holdings.length + me.shorts.length + me.levers.length;
+/** 持股、空單、槓桿單列在一起，值得多的在前面。cost：成本或押金；each：買進均價或賣出均價、開倉價；tag：寫在名稱旁邊的標籤。 */
 export const positions = (me: MeView, prices: State['prices']) => [
-  ...me.holdings.map((h) => ({ companyId: h.companyId, qty: h.qty, cost: h.cost, each: h.cost / h.qty, price: prices[h.companyId] ?? 0, value: h.qty * (prices[h.companyId] ?? 0), short: null })),
-  ...me.shorts.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.open / x.qty, price: prices[x.companyId] ?? 0, value: shortWorth(x, prices[x.companyId] ?? 0), short: x })),
+  ...me.holdings.map((h) => ({ companyId: h.companyId, qty: h.qty, cost: h.cost, each: h.cost / h.qty, price: prices[h.companyId] ?? 0, value: h.qty * (prices[h.companyId] ?? 0), short: null, lever: null, tag: '' })),
+  ...me.shorts.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.open / x.qty, price: prices[x.companyId] ?? 0, value: shortWorth(x, prices[x.companyId] ?? 0), short: x, lever: null, tag: '做空' })),
+  ...me.levers.map((x) => ({ companyId: x.companyId, qty: x.qty, cost: x.margin, each: x.entry, price: prices[x.companyId] ?? 0, value: leverWorth(x, prices[x.companyId] ?? 0), short: null, lever: x, tag: `${x.dir > 0 ? '做多' : '做空'} ${x.times} 倍` })),
 ].sort((a, b) => b.value - a.value);
+/** 全部槓桿單合計最多賠多少，跟 server/lever.ts 的 leverLimit 一樣。 */
+export const leverLimit = (s: State) => Math.max(0, LEVER.lose * (liveParts(s).total - s.me!.leverOff - s.me!.levers.reduce((n, x) => n + leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin, 0)));
+/** 這張槓桿單會被強制平倉的股價：全部單子合計賠到上限才會平，所以要算進其他單子的賺賠。0 是賠不到。 */
+export const stopOf = (s: State, l: Parameters<typeof leverWorth>[0], companyId = 0) => leverStop(l, leverLimit(s) + s.me!.levers.reduce((n, x) => n + (x.companyId === companyId ? 0 : leverWorth(x, s.prices[x.companyId] ?? 0) - x.margin), 0));
 /** 做空一天約要付多少：借股票的費用，加上公司發的分紅。 */
 export const shortDaily = (c: Parameters<typeof dividendOf>[0], price: number, qty: number) => (price * SHORT.daily * (1 - perk('borrow')) + dividendOf(c)) * qty;
 /** 我手上人才的專長加起來多少，用在我自己的股票。 */

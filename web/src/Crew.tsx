@@ -8,6 +8,7 @@ import { PersonFace, TalentFace } from './Emblem.tsx';
 import { openHire } from './Hire.tsx';
 import { report } from './Modal.tsx';
 import { asMember } from './Pool.tsx';
+import { RaiseAll } from './Raise.tsx';
 import { netOf } from './Talent.tsx';
 import { Table } from './Table.tsx';
 import { act, int, set, useStore, wage } from './store.ts';
@@ -22,12 +23,12 @@ export function Crew() {
     <>
       <section className="card"><header><b>我的員工</b><small>{s.name}</small></header>
         <dl className="tiles crewsum"><div><dt>座位</dt><dd>{headcount(s)}／{seats(s.floors)}</dd></div><div><dt>人才</dt><dd>{me.mates.length} 位</dd></div><div><dt>一般員工</dt><dd>{s.people.length} 位</dd></div><div><dt>每小時薪水</dt><dd>−{int(payroll(s))}</dd></div></dl>
-        <button className="cta" disabled={free <= 0} onClick={() => openHire()}>{free > 0 ? '招募一般員工' : '座位滿了，先加蓋'}</button>
+        <div className="pair even"><button className="cta" disabled={free <= 0} onClick={() => openHire()}>{free > 0 ? '招募一般員工' : '座位滿了，先加蓋'}</button><RaiseAll /></div>
       </section>
       <Pros mates={me.mates} studios={me.studios} />
       {me.mates.length > 0 && <section className="card">
         <label className="toggle"><input type="checkbox" checked={me.guard} onChange={(e) => void act('talent/guard', { on: e.target.checked })} />自動加薪留人<small>有人挖角或想離職，你沒空處理時才加</small></label>
-        {low.length > 0 && <Confirm className="cta ghost" about={{ title: '全部加到行情？', yes: '加薪', lines: [{ text: `每小時薪水 −${wage(more)}`, tone: 'down' }, { text: '忠誠馬上提高，比較不會離職', tone: 'up' }] }} onRun={() => void act<{ n: number }>('talent/raise-all').then((r) => r && report(`${r.result.n} 位加薪了`))}>{low.length} 位低於行情，全部加薪</Confirm>}
+        {low.length > 0 && <Confirm className="cta ghost" about={{ title: '全部加到行情？', yes: '加薪', lines: [{ text: `每小時薪水 −${wage(more)}`, tone: 'down' }, { text: '忠誠馬上提高，比較不會離職', tone: 'up' }] }} onRun={() => void act<{ n: number }>('talent/raise-all').then((r) => r && report(`${r.result.n} 位加薪了`))}>{low.length} 位低於行情，加到行情</Confirm>}
       </section>}
       <Staff s={s} />
     </>

@@ -24,6 +24,7 @@ export function openingCash(worths: number[]) {
 /** 銀行。比例都是欠款占公司價值；借款額度與催收看的價值不同，見 server/money.ts。 */
 export const BANK = {
   limit: { private: 0.2, listed: 0.4 }, // 最多借到公司價值的幾成
+  short: 0.5, // 公司現金負到公司價值的幾成就不借（使用者 2026-12-31）；沒負那麼多可以借來補
   daily: { private: 0.06, listed: 0.04 }, // 每天利率
   callAt: 0.75, // 超過就催收
   safeAt: 0.6, // 還到這個比例才解除催收

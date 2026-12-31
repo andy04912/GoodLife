@@ -352,3 +352,17 @@ test('史詩人才總數有上限：同時搶好幾位，滿了就退簽約金�
   // 超過上限時，在家等座位的史詩照樣可以換上去：本來就算在總數裡
   const seat = more(kinds[0]!, { owner: a.u.id, at: a.c.id }), home = own.at(-1)!; while (pros.countOf(g, a.u.id, 'SR') <= CAREER.most.SR) more(kinds[3]!, { owner: a.u.id, idle: g.meta.now }); pros.syncAll(g); assert.equal(pros.proView(g, a.u, home).full, null); pros.swap(g, a.u.id, seat.id, home.id, undefined); assert.deepEqual([home.at, seat.at, seat.owner], [a.c.id, null, a.u.id]);
 });
+
+test('全部加薪：高於行情的也加，所有公司一起；分很多次小幅加，忠誠不會比較多', () => {
+  const g = world(), { u, c } = boss(g, '甲'), c2 = g.found(u.id, '分店', 'tech');
+  const a = stage(g, 'phone', c, { pay: 500, loy: 40 }), b = stage(g, 'talker', c2, { pay: 10, loy: 40 }), home = stage(g, 'ontime', null, { owner: u.id, pay: 10, loy: 40, idle: g.meta.now }), gone = stage(g, 'cat', c, { pay: 10, loy: 40, quit: 12, level: 2 }), leaving = stage(g, 'night', c, { pay: 10, loy: 40, quit: 11, level: 1 });
+  for (const bad of [0, -5, 101, 1.5, NaN, '10', undefined]) throws(() => pros.raiseEveryone(g, u.id, bad, true), /1～100%/);
+  assert.equal(c.wage, 0, '擋下時什麼都沒動');
+  const r = pros.raiseEveryone(g, u.id, 10, true); assert.deepEqual(r, { pros: 3, staff: c.people.length + c2.people.length, kept: 1 });
+  assert.equal(a.pay, 550); assert.equal(b.pay, 11); assert.ok(Math.abs(a.loy - 45) < 1e-6 && Math.abs(b.loy - 45) < 1e-6); assert.equal(c.team.find((m) => m.pro === a.id)!.pay, 550, '公司名單跟著改');
+  assert.equal(home.pay, 10, '在家待命的不加'); assert.equal(gone.pay, 10, '心意已決的不加'); assert.equal(leaving.quit, 0, '加到他要的就留下來'); assert.deepEqual([c.wage, c2.wage], [1, 1]);
+  pros.raiseEveryone(g, u.id, 10, false); assert.deepEqual([c.wage, c2.wage], [1, 1], '沒勾一般員工就不動');
+  a.pay = b.pay = 100; a.loy = b.loy = 0; for (let i = 0; i < 30; i++) pros.raiseEveryone(g, u.id, 1, false);
+  const small = a.loy, end = a.pay; a.pay = 100; a.loy = 0; pros.raise(g, u.id, a.id, end); assert.ok(small <= a.loy + 0.1, `小幅 ${small}、一次 ${a.loy}`);
+  a.pay = 1e5; const top = a.loy; pros.raiseEveryone(g, u.id, 100, false); assert.equal(a.pay, 1e5); assert.equal(a.loy, top, '到最高薪水就不再加忠誠');
+});

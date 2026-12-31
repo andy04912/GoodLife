@@ -487,7 +487,7 @@ test('抉擇的輸贏符合標示的機率與金額', () => {
   for (const tier of ['safe', 'risky', 'insane'] as const) {
     let wins = 0;
     for (let i = 0; i < 1500; i++) {
-      c.treasury = 1e6;
+      c.treasury = 1e6; c.cold = 0; // 連敗保底另外測
       const r = g.decide(u.id, offerOf(g, c, tier))!;
       wins += Number(r.win);
       assert.equal(c.treasury, 1e6 + r.delta);
@@ -496,6 +496,18 @@ test('抉擇的輸贏符合標示的機率與金額', () => {
     assert.ok(Math.abs(wins / 1500 - TIERS[tier].chance) < 0.045, `${tier} ${wins / 1500}`);
   }
   assert.ok(c.people.length >= 1);
+});
+
+test('連敗保底：每連輸一次成功率多 10%，可以超過專長上限到 100%，賭贏歸零；穩穩來和跳過不影響', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food');
+  const odds = (tier: Tier) => { const i = offerOf(g, c, tier), x = g.offerView(c)!.choices[i]!; return [x.chance, x.pity].map((n) => Math.round(n * 100)); };
+  const roll = (n: number, f: () => unknown) => { const old = g.rng.uniform; g.rng.uniform = () => n; try { return f(); } finally { g.rng.uniform = old; } };
+  assert.deepEqual(odds('risky'), [55, 0]); assert.deepEqual(odds('insane'), [30, 0]);
+  c.treasury = 1e6; roll(0.999, () => g.decide(u.id, offerOf(g, c, 'risky'))); roll(0.999, () => g.decide(u.id, offerOf(g, c, 'insane')));
+  assert.equal(c.cold, 2); assert.deepEqual(odds('risky'), [75, 20]); assert.deepEqual(odds('insane'), [50, 20]); assert.deepEqual(odds('safe'), [100, 0]);
+  g.decide(u.id, offerOf(g, c, 'safe')); offerOf(g, c, 'risky'); g.decide(u.id, null); assert.equal(c.cold, 2);
+  c.cold = 9; assert.deepEqual(odds('risky'), [100, 45]); assert.deepEqual(odds('insane'), [100, 70]);
+  assert.ok((roll(0.999, () => g.decide(u.id, offerOf(g, c, 'insane'))) as { win: boolean }).win); assert.equal(c.cold, 0);
 });
 
 /** 讓玩家全押失敗而負債。 */

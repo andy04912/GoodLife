@@ -9,6 +9,7 @@ import { CFG, DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
 import { payConfig } from '../../server/ecpay.ts';
+import { sellOff } from '../../server/owe.ts';
 import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
@@ -67,7 +68,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   for (const f of g.companies.values()) if (f.kind === 'studio') f.listedAt = Math.min(f.listedAt, g.meta.now - 9 * DAY); // 剛上市的不能打，測試時全部算上市很久了
   for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; f.trouble = null; f.nextTrouble = Infinity; f.due = 0; }
-  const topic = GAMBLES.findIndex((x) => x.title === process.env.OFFER); if (topic >= 0) fa!.offer = { gamble: topic, until: g.meta.now + 5 * HOUR, base: Math.round((GAMBLES[topic]!.small ? CFG.offerSmallBet : 1) * fa!.ema * 10) }; // 看某一題抉擇的畫面：OFFER=題目
+  const topic = GAMBLES.findIndex((x) => x.title === process.env.OFFER); if (topic >= 0) fa!.offer = { gamble: topic, until: g.meta.now + 5 * HOUR, base: Math.round((GAMBLES[topic]!.small ? CFG.offerSmallBet : 1) * fa!.ema * 10) }, fa!.cold = Number(process.env.COLD ?? 0); // 看某一題抉擇的畫面：OFFER=題目
   startTrouble(g, fa!, TROUBLES.findIndex((t) => t.title === '勞檢員來了')); fa!.nextTrouble = Infinity;
   fb!.founderShares = Math.floor(fb!.shares * 0.44);
   g.setHolding(c!.id, fb!.id, Math.round(fb!.shares * 0.16), 9000);
@@ -104,6 +105,9 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
     for (const [talent, at] of [['lubuwei', fa!], ['zhenghe', fa!], ['treasurer', fa!], ['saiweng', f2], ['expander', f2], ['lunch', f2]] as const) { const p = g.meta.pros.find((x) => x.talent === talent && x.owner === null) ?? (g.meta.pros.push({ ...structuredClone(g.meta.pros.find((x) => x.talent === 'curie')!), id: ++g.meta.serial, talent }), g.meta.pros.at(-1)!); Object.assign(p, { xp: 110, owner: a!.id, at: at.id, pay: 30, loy: 78, term: g.meta.now + 5 * DAY, rest: 0, idle: 0, contest: null, eye: null }); }
     pros.syncAll(g);
   }
+  if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
+  if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補
+  if (process.env.SOLD) { Object.assign(c!, { owed: g.worthParts(c!.id).stocks + 100_000, cash: 0 }); sellOff(g, c!); } // SOLD=1：大寶槓桿賠光現金和股票，公司股份被賣掉一部分
   // 下市與倒閉：主角被打掉一些信心，機器大雄收到下市警告，機器阿土已經下市。DOOM=1 時改成主角收到警告、小魚正在還債
   const firm = (n: string) => [...g.companies.values()].find((f) => f.name === `${n}商行`)!, warn = (f: typeof fa) => Object.assign(f!, { trust: 24, warnUntil: g.meta.now + 15 * HOUR });
   fa!.trust = 62; warn(firm('機器大雄')); delist(g, firm('機器阿土'));
@@ -114,7 +118,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
   // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
-  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null });
+  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null, tips: [], omenAt: 0 }); // 剛有大消息或凶兆時不能開槓桿，先清掉
   if (process.env.WAVE) {
     g.meta.mega = null;
     g.meta.drifts = []; g.meta.queue = [];

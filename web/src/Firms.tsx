@@ -1,6 +1,6 @@
 // 多間公司：切換、開新公司、集團、賣公司，以及公司安全度與營收明細。
 import type { StudioView } from '../../shared/api.ts';
-import { BOOST_CAP, DEAL, GROUP, boostOf, groupPct, groupTitle } from '../../shared/arena.ts';
+import { BANK, BOOST_CAP, DEAL, GROUP, boostOf, groupPct, groupTitle } from '../../shared/arena.ts';
 import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
@@ -50,7 +50,7 @@ export function GroupCard() {
 /** 一句話說明公司現在安不安全，最危險的先講。 */
 export function Safety({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), owed = s.loan.owed, rows: [string, string, [string, () => void] | null, [string, string][]?][] = [];
-  if (s.debtUntil > now) rows.push(['danger', '公司現金是負的', ['投入現金', () => goTab('expand')], [['公司現金', int(s.treasury)], ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]]);
+  if (s.debtUntil > now) rows.push(['danger', '公司現金是負的', ['投入現金', () => goTab('expand')], [['公司現金', int(s.treasury)], ...(s.loan.left >= BANK.min ? [['銀行還能借', int(s.loan.left)] as [string, string]] : []), ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]]);
   if (s.loan.callUntil > now) rows.push(['danger', '銀行催收中', ['去還款', () => goTab('bank')], [['剩', span(s.loan.callUntil - now)], ['要還到', `${int(s.loan.safe)} 以下`]]]);
   if (s.battle) rows.push(['warn', '經營權大戰進行中，快去拉票', ['去看戰況', () => goTab('power')]]);
   if (s.fansUntil > now) rows.push(['good', '全城聲援中，沒人能打你', null, [['剩', span(s.fansUntil - now)]]]);

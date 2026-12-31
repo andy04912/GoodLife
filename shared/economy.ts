@@ -53,6 +53,7 @@ export const CFG = {
   offerSmall: 0.6, // 抉擇裡小事的比例；小事的賭注是平常的 offerSmallBet 倍
   offerSmallBet: 0.4,
   offerAwayMs: 3 * HOUR, // 離開這麼久的人，等著他的一定是大機會；不然不常上線的人只會變少
+  offerPity: 0.1, // 突發抉擇每連輸一次，下一次的成功率多加多少；賭贏歸零。不算在專長上限裡，加到 100% 為止
   offerMissH: [0.3, 1], // 沒看到就過期的，隔這麼久就再來；不常上線的人一打開遊戲，多半有一個在等
   offerSkip: 24, // 最近出現過的這麼多題先不重複；每種產業都有 30 題大機會、30 題小事，要比 30 少
   debtMs: 24 * HOUR, // 負債多久沒補上就倒閉
@@ -84,6 +85,36 @@ export interface Short { qty: number; margin: number; open: number; paid: number
 export const shortWorth = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>, price: number) => Math.max(0, s.margin + s.open - s.paid - s.qty * price);
 /** 股價漲到多少會自動回補。 */
 export const shortStop = (s: Pick<Short, 'qty' | 'margin' | 'open' | 'paid'>) => Math.max(0, (s.margin * (1 - SHORT.keep) + s.open - s.paid) / s.qty);
+
+/** 槓桿的數值。只有電腦公司能開；押金以外的錢都是跟系統借的。使用者 2026-12-30：「要可以欠債，槓桿就是高風險高報酬」，所以賠超過押金要付，賺錢沒有上限。改完跑 node scripts/lever.ts，看有沒有變成穩賺。 */
+export const LEVER = {
+  times: [2, 5, 10, 20, 50, 100], // 使用者 2026-12-30：最高 100 倍
+  fee: 0.001, // 開倉、平倉各收一次，占股票金額多少
+  daily: 0.06, // 借錢的費用，每天占股票金額多少，照持有的時間算。股票放著平均會慢慢漲，太低的話高倍數抱著就穩賺
+  lose: 0.9, // 所有槓桿單合計賠到個人資產的幾成，就全部強制平倉。使用者 2026-12-30：「賠到個人資產90%可以吧？不用特別設定」
+  part: 3, // 全部押金加起來，最多是個人資產的幾分之一。大事件一口氣反著跳 15% 時，20 倍剛好賠光全部，再多就變成賠的有底、賺的沒底
+  founding: 30_000, // 沒上市的公司賣給創投時，估值先扣掉這麼多：公司一開張就有兩三萬的估值
+  cap: 0.2, // 一個人在同一檔最多開到流通股的幾成
+  total: 0.4, // 全部玩家加起來最多幾成
+  mega: 20, // 大事件倒數中最高幾倍；最多反著跳 15%，押金又最多三分之一，20 倍剛好賠光，倍數再高就變成賠的有底、賺的沒底
+  fast: [[1, 0.015], [3, 0.025], [10, 0.04]], // 幾分鐘內漲跌超過多少，就先不能開
+  tide: 0.009, // 大盤五分鐘內漲跌超過多少，也先不能開
+  adMs: 0.5 * HOUR, // 被買新聞後多久不能開；股價會反應 20 分鐘
+  omenMs: 2.5 * HOUR, // 出現黑天鵝凶兆後多久不能開；凶兆到發生最久約兩個多小時
+  loud: 0.06, // 快報寫的獲利、產業營收影響有這麼大，就先不能順著消息開
+  loudMs: 8 * HOUR, // 多久後才能順著開；股價要好幾個小時才反應完
+} as const;
+/** 一張槓桿單。dir：1 做多、-1 做空；entry：開倉時的股價；paid：付過的手續費與借錢費用；fed：費用算到什麼時候。 */
+export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; fed: number; warned: boolean }
+type LeverSum = Pick<Lever, 'dir' | 'qty' | 'margin' | 'entry' | 'paid'>;
+/** 照某個股價平倉，扣掉平倉手續費後拿回多少；負的是要再付多少。 */
+export const leverWorth = (l: LeverSum, price: number) => l.margin - l.paid + l.dir * l.qty * (price - l.entry) - l.qty * price * LEVER.fee;
+/** 股價到多少，拿回的錢會剛好是押金的 k 倍。 */
+export const leverAt = (l: LeverSum, k: number) => Math.max(0, (l.margin * k - l.margin + l.paid + l.dir * l.qty * l.entry) / (l.qty * (l.dir - LEVER.fee)));
+/** 這張單賠到 loss 就強制平倉的股價；0 是賠不到那麼多。 */
+export const leverStop = (l: LeverSum, loss: number) => leverAt(l, 1 - loss / l.margin);
+/** 押金、倍數換成股數；不滿一股的不算。 */
+export const leverQty = (margin: number, times: number, price: number) => Math.floor((margin * times) / price);
 
 /** 全服大事件裡玩家看得到的數字。機率、間隔與幅度在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。 */
 export const MEGA = {
@@ -237,6 +268,17 @@ export const execPrice = (price: number, side: 'buy' | 'sell', qty: number, floa
   const s = slipFor(qty + 2 * prior, float);
   return Math.max(0.01, round2(price * (side === 'buy' ? 1 + s : 1 - s)));
 };
+
+/** 在現金、持股上限與市場剩餘股數（limit）內最多能買幾股；畫面和伺服器共用。 */
+export function maxBuy(cash: number, price: number, float: number, limit: number, prior: number) {
+  let lo = 0, hi = Math.max(0, limit);
+  while (lo < hi) {
+    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior) * q);
+    if (gross + round2(gross * CFG.fee) <= cash) lo = q;
+    else hi = q - 1;
+  }
+  return lo;
+}
 
 /**
  * 下單前給玩家看的明細，全部是整數：stock ± fee ± big ＝ total，買進用加的，賣出用減的。

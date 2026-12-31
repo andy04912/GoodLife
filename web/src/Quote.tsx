@@ -1,11 +1,12 @@
 // 個股頁：走勢圖、買賣、股東。
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Candle2, CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
-import { CFG, INDUSTRIES, SHORT, execPrice, payoutOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Short } from '../../shared/economy.ts';
+import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Short } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { groupTitle } from '../../shared/arena.ts';
 import { Doomed } from './Doom.tsx';
+import { LeverTrade, Levered } from './Lever.tsx';
 import { Flags } from './Power.tsx';
 import { GainFacts, gainTitle } from './Gains.tsx';
 import { MegaCard } from './Mega.tsx';
@@ -13,7 +14,8 @@ import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, big, change, dividendOf, int, load, myDividend, set, shortDaily, tone, useStore, yieldText } from './store.ts';
-import { Delta, HEAT, Quick, Tick, heatLevel } from './ui.tsx';
+import { NumField, quickOf } from './NumField.tsx';
+import { Delta, HEAT, Tick, heatLevel } from './ui.tsx';
 
 export function Quote({ id }: { id: number }) {
   const c = useStore((s) => s.companies.find((x) => x.id === id)), price = useStore((s) => s.prices[id] ?? 0), hot = useStore((s) => s.hot.includes(id)), crisis = useStore((s) => s.crises.includes(id));
@@ -23,7 +25,7 @@ export function Quote({ id }: { id: number }) {
   useEffect(refresh, [id, me]);
   const back = <button className="link back" onClick={() => set({ sheet: null })}>‹ 返回</button>;
   if (!c) return <div className="stack">{back}<p>這家公司已經下市了。</p></div>;
-  const mine = me.holdings.find((h) => h.companyId === id), short = me.shorts.find((x) => x.companyId === id);
+  const mine = me.holdings.find((h) => h.companyId === id), short = me.shorts.find((x) => x.companyId === id), lever = me.levers.find((x) => x.companyId === id);
   return (
     <div className="stack">
       {back}
@@ -41,7 +43,8 @@ export function Quote({ id }: { id: number }) {
             <small className="hint">照昨天公布的獲利估算，公司把獲利的 {Math.round(payoutOf(c) * 100)}% 分給股東。</small></section>
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {short && <Shorted c={c} s={short} price={price} />}
-          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}
+          {lever && <Levered c={c} l={lever} price={price} done={refresh} />}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Deal c={detail} price={price} done={refresh} open={Boolean(lever)}><Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} /></Deal>}
           {detail && <Strike c={detail} done={refresh} />}
           {detail && detail.holders.length > 0 && <><h3>股東</h3><ul className="holders">{detail.holders.map((h, i) => <li key={i}><span>{h.name}{h.owner && '（老闆）'}</span><i style={{ width: `${Math.max(1, h.pct * 100)}%` }} /><b>{(h.pct * 100).toFixed(h.pct < 0.01 ? 2 : 1)}%</b></li>)}</ul></>}
         </>
@@ -60,15 +63,11 @@ function Shorted({ c, s, price }: { c: CompanyView; s: Short; price: number }) {
   );
 }
 
-/** 在現金、持股上限與市場剩餘股數內最多能買幾股。 */
-function maxBuy(cash: number, price: number, float: number, limit: number, prior: number) {
-  let lo = 0, hi = Math.max(0, limit);
-  while (lo < hi) {
-    const q = Math.ceil((lo + hi) / 2), gross = round2(execPrice(price, 'buy', q, float, prior) * q);
-    if (gross + round2(gross * CFG.fee) <= cash) lo = q;
-    else hi = q - 1;
-  }
-  return lo;
+/** 一般買賣和槓桿，同一張卡片切換；已經有槓桿單時，平倉在上面那張卡片，這裡只留一般買賣。 */
+function Deal({ c, price, done, open, children }: { c: CompanyDetail; price: number; done: () => void; open: boolean; children: ReactNode }) {
+  const [lever, setLever] = useState(false);
+  if (open) return children;
+  return <div className="dealbox"><div className="seg" role="group" aria-label="買賣方式"><button type="button" aria-pressed={!lever} onClick={() => setLever(false)}>一般買賣</button><button type="button" aria-pressed={lever} onClick={() => setLever(true)}>槓桿，最高 100 倍</button></div>{lever ? <LeverTrade c={c} price={price} done={done} /> : children}</div>;
 }
 
 type Side = 'buy' | 'sell' | 'short' | 'cover';
@@ -82,21 +81,23 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
   const max = side === 'cover' ? short!.qty : side === 'short' ? Math.min(c.short.room, Math.floor(cash / price)) : !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
   const slip = slipFor(q + 2 * c.prior[look], c.float), unit = byLimit ? round2(lim / (buy ? 1 + slip : 1 - slip)) : price; // 掛單要等股價好到付得起大量交易費才會成交
-  const deal = byLimit ? lim : execPrice(price, look, q, c.float, c.prior[look]), bill = tradeBill(unit, deal, look, q), sign = buy ? '+' : '−', ready = q > 0 && unit > 0, go = useRef<HTMLButtonElement>(null);
+  const deal = byLimit ? lim : execPrice(price, look, q, c.float, c.prior[look]), bill = tradeBill(unit, deal, look, q), sign = buy ? '+' : '−', ready = q > 0 && q <= max && unit > 0, go = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (ready) go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [ready, side, byLimit]); // 輸入股數後，試算和按鈕自動捲進畫面
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     const body = { companyId: c.id, side, qty: q };
+    let sent = false;
     if (byLimit) {
-      if (await act('order', { ...body, limit: lim })) report(`掛單成功：${lim.toFixed(2)} ${buy ? '以下買進' : '以上賣出'}`);
+      if (await act('order', { ...body, limit: lim })) { sent = true; report(`掛單成功：${lim.toFixed(2)} ${buy ? '以下買進' : '以上賣出'}`); }
     } else {
-      const r = await act<{ total: number; sale?: GainView; stop?: number }>('trade', body), sale = r?.result.sale;
+      const r = await act<{ total: number; sale?: GainView; stop?: number }>('trade', { ...body, seen: price }), sale = r?.result.sale;
+      sent = r !== null;
       if (r && side === 'short') setPick('cover'); // 做空後，下一步多半是回補
       if (sale) report(gainTitle(sale), sale.gain! < 0, { text: <GainFacts x={sale} /> });
       else if (r) report(side === 'short' ? `做空 ${int(q)} 股` : `買進 ${int(q)} 股，共付 ${int(r.result.total)}`, false, side === 'short' ? { text: <Facts2 rows={[['押金', int(r.result.total)], ['自動回補價', r.result.stop!.toFixed(2)]]} /> } : {});
     }
-    setQty('');
+    if (sent) setQty(''); // 沒成交就留著剛才輸入的數字，改一下就能再按
     setBusy(false);
     done();
   };
@@ -121,8 +122,8 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
     <form className="card trade" onSubmit={submit}>
       {seg}
       {!bare && <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setLimited(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setLimited(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>}
-      {byLimit && <label>{buy ? '低於或等於' : '高於或等於'}<input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} required /></label>}
-      <label>股數（最多 {int(max)}）<span className="combo"><input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} required /><Quick last="最多" onPick={(r) => setQty(String(Math.floor(max * r)))} /></span></label>
+      {byLimit && <NumField className="limit" label={buy ? '低於或等於' : '高於或等於'} note={`現在 ${price.toFixed(2)}`} min={0.01} decimals={2} value={limit} onChange={setLimit} />}
+      <NumField className="qty" label={`${SIDES[side].name}股數`} unit="股" max={max} value={qty} onChange={setQty} quick={quickOf(max)} />
       {ready ? <Facts2 two rows={rows} /> : side === 'short' ? <Points list={['股價跌了賺，漲了賠', `押金賠到剩 ${SHORT.keep * 100}%，會自動回補`]} /> : <p className="hint">一小時內{buy ? '買' : '賣'}越多，大量交易費越高，最多 {CFG.maxSlip * 100}%。</p>}
       <button ref={go} className={`cta big ${look}`} disabled={busy || q < 1 || q > max || (byLimit && lim <= 0)}>{byLimit ? '掛單' : SIDES[side].name}</button>
     </form>
