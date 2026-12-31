@@ -511,3 +511,4 @@ html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6p
 .levered { display: grid; gap: 12px; } .levertrade .kv.two > div { align-items: baseline; } .levertrade .kv dd small { display: block; margin: 0; padding: 0; text-align: inherit; } .held.longed { background: #a8322c; } .held:is(.longed, .shorted) { white-space: nowrap; } small > .held { margin: 0; padding: 0 5px; font-size: 12px; font-style: normal; }
 @container (min-width: 560px) { .dealbox .times { grid-template-columns: repeat(6, 1fr); } }
 .force header b { font-weight: 700; } .force .line b { font-variant-numeric: tabular-nums; } .forcebar { display: flex; gap: 3px; height: 9px; } .forcebar i { flex: 0 1 0; min-width: 4px; border-radius: 4px; background: var(--up); } .forcebar i.down { background: var(--down); }
+@media (max-width: 960px) { .trade .kv.two > div { padding-inline: 10px; } } /* 「大量交易費」和六位數要排在同一行 */
