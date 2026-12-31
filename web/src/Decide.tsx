@@ -80,20 +80,23 @@ export const openTrouble = (s: StudioView) => void openModal({ title: s.trouble!
 
 const TIER = { safe: '穩穩來', risky: '賭一把', insane: '全押' } as const;
 function OfferBox({ firm, close }: { firm: number; close: () => void }) {
-  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), o = s?.offer;
+  const s = useStore((x) => x.me?.studios.find((k) => k.id === firm) ?? null), cash = useStore((x) => x.me!.cash), o = s?.offer;
   if (!s || !o) return <Gone close={close} />;
   const run = async (i: number, c: OfferView['choices'][number]) => {
     close();
     set({ reveal: { label: c.label, result: null } });
-    const r = await suspense<DecideResult>('studio/decide', { choice: i, at: s.id }, c.tier === 'safe' || calm() ? 300 : 2300);
+    const r = await suspense<DecideResult>('studio/decide', { choice: i, at: s.id, ...(c.tier === 'buy' && { own: c.loss > s.treasury }) }, c.tier === 'safe' || c.tier === 'buy' || calm() ? 300 : 2300);
     set({ reveal: r && { label: c.label, result: r } });
   };
   return <Decision close={close} until={o.until} text={o.text} miss={{ title: '時間到沒選', list: [{ text: '沒有損失，也沒有好處' }] }} choices={[
-    ...o.choices.map((c, i): Choice => ({
+    ...o.choices.map((c, i): Choice => (c.tier === 'buy' ? {
+      label: c.label, yes: '付錢買', run: () => run(i, c), off: Math.ceil(c.loss - s.treasury) > cash ? '錢不夠' : undefined,
+      sure: [{ text: `公司現金 −${int(c.loss)}` }, ...(c.loss > s.treasury ? [{ text: `不夠的從個人現金補 −${int(Math.ceil(c.loss - s.treasury))}` }] : []), ...c.win],
+    } : {
       label: `${c.label}（${TIER[c.tier]}）`, run: () => run(i, c), yes: c.tier === 'safe' ? '就這麼辦' : TIER[c.tier] === '全押' ? '全押' : '賭了', danger: c.tier !== 'safe',
       ...(c.tier === 'safe' ? { sure: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win] } : { chance: c.chance, win: [{ text: `公司現金 +${int(c.gain)}` }, ...c.win], lose: [{ text: `公司現金 −${int(c.loss)}` }, ...c.lose, ...(c.quit ? [{ text: `員工 −${c.quit}` }] : []), ...(c.debt ? [{ text: '公司會負債，24 小時內沒補上就倒閉' }] : [])] }),
     })),
-    { label: '當作沒看到', yes: '跳過', sure: [{ text: '沒有損失，也沒有好處' }], run: async () => { if (await act('studio/decide', { choice: null, at: s.id })) close(); } },
+    { label: o.choices.some((c) => c.tier === 'buy') ? '不買' : '當作沒看到', yes: '跳過', sure: [{ text: '沒有損失，也沒有好處' }], run: async () => { if (await act('studio/decide', { choice: null, at: s.id })) close(); } },
   ]} />;
 }
 export const openOffer = (s: StudioView) => void openModal({ title: s.offer!.title, body: (close) => <OfferBox firm={s.id} close={() => close(false)} /> });

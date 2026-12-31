@@ -16,6 +16,7 @@ import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
 import { delist } from '../../server/delist.ts';
 import { GAMBLES } from '../../server/gambles.ts';
+import { tipPrice } from '../../server/insider.ts';
 import { announce } from '../../server/mega.ts';
 import { spawnBull, spawnSwan } from '../../server/waves.ts';
 import { cope, recruit } from '../bot.ts';
@@ -68,7 +69,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   for (const f of g.companies.values()) if (f.kind === 'studio') f.listedAt = Math.min(f.listedAt, g.meta.now - 9 * DAY); // 剛上市的不能打，測試時全部算上市很久了
   for (const u of [a!, b!, c!]) { u.cash += 5_000_000; u.favor = 12; u.guard = false; u.poachedAt = 0; }
   for (const f of [fa!, fb!, fc!]) { f.dealAt = 0; f.treasury += 200_000; f.lastRaise = 1; f.offer = null; f.nextOffer = Infinity; f.trouble = null; f.nextTrouble = Infinity; f.due = 0; }
-  const topic = GAMBLES.findIndex((x) => x.title === process.env.OFFER); if (topic >= 0) fa!.offer = { gamble: topic, until: g.meta.now + 5 * HOUR, base: Math.round((GAMBLES[topic]!.small ? CFG.offerSmallBet : 1) * fa!.ema * 10) }; // 看某一題抉擇的畫面：OFFER=題目
+  const topic = GAMBLES.findIndex((x) => x.title === process.env.OFFER); if (topic >= 0) fa!.offer = { gamble: topic, until: g.meta.now + 5 * HOUR, base: GAMBLES[topic]!.tip ? tipPrice(g, fa!.ema * 10) : Math.round((GAMBLES[topic]!.small ? CFG.offerSmallBet : 1) * fa!.ema * 10) }; // 看某一題抉擇的畫面：OFFER=題目
   startTrouble(g, fa!, TROUBLES.findIndex((t) => t.title === '勞檢員來了')); fa!.nextTrouble = Infinity;
   fb!.founderShares = Math.floor(fb!.shares * 0.44);
   g.setHolding(c!.id, fb!.id, Math.round(fb!.shares * 0.16), 9000);

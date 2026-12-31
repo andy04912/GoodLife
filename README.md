@@ -15,6 +15,7 @@ npm test           # 規則、API 與資料庫測試
 npm run typecheck
 node scripts/siege.ts 6   # 模擬一到四個人打一家公司，多久會下市、倒閉
 npm run balance    # 模擬各種打法四週後的淨資產，改數值後一定要跑
+node scripts/insider.ts # 內線情報是不是每次都準、一次能賺多少，改 server/insider.ts 後要跑
 node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與倒閉，改頻率或賭注後要跑
 ```
 
@@ -32,6 +33,7 @@ node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與
 | `server/troubles.ts`、`shared/trouble.ts` | 公司狀況：會罰錢的事件、處理方式與罰款 |
 | `server/game.ts` | 遊戲規則與股價引擎，所有金錢變動都在這裡 |
 | `server/waves.ts` | 黑天鵝與牛市：全部股票一起跌、一起漲；頻率與幅度在 `WAVE`，改完跑 `node scripts/waves.ts` |
+| `server/insider.ts` | 內線情報：突發抉擇花錢買，十分鐘內一定準；價格與幅度在 `INSIDER`，改完跑 `node scripts/insider.ts` |
 | `server/mega.ts` | 全服大事件：預告、倒數、揭曉；機率與頻率在 `ODDS` |
 | `server/push.ts` | 推播通知：訂閱、加密、發送；金鑰自動產生，存在資料庫 |
 | `server/pros.ts`、`career.ts`、`money.ts`、`politics.ts`、`shop.ts` | 人才池、公司形象與工時、銀行與併購、媒體政府與結盟、鑽石 |

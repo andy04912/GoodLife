@@ -78,7 +78,7 @@ export interface OfferView {
   text: string;
   until: number;
   small: boolean; // 小事：賭注小、不影響自家股價
-  choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
+  choices: { tier: 'safe' | 'risky' | 'insane' | 'buy'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
 }
 /** 想離職的一般員工。up：每小時要多加多少薪水才留得住；level 2 留不住。 */
 export interface LeaveView { id: number; until: number; level: Leaning; why: string; up: number }
@@ -104,7 +104,7 @@ export interface WhyLine { text: string; amount: number; note?: string; companyI
 export interface WhyGroup { key: 'cash' | 'stocks' | 'company'; name: string; amount: number; lines: WhyLine[]; note?: string }
 /** 離線報告。 */
 export interface AwayView { why: WhyGroup[]; ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
-export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
+export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane' | 'buy'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
 export interface MarketView extends Mood { index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
 export interface TickMessage extends Mood { b: string; i: number; t: number; v: number; p: Record<number, number>; heat: Heat }
 export interface WorthPoint { t: number; cash: number; stocks: number; company: number }
@@ -208,7 +208,7 @@ export interface Impact { text: string; tone: 'up' | 'down'; companyId?: number 
 export interface NewsView {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega' | 'insider';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;
