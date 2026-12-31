@@ -100,5 +100,5 @@ test('存檔讀回來一樣；舊存檔沒有空單也能開；離線報告和�
   const list = whyChanged(g, u, from, new Map(), g.dirty.ledger.concat((await db.query('SELECT data FROM ledger WHERE user_id = $1', [u.id])).map((r) => r.data)), []); assert.ok(Math.abs(list.reduce((n, x) => n + x.amount, 0) - (g.networth(u.id) - from.worth)) <= 2); assert.ok(list[1]!.lines.some((x) => /做空/.test(x.text)));
   coverShort(g, u.id, c.id, 100); await s.commit(g); const rows = await gainsOf(db, g, u.id); assert.equal(rows[0]!.kind, 'cover'); assert.equal(rows[0]!.short!.end, 'self');
   await db.query(`UPDATE users SET data = data - 'shorts'`); await db.query(`UPDATE companies SET data = data - 'lendAt'`);
-  const g3 = await new Store(db).load(g.meta.now, makeRng(5)); assert.deepEqual(g3.user(u.id).shorts, {}); assert.equal(broken(g3), null); g3.advance(g3.meta.now + HOUR); const x = npc(g3); x.lp = x.mean; openShort(g3, u.id, x.id, 1);
+  const g3 = await new Store(db).load(g.meta.now, makeRng(5)); assert.deepEqual(g3.user(u.id).shorts, {}); assert.equal(broken(g3), null); g3.advance(g3.meta.now + HOUR); const x = g3.active().find((k) => k.kind === 'npc' && k.lendAt <= g3.meta.now && !g3.meta.hot.some((h) => h.id === k.id) && !g3.meta.crises.some((h) => h.id === k.id))!; x.lp = x.mean; openShort(g3, u.id, x.id, 1); // 這一小時剛好飆漲的公司本來就借不到，挑沒事的
 });

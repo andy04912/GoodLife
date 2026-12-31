@@ -3,14 +3,14 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { CFG, floorCost, floorTimeMs, underwriteFee } from '../../shared/economy.ts';
 import type { StudioView } from '../../shared/api.ts';
 import { BUYBACK, CASHOUT, LISTED } from '../../shared/arena.ts';
-import { act, int, span, useStore } from './store.ts';
+import { act, big, int, span, useStore } from './store.ts';
 import { CompanyNav } from './Company.tsx';
 import { fund } from './Hire.tsx';
 import { GroupCard, SellCard } from './Firms.tsx';
 import { ask, report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { NumField, quickOf } from './NumField.tsx';
-import { Confirm } from './ui.tsx';
+import { Confirm, Fold } from './ui.tsx';
 
 const control = (own: number) => (own < 0.5 ? '低於一半，別人可以搶' : '一半以上，沒人能搶');
 /** 釋出股份之後的結果；經營權看持股有沒有一半。 */
@@ -18,7 +18,7 @@ const after = (get: string, money: number, left: number): [string, string][] => 
 
 export function Expand() {
   const s = useStore((x) => x.me!.studio)!, cash = useStore((x) => x.me!.cash), now = useStore((x) => x.now);
-  const [amount, setAmount] = useState(''), [typed, setPct] = useState('15'), [busy, setBusy] = useState(false);
+  const [amount, setAmount] = useState(''), [typed, setPct] = useState('15'), [busy, setBusy] = useState(false), [open, setOpen] = useState<string | null>(null), fold = (id: string) => ({ open: open === id, flip: () => setOpen(open === id ? null : id) });
   const run = async (fn: () => Promise<unknown>) => { setBusy(true); await fn(); setBusy(false); };
   const cost = floorCost(s.floors), listed = s.status === 'listed', pct = Number(typed), least = (listed ? CFG.raiseMinPct : CFG.ipoMinPct) * 100, most = (listed ? CFG.raiseMaxPct : CFG.ipoMaxPct) * 100, fits = pct >= least && pct <= most, p = pct / 100, wait = s.raiseAt - now;
   const money = ((s.issue * p) / (1 - p)) * (1 - underwriteFee(s)); // 增資照現價與 24 小時均價較低的那個
@@ -56,9 +56,9 @@ export function Expand() {
             </>
           )}
       </section>
-      {listed && <BuyBack s={s} />}
-      {listed && <CashOut s={s} />}
-      <SellCard s={s} />
+      {listed && <Fold name="買回散戶的股票" {...fold('back')}><BuyBack s={s} /></Fold>}
+      {listed && <Fold name="老闆套現" {...fold('cash')}><CashOut s={s} /></Fold>}
+      <Fold name="賣公司" {...(listed && { now: `估價 ${big(s.sale.price)}` })} {...fold('sell')}><SellCard s={s} /></Fold>
       <GroupCard />
     </div>
   );

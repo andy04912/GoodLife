@@ -185,12 +185,16 @@ const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
     ...bids.filter((p) => !p.walk && p.contest).map((p) => { const k = p.contest!, mine = k.offers.find((o) => o.mine), lead = k.offers[0]?.mine; return { key: `b${p.id}`, mark: face(p), title: `正在搶${nameOf(p)}`, kind: lead ? `你 ${mine?.score ?? 0} 分，目前最高` : `你 ${mine?.score ?? 0} 分，最高 ${k.offers[0]?.score ?? 0} 分`, left: k.until, hot: !lead, open: () => bidFor(p) }; }),
   ];
 };
+/** 先列最急的三件，其他按一下才展開。數字跟 styles.css 的 .few 要一樣。 */
+const FEW = 3;
 /** 要你決定的事。firm：公司頁，全部都列；人才頁只列人才的。 */
 export function Todos({ firm }: { firm?: boolean }) {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), list = [...(firm ? me.studios.flatMap((s) => firmTodos(s, me.studios.length > 1)) : []), ...proTodos(me.mates, me.bids)].sort((a, b) => Number(b.hot ?? false) - Number(a.hot ?? false) || a.left - b.left);
+  const [all, setAll] = useState(false);
   return list.length > 0 && (
-    <section className="card todos"><header><b>要你決定</b><small>{list.length} 件</small></header>
-      <ul>{list.map((x) => <li key={x.key}><button onClick={x.open}>{x.mark}<span><b>{x.title}</b><small>{x.kind}</small></span><em>剩 {short(x.left - now)}</em></button></li>)}</ul></section>
+    <section className={firm ? 'card todos whole' : 'card todos'}><header><b>要你決定</b><small>{list.length} 件</small></header>
+      <ul className={all ? undefined : 'few'}>{list.map((x) => <li key={x.key}><button onClick={x.open}>{x.mark}<span><b>{x.title}</b><small>{x.kind}</small></span><em>剩 {short(x.left - now)}</em></button></li>)}</ul>
+      {list.length > FEW && <button className="rest" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '收起' : `還有 ${list.length - FEW} 件`}</button>}</section>
   );
 }
 /** 從上方的警示列點進來：切到那間公司，直接打開。 */
