@@ -6,13 +6,13 @@ import { HOURS, brandGoal, brandParts, overtime, walkRate } from '../../shared/c
 import { CFG, DEPTS, INDUSTRIES, hrDiscount, marketBoost, studioRate, type DeptId } from '../../shared/economy.ts';
 import { deptParts, incomeParts, isFull, limits, payParts, skillLimits, worthParts, type Limit, type Part } from '../../shared/parts.ts';
 import { tint } from './jsx/paint.ts';
-import { SKILL_CAP, skillSum, talentById, type SkillKind } from '../../shared/talents.ts';
+import { RARITY, SKILL_CAP, skillSum, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { TalentFace } from './Emblem.tsx';
 import { openModal } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { signed } from './Why.tsx';
-import { get, int, span, useStore } from './store.ts';
+import { get, int, set, span, useStore } from './store.ts';
 import { HEAT, heatLevel } from './ui.tsx';
 
 const pct = (x: number) => `${Math.abs(x) < 5e-4 ? '' : x < 0 ? '−' : '+'}${Math.round(Math.abs(x) * 1000) / 10}%`;
@@ -172,13 +172,18 @@ export function Pools({ s }: { s: StudioView }) {
   const { long, brief } = limits(s.factors);
   return <ul className="meters">{([['長期', long], ['限時', brief]] as const).map(([name, x]) => <li key={name}><span>{name}</span><Meter x={x} /></li>)}</ul>;
 }
+/** 一位人才：小圓圈頭像，圈的顏色是稀有度，下面是他帶來多少；點了看他的資料。記事本沒有圖，改寫名字。 */
+function Give({ m, v }: { m: Member; v: string }) {
+  const t = talentById.get(m.id)!, label = `${t.name}（${RARITY[t.rarity].name}）${v}`;
+  return <button className={`giver ${t.rarity}`} aria-label={label} title={t.name} onClick={() => { if (m.pro) set({ card: { pro: m.pro } }); }}><TalentFace id={m.id} /><span className="gname">{t.name}</span><b>{v}</b></button>;
+}
 /** 人才專長：每一項是誰帶來的、現在多少、還能加多少。 */
 export function Skills({ s }: { s: StudioView }) {
   return (
     <div className="card skillcard"><header><b>人才專長</b></header>
       <ul className="meters">{skillLimits(s).map((x) => { const [name, sign] = SKILL[x.kind], num = x.kind === 'auto' ? (v: number) => bare(v * 0.1) : bare; return (
         <li key={x.kind}><span>{name}</span><Meter x={x} sign={sign} num={num} />
-          <p>{x.from.map((g) => <span key={g.id}><TalentFace id={g.id} />{talentById.get(g.id)!.name}{g.n > 1 && ` ×${g.n}`}<b>{num(g.v)}</b></span>)}</p></li>
+          <p>{x.from.map((g, i) => <Give key={g.m.pro ?? i} m={g.m} v={num(g.v)} />)}</p></li>
       ); })}</ul></div>
   );
 }

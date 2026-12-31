@@ -24,18 +24,18 @@ import { act, int, load, set, span, useStore, wage, purse, lackOf } from './stor
 import { Confirm } from './ui.tsx';
 
 /** 卡片外框；一般員工是 N，人才依稀有度變色。 */
-function Card({ rarity, face, name, sub, star, dim, away, badge, onClick, big }: { rarity: Rarity | 'N'; face: string | null; name: string; sub: string; star?: number; dim?: boolean; away?: boolean; badge?: ReactNode; onClick?: () => void; big?: boolean }) {
+function Card({ rarity, face, name, sub, star, dim, away, here, badge, onClick, big }: { rarity: Rarity | 'N'; face: string | null; name: string; sub: string; star?: number; dim?: boolean; away?: boolean; here?: boolean; badge?: ReactNode; onClick?: () => void; big?: boolean }) {
   const inner = (
     <><span className="face">{face ? <img src={face} alt="" draggable={false} /> : <i>{name[0]}</i>}</span>
       <span className="rank">{rarity}</span>{badge && <span className="mark">{badge}</span>}
       <span className="plate"><b>{name}</b><small>{sub}</small>{star ? <Stars n={star} /> : null}</span></>
   );
-  const cls = `card3 ${rarity}${dim ? ' dim' : ''}${away ? ' gone' : ''}${big ? ' big' : ''}`;
+  const cls = `card3 ${rarity}${dim ? ' dim' : ''}${away ? ' gone' : ''}${here ? ' here' : ''}${big ? ' big' : ''}`;
   return onClick ? <button className={cls} onClick={onClick}>{inner}</button> : <div className={cls}>{inner}</div>;
 }
-export function TalentCard({ id, star, dim, away, badge, onClick, big }: { id: string; star: number; dim?: boolean; away?: boolean; badge?: ReactNode; onClick?: () => void; big?: boolean }) {
+export function TalentCard({ id, star, dim, away, here, badge, onClick, big }: { id: string; star: number; dim?: boolean; away?: boolean; here?: boolean; badge?: ReactNode; onClick?: () => void; big?: boolean }) {
   const t = talentById.get(id)!, face = useTalentFace(id);
-  return <Card rarity={t.rarity} face={face} name={dim ? '？？？' : t.name} sub={DEPTS[t.dept].name} star={dim ? 0 : star} dim={dim} away={away} badge={badge} onClick={onClick} big={big} />;
+  return <Card rarity={t.rarity} face={face} name={dim ? '？？？' : t.name} sub={DEPTS[t.dept].name} star={dim ? 0 : star} dim={dim} away={away} here={here} badge={badge} onClick={onClick} big={big} />;
 }
 export function PersonCard({ companyId, id, d, onClick, big }: { companyId: number; id: number; d: DeptId; onClick?: () => void; big?: boolean }) {
   return <Card rarity="N" face={usePersonFace(companyId, id)} name={personInfo(companyId, id).name} sub={DEPTS[d].name} onClick={onClick} big={big} />;
