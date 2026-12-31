@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import type { ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, CARES, LEAVE, fairPay, loyaltyGoal, loyaltyWord } from '../../shared/career.ts';
-import { DEPTS, headcount, seats, type DeptId } from '../../shared/economy.ts';
-import { RARITY, STAR, might, skillText, talentById } from '../../shared/talents.ts';
+import { DEPTS, headcount, seats, teamWithout, type DeptId } from '../../shared/economy.ts';
+import { RARITY, STAR, might, skillSum, skillText, talentById } from '../../shared/talents.ts';
 import { ProBonus } from './Bonus.tsx';
 import { ask, askAmount, report, tell } from './Modal.tsx';
-import { Bar, Moves, Status, asMember, capText, letGo, stateRows, useHave } from './Pool.tsx';
+import { Bar, Moves, Status, asMember, capText, skillNeed, letGo, stateRows, useHave } from './Pool.tsx';
 import { Foot, Sheet } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { netOf } from './Talent.tsx';
@@ -38,17 +38,17 @@ async function protect(p: ProView, name: string, used: number) {
 
 /** 自己的人才能做的事，以及現在的狀況。 */
 function useCare(p: ProView, at: StudioView | null) {
-  const now = useStore((x) => x.now), used = useStore((x) => x.me!.mates.filter((k) => k.lock).length), own = p.own!, { name } = talentById.get(p.talent)!, fair = at ? fairPay(at, asMember(p)) : p.fair, goal = at ? loyaltyGoal(p.pay, fair, at.brand, at.tired) : own.loy;
+  const now = useStore((x) => x.now), used = useStore((x) => x.me!.mates.filter((k) => k.lock).length), own = p.own!, { name } = talentById.get(p.talent)!, fair = at ? fairPay(at, asMember(p)) : p.fair, loyal = at ? skillSum(at.team, 'loyal') : 0, goal = at ? loyaltyGoal(p.pay, fair, at.brand, at.tired, loyal) : own.loy, fast = at ? 1 + skillSum(teamWithout(at.team, p.id), 'teach') : 1; // fast：同公司的人才讓他升星快幾倍
   const next = CAREER.xp[p.star], from = CAREER.xp[p.star - 1] ?? 0, long = Math.round(p.pay * CAREER.longFee), low = p.pay < fair * 0.97, id = { id: p.id, ...(at && { at: at.id }) };
   const save = own.quit && own.level < 2 ? own.quit : !own.quit && own.keep && own.keep > p.pay ? own.keep : 0; // 要加到多少才留得住
   const raiseTo = async (n: number) => { if (await act('talent/raise', { ...id, pay: n })) void report(`${name}加薪到每小時 ${wage(n)}`); };
   return {
-    own, name, fair, goal, low, next, now, long, used, save,
+    own, name, fair, goal, low, next, fast, now, long, used, save,
     stay: async () => { if (await act(own.quit ? 'talent/stay' : 'talent/raise', { id: p.id, pay: save })) void report(`${name}決定留下來`, false, { list: [{ text: `薪水 ${wage(p.pay)} → ${wage(save)}／時`, tone: 'down' }] }); },
     step: next ? (own.xp - from) / (next - from) : 1,
     why: at ? list([low && `薪水低於行情 ${wage(fair)}`, at.tired > 45 && '工作太累', at.brand < 45 && '公司形象普通', !low && at.tired <= 45 && at.brand >= 45 && '待遇不錯，會越來越忠心']) : ['在家待命'],
-    toFair: () => void ask({ title: `幫${name}加到行情？`, yes: '加薪', lines: [{ text: `薪水 ${wage(p.pay)} → ${wage(fair)}／時`, tone: 'down' }, { text: `忠誠馬上 +${Math.round(Math.min(25, 50 * (fair / p.pay - 1)))}`, tone: 'up' }, { text: `忠誠之後慢慢到 ${loyaltyGoal(fair, fair, at!.brand, at!.tired)}`, tone: 'up' }] }).then((ok) => { if (ok) void raiseTo(fair); }),
-    custom: async () => { const pay = p.pay, n = await askAmount({ title: `幫${name}加薪`, min: Math.ceil(pay * 10 + 1) / 10, max: Math.max(20, Math.round(pay * 5)), start: Math.max(Math.ceil(pay * 11) / 10, fair), decimal: true, yes: '加薪', quick: [['行情', fair], ['加 20%', Math.ceil(pay * 12) / 10], ['兩倍', Math.ceil(pay * 2)]], text: <Facts2 rows={[['現在', `${wage(pay)}／時`], ['行情約', `${wage(fair)}／時`]]} />, preview: (x) => x > pay && at && <Facts2 rows={[['忠誠馬上', `+${Math.round(Math.min(25, 50 * (x / pay - 1)))}`], ['之後慢慢到', `${loyaltyGoal(x, fair, at.brand, at.tired)}`]]} /> }); if (n) await raiseTo(n); },
+    toFair: () => void ask({ title: `幫${name}加到行情？`, yes: '加薪', lines: [{ text: `薪水 ${wage(p.pay)} → ${wage(fair)}／時`, tone: 'down' }, { text: `忠誠馬上 +${Math.round(Math.min(25, 50 * (fair / p.pay - 1)))}`, tone: 'up' }, { text: `忠誠之後慢慢到 ${loyaltyGoal(fair, fair, at!.brand, at!.tired, loyal)}`, tone: 'up' }] }).then((ok) => { if (ok) void raiseTo(fair); }),
+    custom: async () => { const pay = p.pay, n = await askAmount({ title: `幫${name}加薪`, min: Math.ceil(pay * 10 + 1) / 10, max: Math.max(20, Math.round(pay * 5)), start: Math.max(Math.ceil(pay * 11) / 10, fair), decimal: true, yes: '加薪', quick: [['行情', fair], ['加 20%', Math.ceil(pay * 12) / 10], ['兩倍', Math.ceil(pay * 2)]], text: <Facts2 rows={[['現在', `${wage(pay)}／時`], ['行情約', `${wage(fair)}／時`]]} />, preview: (x) => x > pay && at && <Facts2 rows={[['忠誠馬上', `+${Math.round(Math.min(25, 50 * (x / pay - 1)))}`], ['之後慢慢到', `${loyaltyGoal(x, fair, at.brand, at.tired, loyal)}`]]} /> }); if (n) await raiseTo(n); },
     study: { off: !next || !at || own.studyAt > now || at.treasury < own.study, text: !next ? '已滿星' : own.studyAt > now ? `${span(own.studyAt - now)}後` : int(own.study), run: () => void ask({ title: `送${name}去進修？`, yes: `付 ${int(own.study)}`, lines: [{ text: `公司現金 −${int(own.study)}`, tone: 'down' }, { text: `少上班 ${CAREER.study.hours} 小時就能升星`, tone: 'up' }, { text: '忠誠 +4', tone: 'up' }, { text: '一天一次', tone: 'down' }] }).then(async (ok) => { if (!ok) return; const r = await act<{ up: boolean; star: number }>('talent/study', id); if (r) void report(r.result.up ? `${name}升到 ${r.result.star} 星了！` : '進修完成，離下一顆星更近了'); }) },
     renew: { off: !at || p.term - now > CAREER.longMs - 86_400_000 || own.loy < CAREER.quitAt || at.treasury < long || Boolean(p.contest), text: int(long), run: () => void ask({ title: `跟${name}續約兩週？`, yes: `付 ${int(long)}`, lines: [{ text: `公司現金 −${int(long)}（簽約獎金）`, tone: 'down' }, { text: '兩週內別人不能直接挖', tone: 'up' }, { text: '忠誠 +6', tone: 'up' }] }).then(async (ok) => { if (ok && await act('talent/renew', id)) void report('續約兩週了'); }) },
     guard: () => void protect(p, name, used),
@@ -96,9 +96,10 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
       {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to warn">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
       <Facts p={p} c={at ?? s} pay={p.pay} label="薪水／時" />
       <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>
+      {skillNeed(p.talent, me) && <p className="proskill"><b>專長還沒生效</b>{skillNeed(p.talent, me)}</p>}
       {at && capText(at.team, p.talent) && <p className="proskill"><b>專長已到上限</b>{capText(at.team, p.talent)}</p>}
       <ul className="prolines">
-        <Line icon="rank" name={c.next ? `升到 ${p.star + 1} 星` : '滿星'} note={<>{c.next ? `再 ${span((c.next - c.own.xp) * 3_600_000)}` : '已經最強了'}<Bar v={c.step * 100} tone="good" /></>}>{c.next && <button className="chip" disabled={c.study.off} onClick={c.study.run}>進修 {c.study.text}</button>}</Line>
+        <Line icon="rank" name={c.next ? `升到 ${p.star + 1} 星` : '滿星'} note={<>{c.next ? `再 ${span(((c.next - c.own.xp) * 3_600_000) / c.fast)}` : '已經最強了'}<Bar v={c.step * 100} tone="good" /></>}>{c.next && <button className="chip" disabled={c.study.off} onClick={c.study.run}>進修 {c.study.text}</button>}</Line>
         <Line icon="log" name="合約" note={p.term > c.now ? <>剩 {span(p.term - c.now)}{c.own.end && <em className={c.own.end.pay === null ? 'late' : ''}>{c.own.end.pay === null ? '到期可能不續約' : c.own.end.pay > p.pay ? `到期自動加到 ${wage(c.own.end.pay)} 續約` : '到期自動續約'}</em>}</> : '沒有合約，容易被挖'}><button className="chip" disabled={c.renew.off} onClick={c.renew.run}>續約 {c.renew.text}</button></Line>
         <Line icon="shield" name="保護" note={p.lock ? '別人動不了他' : `別人可以挖他（${c.used}／${CAREER.locks}）`}><Switch on={p.lock} name="保護" onClick={c.guard} /></Line>
         {at && <ProBonus p={p} at={at} />}
@@ -116,12 +117,12 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
 
 /** 別人的，或還沒有公司的人才。 */
 function Other({ p, close }: { p: ProView; close: () => void }) {
-  const s = useStore((x) => x.me!.studio), now = useStore((x) => x.now), have = useHave(p.talent);
+  const s = useStore((x) => x.me!.studio), now = useStore((x) => x.now), have = useHave(p.talent), need = useStore((x) => skillNeed(p.talent, x.me!));
   return (
     <Sheet title={talentById.get(p.talent)!.name} close={close}><div className="prox">
       <Head p={p} />
       <Facts p={p} c={s} pay={p.direct ? p.ask : Math.max(p.fair, p.min)} label={p.direct ? '他要／時' : '行情／時'} />
-      <Facts2 rows={[['你已經有', have ? `${have}／${CAREER.same} 位` : null], ['專屬技能', skillText({ id: p.talent, star: p.star })], ['專長已到上限', s && capText(s.team, p.talent)], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
+      <Facts2 rows={[['你已經有', have ? `${have}／${CAREER.same} 位` : null], ['專屬技能', skillText({ id: p.talent, star: p.star })], ['專長還沒生效', need], ['專長已到上限', s && capText(s.team, p.talent)], ['最在意', CARES[p.care].name], ...stateRows(p, now)]} />
     </div>
       <Foot kind="does"><Moves p={p} /></Foot>
     </Sheet>

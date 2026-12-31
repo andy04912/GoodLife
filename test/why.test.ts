@@ -27,7 +27,7 @@ test('離線後的變動：現金、股票、公司加起來等於總數，每�
 });
 
 test('說得出原因：股價被事件打下來、大盤下跌、只是買賣起伏，分得開', () => {
-  const hit = (f: (g: Game, c: ReturnType<typeof start>['c']) => void) => { const { g, u, c } = start(5); f(g, c); g.advance(g.meta.now + 30 * 60_000); const x = why(g, u).list[2]!; return { x, of: (re: RegExp) => x.lines.find((k) => re.test(k.text))?.amount ?? 0 }; };
+  const hit = (f: (g: Game, c: ReturnType<typeof start>['c']) => void) => { const { g, u, c } = start(5); g.meta.drifts = []; Object.assign(g, { spawnNews: () => {}, spawnSurge: () => {} }); f(g, c); /* 不讓亂數剛好發新聞 */ g.advance(g.meta.now + 30 * 60_000); const x = why(g, u).list[2]!; return { x, of: (re: RegExp) => x.lines.find((k) => re.test(k.text))?.amount ?? 0 }; };
   const bad = hit((g, c) => g.meta.drifts.push({ target: 'price', id: c.id, perMs: -0.3 / (10 * 60_000), until: g.meta.now + 10 * 60_000 })); assert.ok(bad.of(/新聞和事件/) < 0 && Math.abs(bad.of(/新聞和事件/)) > Math.abs(bad.of(/科技股整體/)) * 2, JSON.stringify(bad.x)); assert.match(bad.x.note!, /自家股價 .* → .*−/);
   const calm = hit(() => {}); assert.equal(calm.of(/新聞和事件/), 0, '沒事發生就不提'); assert.ok(calm.x.lines.every((x) => x.text !== '其他'));
 });

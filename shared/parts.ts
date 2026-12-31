@@ -1,24 +1,24 @@
 // 公司的數字由什麼組成：逐項列出，加起來等於畫面上的總數。只負責拆開，不改算法；改了 economy.ts 的公式，這裡要一起改（test/parts.test.ts 會擋）。
 import type { Factor, StudioView } from './api.ts';
-import { BOOST_CAP, boostOf } from './arena.ts';
+import { BRIEF_LOW, boostOf } from './arena.ts';
 import { CFG, DEPT_IDS, WAGES, cut, earnings, finDiscount, marketBoost, payCut, payroll, personPay, power, revenue, seller, type DeptId, type Staffing } from './economy.ts';
 import { SKILL_CAP, skillRaw, skillSum, skillValue, talentById, type Member, type SkillKind } from './talents.ts';
 
 export interface Part { name: string; v: number; pct?: number; note?: string; until?: number }
-/** 有上限的加成：raw 加起來多少、max 最多算多少。low：最多扣多少，沒寫就是不限。 */
+/** 加成：raw 加起來多少、max 最多算多少（Infinity 是沒有上限）。low：最多扣多少，沒寫就是不限。 */
 export interface Limit { raw: number; max: number; low?: number }
 /** 差不到 0.05% 畫面上看起來就是一樣，算到頂。 */
 export const isFull = (x: Limit) => x.raw >= x.max - 5e-4 || (x.low !== undefined && x.raw <= x.low + 5e-4);
 
-/** 營收加減分兩種，上限各自算：有期限的是限時，其他是長期。 */
+/** 營收加減分兩種：有期限的是限時，其他是長期。加多少都算；限時的扣分有下限。 */
 export function limits(factors: Factor[]): { long: Limit; brief: Limit } {
   const sum = (on: boolean) => factors.reduce((n, f) => n + (Boolean(f.until) === on ? f.pct : 0), 0);
-  return { long: { raw: sum(false), max: BOOST_CAP.lasting }, brief: { raw: sum(true), max: BOOST_CAP.brief, low: -BOOST_CAP.brief } };
+  return { long: { raw: sum(false), max: Infinity }, brief: { raw: sum(true), max: Infinity, low: BRIEF_LOW } };
 }
 /** 產業景氣的倍率：伺服器給的 cycle 已經乘上加成，除回來。 */
 const heatOf = (s: StudioView) => s.cycle / boostOf(s.factors);
 
-/** 每小時營收。base：各部門帶進的，還沒加專長與景氣；over：超過上限、沒算進去的部分。 */
+/** 每小時營收。base：各部門帶進的，還沒加專長與景氣；over：扣太多、沒算進去的部分。 */
 export function incomeParts(s: StudioView, morale: number) {
   const heat = heatOf(s), skill = skillSum(s.team, 'revenue'), by = earnings(s), raw = revenue(s) / (1 + skill), own = raw * (1 + skill) * heat, { long, brief } = limits(s.factors);
   const list = (on: boolean): Part[] => s.factors.filter((f) => Boolean(f.until) === on).map((f) => ({ name: f.name, pct: f.pct, v: own * f.pct, ...(f.until && { until: f.until }) }));
@@ -57,8 +57,12 @@ export function worthParts(s: StudioView) {
   return { rows: rows.filter((x) => Math.abs(x.v) >= 0.5), total: rows.reduce((n, x) => n + x.v, 0) };
 }
 
-/** 每一種人才專長：加起來多少、最多算多少、是誰帶來的；沒有人有的就不列。 */
-export const skillLimits = (c: Pick<Staffing, 'team'>) => (Object.keys(SKILL_CAP) as SkillKind[]).map((kind) => ({ kind, raw: skillRaw(c.team, kind), max: SKILL_CAP[kind], from: skillFrom(c.team, kind) })).filter((x) => x.raw > 0);
+/** 每一種人才專長：加起來多少、最多算多少、是誰帶來的；沒有人有的就不列。firms：老闆所有的公司。分公司專長看其他公司，集團、股票專長看全部公司。 */
+export const skillLimits = (c: Pick<StudioView, 'id' | 'team'>, firms: Pick<StudioView, 'id' | 'team'>[], group: boolean) => (Object.keys(SKILL_CAP) as SkillKind[]).map((kind) => {
+  const from = kind === 'branch' ? firms.filter((x) => x.id !== c.id) : kind === 'group' ? (group ? firms : []) : kind === 'divi' || kind === 'borrow' ? firms : [c];
+  const team = from.flatMap((x) => x.team);
+  return { kind, raw: skillRaw(team, kind), max: SKILL_CAP[kind], from: skillFrom(team, kind) };
+}).filter((x) => x.raw > 0);
 /** 帶來專長的每一位人才，各帶來多少；多的在前面，同一種排在一起。 */
 export interface Giver { m: Member; v: number }
 export const skillFrom = (team: Member[], kind: SkillKind): Giver[] => team.filter((m) => talentById.get(m.id)!.skill.kind === kind).map((m) => ({ m, v: skillValue(m) })).sort((a, b) => b.v - a.v || a.m.id.localeCompare(b.m.id));

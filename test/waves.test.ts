@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BANK } from '../shared/arena.ts';
-import { DAY, HOUR, INDUSTRY_IDS } from '../shared/economy.ts';
+import { DAY, HOUR, INDUSTRY_IDS, MEGA } from '../shared/economy.ts';
 import { openEmbedded } from '../server/db.ts';
 import { Game, makeRng, type Company } from '../server/game.ts';
 import * as money from '../server/money.ts';
@@ -62,7 +62,7 @@ test('黑天鵝和牛市輪流來，不重疊，發布時沒有大事件在倒�
   const g = new Game(makeRng(8)); g.seed(NOON, 2 * HOUR); g.addUser('甲'); const seen = { swan: 0, bull: 0, over: 0 };
   g.onEvent = (e) => {
     if (e.kind !== 'swan' && e.kind !== 'bull') return;
-    if (e.impact) assert.equal(g.meta.mega, null, e.text);
+    if (e.impact) assert.ok(!g.meta.mega || g.meta.mega.at - MEGA.leadMs > g.meta.now - 2 * 60_000, e.text); // 每一步推進兩分鐘，同一步裡先預告、後發快報不算撞到
     if (/^黑天鵝・/.test(e.text)) { seen.swan++; assert.equal(g.meta.bull, null, e.text); } if (/^牛市・/.test(e.text)) { seen.bull++; assert.equal(g.meta.swan, null); assert.equal(g.meta.shock, null); } if (/^牛市結束/.test(e.text)) { seen.over++; assert.equal(g.meta.bull, null); }
   };
   g.advance(NOON + 90 * DAY, 2 * 60_000);

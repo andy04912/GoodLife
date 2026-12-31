@@ -197,7 +197,7 @@ test('開新公司前看到的加成，跟成立集團後真的拿到的一樣',
   assert.equal(c.industry, 'food');
   assert.deepEqual([groupMax('farm', [c]), groupMax('energy', [c]), groupMax('food', [c]), groupMax('bio', [c])], [0.12, 0.08, 0.06, 0.03]);
   assert.deepEqual(groupParts('food', [c, c, c]), [0.06, 0.06, 0], '同產業只算兩間');
-  assert.equal(groupMax('farm', [c, c, { industry: 'ship' }]), GROUP.cap, '有上限');
+  assert.equal(groupMax('tech', [{ industry: 'bio' }, { industry: 'bio' }, { industry: 'bio' }, { industry: 'bio' }]), 0.48, '沒有上限，全部相加');
   const d = g.found(u.id, '第二間', 'energy');
   money.setGroup(g, u.id, '甲集團', c.logo);
   assert.equal(money.groupBonus(g, d), groupMax('energy', [c]));
@@ -571,6 +571,7 @@ test('結盟：雙方同意、加成看盟友持股、不能互打；背刺有�
   assert.equal(pol.pactBonus(g, b.c), 0.02);
   g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.05), 1);
   assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.07) < 0.001, '盟友買你的股票，你的營收會增加');
+  g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.3), 1); assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.3) < 0.001, '最多 30%');
   throws(() => pol.buyAd(g, a.u.id, b.c.id, false, 'whisper'), /盟友/);
   a.u.favor = 9; throws(() => pol.audit(g, a.u.id, b.c.id), /盟友/);
   pol.betray(g, a.u.id, b.c.id);
@@ -580,7 +581,7 @@ test('結盟：雙方同意、加成看盟友持股、不能互打；背刺有�
 
 // ───────── 黑馬、加成 ─────────
 
-test('黑馬加成連續遞減，每天固定；所有加成相加且有上限', () => {
+test('黑馬加成連續遞減，每天固定；所有加成相加，加多少都算，限時最多扣 40%', () => {
   assert.deepEqual([dogBonus(0, 100), dogBonus(50, 100), dogBonus(100, 100), dogBonus(300, 100)], [0.5, 0.25, 0, 0]);
   const g = world(), a = boss(g, '甲', { cash: 9e6 }), b = boss(g, '乙', { cash: 9e6 }), s = g.addUser('小'), c = g.found(s.id, '小小公司', 'food');
   g.advance(Date.UTC(2026, 11, 24, 10));
@@ -588,7 +589,7 @@ test('黑馬加成連續遞減，每天固定；所有加成相加且有上限',
   g.advance(Date.UTC(2026, 11, 24, 16) + 1000);
   assert.ok(s.dog > 0.4 && a.u.dog === 0, `${s.dog}`);
   for (let i = 0; i < 6; i++) g.addBuff(c, `加成${i}`, 0.3, 5);
-  assert.ok(g.boost(c) <= 2.0001 && g.boost(c) > 1.7);
+  assert.ok(g.boost(c) > 2.8, '六個 30% 全部算');
   for (let i = 0; i < 20; i++) g.addBuff(c, `倒楣${i}`, -0.3, 5);
   assert.ok(g.boost(c) >= 0.6);
 });
@@ -694,7 +695,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       assert.ok(list.length <= SLOTS.length);
       for (const c of list) { assert.ok(headcount(c) <= seats(c.floors)); assert.ok(c.loan >= 0 && c.due >= 0); if (c.status === 'listed') { assert.ok(c.founderShares >= 0 && c.founderShares <= c.shares); assert.ok(g.heldTotal(c.id) <= g.float(c), `${c.name} 持股超過流通股`); } }
     }
-    for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 4, `${t.name} 的人數不對`);
+    for (const t of TALENTS.filter((x) => x.rarity !== 'R')) assert.equal(g.meta.pros.filter((p) => p.talent === t.id).length, t.rarity === 'SSR' ? 1 : 2, `${t.name} 的人數不對`);
     // 稀有人才可以一直請，一樣的最多 5 位；城市裡沒有玩家老闆的人（找工作、休息、電腦公司）平常六七十位，有公司倒閉時會多一批，兩天內散掉
     const loose = g.meta.pros.filter((p) => p.owner === null).length; assert.ok(loose < 250, `人才池越來越大 ${loose}`);
     assert.ok(g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').length >= CFG.minNpc - 1);

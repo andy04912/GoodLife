@@ -9,7 +9,7 @@ import { LineChart, Ranges } from './LineChart.tsx';
 import { LogoMark } from './Logo.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { openToday } from './Why.tsx';
-import { act, change, countOf, dividendOf, goTab, int, livePaper, liveParts, liveStake, load, manage, positions, set, spentOn, tone, useSparks, useStore } from './store.ts';
+import { act, change, countOf, goTab, int, livePaper, liveParts, liveStake, load, manage, myDividend, positions, set, spentOn, tone, useSparks, useStore } from './store.ts';
 import { Delta } from './ui.tsx';
 
 const PARTS = [['cash', '現金', '#3987e5'], ['stocks', '股票', '#d98a1f'], ['company', '公司', '#9a6cf0']] as const;
@@ -94,7 +94,7 @@ function Holdings() {
           <span className="who2"><b>{c.name}{h.tag && <i className={h.lever?.dir === 1 ? 'held longed' : 'held shorted'}>{h.tag}</i>}</b><small>均 <span className="quote">{h.each.toFixed(2)}</span>・{int(h.qty)} 股</small></span>
           <Spark data={sparks[h.companyId]} now={h.price} />
           <span className="px">{int(v)}<Diff v={v - h.cost} base={h.cost} /></span>
-          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.lever ? <><small>押金 {int(h.cost)}</small><small>{h.lever.dir > 0 ? '跌' : '漲'} 1% 賠 {int(h.qty * h.price * 0.01)}</small></> : h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(dividendOf(c) * h.qty)}</small></>}</span>
+          <span className="facts"><small>現價 <span className={`quote ${tone(change(c, h.price))}`}>{h.price.toFixed(2)}</span></small><small>今天 <Delta x={change(c, h.price)} /></small>{h.lever ? <><small>押金 {int(h.cost)}</small><small>{h.lever.dir > 0 ? '跌' : '漲'} 1% 賠 {int(h.qty * h.price * 0.01)}</small></> : h.short ? <><small>押金 {int(h.cost)}</small><small>自動回補 {shortStop(h.short).toFixed(2)}</small></> : <><small>成本 {int(h.cost)}</small><small>每天分紅約 {int(myDividend(c, h.qty))}</small></>}</span>
         </button></li>); })}
       {me.orders.map((o) => <li key={`o${o.id}`} className="order"><span>{companies.find((c) => c.id === o.companyId)?.name}<small><span className="quote">{o.limit.toFixed(2)}</span> {o.side === 'buy' ? '以下買進' : '以上賣出'} {int(o.qty)} 股，等待中</small></span><button className="link" onClick={() => void act('order/cancel', { id: o.id })}>取消掛單</button></li>)}
     </ul>
