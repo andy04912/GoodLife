@@ -18,11 +18,10 @@ export function Power() {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), a = useArena(), ready = me.studios.some((s) => s.status === 'listed'), [view, setView] = useState<'war' | 'gov'>('war');
   return (
     <div className="stack">
-      <section className="warchest"><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section>
+      <div className="seg"><button aria-pressed={view === 'war'} onClick={() => setView('war')}>商戰</button><button aria-pressed={view === 'gov'} onClick={() => setView('gov')}>政府</button></div>
       {me.safeUntil > now && <div className="tip shield"><Icon name="shield" /><Facts2 rows={[['保護期剩', span(me.safeUntil - now)], ['別人', '不能攻擊你'], ['你', '不能出手']]} /></div>}
       {!ready && <div className="tip"><Facts2 rows={[[`上市滿 ${ARENA.listedMs / 3_600_000} 小時`, '可以買新聞、結盟、搶經營權'], ['還沒上市', '不會被攻擊']]} /></div>}
-      <div className="seg"><button aria-pressed={view === 'war'} onClick={() => setView('war')}>商戰</button><button aria-pressed={view === 'gov'} onClick={() => setView('gov')}>政府</button></div>
-      {!a ? <p className="hint">載入中…</p> : view === 'war' ? <War a={a} /> : <Gov g={a.gov} />}
+      {!a ? <p className="hint">載入中…</p> : view === 'war' ? <War a={a} /> : <><section className="warchest"><div><small>政府人情</small><strong>{favor(me.favor)}</strong><small>{me.dog >= DOG_MIN ? '黑馬優惠：每次少花 1 點' : '捐獻金換來的'}</small></div></section><Gov g={a.gov} /></>}
     </div>
   );
 }

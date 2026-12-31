@@ -1,8 +1,7 @@
-// 多間公司：切換、開新公司、集團、賣公司，以及公司安全度與營收明細。
+// 多間公司：切換、開新公司、集團、賣公司，以及公司安全度。
 import type { StudioView } from '../../shared/api.ts';
-import { BANK, BOOST_CAP, DEAL, GROUP, boostOf, groupPct, groupTitle } from '../../shared/arena.ts';
+import { BANK, DEAL, GROUP, groupPct, groupTitle } from '../../shared/arena.ts';
 import { mostOf } from '../../shared/career.ts';
-import { INDUSTRIES, payroll, revenue } from '../../shared/economy.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { RARITY } from '../../shared/talents.ts';
 import { LogoMark, pickLogo } from './Logo.tsx';
@@ -10,7 +9,6 @@ import { ask, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
 import { act, goTab, int, manage, set, span, useStore } from './store.ts';
-import { HEAT, heatLevel } from './ui.tsx';
 import { useId, useState } from 'react';
 
 /** 公司切換列；只有一間而且還不能開第二間時不顯示。 */
@@ -62,30 +60,6 @@ export function Safety({ s }: { s: StudioView }) {
   if (!rows.length) rows.push(['good', s.status === 'listed' && s.trust < 99.5 ? '沒有欠債' : '安全，沒有欠債', null]);
   const [level, text, go, facts] = rows[0]!;
   return <div className={`safety ${level}`}><i aria-hidden="true">{level === 'good' ? '✓' : '!'}</i><span>{text}{rows.length > 1 && <small>還有 {rows.length - 1} 件事要注意</small>}</span>{go && <button className="chip" onClick={go[1]}>{go[0]}</button>}{facts && <Facts2 rows={facts} />}</div>;
-}
-
-/** 營收為什麼是這個數字：逐條列出。 */
-export function explain(s: StudioView, morale: number, heat: number, now: number) {
-  const boost = boostOf(s.factors), base = revenue(s, s.cycle / boost), pay = payroll(s), total = base * boost * morale, long = s.factors.filter((f) => !f.until).reduce((n, f) => n + f.pct, 0), brief = s.factors.filter((f) => f.until).reduce((n, f) => n + f.pct, 0);
-  const pct = (x: number) => `${x > 0 ? '+' : '−'}${Math.round(Math.abs(x) * 1000) / 10}%`;
-  void openModal({
-    title: '營收怎麼來的',
-    body: (close) => (
-      <>
-        <ul className="bill">
-          <li><span>本業營收<small>員工與部門等級，{INDUSTRIES[s.industry].name}景氣{HEAT[heatLevel(heat)]}</small></span><b>{int(base)}</b></li>
-          {s.factors.map((f) => <li key={f.name + (f.until ?? '')} className={f.pct > 0 ? 'up' : 'down'}><span>{`${f.name} ${pct(f.pct)}`}{f.until && <small>剩 {span(f.until - now)}</small>}</span><b>{f.pct > 0 ? '+' : '−'}{int(Math.abs(base * f.pct))}</b></li>)}
-          {long > BOOST_CAP.lasting && <li className="down"><span>長期加成最多 +{BOOST_CAP.lasting * 100}%</span><b>−{int(base * (long - BOOST_CAP.lasting))}</b></li>}
-          {Math.abs(brief) > BOOST_CAP.brief && <li className={brief > 0 ? 'down' : 'up'}><span>限時加成最多 ±{BOOST_CAP.brief * 100}%</span><b>{brief > 0 ? '−' : '+'}{int(base * (Math.abs(brief) - BOOST_CAP.brief))}</b></li>}
-          {morale < 1 && <li className="down"><span>{`士氣低落 −${Math.round((1 - morale) * 100)}%`}</span><b>−{int(base * boost * (1 - morale))}</b></li>}
-          <li className="down"><span>薪水<small>自動扣，不用另外付</small></span><b>−{int(pay)}</b></li>
-          <li className="sum"><span>每小時淨賺</span><b>+{int(Math.max(0, total - pay))}</b></li>
-        </ul>
-        <p className="hint">限時加成只影響收成，不會影響股價。</p>
-        <Foot kind="one"><button autoFocus className="cta big" onClick={() => close(true)}>看懂了</button></Foot>
-      </>
-    ),
-  });
 }
 
 /** 賣公司：掛牌等人買，或馬上賣給創投。 */

@@ -195,8 +195,8 @@ const soft = (max: number, k: number, power: number) => max * (1 - Math.exp(-k *
 export const regulars = (c: Staffing) => DEPT_IDS.reduce((n, d) => n + c.dept[d].n, 0);
 /** 占用的座位：一般員工加上派駐的人才。 */
 export const headcount = (c: Staffing) => regulars(c) + c.team.length;
-const stars = (c: Staffing, d: DeptId) => c.team.reduce((n, m) => n + (talentById.get(m.id)!.dept === d ? talentPower(m) : 0), 0);
-const cut = (x: number) => Math.max(0.3, 1 - x); // 折扣最多打三折
+export const stars = (c: Staffing, d: DeptId) => c.team.reduce((n, m) => n + (talentById.get(m.id)!.dept === d ? talentPower(m) : 0), 0);
+export const cut = (x: number) => Math.max(0.3, 1 - x); // 折扣最多打三折
 export const seats = (floors: number) => floors * CFG.seatsPerFloor;
 /** 部門戰力：人數 × 等級加成。老闆自己也跑業務，算一個人，不領薪水也不占座位。 */
 export const power = (c: Staffing, d: DeptId) => (c.dept[d].n + stars(c, d) + (d === 'sales' ? 1 : 0)) * (1 + CFG.trainBoost * (c.dept[d].lv - 1));
@@ -214,7 +214,7 @@ export const floorCost = (floors: number) => Math.round(6000 * 1.75 ** (floors -
 export const floorTimeMs = (c: Pick<Staffing, 'floors' | 'team'>) => Math.min(24, 0.25 * 2 ** (c.floors - 1)) * HOUR * cut(skillSum(c.team, 'build'));
 
 /** 人才直接帶進營收的戰力：業務部全算，其他部門打折。 */
-const seller = (m: Member) => { const { dept, rarity } = talentById.get(m.id)!; return talentPower(m) * (dept === 'sales' ? 1 : dept === 'rd' ? CFG.helpRd : CFG.help[rarity]); };
+export const seller = (m: Member) => { const { dept, rarity } = talentById.get(m.id)!; return talentPower(m) * (dept === 'sales' ? 1 : dept === 'rd' ? CFG.helpRd : CFG.help[rarity]); };
 /** 每個部門每小時帶進多少營收，加起來就是總營收；cycle 是產業景氣倍率（1＝持平）。 */
 export function earnings(c: Staffing, cycle = 1): Record<DeptId, number> {
   const { n, lv } = c.dept.sales, each = (1 + CFG.trainBoost * (lv - 1)) * CFG.salesRate * (1 + skillSum(c.team, 'revenue')) * cycle;

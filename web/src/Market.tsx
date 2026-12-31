@@ -22,13 +22,13 @@ export function Market() {
     <div className="stack">
       <Index />
       <Mine />
-      <Sales />
       <div className="sectors" role="group" aria-label="依產業篩選">
         {INDUSTRY_IDS.map((id) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? null : id)}><b>{INDUSTRIES[id].name}</b><HeatBar z={heat[id]} /><small>{HEAT[heatLevel(heat[id])]}</small></button>)}
       </div>
       <div className="seg">{([['all', '全部'], ['gain', '漲最多'], ['loss', '跌最多'], ['pay', '分紅多']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
       {mode === 'pay' && <Facts2 rows={[['股價變動小', '配得多'], ['股價變動大', '配得少']]} />}
       <ul className="stocks">{rows.map((c) => <Row key={c.id} c={c} />)}</ul>
+      <Sales />
       {waiting.length > 0 && <><h3>還沒上市</h3><ul className="chips">{waiting.map((c) => <li key={c.id}><button onClick={() => set({ sheet: c.id })}><Emblem c={c} size={34} /><span>{c.name}<small>{c.owner}・{c.wind ? '下市還債中' : `${c.floors} 層樓`}</small></span></button></li>)}</ul></>}
     </div>
   );
