@@ -1,8 +1,8 @@
 // 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
 import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
-import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, proItch, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
-import { CFG, DAY, HOUR, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring } from '../shared/economy.ts';
+import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, RAISE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, proItch, raiseLoyalty, raisedPay, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
+import { CFG, DAY, HOUR, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
 import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
@@ -431,8 +431,8 @@ export function swapStaff(g: Game, userId: number, personId: unknown, toId: unkn
 }
 export function raise(g: Game, userId: number, id: unknown, pay: unknown) {
   const p = mine(g, userId, id);
-  need(typeof pay === 'number' && Number.isFinite(pay) && pay <= 1e5 && round2(pay) > p.pay, `要比現在的 ${p.pay} 高`);
-  p.loy = Math.min(100, p.loy + Math.min(25, 50 * (pay / p.pay - 1)));
+  need(typeof pay === 'number' && Number.isFinite(pay) && pay <= RAISE.pay && round2(pay) > p.pay, `要比現在的 ${p.pay} 高`);
+  p.loy = Math.min(100, p.loy + raiseLoyalty(p.pay, pay));
   p.pay = round2(pay);
   if (p.quit && p.level !== 2 && p.pay >= p.quit) keep(g, p);
   sync(g, p.at);
@@ -444,6 +444,18 @@ export function raiseAll(g: Game, userId: number) {
   need(list.length, '大家的薪水都不低於行情');
   for (const x of list) raise(g, userId, x.p.id, x.fair);
   return { n: list.length };
+}
+/** 全部加薪：所有公司正在上班的人才，不管高於或低於行情，都照現在的薪水加 pct%；心意已決的人留不住，不浪費錢。
+ *  staff：一般員工一起加，薪資水準升一級（一般員工沒有個別薪水可以談）。先全部檢查完才動手。 */
+export function raiseEveryone(g: Game, userId: number, pct: unknown, staff: boolean) {
+  need(typeof pct === 'number' && Number.isInteger(pct) && pct >= RAISE.min && pct <= RAISE.max, `加薪要在 ${RAISE.min}～${RAISE.max}% 之間`);
+  const team = prosOf(g, userId).filter((p) => firmOf(g, p) && !(p.quit && p.level === 2) && raisedPay(p.pay, pct) > p.pay);
+  const firms = staff ? g.studiosOf(userId).filter((c) => c.people.length && c.wage < WAGES.length - 1) : [];
+  need(team.length || firms.length, '沒有可以加薪的員工');
+  for (const c of firms) g.applyWage(c, (c.wage + 1) as Wage);
+  const quit = team.filter((p) => p.quit);
+  for (const p of team) raise(g, userId, p.id, raisedPay(p.pay, pct));
+  return { pros: team.length, staff: firms.reduce((n, c) => n + c.people.length, 0), kept: quit.filter((p) => !p.quit).length };
 }
 /** 簽長約：先付一筆簽約獎金，兩週內別人只能用買斷的。 */
 export function renew(g: Game, userId: number, id: unknown) {
