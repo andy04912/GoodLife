@@ -61,9 +61,9 @@ test('防挑撥與市場信心：打到有這種人才的公司，效果變小',
 
 test('分公司：只加其他間，不加自己；集團：成立集團後每一間都加，也算進公司估值', () => {
   const g = world(), u = player(g, '甲'), a = firm(g, u, '甲公司'), b = firm(g, u, '乙公司'), pct = (c: Company, name: string) => g.factors(c).find((f) => f.name === name)?.pct ?? 0;
-  join(g, a, 'zhenghe'); assert.equal(pct(a, '分公司人才'), 0); near(pct(b, '分公司人才'), 0.08);
+  join(g, a, 'zhenghe'); assert.equal(pct(a, '分公司人才'), 0); near(pct(b, '分公司人才'), 0.12);
   join(g, a, 'qinshihuang'); assert.equal(pct(a, '集團人才'), 0, '還沒成立集團');
-  u.cash = 1e6; const steady = g.steady(b); money.setGroup(g, u.id, '甲集團', { i: 'cat', c: 0, s: 0 }); near(pct(a, '集團人才'), 0.04); near(pct(b, '集團人才'), 0.04); assert.ok(g.steady(b) > steady);
+  u.cash = 1e6; const steady = g.steady(b); money.setGroup(g, u.id, '甲集團', { i: 'cat', c: 0, s: 0 }); near(pct(a, '集團人才'), 0.06); near(pct(b, '集團人才'), 0.06); assert.ok(g.steady(b) > steady);
   for (let i = 0; i < 5; i++) { join(g, a, 'treasurer'); join(g, a, 'architect'); join(g, a, 'expander'); } assert.equal(pct(b, '集團人才'), SKILL_CAP.group); assert.equal(pct(b, '分公司人才'), SKILL_CAP.branch);
   const f = { name: '', lasting: true }; near(boostOf([{ ...f, pct: 0.9 }, { ...f, pct: 0.1, skill: true }]), 1.7); // 專長不占長期加成的上限
   const other = firm(g, player(g, '乙'), '丙公司'); assert.ok(!g.factors(other).some((x) => x.skill));
