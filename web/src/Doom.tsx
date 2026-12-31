@@ -1,6 +1,7 @@
 // 市場信心、下市警告與下市後還債：自己的公司直接按按鈕自救，別人的公司看得到還差多少。
 import type { CompanyDetail, StudioView } from '../../shared/api.ts';
 import { DOOM, WAYS, comboPower, type Way } from '../../shared/arena.ts';
+import { DAY } from '../../shared/economy.ts';
 import { fund, gapOf } from './Hire.tsx';
 import { ask, report } from './Modal.tsx';
 import { Bar, Raid, usePool } from './Pool.tsx';
@@ -49,12 +50,13 @@ export function Doomed({ c }: { c: CompanyDetail }) {
   return <div className="doomed"><small>市場信心 {Math.round(c.trust)}</small><Trust v={c.trust} warned={c.warnUntil > 0} foe />{c.warnUntil ? <><b>下市警告中</b><Facts2 rows={[['剩', span(c.warnUntil - now)], [`沒回到 ${DOOM.safe}`, '就會下市']]} /></> : <small>低於 {DOOM.warn} 會收到下市警告</small>}</div>;
 }
 
-/** 你用過哪些手法：一招一直打也行，搭配越多種打得越快。 */
+/** 你最近用過哪些手法：只是紀錄，不能按，所以不做成按鈕的樣子。一招一直打也行，搭配越多種打得越快。 */
 export function Combos({ c }: { c: CompanyDetail }) {
-  const { used } = c.combo, more = Math.round((comboPower(used.length) - 1) * 100);
+  const { used } = c.combo, all = Object.keys(WAYS) as Way[], up = (x: number) => (c.wind ? `要還的錢多 ${Math.round(x * 100)}%` : `市場信心多掉 ${Math.round(x * 100)}%`), more = comboPower(used.length) - 1;
   return (
-    <div className="combos"><small>{used.length > 1 ? <>搭配 {used.length} 種手法，威力 <b className="plus">+{more}%</b></> : '搭配不同手法，威力更大'}</small>
-      <ul>{(Object.keys(WAYS) as Way[]).map((w) => <li key={w} className={used.includes(w) ? 'on' : ''}>{used.includes(w) && '✓ '}{WAYS[w]}</li>)}</ul>
+    <div className="combos"><small>你 {DOOM.comboMs / DAY} 天內用過的手法</small>
+      <ul>{all.map((w) => <li key={w} className={used.includes(w) ? 'on' : ''}>{used.includes(w) && '✓ '}{WAYS[w]}</li>)}</ul>
+      <Facts2 rows={[['每多用一種', used.length < all.length && up(DOOM.combo)], ['現在', more > 0 && <b className="plus">{up(more)}</b>]]} />
     </div>
   );
 }

@@ -47,7 +47,7 @@ function Hud() {
       <button className="purse" onClick={() => set({ tab: 'assets', sheet: null, tall: true })} aria-label="看我的資產明細">
         <span className="top"><small>總資產</small><em className="more2">看明細</em></span>
         <strong><Rolling value={total} /></strong>
-        {paper !== null && <span className="pl"><span><small>股票未實現</small><Diff v={paper} /></span></span>}
+        {paper !== null && <span className={int(total).length + int(paper).length > 16 ? 'pl long' : 'pl'}><span><small>股票未實現</small><Diff v={paper} /></span></span>}
         <MixBar />
         <span className="legend"><Part k="cash" name="個人現金" color="#3987e5" /><Part k="stocks" name="股票" color="#d98a1f" /><Part k="company" name="公司" color="#9a6cf0" /></span>
         <span className="today"><small>今日變動</small><Diff v={total - me.dayWorth} /><small>本週</small><Diff v={total - me.baseline} /></span>
