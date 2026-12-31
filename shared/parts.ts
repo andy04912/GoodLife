@@ -2,7 +2,7 @@
 import type { Factor, StudioView } from './api.ts';
 import { BOOST_CAP, boostOf } from './arena.ts';
 import { CFG, DEPT_IDS, WAGES, cut, earnings, finDiscount, marketBoost, payCut, payroll, personPay, power, revenue, seller, type DeptId, type Staffing } from './economy.ts';
-import { SKILL_CAP, skillRaw, skillSum, talentById, type SkillKind } from './talents.ts';
+import { SKILL_CAP, skillRaw, skillSum, skillValue, talentById, type Member, type SkillKind } from './talents.ts';
 
 export interface Part { name: string; v: number; pct?: number; note?: string; until?: number }
 /** 有上限的加成：raw 加起來多少、max 最多算多少。low：最多扣多少，沒寫就是不限。 */
@@ -57,5 +57,11 @@ export function worthParts(s: StudioView) {
   return { rows: rows.filter((x) => Math.abs(x.v) >= 0.5), total: rows.reduce((n, x) => n + x.v, 0) };
 }
 
-/** 人才專長加了多少、上限多少；沒有人有的就不列。 */
-export const skillLimits = (c: Staffing) => (Object.keys(SKILL_CAP) as SkillKind[]).map((kind) => ({ kind, raw: skillRaw(c.team, kind), max: SKILL_CAP[kind] })).filter((x) => x.raw > 0);
+/** 每一種人才專長：加起來多少、最多算多少、是誰帶來的（同一種人才合成一項，多的在前面）；沒有人有的就不列。 */
+export const skillLimits = (c: Pick<Staffing, 'team'>) => (Object.keys(SKILL_CAP) as SkillKind[]).map((kind) => ({ kind, raw: skillRaw(c.team, kind), max: SKILL_CAP[kind], from: skillFrom(c.team, kind) })).filter((x) => x.raw > 0);
+export interface Giver { id: string; n: number; v: number }
+export function skillFrom(team: Member[], kind: SkillKind): Giver[] {
+  const by = new Map<string, Giver>();
+  for (const m of team) if (talentById.get(m.id)!.skill.kind === kind) { const x = by.get(m.id) ?? { id: m.id, n: 0, v: 0 }; x.n++; x.v += skillValue(m); by.set(m.id, x); }
+  return [...by.values()].sort((a, b) => b.v - a.v);
+}

@@ -8,7 +8,7 @@ import { fund } from './Hire.tsx';
 import { ask, openModal, report, tell } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, int, set, span, useStore } from './store.ts';
+import { act, int, lackOf, set, span, useStore } from './store.ts';
 import { tint } from './jsx/paint.ts';
 import { Move, type Icon } from './ui.tsx';
 
@@ -28,7 +28,7 @@ const AGAIN: TrickId[] = ['karen', 'booze', 'stars'];
 
 /** 對別家公司用的小動作。 */
 export function Tricks({ c, done }: { c: CompanyDetail; done: () => void }) {
-  const now = useStore((s) => s.now), t = c.tricks;
+  const now = useStore((s) => s.now), me = useStore((s) => s.me)!, t = c.tricks;
   if (!t) return null;
   const go = async (id: TrickId) => {
     const x = TRICKS[id], blow = Math.round(blowOf(c.combo, 'trick', x.hit)), price = t.list[id].cost;
@@ -42,7 +42,7 @@ export function Tricks({ c, done }: { c: CompanyDetail; done: () => void }) {
   return (
     <div className="tricks"><small>小動作（花個人現金）</small>
       {t.inside && <div className="tip"><b>臥底回報（剩 {span(t.inside.until - now)}）</b><Facts2 two rows={[['公司現金', int(t.inside.treasury)], ['每小時淨賺', int(t.inside.rate)], ['員工疲勞', Math.round(t.inside.tired)], ['公司形象', Math.round(t.inside.brand)], ['政府靠山', t.inside.shieldUntil > now ? `剩 ${span(t.inside.shieldUntil - now)}` : '沒有']]} /></div>}
-      <div className="moves">{TRICK_IDS.map((id) => <Move key={id} icon={ICON[id]} name={TRICKS[id].name} note={[TEXT[id].note(c), `花 ${int(t.list[id].cost)}`]} why={t.list[id].ok ? undefined : t.list[id].why} tone="evil" onRun={() => void go(id)} />)}</div>
+      <div className="moves">{TRICK_IDS.map((id) => <Move key={id} icon={ICON[id]} name={TRICKS[id].name} note={[TEXT[id].note(c), `花 ${int(t.list[id].cost)}`]} why={!t.list[id].ok ? t.list[id].why : lackOf(me, t.list[id].cost) ? `個人現金還差 ${int(lackOf(me, t.list[id].cost))}` : undefined} tone="evil" onRun={() => void go(id)} />)}</div>
     </div>
   );
 }
