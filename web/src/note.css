@@ -4,14 +4,14 @@ html[data-skin=note] {
   --ui: 1; --well: transparent; --on-warm: var(--text); --warm: var(--text); --warm-1: var(--text);
   --night: #fff; --ink: #fff; --text: #1a1a1a; --mute: #666; --off: #999; --line: #e4e4e4; --edge: #bbb; --soft: #f0f0f0; --press: #d9dfe9; --warm-2: #8a8a8a; --blue: #e5e5e5;
   --head: #e9eef6; --foot: #f7f7f7; --veil: rgb(0 0 0/.08); --shadow: rgb(0 0 0/.22);
-  --up: #a8524a; --down: #44785c; --go: #0b57a4; --alarm: #b3423a;
+  --up: #a8524a; --gold: #8a6100; --down: #44785c; --go: #0b57a4; --alarm: #b3423a;
   --sans: Consolas, 'Microsoft JhengHei', 'PingFang TC', 'Chiron GoRound TC Variable', monospace; --bar: 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Chiron GoRound TC Variable', sans-serif;
   --thumb: #b5b5b5; --thumb-on: #8c8c8c; --hover: #f5f5f5; --face: #fdfdfd; --rim: #c9c9c9; --on-go: #fff;
   color-scheme: light; background: var(--night);
 &[data-tone=dark] {
   --night: #272727; --ink: #272727; --text: #e4e4e4; --mute: #a8a8a8; --off: #7c7c7c; --line: #3d3d3d; --edge: #5c5c5c; --soft: #383838; --press: #3a3a3a; --warm-2: #9a9a9a; --blue: #444;
   --head: #1c1c1c; --foot: #202020; --veil: rgb(0 0 0/.35); --shadow: rgb(0 0 0/.55);
-  --up: #e59a90; --down: #86c2a0; --go: #82b8ee; --alarm: #ee8f84; --thumb: #5f5f5f; --thumb-on: #858585; --hover: #303030; --face: #323232; --rim: #555; --on-go: #14202c;
+  --up: #e59a90; --gold: #e6bd5c; --down: #86c2a0; --go: #82b8ee; --alarm: #ee8f84; --thumb: #5f5f5f; --thumb-on: #858585; --hover: #303030; --face: #323232; --rim: #555; --on-go: #14202c;
   color-scheme: dark;
 }
 body{background:var(--night)!important;font-weight:400!important}
@@ -231,8 +231,10 @@ input::placeholder{color:var(--mute)!important}
 .app .stocks .px{display:grid;grid-template-columns:6em 6em;align-items:baseline}
 /* 數字明細：名稱用一般文字色，只有數字上色 */
 .app .parts li:is(.up,.down)>span,dialog .parts li:is(.up,.down)>span{color:var(--text)!important}.app .parts .part>span{color:var(--mute)!important}.app .parts li span small,dialog .parts li span small{color:var(--mute)!important}
-/* 加成量表：沒有長條，和其他列一樣靠左 */
-.app .factors .meters{padding:0;background:none}.app .meters p b{color:var(--text)}
+/* 加成：到頂是金色 */
+.app .factors .meters{padding:0;background:none}.app .rate :is(n-t,n-p,n-m){color:inherit!important}.app .rate:not(.full)>i{color:var(--mute)!important}.app .rate.full,.app .rate.full>i{color:var(--gold)!important}
+/* 收合的標題：和其他列一樣靠左 */
+.app .drawerhead{padding:0!important;min-height:36px!important}.app .drawerhead>b{font-size:15px!important;font-weight:700!important}.app .drawer>.factors{padding:0!important}.app .meters p b{color:var(--text)}
 }
 html[data-skin=note] .forcebar{display:none!important}
 .app .crowd li,dialog .crowd li{padding:0 12px 0 0!important}
