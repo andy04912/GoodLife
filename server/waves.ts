@@ -4,6 +4,7 @@
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, type IndustryId } from '../shared/economy.ts';
 import { BULLS, SWANS } from './content.ts';
 import { onMarket } from './impact.ts';
+import { insiders } from './insider.ts';
 import type { Company, Game, GameEvent } from './game.ts';
 
 const MINUTE = 60_000;
@@ -107,6 +108,7 @@ function endBull(g: Game) {
 export function waveStep(g: Game, dt: number) {
   const { meta } = g, { now } = meta, b = meta.bull;
   if (!meta.nextBull) meta.nextBull = now + (1 + 2 * g.rng.uniform()) * DAY; // 舊存檔第一次開機
+  if (insiders(g)) return; // 有人買了內線情報：這十分鐘不開始新的全面漲跌，免得把情報蓋過去
   if (meta.shock && now >= meta.shock.at && (meta.shock.at = clearStart(g, now, WAVE.swan.fallMs[1])) <= now) settleShock(g);
   if (b && now > b.from) {
     if (!b.endAt && g.rng.uniform() < 1 - Math.exp((-WAVE.bull.endPerHour * dt) / HOUR)) b.endAt = clearStart(g, now, WAVE.bull.dropMs[1]);

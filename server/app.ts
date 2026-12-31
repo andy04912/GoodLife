@@ -457,7 +457,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/keep': (u, b) => keepPerson(game, u, b.person),
     'studio/release': (u, b) => releasePerson(game, u, b.person),
     'studio/handle': (u, b) => handle(game, u, b.choice, b.own === true),
-    'studio/decide': (u, b) => game.decide(u, b.choice ?? null),
+    'studio/decide': (u, b) => game.decide(u, b.choice ?? null, b.own === true),
     'studio/ipo': (u, b) => game.ipo(u, b.pct),
     'studio/raise': (u, b) => game.raise(u, b.pct),
     trade: (u, b) => (b.side === 'short' ? openShort(game, u, b.companyId, b.qty, b.seen) : b.side === 'cover' ? coverShort(game, u, b.companyId, b.qty, b.seen) : game.trade(u, b.companyId, b.side, b.qty, b.seen)),
