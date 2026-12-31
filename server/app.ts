@@ -10,7 +10,8 @@ import { ARENA, DEAL, DECREE, DOOM, GOV, LAW_IDS, STRIKES, STRIKE_IDS, type AdId
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { castVote, checkLaw, checkLeak, checkStrike, digOf, leak, leakFee, propose as proposeLaw, rush, rushFee, sickLeave, strike, toVote } from './decrees.ts';
-import { audit, bailout, betray, buyAd, canDaily, cheaper, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
+import { debtOf } from './owe.ts';
+import { audit, bailout, banned, betray, buyAd, canDaily, cheaper, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
@@ -141,7 +142,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   function meView(userId: number): MeView {
     const u = game.user(userId);
     return {
-      id: u.id, name: u.name, cash: u.cash, owed: u.owed, leverOff: leverOff(game, u), crowns: u.crowns, busts: u.busts,
+      id: u.id, name: u.name, cash: Math.max(0, u.cash), owed: debtOf(u), leverOff: leverOff(game, u), crowns: u.crowns, busts: u.busts,
       tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
@@ -158,7 +159,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   /** 試跑檢查，把不能做的原因告訴畫面。 */
   const can = (fn: () => void): Can => { try { fn(); return { ok: true }; } catch (e) { if (e instanceof GameError) return { ok: false, why: e.message }; throw e; } };
 
-  const needFavor = (u: User, cost: number) => { if (u.favor < cost) throw new GameError(`人情不夠，需要 ${cost} 點`); };
+  const needFavor = (u: User, cost: number) => { if (u.favor < cost) throw new GameError(`人情還差 ${Math.ceil(Number(((cost - u.favor) * 10).toFixed(4))) / 10} 點`); };
 
   async function companyDetail(id: number, viewer: number): Promise<CompanyDetail> {
     const c = game.company(id), u = game.user(viewer), mine = c.ownerId === viewer, rival = c.kind === 'studio' && c.status === 'listed' && !mine;
@@ -175,11 +176,11 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const dirty = game.meta.ads.some((a) => a.buyer === c.ownerId && a.known && game.meta.now - a.t < DAY); // 只算已經曝光的，不洩漏誰買過新聞
     return {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
-      banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
+      banned: banned(game, viewer, id), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
       combo: comboFor(game, c, viewer),
       strikes: Object.fromEntries(STRIKE_IDS.map((k) => { const cost = favorCost(game, u, STRIKES[k].cost); return [k, { ...can(() => { checkStrike(game, u, c, k); needFavor(u, cost); }), cost }]; })) as CompanyDetail['strikes'],
-      audit: { ...can(() => { checkAudit(game, u, c); if (u.favor < favorCost(game, u, GOV.audit)) throw new GameError(`人情不夠，需要 ${favorCost(game, u, GOV.audit)} 點`); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
+      audit: { ...can(() => { checkAudit(game, u, c); needFavor(u, favorCost(game, u, GOV.audit)); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },
       pact: { ...can(() => { if (!rival) throw new GameError('只能跟其他玩家的上市公司結盟'); if (!home) throw new GameError('你要先有一間上市公司'); checkPact(game, home, c); }), state: !pact ? 'none' : pact.ok ? 'allied' : game.company(pact.by).ownerId === viewer ? 'asked' : 'invited' },
       fight: { ...can(() => needLaunch(game, u, c)), stake: c.status === 'listed' ? game.holding(viewer, id).qty / c.shares : 0, fee: billing(game, c) },
     };

@@ -4,7 +4,7 @@ import { HOUR, MEGA, megaMove, megaPitch, signedPct } from '../shared/economy.ts
 import { MEGAS } from './content.ts';
 import type { Game } from './game.ts';
 import { isTipped } from './insider.ts';
-import { cutForMega, leversOn } from './lever.ts';
+import { leversOn } from './lever.ts';
 import { shortsOn } from './short.ts';
 
 const MINUTE = 60_000;
@@ -54,7 +54,6 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   g.urgent = true;
   const c = g.companies.get(m.companyId);
   if (c?.status !== 'listed') { g.event('mega', null, `大事件取消：「${m.name}」已經不在市場上`); return null; }
-  cutForMega(g, c);
   const hit = g.rng.uniform() < ODDS.hit, move = megaMove(m.up, m.size, hit), log = Math.log(1 + move), from = g.price(c);
   c.lp += log;
   c.fund *= 1 + move;

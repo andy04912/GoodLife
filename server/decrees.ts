@@ -4,6 +4,7 @@ import { DECREE, GOV, LAWS, PARTIES, STRIKES, type LawId, type PartyId, type Str
 import { DAY, HOUR } from '../shared/economy.ts';
 import { DECREE_LINES } from './content.ts';
 import { onSales } from './impact.ts';
+import { num } from './owe.ts';
 import { allied, giver, useFavor } from './politics.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
 
@@ -171,7 +172,7 @@ export const toVote = (g: Game, u: User) => { const { vote } = g.meta.decrees; i
 export function checkLeak(g: Game, u: User) {
   g.needFighter(u);
   need(!g.meta.decrees.leaks.some((x) => x.by === u.id), '這一屆你已經爆過料了');
-  need(u.cash >= leakFee(g, u), '個人現金不夠');
+  need(u.cash >= leakFee(g, u), `現金還差 ${num(leakFee(g, u) - Math.max(0, u.cash))}`);
 }
 export function leak(g: Game, userId: number, party: unknown) {
   need(party === 'chill' || party === 'grind', '請選擇政黨');

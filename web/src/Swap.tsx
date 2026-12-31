@@ -1,6 +1,6 @@
 // 換人：從座位上的人選誰來換，或從在家等座位的人選要換下誰；每一列直接按就換好。
 import { useState } from 'react';
-import type { ProView, StudioView } from '../../shared/api.ts';
+import type { MeView, ProView, StudioView } from '../../shared/api.ts';
 import { CAREER, LEAVE } from '../../shared/career.ts';
 import { personInfo, talentById, type Person } from '../../shared/talents.ts';
 import { DEPTS, moveCost, teamWithout, type DeptId } from '../../shared/economy.ts';
@@ -11,7 +11,7 @@ import { Foot } from './Sheet.tsx';
 import { asMember, skillShort, usePool } from './Pool.tsx';
 import { Facts2 } from './Table.tsx';
 import { TalentCard, earning, hiring, netOf, netOfPerson, withoutPerson } from './Talent.tsx';
-import { act, get, goTab, int, set, span, useStore, wage } from './store.ts';
+import { act, get, goTab, int, set, span, useStore, wage, lackOf } from './store.ts';
 import { signed } from './Why.tsx';
 
 const nameOf = (p: ProView) => talentById.get(p.talent)!.name;
@@ -91,8 +91,8 @@ const bringOf = (s: StudioView, p: ProView, now: number) => netOf(s, asMember(p,
 const full = (a: Pick, b: Pick) => Number(!!a.no) - Number(!!b.no); // 到上限的排最後，寫出原因
 const high = (a: Pick, b: Pick) => full(a, b) || b.bring - a.bring || a.key - b.key, low = (a: Pick, b: Pick) => a.bring - b.bring || a.key - b.key;
 /** 這間公司、這個部門的一般員工：帶來一樣多、狀況也一樣的合成一列；按了請最晚來的那位離職。 */
-function staffOf(s: StudioView, dept: DeptId, p: ProView, cash: number, now: number): Pick[] {
-  const cost = moveCost(s), short = Math.ceil(gapOf(s, cost) - cash), groups = new Map<string, Person[]>();
+function staffOf(s: StudioView, dept: DeptId, p: ProView, me: MeView, now: number): Pick[] {
+  const cost = moveCost(s), short = lackOf(me, gapOf(s, cost)), groups = new Map<string, Person[]>();
   for (const x of s.people) if (x.d === dept) { const key = `${x.up ?? 0}/${s.leaving.find((k) => k.id === x.id)?.level ?? ''}`; groups.set(key, [...(groups.get(key) ?? []), x]); }
   return [...groups.values()].map((list) => { const person = list.at(-1)!, lean = s.leaving.find((k) => k.id === person.id); return { who: { s, person, n: list.length }, key: -person.id, bring: netOfPerson(s, person.id, now), note: `${lean ? `${LEAVE.names[lean.level]}・` : ''}資遣費 ${int(cost)}`, no: short > 0 ? `還差 ${int(short)}` : null, label: list.length > 1 ? '換下一位' : '換下他', run: () => swapStaff(s, person, p, now) }; });
 }
@@ -126,7 +126,7 @@ function Swap({ id, close }: { id: number; close: () => void }) {
 function SwapStaff({ at, id, close }: { at: number; id: number; close: () => void }) {
   const me = useStore((x) => x.me)!, now = useMinute(), s = me.studios.find((x) => x.id === at), out = s?.people.find((x) => x.id === id);
   if (!s || !out) return <Left close={close} />;
-  const cost = moveCost(s), short = Math.ceil(gapOf(s, cost) - me.cash);
+  const cost = moveCost(s), short = lackOf(me, gapOf(s, cost));
   return <Candidates s={s} dept={out.d} now={now} facts={[['他每小時帶來', signed(netOfPerson(s, id, now))], ['換下就離職，資遣費', int(cost)]]} note={(f) => `從「${f.name}」調來`} run={(p) => swapStaff(s, out, p, now)} no={short > 0 ? `資遣費還差 ${int(short)}` : null} close={close} />;
 }
 export const openSwapStaff = (s: StudioView, p: Person) => openModal({ title: `把${personInfo(s.id, p.id).name}換成${DEPTS[p.d].name}的誰？`, body: (close) => <SwapStaff at={s.id} id={p.id} close={() => close(false)} /> });
@@ -135,7 +135,7 @@ export const openSwap = (p: ProView) => openModal({ title: `把${nameOf(p)}換�
 /** 反過來：在家等座位的這一位，可以換下同部門的哪一位，人才和一般員工都列；帶來最少的排前面。 */
 export function Seats({ p, close }: { p: ProView; close: () => void }) {
   const me = useStore((x) => x.me)!, now = useMinute(), here = me.studio?.id, dept = deptOf(p), many = me.studios.length > 1;
-  const firms = [...me.studios].sort((a, b) => Number(b.id === here) - Number(a.id === here)).map((s) => ({ s, list: me.mates.filter((x) => x.companyId === s.id && deptOf(x) === dept).map((out): Pick => { const net = change(s, out, p, now); return { who: { p: out }, key: out.id, bring: bringOf(s, out, now), label: '換下他', run: () => swap(s, out, p, null, net) }; }).concat(staffOf(s, dept, p, me.cash, now)).sort(low) })).filter((x) => x.list.length); // 現在這間公司排前面
+  const firms = [...me.studios].sort((a, b) => Number(b.id === here) - Number(a.id === here)).map((s) => ({ s, list: me.mates.filter((x) => x.companyId === s.id && deptOf(x) === dept).map((out): Pick => { const net = change(s, out, p, now); return { who: { p: out }, key: out.id, bring: bringOf(s, out, now), label: '換下他', run: () => swap(s, out, p, null, net) }; }).concat(staffOf(s, dept, p, me, now)).sort(low) })).filter((x) => x.list.length); // 現在這間公司排前面
   return (
     <div className="swap">
       {firms.map(({ s, list }) => <Picks key={s.id} title={many ? `換下「${s.name}」${DEPTS[dept].name}的誰` : `換下${DEPTS[dept].name}的誰`} aside={s.id === here ? undefined : `他來這裡 ${signed(bringOf(s, p, now))}`} list={list} close={close} />)}

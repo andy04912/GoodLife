@@ -95,20 +95,20 @@ export const LEVER = {
   lose: 0.9, // 所有槓桿單合計賠到個人資產的幾成，就全部強制平倉。使用者 2026-12-30：「賠到個人資產90%可以吧？不用特別設定」
   part: 3, // 全部押金加起來，最多是個人資產的幾分之一。大事件一口氣反著跳 15% 時，20 倍剛好賠光全部，再多就變成賠的有底、賺的沒底
   founding: 30_000, // 沒上市的公司賣給創投時，估值先扣掉這麼多：公司一開張就有兩三萬的估值
-  cap: 0.2, // 一個人在同一檔最多開到流通股的幾成
-  total: 0.4, // 全部玩家加起來最多幾成；做多、做空各算各的，不然一邊先占滿，另一邊就沒辦法對做
   book: 20, // 全部單子的股票金額，最多是個人資產的幾倍。沒有上限的話，拿很少錢開滿的人一推就倒，同夥可以靠他強制平倉來賺
+  wide: 4, // 全部單子的股票金額在個人資產幾倍以內，就不看下面那條。力道一來一回最多讓股價差兩成，4 倍以內怎麼推都賠得起
+  crowd: 0.4, // 超過上面那個倍數的單，同一檔同方向全部人加起來最多占流通股的幾成。沒有這兩條，同夥把股價推來推去，賠不起的小號由系統買單，一次就能印出上千萬
   mega: 20, // 大事件倒數中最高幾倍；最多反著跳 15%，押金又最多三分之一，20 倍剛好賠光，倍數再高就變成賠的有底、賺的沒底
-  fast: [[1, 0.015], [3, 0.025], [10, 0.04]], // 幾分鐘內漲跌超過多少，就先不能開
-  tide: 0.009, // 大盤五分鐘內漲跌超過多少，也先不能開
-  adMs: 0.5 * HOUR, // 被買新聞後多久不能開；股價會反應 20 分鐘
-  omenMs: 2.5 * HOUR, // 出現黑天鵝凶兆後多久不能開；凶兆到發生最久約兩個多小時
+  fast: [[1, 0.0225], [3, 0.0375], [10, 0.06]], // 幾分鐘內漲跌超過多少，就先不能開
+  tide: 0.012, // 大盤五分鐘內漲跌超過多少，也先不能開
   loud: 0.06, // 快報寫的獲利、產業營收影響有這麼大，就先不能順著消息開
-  loudMs: 8 * HOUR, // 多久後才能順著開；股價要好幾個小時才反應完
+  loudMs: 6 * HOUR, // 多久後才能順著開；股價要好幾個小時才反應完
 } as const;
-/** 一張槓桿單。dir：1 做多、-1 做空；entry：開倉時的股價；paid：付過的手續費與借錢費用；fed：費用算到什麼時候。 */
-export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; fed: number; warned: boolean }
+/** 一張槓桿單。dir：1 做多、-1 做空；entry：開倉時的股價，加碼過就是平均；last：最後一次加碼的時間；paid：付過的手續費與借錢費用；fed：費用算到什麼時候。 */
+export interface Lever { dir: 1 | -1; times: number; qty: number; margin: number; entry: number; paid: number; at: number; last?: number; fed: number; warned: boolean }
 type LeverSum = Pick<Lever, 'dir' | 'qty' | 'margin' | 'entry' | 'paid'>;
+/** 加碼：兩張方向、倍數一樣的單合成一張，開倉價照股數平均，賺賠和分開算一樣。 */
+export const leverMerge = (a: LeverSum, b: LeverSum) => ({ qty: a.qty + b.qty, margin: a.margin + b.margin, entry: (a.entry * a.qty + b.entry * b.qty) / (a.qty + b.qty), paid: a.paid + b.paid });
 /** 照某個股價平倉，扣掉平倉手續費後拿回多少；負的是要再付多少。 */
 export const leverWorth = (l: LeverSum, price: number) => l.margin - l.paid + l.dir * l.qty * (price - l.entry) - l.qty * price * LEVER.fee;
 /** 股價到多少，拿回的錢會剛好是押金的 k 倍。 */
@@ -279,10 +279,12 @@ export const FORCE = {
 } as const;
 /** 力道把股價推了多少（對數）。x：多空相抵後剩下的股數占流通股幾成，做空多是負的。 */
 export const pushOf = (x: number) => FORCE.max * Math.tanh((FORCE.slope * x) / FORCE.max);
+/** pushOf 反過來：推動這麼多，力道是多少。 */
+export const pullOf = (y: number) => (Math.atanh(Math.max(-1 + 1e-12, Math.min(1 - 1e-12, y / FORCE.max))) * FORCE.max) / FORCE.slope;
 /** 力道從 a 推到 b，整段平均推了多少（對數）。 */
 export const pushMean = (a: number, b: number) => {
   if (Math.abs(b - a) < 1e-7) return pushOf((a + b) / 2);
-  const k = FORCE.slope / FORCE.max, area = (x: number) => (FORCE.max / k) * Math.log(Math.cosh(k * x));
+  const k = FORCE.slope / FORCE.max, area = (x: number) => { const z = Math.abs(k * x); return (FORCE.max / k) * (z + Math.log1p(Math.exp(-2 * z)) - Math.LN2); }; // 就是 log(cosh)；直接算 cosh，單子大到流通股的兩百多倍時會變成無限大，錢就壞了
   return (area(b) - area(a)) / (b - a);
 };
 /** 現在股價 price、力道 x，買進 move（占流通股幾成，賣出是負的）的平均成交價。 */

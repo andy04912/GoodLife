@@ -125,7 +125,7 @@ test('爆料：成功 −5%，失敗 +5% 並且點名；一屆一次、一黨合
   assert.equal(rig(g, 0.1, () => gov.leak(g, b.u.id, 'chill')).hit, false); near(base); assert.match(news(g), /玩1爆/);
   g.meta.decrees.leaks = Array.from({ length: 9 }, () => ({ by: 0, party: 'grind' as const, hit: true })); near(base + DECREE.leakCap);
   g.meta.now = g.meta.gov.term; pol.politicsStep(g); assert.equal(g.meta.decrees.leaks.length, 0);
-  b.u.cash = 10; throws(() => gov.leak(g, b.u.id, 'chill'), /現金不夠/);
+  b.u.cash = 10; throws(() => gov.leak(g, b.u.id, 'chill'), /現金還差/);
 });
 
 test('舊存檔補得到新欄位；四招都花得到人情', () => {

@@ -17,7 +17,8 @@ function profit(g: Game, c: Company, from: number, to: number, dir: 1 | -1, cash
   for (let k = 1; k <= 20; k++) { const qty = Math.floor((cap * k) / 20); if (!qty) continue; const a = execPrice(from, dir > 0 ? 'buy' : 'sell', qty, float, 0), b = execPrice(to, dir > 0 ? 'sell' : 'buy', qty, float, 0); best = Math.max(best, qty * (dir * (b - a) - CFG.fee * (a + b))); }
   return best;
 }
-const move: number[] = [], up: number[] = [], gain = CASH.map(() => [] as number[]), later: Record<number, number[]> = { 10: [], 60: [], 360: [] }, watch: Record<string, number[]> = {}, dear: number[] = [], lever: number[] = [];
+const move: number[] = [], up: number[] = [], gain = CASH.map(() => [] as number[]), later: Record<number, number[]> = { 10: [], 60: [], 360: [] }, watch: Record<string, number[]> = {}, dear: number[] = [], lever: number[][] = [];
+const FULL = 0.2; // 模擬裡「開滿」是流通股的幾成；真的規則沒有這個上限
 // 多空力道：買情報的人開滿槓桿，其他人看到力道後跟著開，或跟他對做。每則情報輪流試一種
 const CROWD: { name: string; same: number; against: number; plain: number }[] = [
   { name: '只有他一個人', same: 0, against: 0, plain: 0 }, { name: '1 個人跟著開滿', same: 1, against: 0, plain: 0 }, { name: '1 個人對做，開一半', same: 0, against: 0.5, plain: 0 },
@@ -36,7 +37,7 @@ if (!isMainThread) {
       const kind = turn++ % CROWD.length, plan = CROWD[kind]!, box = crowd[kind]!, team: { id: number; dir: 1 | -1; part: number; plain: boolean; who: 'me' | 'fan' | 'foe'; on: boolean; cash: number }[] = [];
       const join = (who: 'me' | 'fan' | 'foe', part: number, plain = false) => { const x = g.addUser(`人${turn}-${team.length}`); x.aid = 0; x.cash = 1e9; team.push({ id: x.id, dir: who === 'foe' ? (-dir as 1 | -1) : (dir as 1 | -1), part, plain, who, on: false, cash: 1e9 }); };
       join('me', 1); for (let i = 0; i < plan.same; i++) join('fan', 1); for (let i = 0; i < plan.against; i++) join('foe', Math.min(1, plan.against - i)); if (dir > 0) for (let i = 0; i < plan.plain; i++) join('foe', 1, true);
-      const enter = (late: boolean) => { for (const m of team) if (!m.on && late === (m.who !== 'me')) try { const now = g.price(c), room = Math.floor(g.float(c) * (m.plain ? SHORT.cap : LEVER.cap) * m.part) - 1; if (m.plain) openShort(g, m.id, c.id, room); else openLever(g, m.id, c.id, { dir: m.dir, times: 10, margin: Math.floor((room * now) / 10), seen: now }); m.on = true; } catch { /* 現在不能開，下一步再試 */ } };
+      const enter = (late: boolean) => { for (const m of team) if (!m.on && late === (m.who !== 'me')) try { const now = g.price(c), room = Math.floor(g.float(c) * (m.plain ? SHORT.cap : FULL) * m.part) - 1; if (m.plain) openShort(g, m.id, c.id, room); else openLever(g, m.id, c.id, { dir: m.dir, times: 10, margin: Math.floor((room * now) / 10), seen: now }); m.on = true; } catch { /* 現在不能開，下一步再試 */ } };
       box.tries++; enter(false);
       const bets: { key: string; c: Company; dir: number; lp: number }[] = [];
       while (g.meta.now < tip.until) {
@@ -52,7 +53,7 @@ if (!isMainThread) {
       for (const m of team) { delete g.user(m.id).levers[c.id]; delete g.user(m.id).shorts[c.id]; } c.bulls = c.bears = 0; // 清乾淨，下面照沒有人買賣算
       const to = g.price(c), real = to / from - 1; if (dir * Math.log(to / from) < Math.abs(tip.move) - 1e-3) wrong++;
       move.push(dir * real); up.push(Number(dir > 0)); CASH.forEach((k, i) => gain[i]!.push(profit(g, c, from, to, dir, k)));
-      lever.push(g.float(c) * LEVER.cap * (dir * (to - from) - LEVER.fee * (from + to)));
+      lever.push(LEVER.times.map((n) => (Math.min(n / LEVER.part, LEVER.book)) * (dir * (to / from - 1) - LEVER.fee * (1 + to / from)))); // 押金放滿，賺的是資產的幾倍；沒算途中先被強制平倉、自己推動股價
       for (const b of bets) (watch[b.key] ??= []).push(b.dir * Math.expm1(b.c.lp - b.lp));
       let past = 0; for (const m of [10, 60, 360]) { g.advance(g.meta.now + (m - past) * MINUTE, MINUTE); past = m; if (c.status === 'listed') later[m]!.push(dir * (g.price(c) / to - 1)); }
     }
@@ -66,11 +67,11 @@ if (!isMainThread) {
   console.log(`不準的：${wrong} 則\n實際動了：平均 ${pct(mean(move))}，中間 ${pct(at(move, 0.5))}，最大 ${pct(at(move, 1))}`);
   console.log('— 不開槓桿，用這麼多現金，一次賺多少（扣掉手續費和大量交易費；沒扣情報費）—');
   CASH.forEach((k, i) => console.log(`${k === Infinity ? '錢用不完' : wan(k)}｜平均 ${wan(mean(gain[i]!))}｜最多 ${wan(at(gain[i]!, 1))}`));
-  console.log(`情報費：最便宜 ${3000 * INSIDER.bet}，公司越大越貴，封頂平均 ${Math.round(mean(dear))}\n開槓桿，每個帳號一次平均多賺 ${wan(mean(lever))}，最多 ${wan(at(lever, 1))}；要放的押金最少只要 ${Math.round(mean(lever) / mean(move) / Math.max(...LEVER.times))}`);
+  console.log(`情報費：最便宜 ${3000 * INSIDER.bet}，公司越大越貴，封頂平均 ${Math.round(mean(dear))}\n開槓桿、押金放滿，一次平均賺資產的：${LEVER.times.map((n, i) => `${n} 倍 ${pct(mean(lever.map((x) => x[i]!)))}`).join('、')}`);
   console.log('— 沒買的人跟著猜，到時間平均賺幾成（還沒扣至少 0.6% 的手續費）—');
   for (const [k, v] of Object.entries(watch)) console.log(`${k}｜${pct(mean(v))}`);
   console.log('— 時間到之後，股價繼續往同方向走多少 —');
   for (const [k, v] of Object.entries(later)) console.log(`${k} 分鐘後｜${pct(mean(v))}`);
-  console.log(`— 多空力道：買情報的人開滿槓桿（流通股的 ${pct(LEVER.cap)}），其他人 10 秒後才進場，時間到全部平倉（流通市值平均 ${wan(mean(crowd.flatMap((x) => x.stake)))}）—\n情況｜情報原本會動｜畫面上實際動｜他賺｜跟的人賺｜對做的人每人賺｜大家都開得成的比例`);
+  console.log(`— 多空力道：買情報的人開滿槓桿（流通股的 ${pct(FULL)}），其他人 10 秒後才進場，時間到全部平倉（流通市值平均 ${wan(mean(crowd.flatMap((x) => x.stake)))}）—\n情況｜情報原本會動｜畫面上實際動｜他賺｜跟的人賺｜對做的人每人賺｜大家都開得成的比例`);
   CROWD.forEach(({ name }, i) => { const x = crowd[i]!; console.log(`${name}｜${pct(mean(x.base))}｜${pct(mean(x.price))}｜${wan(mean(x.me))}｜${x.fan.length ? wan(mean(x.fan)) : '-'}｜${x.foe.length ? wan(mean(x.foe)) : '-'}｜${pct(x.n / x.tries)}`); });
 }

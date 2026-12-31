@@ -1,13 +1,12 @@
 // 買新聞、政府與結盟。
 import { appoint, leakLean, needFree } from './decrees.ts';
-import { needClear } from './owe.ts';
+import { needClear, num } from './owe.ts';
 import type { AdQuote, Effect } from '../shared/api.ts';
 import { ADS, AD_IDS, ARENA, DECREE, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
 import { DAY, HOUR, round2 } from '../shared/economy.ts';
 import { AD_LINES } from './content.ts';
-import { cutForAd } from './lever.ts';
 import { hurt, restore } from './delist.ts';
 import { grow, onPrice, onSales } from './impact.ts';
 import { int, need, type Company, type Game, type User } from './game.ts';
@@ -33,11 +32,18 @@ export const smear = (g: Game, c: Company) => g.meta.ads.reduce((n, a) => n + (a
 // ───────── 買新聞 ─────────
 
 const recent = (g: Game, c: Company, up: boolean, ms: number) => g.meta.ads.filter((a) => a.target === c.id && a.up === up && !a.caught && g.meta.now - a.t < ms);
-/** 這家公司今天還能被買出多少漲跌。 */
-export const adRoom = (g: Game, c: Company, up: boolean) => Math.max(0, (c.kind === 'npc' ? MEDIA.npc : up ? MEDIA.up : MEDIA.down) - recent(g, c, up, MEDIA.capMs).reduce((n, a) => n + a.hit, 0));
+const bought = (g: Game, c: Company, up: boolean) => recent(g, c, up, MEDIA.capMs).reduce((n, a) => n + a.hit, 0);
+/** 這家公司今天還能被買出多少漲跌；電腦公司沒有上限。 */
+export const adRoom = (g: Game, c: Company, up: boolean) => (c.kind === 'npc' ? Infinity : Math.max(0, (up ? MEDIA.up : MEDIA.down) - bought(g, c, up)));
+/** 這則新聞多少錢。電腦公司沒有漲跌上限，改成一天內同方向被買出越多，下一則越貴；市值照沒有買新聞時的算，免得先打低再便宜買。 */
+const costOf = (g: Game, home: Company, c: Company, up: boolean, id: AdId) => adCost(id, cap(g, home), cap(g, c)) + (c.kind === 'npc' ? Math.round(MEDIA.steep * bought(g, c, up) * cap(g, c) * Math.exp(-smear(g, c))) : 0);
 /** 別人已經買了同方向的新聞，你再買會更有效。 */
 export const teamwork = (g: Game, c: Company, up: boolean, me: number) => c.kind === 'npc' ? 1 : Math.min(MEDIA.allyMax, 1 + MEDIA.allyBonus * new Set(recent(g, c, up, MEDIA.windowMs).map((a) => a.buyer).filter((x) => x !== me)).size);
-export const banned = (g: Game, userId: number, companyId: number) => g.meta.ads.some((a) => a.buyer === userId && a.target === companyId && g.meta.now - a.t < MEDIA.noTradeMs);
+const boughtAd = (g: Game, userId: number, companyId: number, ms: number) => g.meta.ads.some((a) => a.buyer === userId && a.target === companyId && g.meta.now - a.t < ms);
+/** 剛買過這家公司的新聞：先不能買賣它的股票。 */
+export const banned = (g: Game, userId: number, companyId: number) => boughtAd(g, userId, companyId, MEDIA.noTradeMs);
+/** 槓桿擋得比較久：槓桿加上買新聞是穩賺（使用者 2026-12-31：「要擋掉槓桿+買新聞」）。 */
+export const pressed = (g: Game, userId: number, companyId: number) => boughtAd(g, userId, companyId, MEDIA.noLeverMs);
 
 /** 檢查能不能買這則新聞；可以的話回傳出手的公司。 */
 function checkAd(g: Game, u: User, c: Company, up: boolean) {
@@ -46,6 +52,7 @@ function checkAd(g: Game, u: User, c: Company, up: boolean) {
   if (c.ownerId && !own && !up) g.needFight(u, c); else g.needFighter(u);
   needFree(g, u);
   need(home, '先讓一間公司上市，才能買新聞');
+  need(!u.levers[c.id], '你在這檔有槓桿單，先平倉才能買它的新聞');
   need(up || !own, '不用買自己的壞消息');
   need(up || !allied(g, u, c), '盟友之間不能互相買壞消息，要先解除結盟');
   need(up || c.fansUntil <= g.meta.now, `全城都在聲援「${c.name}」，現在沒有媒體敢報壞消息`);
@@ -58,23 +65,22 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
   need(typeof up === 'boolean', '請選擇好消息或壞消息');
   const id = plan as AdId, ad = ADS[id], home = checkAd(g, u, c, up), own = c.ownerId === userId, room = adRoom(g, c, up);
   need(room >= ad.hit[0] / 2, '今天剩下的版面放不下這個方案，換小一點的');
-  const cost = adCost(id, cap(g, home), cap(g, c));
-  if (gem) g.payGems(u, 'ad', gemAd(id, cost)); else { need(u.cash >= cost * 2, `要準備兩倍現金 ${(cost * 2).toLocaleString('zh-TW')}，被抓包時一半是罰款`); g.pay(u, cost, 'ad', c); }
-  cutForAd(g, c);
+  const cost = costOf(g, home, c, up, id);
+  if (gem) g.payGems(u, 'ad', gemAd(id, cost)); else g.pay(u, cost, 'ad', c);
   const again = recent(g, c, up, MEDIA.capMs).filter((a) => a.buyer === userId).length, force = c.kind === 'npc' || own ? 1 : upset(cap(g, home), cap(g, c));
   const hit = Math.min(room, (ad.hit[0] + (ad.hit[1] - ad.hit[0]) * g.rng.uniform()) * teamwork(g, c, up, userId) * MEDIA.repeat ** again * force * (gem && up ? 1.25 : 1)), caught = g.rng.uniform() < ad.caught;
   g.meta.ads.push({ id: ++g.meta.serial, t: g.meta.now, buyer: userId, target: c.id, up, hit, caught, known: caught });
   g.count(userId, 'ad');
   const pct = `${Math.round(hit * 100)}%`;
   if (caught) {
-    const fine = Math.min(u.cash, gem ? Math.round(cost / 2) : cost);
-    if (fine > 0) g.credit(userId, -fine, 'fine', c);
+    const bill = gem ? Math.round(cost / 2) : cost, short = bill > u.cash;
+    g.credit(userId, -bill, 'fine', c); // 照罰，現金可以變成負的，之後的收入會補回來；不賣股票，也不賣公司（使用者 2026-12-31）
     if (!c.wind) push(g, c, (up ? -1 : 1) * hit * (MEDIA.rebound - 1));
     push(g, home, Math.log(1 - MEDIA.shame));
     fame(g, home, FAME.caught);
     g.event('expose', 'down', `${u.name}花錢買「${c.name}」的${up ? '好' : '壞'}消息被抓包，全城都在笑`, home, { impact: [onPrice(-MEDIA.shame, { of: home, about: true }), ...(c === home || c.wind ? [] : [onPrice(grow((up ? -1 : 1) * hit * (MEDIA.rebound - 1)), { of: c, about: true })])] });
     if (c.ownerId && !own) g.notice(c.ownerId, `${u.name}想買「${c.name}」的${up ? '好' : '壞'}消息，被抓包了`, up ? null : 'up', { sheet: c.id });
-    return { caught: true, cost: gem ? 0 : cost, effects: [{ text: `被抓包！罰款 ${fine.toLocaleString('zh-TW')}`, tone: 'down' as const }, { text: `「${home.name}」股價約 −${Math.round(MEDIA.shame * 100)}%`, tone: 'down' as const, companyId: home.id }, ...(c.wind ? [] : [{ text: `「${c.name}」反而${up ? '小跌' : '小漲'}`, tone: up ? 'down' as const : 'up' as const, companyId: c.id }])] };
+    return { caught: true, cost: gem ? 0 : cost, effects: [{ text: `被抓包！罰款 ${num(bill)}`, tone: 'down' as const }, ...(short ? [{ text: `個人現金變成 −${num(-u.cash)}`, tone: 'down' as const }] : []), { text: `「${home.name}」股價約 −${Math.round(MEDIA.shame * 100)}%`, tone: 'down' as const, companyId: home.id }, ...(c.wind ? [] : [{ text: `「${c.name}」反而${up ? '小跌' : '小漲'}`, tone: up ? 'down' as const : 'up' as const, companyId: c.id }])] };
   }
   if (c.wind) g.meta.ads.at(-1)!.faded = true; else push(g, c, up ? Math.log(1 + hit) : Math.log(1 - hit), 0);
   fame(g, c, up ? FAME.adUp : FAME.adDown);
@@ -93,10 +99,10 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
 
 /** 買新聞的報價；不能買時說明原因。 */
 export function quote(g: Game, u: User, c: Company, up: boolean): AdQuote {
-  const home = flagship(g, u), own = c.ownerId === u.id, force = c.kind === 'npc' || own || !home ? 1 : upset(cap(g, home), cap(g, c)), again = recent(g, c, up, MEDIA.capMs).filter((a) => a.buyer === u.id).length, team = teamwork(g, c, up, u.id), room = adRoom(g, c, up);
+  const home = flagship(g, u), own = c.ownerId === u.id, force = c.kind === 'npc' || own || !home ? 1 : upset(cap(g, home), cap(g, c)), again = recent(g, c, up, MEDIA.capMs).filter((a) => a.buyer === u.id).length, team = teamwork(g, c, up, u.id), left = adRoom(g, c, up), room = Number.isFinite(left) ? left : null;
   const plans = Object.fromEntries(AD_IDS.map((id) => {
-    const cost = adCost(id, home ? cap(g, home) : cap(g, c), cap(g, c)), k = team * MEDIA.repeat ** again * force;
-    return [id, { cost, gems: gemAd(id, cost), hit: ADS[id].hit.map((h) => Math.min(room, h * k)) }];
+    const cost = costOf(g, home ?? c, c, up, id), k = team * MEDIA.repeat ** again * force;
+    return [id, { cost, gems: gemAd(id, cost), hit: ADS[id].hit.map((h) => Math.min(left, h * k)) }];
   })) as AdQuote['plans'];
   try { checkAd(g, u, c, up); return { ok: true, room, team, plans }; } catch (e) { return { ok: false, why: (e as Error).message, room, team, plans }; }
 }

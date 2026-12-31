@@ -7,7 +7,7 @@ import { tint } from './jsx/paint.ts';
 import { ask, openModal, report, tell } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
-import { act, get, int, manage, set, span, useStore } from './store.ts';
+import { act, favor, get, int, manage, set, span, useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 
 const see = (id: number) => set({ sheet: id, tab: 'market', tall: true });
@@ -36,8 +36,8 @@ export function Stuck() {
   const me = useStore((s) => s.me)!, now = useStore((s) => s.now), sick = Math.max(1, DECREE.sick - me.cheaper);
   return (
     <>
-      {me.summonUntil > now && <section className="card stuck"><header><b>你被傳喚質詢</b><small>剩 {span(me.summonUntil - now)}</small></header><Facts2 rows={[['買新聞', '不行'], ['檢舉別人', '不行']]} /><button className="cta" disabled={me.favor < sick} onClick={() => void sickNow(sick)}>請病假（{sick} 點人情）</button></section>}
-      {me.studios.filter((s) => s.dig && s.dig.until > now).map((s) => <section key={`d${s.id}`} className="card stuck"><header><b>「{s.name}」門口在挖馬路</b><small>剩 {span(s.dig!.until - now)}</small></header><Facts2 rows={[['營收', `−${DECREE.dig * 100}%`]]} /><button className="cta" disabled={s.treasury < s.dig!.fee} onClick={() => void rushNow(s)}>催工（公司付 {int(s.dig!.fee)}）</button></section>)}
+      {me.summonUntil > now && <section className="card stuck"><header><b>你被傳喚質詢</b><small>剩 {span(me.summonUntil - now)}</small></header><Facts2 rows={[['買新聞', '不行'], ['檢舉別人', '不行']]} /><button className="cta" disabled={me.favor < sick} onClick={() => void sickNow(sick)}>{me.favor < sick ? `人情還差 ${favor(Math.ceil((sick - me.favor) * 10) / 10)} 點` : `請病假（${sick} 點人情）`}</button></section>}
+      {me.studios.filter((s) => s.dig && s.dig.until > now).map((s) => <section key={`d${s.id}`} className="card stuck"><header><b>「{s.name}」門口在挖馬路</b><small>剩 {span(s.dig!.until - now)}</small></header><Facts2 rows={[['營收', `−${DECREE.dig * 100}%`]]} /><button className="cta" disabled={s.treasury < s.dig!.fee} onClick={() => void rushNow(s)}>{s.treasury < s.dig!.fee ? `催工，公司現金還差 ${int(s.dig!.fee - s.treasury)}` : `催工（公司付 ${int(s.dig!.fee)}）`}</button></section>)}
       {me.studios.filter((s) => s.squeezeUntil > now).map((s) => <section key={`s${s.id}`} className="card stuck"><header><b>金管會盯上「{s.name}」</b><small>剩 {span(s.squeezeUntil - now)}</small></header><Facts2 rows={[['借錢', '不行'], ['貸款利息', `×${DECREE.squeeze}`]]} />{s.loan.owed > 0 && <button className="cta" onClick={() => { manage(s.id); set({ tab: 'bank' }); }}>去還款</button>}</section>)}
     </>
   );
