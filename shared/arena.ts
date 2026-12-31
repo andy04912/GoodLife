@@ -170,6 +170,22 @@ export const TRICK = {
 };
 /** 一招要多少錢；times：這 24 小時內對同一家用過幾次。 */
 export const trickCost = (id: TrickId, mine: number, target: number, times = 0) => Math.round(Math.max(TRICKS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * TRICKS[id].rate) * TRICK.again ** times);
+/** 大家一起壓低一家玩家公司股價的兩招：揪團抵制、放空報告。都不打市場信心，改完跑 node scripts/ganged.ts 和 siege、shortwar。 */
+export const GANG = {
+  each: 0.04, most: 5, ms: DAY, own: 0.03, // 抵制：每人讓對方營收少多少、最多幾人、多久、參加的人自己少多少
+  rate: 0.003, min: 1000, // 參加費：兩家市值幾何平均的幾成、最少多少
+  restMs: DAY, // 抵制結束後，多久才能再抵制同一家
+  coupon: 0.5, couponLeast: 0.12, couponMin: 1000, // 折扣券＝剩下時間少賺的錢 × coupon；人少時也照營收少這麼多算，免得剛發起就便宜收掉
+  stake: 0.01, // 發報告的人至少要做空流通股的幾成
+  first: 0.08, next: 0.07, back: 0.02, // 報告登出時跌多少；沒回應或查出問題再跌多少；被拆穿後比原本高多少
+  waitMs: 12 * HOUR, stayMs: DAY, // 多久後揭曉；揭曉後股價被影響多久
+  fee: 0.01, feeMin: 1500, // 發報告、公開帳本各要多少：流通市值的幾成、最少多少
+  win: 0.5, shame: 8, // 公開帳本後拆穿的機率；被拆穿的人公司形象扣多少
+  reportRestMs: 2 * DAY, // 揭曉後多久才能再對同一家發報告
+  noBuyMs: 2 * DAY, noShortMs: DAY, // 出手的人多久內不能買這檔股票、不能再做空它
+  lateMs: 3 * HOUR, // 揭曉前多久就不能做空：老闆沒回應時，結果大家都猜得到
+  propMs: 36 * HOUR, // 買過好消息或拆穿報告後多久內不能做空：撐著的股價一定會退
+};
 /** 削價大戰能搶走對方多少營收：自己比較小就打折。 */
 export const warCut = (mine: number, target: number) => Math.round(TRICK.warCut * Math.min(1, Math.sqrt(Math.max(1, mine) / Math.max(1, target))) * 100) / 100;
 export const trustAfter = (trust: number, ms: number) => Math.min(DOOM.full, trust + (DOOM.heal * ms) / DAY);

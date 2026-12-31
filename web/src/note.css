@@ -237,3 +237,4 @@ input::placeholder{color:var(--mute)!important}
 .app .drawerhead{padding:0!important;min-height:36px!important}.app .drawerhead>b{font-size:15px!important;font-weight:700!important}.app .drawer>.factors{padding:0!important}.app .meters p b{color:var(--text)}
 }
 html[data-skin=note] .forcebar{display:none!important}
+.app .crowd li,dialog .crowd li{padding:0 12px 0 0!important}

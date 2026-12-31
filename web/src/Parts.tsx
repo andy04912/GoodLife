@@ -83,7 +83,7 @@ export function openWorth(s: StudioView) {
       </ul>
       <ul className="bill parts">
         <Head name="影響股價的" />
-        <Row plain x={{ name: '每小時獲利', v: steady }} note="不算限時加成" />
+        <Row plain x={{ name: '每小時獲利', v: steady }} note="限時的扣分會慢慢反映" />
         <li className="up"><span>評價加成</span><em /><b>{pct(marketBoost(s))}</b></li>
         <Row plain x={{ name: '公司現金', v: s.treasury }} />
         {s.loan.owed > 0 && <Row x={{ name: '貸款', v: -s.loan.owed }} />}

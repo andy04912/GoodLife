@@ -10,6 +10,7 @@ import { fund, gapOf } from './Hire.tsx';
 import { tint } from './jsx/paint.ts';
 import { openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
+import { guardTodos } from './Gang.tsx';
 import { plotTodos } from './Tricks.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { Who, bidFor, gainOf, haggle, letGo, signAt } from './Pool.tsx';
@@ -172,7 +173,7 @@ interface Todo { key: string; mark: ReactNode; title: string; kind: string; left
 const firmTodos = (s: StudioView, many: boolean): Todo[] => [
   ...(s.trouble ? [{ key: `t${s.id}`, mark: <i className="mark2 bad">!</i>, title: s.trouble.title, kind: `${many ? `${s.name}・` : ''}公司出狀況`, left: s.trouble.until, hot: true, open: () => openTrouble(s) }] : []),
   ...(s.offer ? [{ key: `o${s.id}`, mark: <i className="mark2 bet2">?</i>, title: s.offer.title, kind: `${many ? `${s.name}・` : ''}突發抉擇・${s.offer.small ? '小事' : '大機會'}`, left: s.offer.until, open: () => openOffer(s) }] : []),
-  ...plotTodos(s).map((x) => ({ ...x, mark: <i className="mark2 bad">!</i>, kind: `${many ? `${s.name}・` : ''}${x.kind}`, hot: true })),
+  ...[...guardTodos(s), ...plotTodos(s)].map((x) => ({ ...x, mark: <i className="mark2 bad">!</i>, kind: `${many ? `${s.name}・` : ''}${x.kind}`, hot: true })),
   ...s.leaving.map((x) => ({ key: `l${s.id}-${x.id}`, mark: <PersonFace companyId={s.id} id={x.id} />, title: `${personInfo(s.id, x.id).name}想離職`, kind: `一般員工・${LEAVE.names[x.level]}`, left: x.until, open: () => openLeave(s, x) })),
 ];
 /** 合約一天內到期，自動留人也不會處理，要老闆自己決定。 */

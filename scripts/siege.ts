@@ -1,13 +1,15 @@
 // 圍攻模擬：幾個人認真打，多久能把一間公司打到下市、倒閉？改 DOOM、MEDIA、GOV 的數字後要跑。
-// OLD=1：不用政府的新招，拿來比較。
+// OLD=1：不用政府的新招；NOGANG=1：不用抵制與放空報告，拿來比較。
 // 用法：node scripts/siege.ts [每種情況幾輪] [只跑名稱裡有這段文字的情況]
 import { DOOM } from '../shared/arena.ts';
 import { DAY, HOUR } from '../shared/economy.ts';
 import * as gov from '../server/decrees.ts';
 import { rally, settleWind, stirHit } from '../server/delist.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
+import * as mob from '../server/gang.ts';
 import * as pol from '../server/politics.ts';
 import * as pros from '../server/pros.ts';
+import { openShort, shortRoom } from '../server/short.ts';
 import { fixPower, huntMole, matchWar, playTrick } from '../server/tricks.ts';
 import { cope, grow, recruit } from './bot.ts';
 
@@ -45,11 +47,16 @@ function strike(g: Game, u: User, c: Company, style: Style) {
     const home = g.studiosOf(u.id)[0];
     for (const p of g.meta.pros.filter((x) => x.owner === c.ownerId && x.at === c.id)) if (home) g.at(home.id, () => { if (!attempt(() => pros.buyout(g, u.id, p.id))) { const hit = stirHit(g, c, u.id); if (hit && hit.trust + hit.owe > 0) attempt(() => pros.stir(g, u.id, p.id)); } }); // 挑撥不限次數，今天打到上限就先把錢留著
   }
+  if (style === 'mix' && !process.env.NOGANG) {
+    if (!u.shorts[c.id]) attempt(() => openShort(g, u.id, c.id, Math.min(shortRoom(g, u, c), Math.ceil(g.float(c) * 0.011))));
+    attempt(() => mob.publish(g, u.id, c.id)); attempt(() => mob.boycott(g, u.id, c.id));
+  }
   for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, false, plan))) break;
 }
 function defend(g: Game, u: User, c: Company) {
   if (u.summonUntil > g.meta.now) attempt(() => gov.sickLeave(g, u.id));
   if (c.treasury > gov.rushFee(g, c) * 3) attempt(() => gov.rush(g, u.id));
+  attempt(() => mob.openBooks(g, u.id)); attempt(() => mob.coupon(g, u.id));
   attempt(() => matchWar(g, u.id)); attempt(() => fixPower(g, u.id)); attempt(() => huntMole(g, u.id));
   if (c.wind) return void attempt(() => settleWind(g, u.id, true));
   if (c.status === 'listed' && c.trust < 75) attempt(() => rally(g, u.id, true));
