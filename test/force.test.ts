@@ -48,10 +48,16 @@ test('一群人輪流推高再出場，公司價值沒變時一定賺不到', ()
     team.forEach(flat); assert.ok(team.reduce((n, u) => n + u.cash, 0) <= start + 0.5, `第 ${s} 種`); // 欠款不扣，丟掉帳號也賺不到
   }
 });
-test('被別人推到強制平倉：不會賠超過付得起的，也不會再推倒下一個人', () => {
+test('被別人推到強制平倉：不會賠超過付得起的；強制平倉也會推動股價，力道跟著消失', () => {
   const g = world(), c = npc(g), own = (part(g, c, 0.05) * g.price(c)) / 18, list = [0, 1].map((i) => player(g, `小${i}`, own)); for (const u of list) lever(g, u.id, c, 1, 0.05, 100);
-  const was = c.bulls; lever(g, player(g, '大一').id, c, -1, 0.2); lever(g, player(g, '大二').id, c, -1, 0.19); openShort(g, player(g, '大三').id, c.id, part(g, c, 0.1));
-  for (const u of list) { assert.deepEqual(u.levers, {}); assert.equal(u.owed, 0); assert.ok(u.cash >= 0 && u.cash < own * 0.101, `${u.cash}`); } near(c.bulls, was, 1e-9);
+  assert.ok(c.bulls > 0.099); lever(g, player(g, '大一').id, c, -1, 0.2); lever(g, player(g, '大二').id, c, -1, 0.19); openShort(g, player(g, '大三').id, c.id, part(g, c, 0.1));
+  for (const u of list) { assert.deepEqual(u.levers, {}); assert.equal(u.owed, 0); assert.ok(u.cash >= 0 && u.cash < own * 0.101, `${u.cash}`); } near(c.bulls, 0, 1e-9);
+});
+test('大戶推高、小號在最高點開滿、大戶先走：小號半路倒下，差額不會由系統付', () => {
+  for (const big of [0.4, 0.79, 1]) for (const small of [0.1, 0.11, 0.12, 0.125]) {
+    const g = world(), c = npc(g), size = g.float(c) * g.price(c), a = player(g, '大戶', size * 0.25), b = player(g, '小號', size * 0.0085); lever(g, a.id, c, 1, big, 50);
+    try { lever(g, b.id, c, 1, small, 50); } catch { continue; } closeLever(g, a.id, c.id); if (b.levers[c.id]) closeLever(g, b.id, c.id); assert.ok(a.cash + b.cash <= size * 0.2585, `${big} ${small} ${a.cash + b.cash - size * 0.2585}`);
+  }
 });
 test('槓桿單的現值已經算進自己平倉會推動多少：剛開好不會假賺', () => {
   const g = world(), c = npc(g), u = player(g, '甲', 1e7), from = g.networth(u.id); lever(g, u.id, c, 1, 0.2, 100); const l = u.levers[c.id]!; near(outPrice(g, c, l), l.entry, 0.02); assert.ok(g.price(c) > l.entry * 1.01); assert.ok(g.networth(u.id) < from);

@@ -274,7 +274,7 @@ export const backPrice = (g: Game, c: Company) => round2(Math.max(g.price(c), g.
 /** 現在最多可以買回幾股：散戶手上有多少、外面至少要留多少。 */
 const backMost = (g: Game, c: Company) => Math.max(0, Math.min(retailQty(g, c), g.float(c) - Math.ceil(c.shares * BUYBACK.float)));
 /** 公司現金是負的也可以買回（使用者 2026-12-30）：花的是老闆自己的錢，畫面會提醒沒補上就會倒閉。 */
-const backStop = (g: Game, c: Company) => c.callUntil ? '銀行催收中不能買回，先還銀行' : c.warnUntil ? '收到下市警告時不能買回' : c.forSale ? '掛牌出售中不能買回' : g.meta.battles.some((b) => b.companyId === c.id) ? '經營權大戰期間不能買回' : banned(g, c.ownerId!, c.id) ? '你剛買過自家的新聞，24 小時內不能買回' : g.float(c) - Math.ceil(c.shares * BUYBACK.float) < part(c, BUYBACK.min) ? `外面至少要留 ${BUYBACK.float * 100}% 的股票，不能再買回` : retailQty(g, c) < part(c, BUYBACK.min) ? '散戶手上沒有股票可以買回了' : null;
+const backStop = (g: Game, c: Company) => c.callUntil ? '銀行催收中不能買回，先還銀行' : c.warnUntil ? '收到下市警告時不能買回' : c.forSale ? '掛牌出售中不能買回' : g.meta.battles.some((b) => b.companyId === c.id) ? '經營權大戰期間不能買回' : banned(g, c.ownerId!, c.id) ? '你剛買過自家的新聞，半小時內不能買回' : g.float(c) - Math.ceil(c.shares * BUYBACK.float) < part(c, BUYBACK.min) ? `外面至少要留 ${BUYBACK.float * 100}% 的股票，不能再買回` : retailQty(g, c) < part(c, BUYBACK.min) ? '散戶手上沒有股票可以買回了' : null;
 /** 現在能不能買回、每股多少、最多幾股。 */
 export const backRoom = (g: Game, c: Company) => ({ price: backPrice(g, c), least: part(c, BUYBACK.min), most: backMost(g, c), stop: backStop(g, c) });
 /** 老闆用個人現金買回散戶的股票：總股數不變，錢付給散戶，不會進公司。其他玩家的股票動不到。 */

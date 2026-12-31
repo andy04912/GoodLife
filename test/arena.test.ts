@@ -414,7 +414,7 @@ test('買新聞被抓包：罰款、自家股價跌、名字公開；買過的�
   assert.ok(g.dirty.events.some((e) => e.kind === 'expose' && e.text.includes('甲')));
   assert.equal(b.c.fansUntil, 0);
   rig(g, [0.5, 0.99], () => pol.buyAd(g, a.u.id, npc.id, true, 'whisper'));
-  throws(() => g.trade(a.u.id, npc.id, 'buy', 1), /24 小時內不能買賣/);
+  throws(() => g.trade(a.u.id, npc.id, 'buy', 1), /半小時內不能買賣/);
 });
 test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、暫時免疫', () => {
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙', '丁'].map((n) => boss(g, n, { cash: 5e6 }));
@@ -435,6 +435,12 @@ test('以小博大：小公司打大公司更有效；好消息一天最多 15%'
   assert.ok(up > ADS.front.hit[0] && down < ADS.front.hit[0], `${up} ${down}`);
   for (let i = 0; i < 3; i++) { try { rig(g, [0.9, 0.99], () => pol.buyAd(g, big.u.id, big.c.id, true, 'blitz')); } catch (e) { assert.ok(e instanceof GameError); } }
   assert.ok(g.meta.ads.filter((a) => a.up).reduce((n, a) => n + a.hit, 0) <= MEDIA.up + 1e-9);
+});
+test('電腦公司的新聞沒有上限：越買越貴，好壞各算；壞消息一直買，股價也不會壞掉', () => {
+  const g = world(), a = boss(g, '甲', { cash: 1e12 }), b = boss(g, '乙', { cash: 1e12 }), c = g.active().find((x) => x.kind === 'npc' && x.status === 'listed')!, cost = (up: boolean) => pol.quote(g, a.u, c, up).plans.blitz.cost, first = cost(false), good = cost(true); let was = first;
+  assert.equal(pol.quote(g, a.u, c, false).room, null);
+  for (let i = 0; i < 16; i++) { rig(g, [0.5, 0.99], () => pol.buyAd(g, (i % 2 ? a : b).u.id, c.id, false, 'blitz')); a.c.lp = b.c.lp; const now = cost(false); assert.ok(now > was, `${i}`); was = now; if (i === 0) assert.equal(cost(true), good); }
+  assert.ok(was > first * 5); g.advance(g.meta.now + HOUR, 60_000); assert.ok(c.status !== 'listed' || (g.price(c) >= 0.01 && Number.isFinite(c.lp))); assert.equal(broken(g), null);
 });
 test('徵信社查得出是誰；新手與沒上市的公司不會被打', (t) => {
   withRookie(t);

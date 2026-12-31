@@ -65,7 +65,7 @@ export function clearStart(g: Game, start: number, span: number) {
 export function spawnSwan(g: Game) {
   const { rng, meta } = g, { swan: S } = WAVE, now = meta.now, s = g.pick(SWANS), warned = rng.uniform() < S.warned;
   const span = between(g, S.fallMs), start = clearStart(g, now + (warned ? (40 + 50 * rng.uniform()) * MINUTE : 0), span), end = start + span, size = between(g, S.size), falls: Shock['falls'] = {};
-  if (warned) { meta.omenAt = now; g.event('rumor', 'down', s.omen); }
+  if (warned) g.event('rumor', 'down', s.omen);
   const move = push(g, start, span, (c) => (falls[c.id] = -size * beta(c.industry) * (1 + S.lean * (s.hard.includes(c.industry) ? 1 : s.soft.includes(c.industry) ? -1 : 0)) * (0.9 + 0.2 * rng.uniform())));
   say(g, end, 'swan', 'down', `黑天鵝・${s.name}：${s.text}`, move);
   meta.swan = { name: s.name, from: end, until: end + 2 * HOUR };

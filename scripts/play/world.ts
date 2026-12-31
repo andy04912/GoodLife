@@ -114,7 +114,7 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
   // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
-  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null, tips: [], omenAt: 0 }); // 剛有大消息或凶兆時不能開槓桿，先清掉
+  Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null, tips: [] }); // 剛有大消息或凶兆時不能開槓桿，先清掉
   if (process.env.WAVE) {
     g.meta.mega = null;
     g.meta.drifts = []; g.meta.queue = [];

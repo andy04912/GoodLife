@@ -243,7 +243,6 @@ export interface Meta {
   tips: { id?: number; industry?: IndustryId; dir: 0 | 1 | -1; by?: number; from: number; until: number }[]; // 槓桿要避開的消息：dir 是消息的方向，0 是兩邊都不能開；from 是公開的時間，by 是提前知道的人
   insider: Insider[]; // 有人買到的內線情報，內容不能傳給其他人的前端
   pulse: Record<number, [t: number, v: number][]>; // 最近十分鐘每分鐘的股價，只用來看是不是動得太快；0 是大盤
-  omenAt: number; // 上一次出現黑天鵝凶兆的時間，真假都算；凶兆是公開的
   serial: number; // 挖角、新聞與大戰的流水號
   earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
   settle12: boolean; // 到職保護期從 48 小時縮短成 12 小時後，既有人才的保護期調整過了
@@ -342,7 +341,7 @@ export class Game {
   meta: Meta = {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
-    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], omenAt: 0, tips: [], insider: [], pulse: {},
+    drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], tips: [], insider: [], pulse: {},
     serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
@@ -1242,7 +1241,7 @@ export class Game {
     const u = this.user(userId), c = this.listed(companyId);
     need(side === 'buy' || side === 'sell', '請選擇買進或賣出');
     need(c.ownerId !== userId, '老闆不能買賣自家股票');
-    need(!banned(this, userId, c.id), '你剛買過這家公司的新聞，24 小時內不能買賣它的股票');
+    need(!banned(this, userId, c.id), '你剛買過這家公司的新聞，半小時內不能買賣它的股票');
     const qty = int(rawQty, '股數要是 1 以上的整數', MOST);
     needSeen(this.price(c), seen, side === 'buy' ? 'up' : 'down');
     const price = this.deal(userId, c, side, qty);
@@ -1702,7 +1701,7 @@ export class Game {
         return this.event('gossip', tone, this.fresh(STUDIO_NEWS[tone]).replace('{c}', c.name), c, move ? { impact: [onPrice(grow(move), { about: true })] } : {});
       }
     }
-    if (roll > 0.985) { meta.omenAt = meta.now; return this.event('rumor', 'down', pick(SWANS).omen); } // 虛驚一場的凶兆
+    if (roll > 0.985) return this.event('rumor', 'down', pick(SWANS).omen); // 虛驚一場的凶兆
     const npcs = this.active().filter((c) => c.kind === 'npc');
     if (!npcs.length) return;
     const c = pick(npcs), rumor = roll >= 0.86;

@@ -1,7 +1,7 @@
 // 個股頁：走勢圖、買賣、股東。
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Candle2, CompanyDetail, CompanyView, GainView } from '../../shared/api.ts';
-import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, pushOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Short } from '../../shared/economy.ts';
+import { CFG, INDUSTRIES, SHORT, execPrice, maxBuy, payoutOf, pushOf, round2, shortStop, shortWorth, slipFor, tradeBill, type Lever, type Short } from '../../shared/economy.ts';
 import { Diff, Emblem, Gain } from './Emblem.tsx';
 import { LineChart, Ranges, stamp, type Range } from './LineChart.tsx';
 import { Force } from './Force.tsx';
@@ -42,7 +42,7 @@ export function Quote({ id }: { id: number }) {
           {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
           {short && <Shorted c={c} s={short} price={price} />}
           {lever && <Levered c={c} l={lever} price={price} done={refresh} />}
-          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Deal key={String(Boolean(short))} short={Boolean(short)} held={Boolean(mine?.qty)} c={detail} price={price} done={refresh} open={Boolean(lever)}>{(side) => <Trade c={detail} price={price} side={side} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}</Deal>}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，半小時內不能買賣這檔股票。</p> : detail && <Deal key={String(Boolean(short))} short={Boolean(short)} held={Boolean(mine?.qty)} c={detail} price={price} done={refresh} lever={lever}>{(side) => <Trade c={detail} price={price} side={side} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}</Deal>}
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
             <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(dividendOf(c) * (mine?.qty ?? 0))}</dd></div></dl>
@@ -67,15 +67,15 @@ function Shorted({ c, s, price }: { c: CompanyView; s: Short; price: number }) {
 
 type Side = 'buy' | 'sell' | 'short' | 'cover';
 const SIDES: Record<Side, { name: string; look: 'buy' | 'sell' }> = { buy: { name: '買進', look: 'buy' }, sell: { name: '賣出', look: 'sell' }, short: { name: '做空', look: 'sell' }, cover: { name: '回補', look: 'buy' } };
-/** 買賣方向的按鈕固定在畫面底部，一打開個股就按得到；捲到下單的地方時，剛好停在表單上面。已經有槓桿單時，平倉在上面那張卡片，這裡只留一般買賣。 */
-function Deal({ c, price, done, open, held, short, children }: { c: CompanyDetail; price: number; done: () => void; open: boolean; held: boolean; short: boolean; children: (side: Side) => ReactNode }) {
+/** 買賣方向的按鈕固定在畫面底部，一打開個股就按得到；捲到下單的地方時，剛好停在表單上面。已經有槓桿單時，平倉在上面那張卡片，這裡可以加碼。 */
+function Deal({ c, price, done, lever, held, short, children }: { c: CompanyDetail; price: number; done: () => void; lever?: Lever; held: boolean; short: boolean; children: (side: Side) => ReactNode }) {
   const sides: Side[] = short ? ['cover', 'short'] : held ? ['buy', 'sell'] : ['buy', 'short']; // 同一檔不能又持有又做空，所以永遠只有兩顆
-  const [pick, setPick] = useState<Side | 'lever'>(sides[0]!), box = useRef<HTMLDivElement>(null), side = pick === 'lever' ? (open ? sides[0]! : pick) : sides.includes(pick) ? pick : sides[0]!;
+  const [pick, setPick] = useState<Side | 'lever'>(sides[0]!), box = useRef<HTMLDivElement>(null), side = pick === 'lever' || sides.includes(pick) ? pick : sides[0]!;
   const go = (x: Side | 'lever') => { const wait = get().tall ? 0 : 320; setPick(x); set({ tall: true }); setTimeout(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), wait); }; // 手機面板要先拉高，捲動才會停對位置
   return (
     <>
-      <div className="seg side buybar" role="group" aria-label="買賣方式">{sides.map((x) => <button key={x} type="button" className={SIDES[x].look} aria-pressed={side === x} onClick={() => go(x)}>{x === 'short' && short ? '再做空' : SIDES[x].name}</button>)}{!open && <button type="button" aria-pressed={side === 'lever'} onClick={() => go('lever')}>槓桿</button>}</div>
-      <div className="dealbox" ref={box}>{side === 'lever' ? <LeverTrade c={c} price={price} done={done} /> : children(side)}</div>
+      <div className="seg side buybar" role="group" aria-label="買賣方式">{sides.map((x) => <button key={x} type="button" className={SIDES[x].look} aria-pressed={side === x} onClick={() => go(x)}>{x === 'short' && short ? '再做空' : SIDES[x].name}</button>)}<button type="button" aria-pressed={side === 'lever'} onClick={() => go('lever')}>{lever ? '加碼' : '槓桿'}</button></div>
+      <div className="dealbox" ref={box}>{side === 'lever' ? <LeverTrade key={lever ? 'add' : 'new'} c={c} price={price} done={done} old={lever} /> : children(side)}</div>
     </>
   );
 }

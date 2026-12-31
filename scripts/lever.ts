@@ -9,7 +9,8 @@ import { leverMost, needLever } from '../server/lever.ts';
 
 const LOSE = 1 - LEVER.lose * LEVER.part; // 押金放到最多時，賠到這裡就強制平倉（個人資產是押金的 3 倍）
 const STEP = 5_000, MINUTE = 60_000, TIMES = [5, 20, 50, 100], HOLD = [5, 60, 360].map((m) => m * MINUTE), GAP = HOUR;
-const WATCH: [minutes: number, move: number][] = [[1, 0.008], [3, 0.012], [10, 0.02]];
+const WATCH: [minutes: number, move: number][] = [[1, 0.008], [1, 0.015], [1, 0.0225], [3, 0.012], [3, 0.025], [3, 0.0375], [10, 0.02], [10, 0.04], [10, 0.06]], TIDE = [0.003, 0.009, 0.0135];
+if (process.env.L) Object.assign(LEVER, JSON.parse(process.env.L, (_, x) => (x === 'Infinity' ? Infinity : x))); // 試別的數值，例如 L='{"loudMs":7200000}'
 type Sum = [n: number, sum: number, square: number, wins: number];
 type Out = Record<string, Sum>;
 interface Bet { key: string; cid: number; l: Pick<Lever, 'dir' | 'qty' | 'margin' | 'entry' | 'paid'>; times: number; open: number; held: number }
@@ -31,15 +32,14 @@ function world(out: Out, seed: number, days: number) {
     for (const dir of can) for (const times of TIMES) if (times <= most) bets.push({ key: `${name}|${dir > 0 ? '多' : '空'}|${times}`, cid: c.id, times, open: now, held: 0, l: { dir, margin: 1, qty: times / entry, entry, paid: times * LEVER.fee } });
   };
   while (g.meta.now < end) {
-    const mega = g.meta.mega, before = mega && g.price(g.company(mega.companyId));
     g.advance(g.meta.now + STEP, STEP); tick++;
     const { now } = g.meta, listed = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed'), price = new Map(listed.map((c) => [c.id, g.price(c)]));
     index.unshift(g.meta.index.v); index.length = Math.min(index.length, 121);
     for (const c of listed) { const p = past.get(c.id) ?? []; p.unshift(price.get(c.id)!); p.length = Math.min(p.length, 121); past.set(c.id, p); }
     bets = bets.filter((b) => {
-      const cut = mega && !g.meta.mega && mega.companyId === b.cid && b.times > LEVER.mega, p = cut ? before! : price.get(b.cid) ?? 0; // 大事件揭曉前先平倉
+      const p = price.get(b.cid) ?? 0;
       b.l.paid += (b.l.qty * p * LEVER.daily * STEP) / DAY;
-      const v = leverWorth(b.l, p), over = cut || v <= LOSE || !price.has(b.cid);
+      const v = leverWorth(b.l, p), over = v <= LOSE || !price.has(b.cid);
       while (b.held < HOLD.length && (over || now - b.open >= HOLD[b.held]!)) add(`${b.key}|${HOLD[b.held++]! / MINUTE}`, v - 1);
       return b.held < HOLD.length;
     });
@@ -57,8 +57,8 @@ function world(out: Out, seed: number, days: number) {
     }
     if (tick % 6 === 0) for (const c of listed) {
       const p = past.get(c.id)!, big = index.length > 60 ? Math.log(index[0]! / index[60]!) : 0;
-      for (const [m, x] of WATCH) if (p.length > m * 12) { const r = Math.log(p[0]! / p[m * 12]!); if (Math.abs(r) > x) go(`${m} 分鐘內${r > 0 ? '漲' : '跌'} ${(x * 100).toFixed(1)}%`, c); }
-      if (Math.abs(big) > 0.003) go(`大盤 5 分鐘${big > 0 ? '漲' : '跌'} 0.3%`, c);
+      for (const [m, x] of WATCH) if (p.length > m * 12) { const r = Math.log(p[0]! / p[m * 12]!); if (Math.abs(r) > x) go(`${m} 分鐘內${r > 0 ? "漲" : "跌"} ${(x * 100).toFixed(2)}%`, c); }
+      for (const x of TIDE) if (Math.abs(big) > x) go(`大盤 5 分鐘${big > 0 ? '漲' : '跌'} ${(x * 100).toFixed(1)}%`, c);
     }
     if (tick % 2160 === 0) for (const c of listed) {
       go('隨便挑', c);

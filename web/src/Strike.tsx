@@ -34,7 +34,8 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
         {c.kind === 'studio' && !c.wind && (up ? c.trust < DOOM.full : true) && <li className="plus"><i aria-hidden="true">{up ? '＋' : '－'}</i><span>{tint(`市場信心 ${up ? '+' : '−'}${points(plan)}`, { foe: !up })}</span></li>}
         {!up && c.kind === 'studio' && <li className="plus"><i aria-hidden="true">＋</i><span>{'自己最大的公司營收 +10%（12 小時）'}</span></li>}
         {q.team > 1 && <li><i aria-hidden="true">✓</i><span>有人一起買，效果 ×{q.team.toFixed(2)}</span></li>}
-        {!c.wind && <li><i aria-hidden="true">!</i><span>買完 24 小時內，你不能買賣這檔股票</span></li>}
+        {c.kind === 'npc' && <li><i aria-hidden="true">!</i><span>沒有漲跌上限，一天內被買越多次越貴</span></li>}
+        {!c.wind && <li><i aria-hidden="true">!</i><span>{`買完半小時內，你不能買賣這檔股票${c.kind === 'npc' ? '；24 小時內不能對它開槓桿' : ''}`}</span></li>}
       </ul>
       <Facts2 rows={[['被抓包', `罰款 −${int(p.cost)}`], ['被抓包，自己最大的公司', '股價約 −8%'], ['現金（要有費用的兩倍）', int(me.cash)]]} />
       <Foot kind="three"><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big gem" disabled={busy || used || me.gems < p.gems} onClick={() => void buy(true)}>{p.gems} 鑽<small>{used ? '今天用過了' : `你有 ${me.gems} 鑽`}</small></button><button className={up ? 'cta big' : 'cta big risk'} disabled={busy || me.cash < p.cost * 2} onClick={() => void buy(false)}>花 {int(p.cost)}<small>用現金</small></button></Foot>
@@ -42,6 +43,8 @@ function AdForm({ c, up, q, close }: { c: CompanyDetail; up: boolean; q: AdQuote
   );
 }
 const buyAd = (c: CompanyDetail, up: boolean, q: AdQuote) => void openModal({ title: up ? `幫「${c.name}」買好消息` : `買「${c.name}」的壞消息`, tone: up ? 'gold' : 'danger', wide: true, body: (close) => <AdForm c={c} up={up} q={q} close={close} /> });
+
+const roomOf = (q: AdQuote, sign: string) => (q.room === null ? `${int(q.plans.whisper.cost)} 起，越買越貴` : `股價最多 ${sign}${Math.round(q.room * 100)}%`);
 
 /** 一個動作按鈕；不能做時直接寫原因。 */
 function Move({ icon, name, note, why, onRun, tone }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: string | string[]; why?: string; onRun: () => void; tone?: string }) {
@@ -76,8 +79,8 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
       {rival && !c.wind && <Doomed c={c} />}
       {rival && <Combos c={c} />}
       <div className="moves">
-        {!c.wind && <Move icon="mkt" name="買好消息" note={`股價最多 +${Math.round(c.media.up.room * 100)}%`} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />}
-        {!mine && <Move icon="press" name="買壞消息" note={c.wind ? '讓它欠更多' : `股價最多 −${Math.round(c.media.down.room * 100)}%`} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
+        {!c.wind && <Move icon="mkt" name="買好消息" note={roomOf(c.media.up, '+')} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />}
+        {!mine && <Move icon="press" name="買壞消息" note={c.wind ? '讓它欠更多' : roomOf(c.media.down, '−')} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
         {rival && <><Move icon="gov" name="檢舉查稅" note={[`成功率 ${Math.round(c.audit.chance * 100)}%`, `花 ${c.audit.cost} 點人情`]} why={c.audit.ok ? undefined : c.audit.why} tone="evil" onRun={() => void run(audit())} />
           {!c.wind && <>          <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
           <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}</>}

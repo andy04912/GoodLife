@@ -16,6 +16,7 @@ npm run typecheck
 node scripts/siege.ts 6   # 模擬一到四個人打一家公司，多久會下市、倒閉
 npm run balance    # 模擬各種打法四週後的淨資產，改數值後一定要跑
 node scripts/insider.ts # 內線情報是不是每次都準、一次能賺多少，改 server/insider.ts 後要跑
+node scripts/ads.ts     # 連買新聞、聯手買、配合槓桿會不會穩賺，改新聞的價錢與效果後要跑
 node scripts/force.ts   # 找一群人互相對敲、推高再出場能不能從系統賺到錢，改多空力道、槓桿、做空或手續費後要跑
 node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與倒閉，改頻率或賭注後要跑
 ```
