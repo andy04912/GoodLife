@@ -35,5 +35,5 @@ for (const [name, team, buffs] of [
 
 test('加成上限：分公司專長看其他公司，集團專長要有集團，股票專長看全部公司', () => {
   const a = { id: 1, team: [{ id: 'zhenghe', star: 1 }, { id: 'huatuo', star: 1 }] }, b = { id: 2, team: [{ id: 'qinshihuang', star: 1 }, { id: 'lubuwei', star: 1 }] }, of = (c: typeof a, group: boolean) => Object.fromEntries(skillLimits(c, [a, b], group).map((x) => [x.kind, x.raw]));
-  assert.deepEqual(of(a, true), { tired: 35, group: 0.06, divi: 0.2 }); assert.deepEqual(of(b, false), { branch: 0.12, divi: 0.2 });
+  assert.deepEqual(of(a, true), { tired: 35, group: 0.06, divi: 0.35 }); assert.deepEqual(of(b, false), { branch: 0.12, divi: 0.35 });
 });

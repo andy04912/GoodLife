@@ -24,7 +24,7 @@ export const CAREER = {
   restMs: DAY, // 離職後休息多久
   idleMs: DAY, // 簽了卻沒上班，多久後離開
   settleMs: 12 * HOUR, // 剛到職、或有人來挖但留下來之後，多久不會被挖角、強制收買、挑撥
-  victimMs: 12 * HOUR, // 同一位玩家多久內最多被「挖角」走一位，強制收買不受限（使用者 2026-12-30：24 → 12 小時）
+  victimMs: 4 * HOUR, // 同一位玩家多久內最多被「挖角」走一位，強制收買不受限（使用者 2026-12-31：12 → 4 小時）
   raise: 1.1, // 挖角至少要比現在的薪水高多少
   signing: { R: 24, SR: 36, SSR: 72 } as Record<Rarity, number>, // 簽約金：幾小時的薪水
   poachFee: 24, // 挖角的簽約金再加上他幾小時幫你多賺的錢

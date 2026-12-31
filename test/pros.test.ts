@@ -131,10 +131,10 @@ test('挖角：條件比現在好才會走，原老闆可以加薪留人，也�
   const r = pros.offer(g, b.u.id, p.id, fair * 1.5); assert.ok(r.score > r.stay!); assert.match(notes(g, a.u), /在挖你的人才「百萬業務」/);
   const need = pros.proView(g, a.u, p).own!.keep!; assert.ok(need > p.pay); pros.raise(g, a.u.id, p.id, need);
   quiet(g, CAREER.poachMs + 60_000); assert.equal(p.owner, a.u.id, '加薪之後留下來'); assert.ok(b.c.treasury >= 1e6 - 1, '沒挖到全額退費');
-  // 沒處理就會走；同一位玩家 12 小時內最多被挖走一位
+  // 沒處理就會走；同一位玩家 4 小時內最多被挖走一位
   Object.assign(p, { since: 0, term: 0, loy: 45, pay: 20 }); const q = stage(g, 'engineer', a.c, { term: 0 }); pros.syncAll(g);
-  pros.offer(g, b.u.id, p.id, fair * 1.5); quiet(g, CAREER.poachMs + 60_000); assert.equal(p.owner, b.u.id); assert.ok(!a.c.team.some((m) => m.id === 'million')); q.term = 0; throws(() => pros.offer(g, b.u.id, q.id, 500), /剛被搶走一位，12 小時後/);
-  const lost = a.u.poachedAt; g.meta.now = lost + 12 * HOUR - 1; throws(() => pros.offer(g, b.u.id, q.id, 500), /1 小時後/); assert.ok(pros.proView(g, b.u, q).calm > g.meta.now); assert.ok(pros.proView(g, b.u, q).canStir); pros.stir(g, b.u.id, q.id); q.loy = 60; g.meta.now = lost + 12 * HOUR; assert.equal(pros.proView(g, b.u, q).calm, 0);
+  pros.offer(g, b.u.id, p.id, fair * 1.5); quiet(g, CAREER.poachMs + 60_000); assert.equal(p.owner, b.u.id); assert.ok(!a.c.team.some((m) => m.id === 'million')); q.term = 0; throws(() => pros.offer(g, b.u.id, q.id, 500), /剛被搶走一位，4 小時後/);
+  const lost = a.u.poachedAt; g.meta.now = lost + 4 * HOUR - 1; throws(() => pros.offer(g, b.u.id, q.id, 500), /1 小時後/); assert.ok(pros.proView(g, b.u, q).calm > g.meta.now); assert.ok(pros.proView(g, b.u, q).canStir); pros.stir(g, b.u.id, q.id); q.loy = 60; g.meta.now = lost + 4 * HOUR; assert.equal(pros.proView(g, b.u, q).calm, 0);
   // 自動留人：加到剛好留得住，不超過貢獻的六成
   const c = boss(g, '丙'), d = boss(g, '丁'), x = stage(g, 'foreman', c.c, { pay: 8, loy: 60, term: 0 }); pros.offer(g, d.u.id, x.id, Math.max(10, pros.fairFor(g, d.u, x))); quiet(g, CAREER.poachMs + 60_000);
   assert.equal(x.owner, c.u.id); assert.ok(x.pay <= pros.guardLimit(g, x) * 1.01);
