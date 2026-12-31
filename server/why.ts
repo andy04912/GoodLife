@@ -1,5 +1,6 @@
 // 總資產為什麼變多或變少：逐項列出來，加起來剛好等於變動的總數。
 import type { WhyGroup, WhyLine } from '../shared/api.ts';
+import { outPrice } from './force.ts';
 import { CFG, INDUSTRIES, leverWorth, shortWorth } from '../shared/economy.ts';
 import type { Company, Game, LedgerRow, User } from './game.ts';
 
@@ -22,7 +23,7 @@ export function snap(g: Game, userId: number): Snap {
   const p = g.worthParts(userId), held: Snap['held'] = {}, firms: Snap['firms'] = {};
   for (const [id, h] of g.holdings.get(userId) ?? []) held[id] = [h.qty, g.price(g.company(id))];
   const short = Object.fromEntries(Object.entries(g.user(userId).shorts).map(([id, s]) => [id, shortWorth(s, g.price(g.company(Number(id))))]));
-  const lever = Object.fromEntries(Object.entries(g.user(userId).levers).map(([id, l]) => [id, leverWorth(l, g.price(g.company(Number(id))))]));
+  const lever = Object.fromEntries(Object.entries(g.user(userId).levers).map(([id, l]) => [id, leverWorth(l, outPrice(g, g.company(Number(id)), l))]));
   for (const c of g.studiosOf(userId)) firms[c.id] = { shares: c.status === 'listed' ? c.founderShares : 0, price: c.status === 'listed' ? g.price(c) : 0, money: moneyOf(c), stake: g.stake(c), rate: g.rate(c) };
   return { t: g.meta.now, worth: g.networth(userId), ...p, held, short, lever, firms };
 }
