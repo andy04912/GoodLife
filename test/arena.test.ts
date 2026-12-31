@@ -13,6 +13,7 @@ import * as career from '../server/career.ts';
 import { CAREER, calmNow, mostOf, overtime, walkRate } from '../shared/career.ts';
 import * as pros from '../server/pros.ts';
 import * as shop from '../server/shop.ts';
+import { oweHour } from '../server/owe.ts';
 import { handle } from '../server/troubles.ts';
 import { stage } from './help.ts';
 
@@ -414,7 +415,25 @@ test('買新聞被抓包：罰款、自家股價跌、名字公開；買過的�
   assert.ok(g.dirty.events.some((e) => e.kind === 'expose' && e.text.includes('甲')));
   assert.equal(b.c.fansUntil, 0);
   rig(g, [0.5, 0.99], () => pol.buyAd(g, a.u.id, npc.id, true, 'whisper'));
-  throws(() => g.trade(a.u.id, npc.id, 'buy', 1), /24 小時內不能買賣/);
+  throws(() => g.trade(a.u.id, npc.id, 'buy', 1), /半小時內不能買賣/);
+});
+test('買新聞：現金剛好夠付費用就能買；被抓包照罰，現金變成負的，不賣股票和公司', () => {
+  const make = () => { const g = world(), a = boss(g, '甲', { cash: 5e6 }), b = boss(g, '乙'), n = g.active().find((c) => c.kind === 'npc')!; g.trade(a.u.id, n.id, 'buy', 100); return { g, a, b, n, cost: adCost('front', pol.cap(g, a.c), pol.cap(g, b.c)) }; };
+  const buy = (x: ReturnType<typeof make>, luck: number, gem = false) => rig(x.g, [0.5, luck], () => pol.buyAd(x.g, x.a.u.id, x.b.c.id, false, 'front', gem));
+  { const x = make(); x.a.u.cash = x.cost - 1; throws(() => buy(x, 0.99), /個人現金不夠/); x.a.u.cash = x.cost; assert.equal(buy(x, 0.99).caught, false); assert.equal(x.a.u.cash, 0); }
+  {
+    const x = make(), { g, a, n } = x, own = a.c.founderShares; a.u.cash = x.cost; const worth = g.networth(a.u.id), r = buy(x, 0.01);
+    assert.ok(r.caught); assert.equal(a.u.cash, -x.cost); assert.equal(a.u.owed, 0); assert.match(r.effects[1]!.text, /個人現金變成 −/); assert.ok(Math.abs(g.networth(a.u.id) - (worth - x.cost * 2)) < 1, '罰款全額算進總資產');
+    oweHour(g); assert.equal(g.holding(a.u.id, n.id).qty, 100); assert.equal(a.c.founderShares, own); assert.equal(broken(g), null);
+    throws(() => buy(x, 0.99), /個人現金不夠/); throws(() => g.trade(a.u.id, n.id, 'buy', 1), /現金不夠/); throws(() => g.inject(a.u.id, 1), /現金不夠/);
+    g.credit(a.u.id, x.cost + 10, 'dividend', n); assert.equal(a.u.cash, 10, '收入先補回來');
+  }
+  { const x = make(); x.g.addGems(x.a.u, 5000, '測試'); x.a.u.cash = 0; assert.ok(buy(x, 0.01, true).caught); assert.equal(x.a.u.cash, -Math.round(x.cost / 2), '用鑽石買，現金花光也躲不掉'); }
+});
+test('現金是負的：第一間公司照樣能開、東山再起金不會多給；又有槓桿欠款時先還欠款，不會多賣', () => {
+  { const g = world(), u = g.addUser('甲'); u.cash = -5000; const c = g.found(u.id, '甲公司', 'food'); assert.equal(c.ownerId, u.id); }
+  { const g = world(), { u, c } = boss(g, '甲'); u.cash = -5000; c.ownerId = null; assert.equal(g.comeback(u, c), CFG.comeback); assert.equal(u.cash, CFG.comeback - 5000); }
+  { const g = world(), { u, c } = boss(g, '甲', { cash: 5e6 }), n = g.active().find((x) => x.kind === 'npc')!; g.trade(u.id, n.id, 'buy', 1000); const own = c.founderShares; u.cash = -3000; u.owed = g.price(n) * 100; oweHour(g); assert.equal(u.owed, 0); assert.ok(u.cash < 0 && u.cash >= -3000, `${u.cash}`); assert.ok(g.holding(u.id, n.id).qty > 850); assert.equal(c.founderShares, own); }
 });
 test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、暫時免疫', () => {
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙', '丁'].map((n) => boss(g, n, { cash: 5e6 }));
@@ -449,6 +468,12 @@ test('以小博大：小公司打大公司更有效；好消息一天最多 15%'
   assert.ok(up > ADS.front.hit[0] && down < ADS.front.hit[0], `${up} ${down}`);
   for (let i = 0; i < 3; i++) { try { rig(g, [0.9, 0.99], () => pol.buyAd(g, big.u.id, big.c.id, true, 'blitz')); } catch (e) { assert.ok(e instanceof GameError); } }
   assert.ok(g.meta.ads.filter((a) => a.up).reduce((n, a) => n + a.hit, 0) <= MEDIA.up + 1e-9);
+});
+test('電腦公司的新聞沒有上限：越買越貴，好壞各算；壞消息一直買，股價也不會壞掉', () => {
+  const g = world(), a = boss(g, '甲', { cash: 1e12 }), b = boss(g, '乙', { cash: 1e12 }), c = g.active().find((x) => x.kind === 'npc' && x.status === 'listed')!, cost = (up: boolean) => pol.quote(g, a.u, c, up).plans.blitz.cost, first = cost(false), good = cost(true); let was = first;
+  assert.equal(pol.quote(g, a.u, c, false).room, null);
+  for (let i = 0; i < 16; i++) { rig(g, [0.5, 0.99], () => pol.buyAd(g, (i % 2 ? a : b).u.id, c.id, false, 'blitz')); a.c.lp = b.c.lp; const now = cost(false); assert.ok(now > was, `${i}`); was = now; if (i === 0) assert.equal(cost(true), good); }
+  assert.ok(was > first * 5); g.advance(g.meta.now + HOUR, 60_000); assert.ok(c.status !== 'listed' || (g.price(c) >= 0.01 && Number.isFinite(c.lp))); assert.equal(broken(g), null);
 });
 test('徵信社查得出是誰；新手與沒上市的公司不會被打', (t) => {
   withRookie(t);
@@ -660,7 +685,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
     }
     assert.equal(broken(g), null, `第 ${h} 小時`);
     for (const u of us) {
-      assert.ok(u.cash >= -0.01, `${u.name} 現金 ${u.cash}`); assert.ok(u.gems >= 0 && u.favor >= 0);
+      const fines = g.dirty.ledger.reduce((n, l) => n + (l.kind === 'fine' && l.userId === u.id ? l.amount : 0), 0); assert.ok(u.cash >= fines - 0.01, `${u.name} 現金 ${u.cash}，只有罰款能扣成負的`); assert.ok(u.gems >= 0 && u.favor >= 0);
       const list = g.studiosOf(u.id), team = list.flatMap((c) => c.team.map((m) => m.pro));
       assert.equal(new Set(team).size, team.length, '同一位人才不會同時在兩間公司');
       const own = pros.prosOf(g, u.id); for (const t of TALENTS) assert.ok(own.filter((p) => p.talent === t.id).length <= CAREER.same, `${t.name} 超過上限`);

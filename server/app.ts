@@ -9,7 +9,8 @@ import { promisify } from 'node:util';
 import { ARENA, DEAL, DOOM, GOV, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
 import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
-import { audit, bailout, betray, buyAd, canDaily, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
+import { debtOf } from './owe.ts';
+import { audit, bailout, banned, betray, buyAd, canDaily, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
@@ -140,7 +141,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   function meView(userId: number): MeView {
     const u = game.user(userId);
     return {
-      id: u.id, name: u.name, cash: u.cash, owed: u.owed, leverOff: leverOff(game, u), crowns: u.crowns, busts: u.busts,
+      id: u.id, name: u.name, cash: Math.max(0, u.cash), owed: debtOf(u), leverOff: leverOff(game, u), crowns: u.crowns, busts: u.busts,
       tasks: game.tasks(u), goals: u.goals, guide: game.guide(u), realized: u.realized, dividends: u.dividends, capital: u.capital, dayWorth: u.dayWorth, baseline: u.baseline, networth: game.networth(userId), growth: game.growth(userId),
       weekEnds: weekStart(weekIndex(game.meta.now) + 1),
       studios: game.studiosOf(userId).map(studioView),
@@ -172,7 +173,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const dirty = game.meta.ads.some((a) => a.buyer === c.ownerId && a.known && game.meta.now - a.t < DAY); // 只算已經曝光的，不洩漏誰買過新聞
     return {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
-      banned: game.meta.ads.some((a) => a.buyer === viewer && a.target === id && game.meta.now - a.t < DAY), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
+      banned: banned(game, viewer, id), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
       combo: comboFor(game, c, viewer),
       audit: { ...can(() => { checkAudit(game, u, c); if (u.favor < favorCost(game, u, GOV.audit)) throw new GameError(`人情不夠，需要 ${favorCost(game, u, GOV.audit)} 點`); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },

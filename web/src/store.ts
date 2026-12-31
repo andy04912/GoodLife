@@ -349,6 +349,10 @@ export const favor = (n: number) => (Math.floor(n * 10) / 10).toFixed(1);
 /** 薪水這類小數字：整數不顯示小數點。 */
 export const wage = (n: number) => (Math.round(n * 10) / 10).toLocaleString('zh-TW');
 export const int = (n: number) => Math.floor(n).toLocaleString('zh-TW');
+/** 個人現金；負的時候寫負多少。me.cash 是能動用的，最少是 0。 */
+export const purse = (me: MeView) => (me.owed > 0 && me.cash <= 0 ? `−${int(Math.ceil(me.owed))}` : int(me.cash));
+/** 要從個人現金付這麼多，還差多少；現金是負的要連負的一起補。夠付就是 0。 */
+export const lackOf = (me: MeView, cost: number) => (cost > me.cash ? Math.ceil(cost - me.cash + me.owed) : 0);
 export const big = (n: number) => {
   const a = Math.abs(n);
   if (a >= 1e8) return `${(n / 1e8).toFixed(2)} 億`;

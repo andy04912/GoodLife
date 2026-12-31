@@ -131,7 +131,7 @@ export function payWind(g: Game, c: Company, most: number) {
 export function settleWind(g: Game, userId: number, own = false) {
   const c = g.ownStudio(userId), u = g.user(userId);
   need(c.wind, '沒有要還的錢');
-  const gap = Math.ceil(c.wind.owe - Math.max(0, c.treasury)), add = own ? Math.min(Math.floor(u.cash), gap - Math.min(0, Math.floor(c.treasury))) : 0;
+  const gap = Math.ceil(c.wind.owe - Math.max(0, c.treasury)), add = own ? Math.min(Math.max(0, Math.floor(u.cash)), gap - Math.min(0, Math.floor(c.treasury))) : 0;
   need(Math.max(0, c.treasury) + add >= 1, '現在沒有錢可以還');
   if (add > 0) g.inject(userId, add);
   const paid = payWind(g, c, Infinity);
