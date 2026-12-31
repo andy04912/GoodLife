@@ -84,7 +84,7 @@ export function buyAd(g: Game, userId: number, companyId: unknown, up: unknown, 
     g.addBuff(home, '搶到對手的客人', MEDIA.steal, MEDIA.buffMs / HOUR);
     effects.push({ text: `「${home.name}」搶到客人，營收 +${MEDIA.steal * 100}%，12 小時`, tone: 'up' });
     g.notice(c.ownerId!, `有人花錢買「${c.name}」的壞消息${c.wind ? '' : `，股價約 −${pct}，市場信心剩 ${Math.round(c.trust)}`}。可以請徵信社查是誰`, 'down', { tab: 'power' });
-    struck(g, c);
+    struck(g, c, true);
   } else if (c.ownerId && !own) g.notice(c.ownerId, `有人幫「${c.name}」買了好消息，股價約 +${pct}`, 'up', { sheet: c.id });
   return { caught: false, cost: gem ? 0 : cost, effects };
 }
@@ -100,11 +100,12 @@ export function quote(g: Game, u: User, c: Company, up: boolean): AdQuote {
 }
 
 /** 被打滿上限或一天內被成功攻擊三次，全城開始聲援：暫時免疫，營收增加。已經收到下市警告或下市，就沒有人聲援了。 */
-function struck(g: Game, c: Company) {
+function struck(g: Game, c: Company, ad = false) {
   if (c.warnUntil || c.wind) return;
-  const hits = [...recent(g, c, false, DAY).map((a) => a.buyer), ...g.meta.audits.filter((a) => a.target === c.id && a.hit && g.meta.now - a.t < DAY).map((a) => a.by)];
+  const since = Math.max(g.meta.now - DAY, c.fansUntil); // 上一次聲援之後才算，免得聲援一結束，再被打一下又免疫
+  const hits = [...recent(g, c, false, DAY).filter((a) => a.t >= since).map((a) => a.buyer), ...g.meta.audits.filter((a) => a.target === c.id && a.hit && a.t >= since).map((a) => a.by)];
   // 要兩個人以上打才算圍毆，免得找一個朋友假裝攻擊來換免疫
-  if (c.fansUntil > g.meta.now || ((hits.length < MEDIA.fansHits || new Set(hits).size < 2) && adRoom(g, c, false) > 0.01)) return;
+  if (c.fansUntil > g.meta.now || ((hits.length < MEDIA.fansHits || new Set(hits).size < 2) && !(ad && adRoom(g, c, false) <= 0.01))) return;
   c.fansUntil = g.meta.now + MEDIA.fansMs;
   g.addBuff(c, '全城聲援', MEDIA.fans, MEDIA.fansMs / HOUR);
   g.event('pact', 'up', `大家看不下去了！全城開始聲援「${c.name}」，${MEDIA.fansMs / HOUR} 小時內沒人能再打它`, c, { impact: [onSales(MEDIA.fans, { hours: MEDIA.fansMs / HOUR })] });
@@ -217,8 +218,8 @@ export function checkAudit(g: Game, u: User, c: Company) {
   need(!allied(g, u, c), '盟友之間不能互相檢舉，要先解除結盟');
   need(c.fansUntil <= g.meta.now, `全城都在聲援「${c.name}」，政府不敢動它`);
   const past = g.meta.audits.filter((a) => a.target === c.id && g.meta.now - a.t < GOV.auditMs);
-  need(past.filter((a) => a.hit).length < GOV.auditMax, '這家公司三天內已經被查過兩次了');
-  need(!past.some((a) => a.by === u.id), '三天內只能檢舉同一家公司一次');
+  need(past.filter((a) => a.hit).length < GOV.auditMax, `這家公司 ${GOV.auditMs / HOUR} 小時內已經被查到 ${GOV.auditMax} 次了`);
+  need(!past.some((a) => a.by === u.id), `${GOV.auditMs / HOUR} 小時內只能檢舉同一家公司一次`);
 }
 export const favorCost = (g: Game, u: User, n: number) => Math.max(1, n - (g.dog(u.id) >= DOG_MIN ? 1 : 0));
 export function audit(g: Game, userId: number, companyId: unknown) {
