@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAREER, NEEDS, fairPay } from '../shared/career.ts';
 import { COMPANY_NEWS, MEMES, NPC, RUMORS, STUDIO_NEWS, SURGE, SWANS } from '../server/content.ts';
-import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, moveCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
+import { CFG, DAY, DEPT_IDS, HOUR, earnings, type Staffing, INDUSTRIES, INDUSTRY_IDS, SYNERGY, execPrice, floorTimeMs, headcount, hireCost, moveCost, trainCost, worthHiring, WAGES, newStaffing, payroll, personPay, power, revenue, round2, seats, tradeBill, profitWorth, studioRate, talentPay, weekIndex, weekStart, payoutOf, styleOf } from '../shared/economy.ts';
 import { TALENTS, personInfo } from '../shared/talents.ts';
 import { GAMBLES, NEWCOMERS, TIERS, type Tier } from '../server/gambles.ts';
 import { LOGO_ICONS, defaultLogo, validLogo } from '../shared/logos.ts';
@@ -10,7 +10,7 @@ import { Game, GameError, makeRng, type Company } from '../server/game.ts';
 import { spawnSwan } from '../server/waves.ts';
 import * as pros from '../server/pros.ts';
 import { stage } from './help.ts';
-import { borrow } from '../server/money.ts';
+import { borrow, callLine, creditCap } from '../server/money.ts';
 import { GUIDE, GUIDE_REWARD } from '../shared/guide.ts';
 
 const T0 = Date.UTC(2026, 11, 23, 4); // 週三中午（台北）
@@ -931,4 +931,25 @@ test('電腦公司股價忽冷忽熱：變動大的產業幅度大，長期平�
   for (let h = 0; h < 24 * 60; h++) { g.advance(g.meta.now + HOUR, HOUR); assert.equal(c.whim, 0); for (const x of g.active()) { const k = styleOf(x.industry); if (x.kind === 'npc' && k !== 'middle') seen[k].push(x.whim); } }
   const mean = (a: number[]) => a.reduce((n, x) => n + x, 0) / a.length, sd = (a: number[]) => Math.sqrt(mean(a.map((x) => x * x)));
   assert.ok(Math.abs(mean(seen.wild)) < 0.15 && Math.abs(mean(seen.steady)) < 0.06, `${mean(seen.wild)} ${mean(seen.steady)}`); assert.ok(sd(seen.wild) > 2 * sd(seen.steady), `${sd(seen.wild)} ${sd(seen.steady)}`);
+});
+
+test('公司越大股價越難漲：獲利分段算市值，既有的世界慢慢過渡', () => {
+  assert.equal(CFG.peTiers[0]![0], 100_000); assert.equal(CFG.peTiers[0]![1], CFG.peDays);
+  assert.equal(profitWorth(80_000), 80_000 * 14); assert.equal(profitWorth(500_000), 100_000 * 14 + 200_000 * 10 + 200_000 * 6);
+  assert.equal(profitWorth(500_000, 0), 500_000 * 14); assert.equal(profitWorth(500_000, 0.5), (500_000 * 14 + 4_600_000) / 2);
+  for (let d = 10_000; d < 1e6; d += 10_000) assert.ok(profitWorth(d + 10_000) > profitWorth(d), '多賺一定比較值錢');
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '大公司', 'food'); c.ema = 20_000; c.treasury = c.works = c.pending = 0;
+  assert.equal(g.tierEase(), 1); g.meta.tiersAt = g.meta.now; assert.equal(g.tierEase(), 0); assert.equal(Math.round(g.fairValue(c)), 480_000 * 14);
+  g.meta.tiersAt = g.meta.now - CFG.peEaseMs / 2; const half = g.fairValue(c); g.meta.tiersAt = g.meta.now - CFG.peEaseMs; assert.ok(half > g.fairValue(c)); assert.equal(Math.round(g.fairValue(c)), Math.round(profitWorth(480_000)));
+});
+
+test('獲利分段後，銀行催收線照舊的倍數算，借款額度照新的市值', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '大公司', 'food'); c.ema = 20_000; c.treasury = c.works = c.pending = 0;
+  g.meta.tiersAt = g.meta.now; const line = callLine(g, c), cap = creditCap(g, c); g.meta.tiersAt = 0;
+  assert.ok(Math.abs(callLine(g, c) - line) <= 1); assert.ok(creditCap(g, c) < cap);
+});
+
+test('抉擇的賭注看獲利，不看公司現金', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'), base = (cash: number) => { u.seen.t = g.meta.now - CFG.offerAwayMs; Object.assign(c, { ema: 10_000, treasury: cash, offer: null, nextOffer: g.meta.now, offered: GAMBLES.map((_, i) => i).filter((i) => GAMBLES[i]!.tip) }); (g as unknown as { makeOffer: (x: typeof c) => void }).makeOffer(c); return GAMBLES[c.offer!.gamble]!.tip ? null : c.offer!.base; };
+  for (const cash of [0, 100_000, 10_000_000]) for (let i = 0; i < 5; i++) { const b = base(cash); if (b !== null) assert.equal(b, 100_000); }
 });

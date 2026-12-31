@@ -1,7 +1,7 @@
 // 銀行、買賣公司、經營權大戰與集團。
 import { needClear } from './owe.ts';
 import { BANK, BUYBACK, CASHOUT, DEAL, DECREE, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
-import { CFG, DAY, HOUR, LEVER, round2 } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, LEVER, marketBoost, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { onSales } from './impact.ts';
 import { MOST, int, need, needSeen, newTally, type Company, type Game, type User } from './game.ts';

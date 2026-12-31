@@ -231,6 +231,7 @@ interface Scheduled { t: number; kind: GameEvent['kind']; tone: GameEvent['tone'
 export interface Meta {
   now: number;
   cycles: Record<IndustryId, number>;
+  tiersAt: number; // 從什麼時候開始過渡到「獲利分段算市值」；新的世界是 0，一開始就是分段
   drifts: Drift[];
   queue: Scheduled[]; // 預定時間到了才發布的消息
   hot: { id: number; from: number; until: number }[]; // 正在飆漲的公司
@@ -254,7 +255,6 @@ export interface Meta {
   pulse: Record<number, [t: number, v: number][]>; // 最近十分鐘每分鐘的股價，只用來看是不是動得太快；0 是大盤
   serial: number; // 挖角、新聞與大戰的流水號
   earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
-  tiersAt: number; // 從什麼時候開始過渡到「獲利分段算市值」；新的世界是 0，一開始就是分段
   settle12: boolean; // 到職保護期從 48 小時縮短成 12 小時後，既有人才的保護期調整過了
   pros: Pro[]; // 城市裡所有的人才
   battles: Battle[];
@@ -351,10 +351,10 @@ export class Game {
   orders = new Map<number, Order>();
   live = { m: new Map<number, Candle>(), h: new Map<number, Candle>() };
   meta: Meta = {
-    now: 0,
+    now: 0, tiersAt: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], tips: [], insider: [], pulse: {},
-    serial: 0, earners: true, settle12: true, tiersAt: 0, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
+    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
