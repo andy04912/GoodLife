@@ -1,12 +1,13 @@
 // 人才池：每一位人才現在在哪裡、什麼狀態，以及談薪水、公開搶人、挖角、強制收買、挑撥。
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Effect, ProView, StudioView } from '../../shared/api.ts';
-import { CAREER, CARES, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance, loyaltyWord, mostOf, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Want } from '../../shared/career.ts';
+import { CAREER, CARES, DOG_SCORE, brandGoal, brandWord, dealChance, loyaltyWord, mostOf, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Want } from '../../shared/career.ts';
 import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
 import { RARITY, SKILL_CAP, skillNum, skillRaw, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { NumField } from './NumField.tsx';
 import { Foot } from './Sheet.tsx';
+import { Num, openBrand } from './Parts.tsx';
 import { Stars, TalentFace } from './Emblem.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { TalentCard, netOf } from './Talent.tsx';
@@ -281,24 +282,11 @@ export const letGo = async (p: ProView, name = nameOf(p)) => { const has = (p.co
 export const Bar = ({ v, tone, mark }: { v: number; tone: 'good' | 'mid' | 'bad'; mark?: number }) => <span className={`bar ${tone}`}><i style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />{mark !== undefined && <em style={{ left: `${Math.min(99, mark)}%` }} />}</span>;
 const toneOf = (v: number, lo: number, hi: number) => (v >= hi ? 'good' : v >= lo ? 'mid' : 'bad') as 'good' | 'mid' | 'bad';
 const staffing = (s: StudioView) => ({ ...s, listed: s.status === 'listed' });
-function explainBrand(s: StudioView) {
-  void openModal({
-    title: '公司形象怎麼來的',
-    body: (close) => (
-      <>
-        <ul className="bill">{brandParts(staffing(s)).map((x) => <li key={x.name} className={x.v < 0 ? 'down' : 'up'}><span>{x.name}</span><b>{x.v > 0 ? '+' : '−'}{Math.abs(x.v)}</b></li>)}<li className="sum"><span>平常的水準</span><b>{Math.round(brandGoal(staffing(s)))}</b></li></ul>
-        <Facts2 rows={[['現在', `${Math.round(s.brand)}`], ['主動應徵', `平均一天 ${walkRate(s.brand).toFixed(1)} 人`], ['會加分', '好消息、形象廣告、全公司發獎金'], ['會扣分', '壞消息、被查稅、強制收買、背刺、挑撥被抓']]} />
-        <div><b>形象越好</b><Points list={['搶人越有利', '人才開價越低', '人才越忠心', '越多人主動應徵']} /></div>
-        <Foot kind="one"><button className="cta big" onClick={() => close(true)}>知道了</button></Foot>
-      </>
-    ),
-  });
-}
 export function Brand({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), wait = s.adAt - now, goal = brandGoal(staffing(s));
   return (
-    <section className="card brandcard"><header><b>公司形象</b><button className="link" onClick={() => explainBrand(s)}>怎麼來的</button></header>
-      <div className="score"><strong>{Math.round(s.brand)}</strong><span><b>{brandWord(s.brand)}</b><small>{goal > s.brand + 1.5 ? '正在變好' : goal < s.brand - 1.5 ? '正在變差' : '穩定'}・平均一天 {walkRate(s.brand).toFixed(1)} 人主動應徵</small></span></div>
+    <section className="card brandcard"><header><b>公司形象</b></header>
+      <div className="score"><strong><Num label="公司形象明細" onClick={() => openBrand(s)}>{Math.round(s.brand)}</Num></strong><span><b>{brandWord(s.brand)}</b><small>{goal > s.brand + 1.5 ? '正在變好' : goal < s.brand - 1.5 ? '正在變差' : '穩定'}・平均一天 {walkRate(s.brand).toFixed(1)} 人主動應徵</small></span></div>
       <Bar v={s.brand} tone={toneOf(s.brand, 40, 62)} mark={goal} />
       <div className="line"><Points list={[`形象廣告 +${CAREER.adGain}`, '一天一次']} /><Confirm className="chip" disabled={wait > 0 || s.treasury < s.adCost} about={{ title: '打形象廣告？', yes: '刊登', lines: [{ text: `公司現金 −${int(s.adCost)}`, tone: 'down' }, { text: `公司形象 +${CAREER.adGain}`, tone: 'up' }, { text: '更多人主動應徵', tone: 'up' }] }} onRun={() => void act('studio/image').then((r) => r && report('廣告登出去了，形象變好了'))}>{wait > 0 ? `${span(wait)}後` : int(s.adCost)}</Confirm></div>
     </section>

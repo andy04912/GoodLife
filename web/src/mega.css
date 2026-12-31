@@ -11,7 +11,7 @@
 .app:has(.megabar) .panel { top: calc(18px + var(--bar)); max-height: calc((var(--full) - 44px) / var(--ui) - var(--bar)); }
 .app:has(.megabar) .toasts { top: calc(24px + var(--bar)); }
 @media (max-width: 960px) {
-  .megabar { gap: 9px; padding-inline: 10px; font-size: 14.5px; }
+  .megabar { gap: 9px; padding-inline: 10px; font-size: 14px; }
   .app:has(.megabar) .hud { top: calc(9px + var(--notch) + var(--bar)); max-height: none; }
   .app:has(.megabar) .panel { top: auto; max-height: none; }
   .app:has(.megabar) .toasts { top: calc(8px + var(--notch) + var(--bar)); }
@@ -22,7 +22,7 @@
 html[data-skin=note] .app .megabar { top: 79px; display: block; height: 28px; padding: 3px 22px; overflow: hidden; white-space: nowrap; font-size: 14px; border-bottom: 1px solid var(--line); }
 html[data-skin=note] .app:has(.megabar) .hud { top: 120px !important; max-height: calc(var(--full) - 150px); }
 html[data-skin=note] .app:has(.megabar) .panel { top: 107px !important; }
-html[data-skin=note] .app .megashow strong { font-size: 17px !important; }
+html[data-skin=note] .app .megashow strong { font-size: 16px !important; }
 @media (max-width: 960px) {
   html[data-skin=note] .app:has(.megabar) .hud { top: 114px !important; max-height: none; }
   html[data-skin=note] .app:has(.megabar) .panel { top: calc(var(--hud, 198px) + 8px) !important; }

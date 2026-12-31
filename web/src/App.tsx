@@ -58,7 +58,7 @@ function Hud() {
         {swan && <p className="alarm wavy"><span>黑天鵝・{swan}</span></p>}
         {bull && <p className="alarm wavy boom"><span>牛市・{bull}</span></p>}
         {me.owed > 0 && <button className="alarm" onClick={() => goTab('assets')}><span>槓桿欠款 {int(Math.ceil(me.owed))}</span><em>收入全部拿來還</em></button>}
-        {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm" onClick={() => jumpTrouble(s.id)}><span>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}</span><em>剩 {span(s.trouble.until - now)}</em></button>)}
+        {me.studios.map((s) => s.trouble && <button key={`t${s.id}`} className="alarm fix" onClick={() => jumpTrouble(s.id)}><span>{me.studios.length > 1 && `${s.name}・`}出狀況：{s.trouble.title}</span><em>剩 {span(s.trouble.until - now)}</em></button>)}
         {me.studios.map((s) => (s.warnUntil > 0 || s.wind) && <button key={`d${s.id}`} className="alarm" onClick={() => { manage(s.id); goTab('company'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.wind ? '還債，不然倒閉' : '下市警告'}</span><em>剩 {span((s.wind?.until ?? s.warnUntil) - now)}</em></button>)}
         {me.studios.map((s) => (s.debtUntil > 0 || s.loan.callUntil > 0) && <button key={s.id} className="alarm" onClick={() => { manage(s.id); goTab(s.debtUntil > 0 ? 'expand' : 'bank'); }}><span>{me.studios.length > 1 && `${s.name}・`}{s.debtUntil > 0 ? '負債' : '被催收'}</span><em>剩 {span((s.debtUntil || s.loan.callUntil) - now)}</em></button>)}
       </div>
@@ -127,7 +127,7 @@ function Panel() {
     <section ref={panel} className={tall ? 'panel tall' : 'panel'}>
       <button className="grip" aria-label={tall ? '縮小面板' : '展開面板'} onClick={() => set({ tall: !tall })}><i /></button>
       <nav aria-label="主選單" style={{ '--at': TABS.findIndex(([id]) => id === tab || (id === 'company' && inCompany(tab))), '--of': TABS.length } as React.CSSProperties}>
-        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, tall: id !== 'company' })}><Icon name={id} /><span>{label}</span>{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</button>)}
+        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id || (id === 'company' && inCompany(tab)) ? 'page' : undefined} onClick={() => set({ tab: id, sheet: null, ...(id === 'company' && { tall: false }) })}><Icon name={id} /><span>{label}</span>{((id === 'company' && offer) || (id === 'talent' && poached) || (id === 'power' && invited)) && <i className="dot" aria-label="有事情等你決定" />}</button>)}
       </nav>
       <div className="body" ref={body}>
         <Guard key={sheet ?? tab}>{sheet ? <Quote key={sheet} id={sheet} /> : tab === 'market' ? <Market /> : tab === 'power' ? <Power /> : tab === 'assets' ? <Assets /> : tab === 'talent' ? <TalentTab /> : tab === 'rank' ? <Ranking /> : tab === 'log' ? <Log /> : !founded || tab === 'found' ? <Founding /> : tab === 'expand' ? <Expand /> : tab === 'bank' ? <Bank /> : <CompanyTab />}</Guard>

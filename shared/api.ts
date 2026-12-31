@@ -134,6 +134,7 @@ export interface StudioView extends Staffing {
   at: number; // pending 的計算時間
   fullAt: number; // 離線累積滿的時間
   value: number;
+  worth: { rate: number; works: number } | null; // 沒上市的估值怎麼組成：平均每小時獲利、蓋樓投入；上市後看股價，合理價值不公開，所以是 null
   price: number; // 自家股價；沒上市是 0
   ownership: number;
   tally: { put: number; income: number; spent: number; raised: number; mine: number }; // 你接手到現在：投入、收入、支出、募資、分給你的錢

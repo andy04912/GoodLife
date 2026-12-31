@@ -13,7 +13,7 @@ import { MegaCard } from './Mega.tsx';
 import { Strike } from './Strike.tsx';
 import { report } from './Modal.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, big, change, dividendOf, int, load, myDividend, set, shortDaily, tone, useStore, yieldText } from './store.ts';
+import { act, big, change, dividendOf, get, int, load, myDividend, set, shortDaily, tone, useStore, yieldText } from './store.ts';
 import { NumField, quickOf } from './NumField.tsx';
 import { Delta, HEAT, Tick, heatLevel } from './ui.tsx';
 
@@ -37,14 +37,14 @@ export function Quote({ id }: { id: number }) {
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
           <MegaCard id={id} price={price} qty={mine?.qty ?? -(short?.qty ?? 0)} />
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : short ? short.open / short.qty : null} />
+          {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
+          {short && <Shorted c={c} s={short} price={price} />}
+          {lever && <Levered c={c} l={lever} price={price} done={refresh} />}
+          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Deal key={String(Boolean(short))} short={Boolean(short)} held={Boolean(mine?.qty)} c={detail} price={price} done={refresh} open={Boolean(lever)}>{(side) => <Trade c={detail} price={price} side={side} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} />}</Deal>}
           <dl className="tiles"><div><dt>市值</dt><dd>{big(price * c.shares)}</dd></div><div><dt>昨日獲利</dt><dd>{big(c.report)}</dd></div><div><dt>股東人數</dt><dd>{detail?.holders.length ?? 0}</dd></div></dl>
           <section className="card pays"><header><b>分紅</b><small>{c.kind === 'npc' ? '每小時整點發一次' : '老闆收成時發放'}</small></header>
             <dl className="tiles"><div><dt>每股每天約</dt><dd>{dividendOf(c).toFixed(2)}</dd></div><div><dt>每天配</dt><dd>{yieldText(c, price)}</dd></div><div><dt>你每天約領</dt><dd>{int(myDividend(c, mine?.qty ?? 0))}</dd></div></dl>
             <small className="hint">照昨天公布的獲利估算，公司把獲利的 {Math.round(payoutOf(c) * 100)}% 分給股東。</small></section>
-          {mine && <section className="card position"><header><b>你的持股</b><small>{int(mine.qty)} 股・均價 {(mine.cost / mine.qty).toFixed(2)}</small></header><div className="line"><span><small>成本 {int(mine.cost)}</small><b>現在值 {int(mine.qty * price)}</b></span><span className="px"><small>未實現</small><Diff v={mine.qty * price - mine.cost} base={mine.cost} /></span></div></section>}
-          {short && <Shorted c={c} s={short} price={price} />}
-          {lever && <Levered c={c} l={lever} price={price} done={refresh} />}
-          {me.studios.some((s) => s.id === id) ? <p className="hint">這是你的公司，老闆不能買賣自家股票。</p> : detail?.banned ? <p className="tip">你剛買過它的新聞，24 小時內不能買賣這檔股票。</p> : detail && <Deal c={detail} price={price} done={refresh} open={Boolean(lever)}><Trade c={detail} price={price} held={mine?.qty ?? 0} cost={mine ? mine.cost / mine.qty : 0} locked={mine?.locked ?? 0} short={short} done={refresh} /></Deal>}
           {detail && <Strike c={detail} done={refresh} />}
           {detail && detail.holders.length > 0 && <><h3>股東</h3><ul className="holders">{detail.holders.map((h, i) => <li key={i}><span>{h.name}{h.owner && '（老闆）'}</span><i style={{ width: `${Math.max(1, h.pct * 100)}%` }} /><b>{(h.pct * 100).toFixed(h.pct < 0.01 ? 2 : 1)}%</b></li>)}</ul></>}
         </>
@@ -63,20 +63,25 @@ function Shorted({ c, s, price }: { c: CompanyView; s: Short; price: number }) {
   );
 }
 
-/** 一般買賣和槓桿，同一張卡片切換；已經有槓桿單時，平倉在上面那張卡片，這裡只留一般買賣。 */
-function Deal({ c, price, done, open, children }: { c: CompanyDetail; price: number; done: () => void; open: boolean; children: ReactNode }) {
-  const [lever, setLever] = useState(false);
-  if (open) return children;
-  return <div className="dealbox"><div className="seg" role="group" aria-label="買賣方式"><button type="button" aria-pressed={!lever} onClick={() => setLever(false)}>一般買賣</button><button type="button" aria-pressed={lever} onClick={() => setLever(true)}>槓桿，最高 100 倍</button></div>{lever ? <LeverTrade c={c} price={price} done={done} /> : children}</div>;
-}
-
 type Side = 'buy' | 'sell' | 'short' | 'cover';
 const SIDES: Record<Side, { name: string; look: 'buy' | 'sell' }> = { buy: { name: '買進', look: 'buy' }, sell: { name: '賣出', look: 'sell' }, short: { name: '做空', look: 'sell' }, cover: { name: '回補', look: 'buy' } };
-function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail; price: number; held: number; cost: number; locked: number; short: Short | undefined; done: () => void }) {
+/** 買賣方向的按鈕固定在畫面底部，一打開個股就按得到；捲到下單的地方時，剛好停在表單上面。已經有槓桿單時，平倉在上面那張卡片，這裡只留一般買賣。 */
+function Deal({ c, price, done, open, held, short, children }: { c: CompanyDetail; price: number; done: () => void; open: boolean; held: boolean; short: boolean; children: (side: Side) => ReactNode }) {
+  const sides: Side[] = short ? ['cover', 'short'] : held ? ['buy', 'sell'] : ['buy', 'short']; // 同一檔不能又持有又做空，所以永遠只有兩顆
+  const [pick, setPick] = useState<Side | 'lever'>(sides[0]!), box = useRef<HTMLDivElement>(null), side = pick === 'lever' ? (open ? sides[0]! : pick) : sides.includes(pick) ? pick : sides[0]!;
+  const go = (x: Side | 'lever') => { const wait = get().tall ? 0 : 320; setPick(x); set({ tall: true }); setTimeout(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), wait); }; // 手機面板要先拉高，捲動才會停對位置
+  return (
+    <>
+      <div className="seg side buybar" role="group" aria-label="買賣方式">{sides.map((x) => <button key={x} type="button" className={SIDES[x].look} aria-pressed={side === x} onClick={() => go(x)}>{x === 'short' && short ? '再做空' : SIDES[x].name}</button>)}{!open && <button type="button" aria-pressed={side === 'lever'} onClick={() => go('lever')}>槓桿</button>}</div>
+      <div className="dealbox" ref={box}>{side === 'lever' ? <LeverTrade c={c} price={price} done={done} /> : children(side)}</div>
+    </>
+  );
+}
+
+function Trade({ c, price, side, held, cost, locked, short, done }: { c: CompanyDetail; price: number; side: Side; held: number; cost: number; locked: number; short: Short | undefined; done: () => void }) {
   const cash = useStore((s) => s.me!.cash);
-  const [pick, setPick] = useState<Side>(short ? 'cover' : 'buy'), [limited, setLimited] = useState(false);
+  const [limited, setLimited] = useState(false);
   const [qty, setQty] = useState(''), [limit, setLimit] = useState(''), [busy, setBusy] = useState(false);
-  const sides: Side[] = short ? ['cover', 'short'] : held > 0 ? ['buy', 'sell'] : ['buy', 'short'], side = sides.includes(pick) ? pick : sides[0]!; // 同一檔不能又持有又做空，所以永遠只有兩顆
   const { look } = SIDES[side], q = Number(qty) || 0, buy = look === 'buy', lim = Number(limit) || 0, bare = side === 'short' || side === 'cover', byLimit = limited && !bare; // 做空與回補只有立即成交
   const room = Math.max(0, Math.min(c.available, Math.floor(c.float * CFG.holdCap) - held));
   const max = side === 'cover' ? short!.qty : side === 'short' ? Math.min(c.short.room, Math.floor(cash / price)) : !buy ? held - locked : byLimit && lim > 0 ? Math.min(room, Math.floor(cash / (lim * (1 + CFG.fee)))) : maxBuy(cash, price, c.float, room, c.prior.buy);
@@ -93,7 +98,6 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
     } else {
       const r = await act<{ total: number; sale?: GainView; stop?: number }>('trade', { ...body, seen: price }), sale = r?.result.sale;
       sent = r !== null;
-      if (r && side === 'short') setPick('cover'); // 做空後，下一步多半是回補
       if (sale) report(gainTitle(sale), sale.gain! < 0, { text: <GainFacts x={sale} /> });
       else if (r) report(side === 'short' ? `做空 ${int(q)} 股` : `買進 ${int(q)} 股，共付 ${int(r.result.total)}`, false, side === 'short' ? { text: <Facts2 rows={[['押金', int(r.result.total)], ['自動回補價', r.result.stop!.toFixed(2)]]} /> } : {});
     }
@@ -116,11 +120,9 @@ function Trade({ c, price, held, cost, locked, short, done }: { c: CompanyDetail
     ['這筆', !buy && cost > 0 && <Gain v={bill.paid - cost * q} plain />],
     ['每天分紅約', buy && c.report > 0 && int(myDividend(c, q))],
   ];
-  const seg = <div className="seg side" role="group" aria-label="買賣方向">{sides.map((x) => <button key={x} type="button" className={SIDES[x].look} aria-pressed={side === x} onClick={() => setPick(x)}>{x === 'short' && short ? '再做空' : SIDES[x].name}</button>)}</div>;
-  if (side === 'short' && !c.short.ok) return <div className="card trade">{seg}<p className="tip">{c.short.why}</p></div>;
+  if (side === 'short' && !c.short.ok) return <div className="card trade"><p className="tip">{c.short.why}</p></div>;
   return (
     <form className="card trade" onSubmit={submit}>
-      {seg}
       {!bare && <div className="seg" role="group" aria-label="成交方式"><button type="button" aria-pressed={!byLimit} onClick={() => setLimited(false)}>立即成交</button><button type="button" aria-pressed={byLimit} onClick={() => { setLimited(true); if (!limit) setLimit(price.toFixed(2)); }}>到價自動成交</button></div>}
       {byLimit && <NumField className="limit" label={buy ? '低於或等於' : '高於或等於'} note={`現在 ${price.toFixed(2)}`} min={0.01} decimals={2} value={limit} onChange={setLimit} />}
       <NumField className="qty" label={`${SIDES[side].name}股數`} unit="股" max={max} value={qty} onChange={setQty} quick={quickOf(max)} />

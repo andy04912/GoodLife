@@ -73,3 +73,8 @@ export const HeatBar = ({ z }: { z: number }) => <span className="heat" aria-hid
 export function Confirm({ children, about, onRun, disabled, className = 'cta' }: { children: ReactNode; about: Ask; onRun: () => void; disabled?: boolean; className?: string }) {
   return <button type="button" className={className} disabled={disabled} onClick={() => void ask(about).then((ok) => { if (ok) onRun(); })}>{children}</button>;
 }
+
+/** 不是天天要動的設定：手機收成一行，寫著現在是多少，點了才展開；電腦直接看到整張卡片。 */
+export function Fold({ name, now, open, flip, children }: { name: string; now?: string; open: boolean; flip: () => void; children: ReactNode }) {
+  return <div className={open ? 'fold open' : 'fold'}><button className="foldhead" aria-expanded={open} onClick={flip}><b>{name}</b>{now && <span>{now}</span>}</button>{children}</div>;
+}
