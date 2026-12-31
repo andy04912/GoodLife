@@ -99,8 +99,8 @@ export const talentPower = (m: Member) => RARITY[talentById.get(m.id)!.rarity].p
 /** 給玩家看的戰力：一般員工是 100，越高越強。 */
 export const might = (m: Member) => Math.round(talentPower(m) * 100);
 export const skillValue = (m: Member) => talentById.get(m.id)!.skill.value * (1 + STAR.skill * (m.star - 1));
-/** 同一種技能全部加起來最多到多少：人才可以一直疊同一位，沒有上限的話會只剩一種玩法。 */
-export const SKILL_CAP: Record<SkillKind, number> = { revenue: 0.5, train: 0.5, hire: 0.5, market: 0.5, luck: 0.2, build: 0.5, pay: 0.5, auto: 2, tired: 45, brand: 20, loyal: 20, teach: 1.5, calm: 0.6, trust: 0.5, branch: 0.2, group: 0.1, divi: 0.5, borrow: 0.9 }; // auto：每 1 是代收多收 10%
+/** 同一種技能全部加起來最多到多少。公司加成類（營收、分公司、集團、市場評價）沒有上限（使用者 2026-12-31：「如果可以洗到人才，為什麼不行?」「公司加成不用有上限」）；打折、機率類有，不然會變免費或穩贏。 */
+export const SKILL_CAP: Record<SkillKind, number> = { revenue: Infinity, train: 0.5, hire: 0.5, market: Infinity, luck: 0.2, build: 0.5, pay: 0.5, auto: 2, tired: 45, brand: 20, loyal: 20, teach: 1.5, calm: 0.6, trust: 0.5, branch: Infinity, group: Infinity, divi: 0.5, borrow: 0.9 }; // auto：每 1 是代收多收 10%
 /** 團隊裡某種技能的總和，還沒套上限。 */
 export const skillRaw = (team: Member[], kind: SkillKind) => team.reduce((n, m) => n + (talentById.get(m.id)!.skill.kind === kind ? skillValue(m) : 0), 0);
 /** 團隊裡某種技能真正有用的總和，最多到上限。 */
