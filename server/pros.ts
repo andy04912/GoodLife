@@ -332,13 +332,12 @@ const source = (g: Game, p: Pro) => firmOf(g, p) ?? (p.owner === null ? null : g
 const boughtFrom = (g: Game, p: Pro) => source(g, p)?.bought.filter((t) => g.meta.now - t < CAREER.again.ms).length ?? 0;
 export const buyoutPay = (g: Game, p: Pro) => tenth(p.pay * 1.5 * CAREER.again.pay ** boughtFrom(g, p));
 export const buyoutCost = (g: Game, u: User, p: Pro) => Math.round(buyoutFee(signingOf(p.talent, tenth(p.pay * 1.5), bestFirm(g, u, p).v), p.pay, p.term - g.meta.now) * CAREER.again.fee ** boughtFrom(g, p));
-/** 違約金付給原公司多少。薪水高過行情 CAREER.amendsPay 倍、連續收買變貴的部分不算，免得朋友互相收買搬錢；
+/** 違約金付給原公司多少：不管多少都照 CAREER.amends 的比例（使用者 2027-01-01 選的，知道朋友可以把薪水調高來搬錢）。
  *  補助金和開公司就有的估值不能付給其他玩家，有槓桿欠款的人也不能付錢給別人，這些照舊消失。電腦公司沒有公司現金，不用付。 */
 export function amendsOf(g: Game, u: User, p: Pro) {
   const c = source(g, p);
   if (!c || c.kind !== 'studio' || u.owed) return 0;
-  const pay = Math.min(p.pay, fairPay(c, memberOf(p)) * CAREER.amendsPay), fee = buyoutFee(signingOf(p.talent, tenth(pay * 1.5), bestFirm(g, u, p).v), pay, p.term - g.meta.now);
-  return Math.floor(Math.min(fee * CAREER.amends, u.aid ? Math.max(0, g.ownWorth(u) - LEVER.founding) : Infinity));
+  return Math.floor(Math.min(buyoutCost(g, u, p) * CAREER.amends, u.aid ? Math.max(0, g.ownWorth(u) - LEVER.founding) : Infinity));
 }
 /** 強制收買：替他付清違約金，馬上過來，對方不能留人；但是人不一定甘願。
  *  seen：畫面上寫的薪水；被別人先買走一位、變貴了就不買，免得多付。 */

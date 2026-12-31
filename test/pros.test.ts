@@ -184,10 +184,10 @@ test('強制收買的違約金，七成進原公司；電腦公司不付，在�
   const npc = g.active().find((c) => c.kind === 'npc')!, till = npc.treasury, q = stage(g, 'curie', null, { at: npc.id, loy: 60, term: g.meta.now + DAY }); assert.equal(pros.amendsOf(g, b.u, q), 0); pros.buyout(g, b.u.id, q.id); assert.equal(npc.treasury, till);
 });
 
-test('違約金不能拿來搬錢：天價薪水、連續收買變貴的部分、補助金、欠款的人都不付給原公司', () => {
+test('違約金不管多少都付七成；補助金和欠款的人不付給原公司', () => {
   const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), [x, y] = (['million', 'engineer'] as const).map((id) => stage(g, id, a.c, { loy: 80, pay: 10 })) as [pros.Pro, pros.Pro]; a.u.aid = b.u.aid = 0; b.c.treasury = 1e9; pros.syncAll(g);
-  const fair = pros.fairFor(g, a.u, x), of = (pay: number) => { x.pay = pay; return pros.amendsOf(g, b.u, x); }; assert.ok(of(fair * 1.9) < of(fair * 2)); assert.equal(of(1e5), of(fair * 2)); x.pay = 10;
-  pros.buyout(g, b.u.id, x.id); const more = pros.amendsOf(g, b.u, y), price = pros.buyoutCost(g, b.u, y), log = a.c.bought; a.c.bought = []; assert.ok(price > pros.buyoutCost(g, b.u, y) * 1.4); assert.equal(more, pros.amendsOf(g, b.u, y)); assert.equal(more, Math.floor(pros.buyoutCost(g, b.u, y) * 0.7)); a.c.bought = log;
+  const seven = (p: pros.Pro) => Math.floor(pros.buyoutCost(g, b.u, p) * 0.7); x.pay = 1000; assert.equal(pros.amendsOf(g, b.u, x), seven(x), '天價薪水也照付'); x.pay = 10;
+  pros.buyout(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, y).bought, 1); assert.equal(pros.amendsOf(g, b.u, y), seven(y), '連續收買變貴的部分也照付');
   b.u.aid = g.networth(b.u.id); assert.equal(pros.amendsOf(g, b.u, y), 0); b.u.aid = 0; b.u.owed = 1; assert.equal(pros.amendsOf(g, b.u, y), 0); b.u.owed = 0;
   b.u.aid = g.networth(b.u.id); const had = a.c.treasury; pros.buyout(g, b.u.id, y.id); assert.equal(a.c.treasury, had, '還是買得到，只是錢照舊消失'); assert.doesNotMatch(notes(g, a.u).split('\n').at(-1)!, /公司現金 \+/);
 });
