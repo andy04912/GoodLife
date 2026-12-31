@@ -1,7 +1,7 @@
 // 人才池：城市裡每一位人才現在在哪裡、什麼狀態；直接談、公開搶人、挖角、強制收買、挑撥、留人、升星。
 import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
-import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, RAISE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, offerScore, proItch, raiseLoyalty, raisedPay, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
+import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, RAISE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, mostOf, offerScore, proItch, raiseLoyalty, raisedPay, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
 import { CFG, DAY, HOUR, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
 import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
@@ -49,12 +49,14 @@ export const memberOf = (p: Pro, pay = p.pay): Member => ({ id: p.talent, star: 
 export const prosOf = (g: Game, userId: number) => g.meta.pros.filter((p) => p.owner === userId);
 /** 這位玩家有幾位這種稀有度的人才；所有公司和在家等座位的都算。 */
 export const countOf = (g: Game, userId: number, rarity: Rarity) => g.meta.pros.reduce((n, p) => n + (p.owner === userId && rarityOf(p) === rarity ? 1 : 0), 0);
+/** 這位玩家現在的上限：公司越多越高。公司變少時，超過的人都留著，降到上限以下才能再請。 */
+const mostFor = (g: Game, userId: number, rarity: Rarity) => mostOf(rarity, g.studiosOf(userId).length);
 /** 還能再請幾位一樣的人才：同一種的上限和同一種稀有度的上限，取比較少的。 */
-export const spare = (g: Game, userId: number, talent: string) => { const { rarity } = talentById.get(talent)!; return Math.min(CAREER.same - g.meta.pros.reduce((n, p) => n + (p.owner === userId && p.talent === talent ? 1 : 0), 0), CAREER.most[rarity] - countOf(g, userId, rarity)); };
+export const spare = (g: Game, userId: number, talent: string) => { const { rarity } = talentById.get(talent)!; return Math.min(CAREER.same - g.meta.pros.reduce((n, p) => n + (p.owner === userId && p.talent === talent ? 1 : 0), 0), mostFor(g, userId, rarity) - countOf(g, userId, rarity)); };
 /** 為什麼不能再請這種人才；還請得了就是 null。 */
 const fullOf = (g: Game, userId: number, talent: string) => {
   if (spare(g, userId, talent) > 0) return null;
-  const { name, rarity } = talentById.get(talent)!, kind = `${RARITY[rarity].name}人才`, max = CAREER.most[rarity], n = countOf(g, userId, rarity);
+  const { name, rarity } = talentById.get(talent)!, kind = `${RARITY[rarity].name}人才`, max = mostFor(g, userId, rarity), n = countOf(g, userId, rarity);
   if (g.meta.pros.filter((p) => p.owner === userId && p.talent === talent).length >= CAREER.same) return `已經有 ${CAREER.same} 位${name}，到上限了`;
   return n > max ? `${kind}有 ${n} 位，超過上限 ${max} 位` : `${kind}已經有 ${max} 位，到上限了`;
 };
@@ -217,7 +219,7 @@ export function sign(g: Game, userId: number, id: unknown, rawPay: unknown) {
 export function bestPicks(g: Game, u: User, c: Company): Pro[] {
   const list = g.meta.pros.filter((p) => direct(g, u.id, p) && (p.no[u.id] ?? 0) < CAREER.tries).sort((a, b) => a.mood - b.mood).filter((p, i, all) => all.slice(0, i).filter((x) => x.talent === p.talent).length < spare(g, u.id, p.talent));
   const picks = worthHiring(c, list.map((p) => memberOf(p, askFor(g, u, p))), seats(c.floors) - headcount(c), g.cycle(c.industry) * g.boost(c));
-  const left = { R: CAREER.most.R - countOf(g, u.id, 'R'), SR: CAREER.most.SR - countOf(g, u.id, 'SR'), SSR: Infinity }; // 先挑到最划算的，那種稀有度滿了就跳過
+  const left = { R: mostFor(g, u.id, 'R') - countOf(g, u.id, 'R'), SR: mostFor(g, u.id, 'SR') - countOf(g, u.id, 'SR'), SSR: Infinity }; // 先挑到最划算的，那種稀有度滿了就跳過
   return picks.map((m) => list.find((p) => p.id === m.pro)!).filter((p) => left[rarityOf(p)]-- > 0);
 }
 /** 一次簽下多位，全部照他們開的條件。 */
@@ -533,10 +535,10 @@ export function setGuard(g: Game, userId: number, on: unknown) {
 
 // ───────── 公司換手與倒閉 ─────────
 
-/** 買下這間公司時，哪些人才會一起過來：超過新老闆上限的不會，星等高的優先。 */
+/** 買下這間公司時，哪些人才會一起過來：超過新老闆上限的不會（上限把這間也算進去），星等高的優先。 */
 export function comeAlong(g: Game, c: Company, buyer: User) {
-  const own = g.meta.pros.filter((p) => p.owner === buyer.id && p.at !== c.id), count = (f: (p: Pro) => boolean) => own.filter(f).length;
-  for (const p of g.meta.pros.filter((x) => x.at === c.id).sort((a, b) => starsOf(b) - starsOf(a))) if (count((x) => x.talent === p.talent) < CAREER.same && count((x) => rarityOf(x) === rarityOf(p)) < CAREER.most[rarityOf(p)]) own.push(p);
+  const own = g.meta.pros.filter((p) => p.owner === buyer.id && p.at !== c.id), count = (f: (p: Pro) => boolean) => own.filter(f).length, firms = g.studiosOf(buyer.id).filter((x) => x !== c).length + 1;
+  for (const p of g.meta.pros.filter((x) => x.at === c.id).sort((a, b) => starsOf(b) - starsOf(a))) if (count((x) => x.talent === p.talent) < CAREER.same && count((x) => rarityOf(x) === rarityOf(p)) < mostOf(rarityOf(p), firms)) own.push(p);
   return own.filter((p) => p.at === c.id && p.owner !== buyer.id);
 }
 /** 公司換老闆：人才跟著公司走；新老闆已經到上限，多的就回到市場。沒有新老闆＝之後在電腦公司上班。 */
