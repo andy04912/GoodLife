@@ -105,6 +105,39 @@ test('照上限借款後離線一天半，沒人攻擊就不會被催收；公�
   assert.equal(called, 0, `${called}/8`);
 });
 
+test('公司現金是負的也能借：負到市值 50% 才不行；補到 0 以上解除倒數，沒補滿照原本的時間倒閉', () => {
+  const g = world(), { u, c } = boss(g, '甲'), base = money.creditBase(g, c), cap = money.creditCap(g, c), worth = () => g.networth(u.id);
+  const debt = (n: number) => { c.treasury = -n; c.pending = 0; c.loan = 0; c.debtUntil = g.meta.now + DAY; };
+  debt(base * 0.5); assert.equal(money.creditLeft(g, c), 0); throws(() => money.borrow(g, u.id, 1000), /負到平均市值的 50%/);
+  debt(Math.floor(base * 0.5) - 1); assert.equal(money.creditLeft(g, c), cap, '額度不變');
+  const until = c.debtUntil, before = worth();
+  money.borrow(g, u.id, cap); assert.ok(c.treasury < 0); assert.equal(c.debtUntil, until, '借了沒補滿，不會重新計時'); assert.ok(Math.abs(worth() - before) < 1);
+  throws(() => money.borrow(g, u.id, 1000), /最多還能借 0/); throws(() => money.cashOut(g, u.id, 0.05), /負債/);
+  debt(10_000); money.borrow(g, u.id, 9999); assert.ok(c.debtUntil > 0); money.borrow(g, u.id, 1000); assert.equal(c.debtUntil, 0); assert.equal(c.treasury, 999);
+  // 其他限制照舊
+  debt(10_000); c.callUntil = g.meta.now + DAY; throws(() => money.borrow(g, u.id, 1000), /催收/); c.callUntil = 0;
+  c.dealAt = g.meta.now; throws(() => money.borrow(g, u.id, 1000), /剛接手/); c.dealAt = 0;
+  // 借滿還是不夠：時間到照樣倒閉
+  debt(base * 0.49); money.borrow(g, u.id, cap); c.people = []; g.recount(c); g.advance(g.meta.now + DAY + 1000); assert.equal(c.status, 'retired');
+});
+test('沒上市的公司現金是負的：看估值，負到估值 50% 才不能借', () => {
+  const g = world(), u = g.addUser('甲'), c = g.found(u.id, '小公司', 'food'), whole = g.fairValue(c) - c.treasury;
+  c.treasury = -Math.ceil(whole / 3) - 1; throws(() => money.borrow(g, u.id, 1000), /負到公司估值的 50%/); // 估值已經扣掉負的現金：負 1/3 剛好是剩下的一半
+  c.treasury = -Math.floor(whole / 3) + 1; assert.equal(money.creditLeft(g, c), Math.floor(g.fairValue(c) * BANK.limit.private));
+  c.treasury = -1e9; throws(() => money.borrow(g, u.id, 1000), /銀行不借/);
+});
+test('借錢把負的現金補滿後，離線一天半不會馬上被催收', () => {
+  let called = 0;
+  for (let i = 0; i < 8; i++) {
+    const g = world(60 + i), { u, c } = boss(g, '甲'); g.meta.nextSwan = Infinity; later(g, DAY);
+    c.treasury = -Math.floor(money.creditCap(g, c) * 0.99); c.pending = 0; c.works = 0; c.debtUntil = g.meta.now + DAY;
+    money.borrow(g, u.id, Math.ceil(-c.treasury)); assert.equal(c.debtUntil, 0);
+    g.advance(g.meta.now + 36 * HOUR);
+    if (c.callUntil || c.founderShares / c.shares < 0.79) called++;
+  }
+  assert.equal(called, 0, `${called}/8`);
+});
+
 test('催收：還到六成以下就解除；到期先扣資金，再賣老闆的股份，不會直接沒收', () => {
   const g = world(), { u, c } = boss(g, '甲'); g.meta.nextSwan = Infinity;
   c.loan = money.collateral(g, c) * 0.9; c.treasury = 0;
@@ -691,12 +724,11 @@ test('買回的時機：大戰、下市警告、催收、掛牌、剛買過自�
   money.buyBack(g, u.id, 0.05);
   const w = g.addUser('新人'); g.found(w.id, '小店', 'food'); throws(() => money.buyBack(g, w.id, 0.05), /上市後/);
 });
-test('同名的加成重新計時，不會疊加；負債時不能借錢；保底選項不會標成會負債', () => {
+test('同名的加成重新計時，不會疊加；保底選項不會標成會負債', () => {
   const g = world(), { u, c } = boss(g, '甲');
   g.addBuff(c, '搶到對手的客人', 0.1, 12); g.addBuff(c, '搶到對手的客人', 0.1, 12);
   assert.equal(c.buffs.length, 1);
   c.treasury = -100; c.debtUntil = g.meta.now + DAY;
-  assert.equal(money.creditLeft(g, c), 0);
   c.offer = { gamble: 0, until: g.meta.now + HOUR, base: 1000 };
   const v = g.offerView(c)!; assert.equal(v.choices[0]!.debt, false); assert.equal(v.choices[1]!.debt, true);
   void u;
