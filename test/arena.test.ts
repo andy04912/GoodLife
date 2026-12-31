@@ -197,7 +197,7 @@ test('開新公司前看到的加成，跟成立集團後真的拿到的一樣',
   assert.equal(c.industry, 'food');
   assert.deepEqual([groupMax('farm', [c]), groupMax('energy', [c]), groupMax('food', [c]), groupMax('bio', [c])], [0.12, 0.08, 0.06, 0.03]);
   assert.deepEqual(groupParts('food', [c, c, c]), [0.06, 0.06, 0], '同產業只算兩間');
-  assert.equal(groupMax('farm', [c, c, { industry: 'ship' }]), GROUP.cap, '有上限');
+  assert.equal(groupMax('tech', [{ industry: 'bio' }, { industry: 'bio' }, { industry: 'bio' }, { industry: 'bio' }]), 0.48, '沒有上限，全部相加');
   const d = g.found(u.id, '第二間', 'energy');
   money.setGroup(g, u.id, '甲集團', c.logo);
   assert.equal(money.groupBonus(g, d), groupMax('energy', [c]));
@@ -571,6 +571,7 @@ test('結盟：雙方同意、加成看盟友持股、不能互打；背刺有�
   assert.equal(pol.pactBonus(g, b.c), 0.02);
   g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.05), 1);
   assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.07) < 0.001, '盟友買你的股票，你的營收會增加');
+  g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.3), 1); assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.32) < 0.001, '沒有上限');
   throws(() => pol.buyAd(g, a.u.id, b.c.id, false, 'whisper'), /盟友/);
   a.u.favor = 9; throws(() => pol.audit(g, a.u.id, b.c.id), /盟友/);
   pol.betray(g, a.u.id, b.c.id);

@@ -38,19 +38,19 @@ export const BANK = {
 
 /** 開第 N 間公司要準備的開辦資金（個人現金），全部放進新公司的公司現金。 */
 export const SLOTS = [0, 80_000, 250_000, 600_000, 1_500_000];
-export const GROUP = { cost: 50_000, same: 0.06, sameMax: 2, other: 0.03, cap: 0.3 };
-const capped = (sum: number) => Math.round(Math.min(GROUP.cap, sum) * 1000) / 1000;
+export const GROUP = { cost: 50_000, same: 0.06, sameMax: 2, other: 0.03 };
+const round3 = (sum: number) => Math.round(sum * 1000) / 1000;
 /** 其他公司各給這個產業多少加成（還沒看規模打折）；同產業最多算兩間，再多就是 0。 */
 export function groupParts(industry: IndustryId, others: { industry: IndustryId }[]) {
   let same = 0;
   return others.map((x) => (x.industry === industry && ++same > GROUP.sameMax ? 0 : synergyOf(industry, x.industry)));
 }
 /** 開這個產業的公司，最多能從其他公司拿到多少加成。 */
-export const groupMax = (industry: IndustryId, others: { industry: IndustryId }[]) => capped(groupParts(industry, others).reduce((n, x) => n + x, 0));
+export const groupMax = (industry: IndustryId, others: { industry: IndustryId }[]) => round3(groupParts(industry, others).reduce((n, x) => n + x, 0));
 /** 集團裡其他公司給這一間的加成；對方規模比較小就打折。 */
 export function groupPct(c: Staffing & { industry: IndustryId }, others: (Staffing & { industry: IndustryId })[]) {
   const size = (x: Staffing) => revenue(x, 1), parts = groupParts(c.industry, others);
-  return capped(others.reduce((n, x, i) => n + (parts[i] ? parts[i] * Math.min(1, size(x) / size(c)) : 0), 0));
+  return round3(others.reduce((n, x, i) => n + (parts[i] ? parts[i] * Math.min(1, size(x) / size(c)) : 0), 0));
 }
 /** 所有營收加成相加，加多少都算（使用者 2026-12-31：「公司加成不用有上限」）；限時的扣分最多扣這麼多，保護被攻擊的人。 */
 export const BRIEF_LOW = -0.4;
@@ -175,7 +175,7 @@ export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: [st
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));
 
 /** 結盟：基本加成，加上盟友持有對方股份的比例（每 1% 股份再 +1%）。 */
-export const PACT = { bonus: 0.02, perShare: 1, cap: 0.1, max: 3, idleMs: 7 * DAY, betray: 0.12, betrayMs: DAY, offerMs: 2 * DAY };
+export const PACT = { bonus: 0.02, perShare: 1, max: 3, idleMs: 7 * DAY, betray: 0.12, betrayMs: DAY, offerMs: 2 * DAY };
 
 /** 黑馬：總資產低於活躍玩家平均就有加成，落後越多加越多，最多 +50%；每天 00:00 算一次，固定一整天。 */
 export const dogBonus = (mine: number, average: number) => Math.round(Math.min(0.5, Math.max(0, 0.5 * (1 - mine / Math.max(1, average)))) * 100) / 100;
