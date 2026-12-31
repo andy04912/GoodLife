@@ -24,8 +24,8 @@ export interface Claim { companyId: number; buyer: number; from: number; until: 
 const kind = (c: Company) => (c.status === 'listed' ? 'listed' as const : 'private' as const);
 /** 借款額度看的公司價值：上市看 24 小時平均市值（不算黑天鵝與牛市），沒上市看估值。銀行頁會直接列出來，不要再加別的東西。 */
 export const creditBase = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.calmAverage(c) : g.fairValue(c));
-/** 催收看的公司價值：再把離線折價加回來，睡一覺不會被催收。只用在催收，不影響能借多少。 */
-export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
+/** 催收看的公司價值：再把離線折價、獲利分段少算的市值都加回來，睡一覺或公司變大不會被催收。只用在催收，不影響能借多少。 */
+export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays + (c.ema * 24 * CFG.peDays - g.profitWorth(c)) * (1 + marketBoost(c));
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
 /** 為什麼現在不能借；可以借就是 null。 */
 export const creditStop = (g: Game, c: Company) => c.callUntil ? '被銀行催收中，不能再借' : c.squeezeUntil > g.meta.now ? '金管會正在關切，銀行不敢借' : c.treasury < 0 && -c.treasury >= creditBase(g, c) * BANK.short ? `公司現金負到${c.status === 'listed' ? '平均市值' : '公司估值'}的 ${BANK.short * 100}%，銀行不借` : c.wind ? '正在還股東的錢，銀行不借' : g.meta.now - c.dealAt < BANK.newOwnerMs ? '剛接手的公司 7 天內不能借錢' : null;

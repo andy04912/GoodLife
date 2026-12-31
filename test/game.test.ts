@@ -474,7 +474,7 @@ test('小事的賭注是平常的四成，不影響自家股價也不上快報�
   const g = world(), u = g.addUser('甲'), c = g.found(u.id, '阿金工坊', 'food'); c.trouble = null; c.nextTrouble = Infinity;
   const next = (away: boolean) => { c.offer = null; if (!away) g.touch(u.id); else u.seen.t = g.meta.now - CFG.offerAwayMs; c.nextOffer = g.meta.now; g.advance(g.meta.now + 60_000); return GAMBLES[c.offer!.gamble]!; };
   for (let i = 0; i < 80; i++) assert.ok(!next(true).small);
-  let small = 0; for (let i = 0; i < 80; i++) if (next(false).small) { small++; assert.equal(c.offer!.base, Math.round(CFG.offerSmallBet * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24)))); }
+  let small = 0; for (let i = 0; i < 80; i++) if (next(false).small) { small++; assert.equal(c.offer!.base, Math.round(CFG.offerSmallBet * Math.max(3000, c.ema * CFG.offerBetH))); }
   assert.ok(small > 30 && small < 65, `${small}`);
   c.floors = 5; c.treasury = 300_000; g.ipo(u.id, 0.3);
   const x = GAMBLES.findIndex((k) => k.small && !k.choices.some((o) => o.boost || o.bane)); c.offer = { gamble: x, until: g.meta.now + HOUR, base: 1000 };

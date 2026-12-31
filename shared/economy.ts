@@ -14,6 +14,9 @@ export const CFG = {
   maxSlip: 0.03, // 使用者 2026-12-29：8% 太重，最多扣 3%
   holdCap: 0.4, // 單一玩家最多持有流通股的比例
   peDays: 14, // 合理市值＝日獲利 × peDays
+  peTiers: [[100_000, 14], [300_000, 10], [Infinity, 6]], // 玩家公司：每天賺的錢分段算，超過的部分倍數比較低，公司越大股價越難漲（第一段要等於 peDays）
+  peEaseMs: 14 * DAY, // 既有存檔換成分段算法時，花多久慢慢過渡
+  offerBetH: 10, // 突發抉擇的賭注是幾小時的獲利；不看公司現金，免得越有錢賭越大，像滾雪球
   salesRate: 34, // 每位業務每小時帶來的營收
   rdBoost: 0.07, // 每點研發戰力提高的營收比例
   help: { R: 0.25, SR: 0.35, SSR: 0.6 }, // 行銷、財務、人資的人才也會帶進營收，戰力打幾折算
@@ -210,8 +213,14 @@ export const hrDiscount = (c: Staffing) => soft(0.3, 0.06, power(c, 'hr'));
 
 export const hireCost = (c: Staffing) => Math.round(1200 * 1.13 ** (regulars(c) - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'hire')));
 export const moveCost = (c: Staffing) => Math.round(hireCost(c) * CFG.moveCost);
-export const trainCost = (c: Staffing, d: DeptId) => Math.round(DEPTS[d].train * 1.95 ** (c.dept[d].lv - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'train')));
-export const floorCost = (floors: number) => Math.round(6000 * 1.75 ** (floors - 1));
+export const trainCost = (c: Staffing, d: DeptId) => Math.round(DEPTS[d].train * 2.2 ** (c.dept[d].lv - 1) * (1 - hrDiscount(c)) * cut(skillSum(c.team, 'train')));
+export const floorCost = (floors: number) => Math.round(6000 * 2 ** (floors - 1));
+/** 玩家公司每天賺的錢值多少市值，還沒乘評價加成。ease：過渡到分段算法的進度，0＝全部乘 peDays，1＝全部分段。 */
+export const profitWorth = (daily: number, ease = 1) => {
+  let from = 0, tiered = 0;
+  for (const [to, days] of CFG.peTiers) { tiered += Math.max(0, Math.min(daily, to) - from) * days; from = to; }
+  return tiered * ease + daily * CFG.peDays * (1 - ease);
+};
 export const floorTimeMs = (c: Pick<Staffing, 'floors' | 'team'>) => Math.min(24, 0.25 * 2 ** (c.floors - 1)) * HOUR * cut(skillSum(c.team, 'build'));
 
 /** 人才直接帶進營收的戰力：業務部全算，其他部門打折。 */

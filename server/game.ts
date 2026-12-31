@@ -2,7 +2,7 @@
 // 每個動作先檢查完所有條件才開始改狀態，所以丟出錯誤時狀態一定沒變。
 import {
   CFG, DAY, DEPTS, HOUR, INDUSTRIES, INDUSTRY_IDS, WAGES,
-  dayIndex, decay, execPrice, maxBuy, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, revenue, round2, seats,
+  dayIndex, decay, execPrice, maxBuy, floorCost, floorTimeMs, headcount, hireCost, marketBoost, moveCost, newStaffing, payroll, profitWorth, revenue, round2, seats,
   studioRate, trainCost, underwriteFee, weekIndex, weekStart,
   FORCE, LEVER, SHORT, leverWorth, pushOf, shortWorth, type DeptId, type IndustryId, type Lever, type Short, type Staffing, type Wage, payoutOf,
 } from '../shared/economy.ts';
@@ -254,6 +254,7 @@ export interface Meta {
   pulse: Record<number, [t: number, v: number][]>; // 最近十分鐘每分鐘的股價，只用來看是不是動得太快；0 是大盤
   serial: number; // 挖角、新聞與大戰的流水號
   earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
+  tiersAt: number; // 從什麼時候開始過渡到「獲利分段算市值」；新的世界是 0，一開始就是分段
   settle12: boolean; // 到職保護期從 48 小時縮短成 12 小時後，既有人才的保護期調整過了
   pros: Pro[]; // 城市裡所有的人才
   battles: Battle[];
@@ -353,7 +354,7 @@ export class Game {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], tips: [], insider: [], pulse: {},
-    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
+    serial: 0, earners: true, settle12: true, tiersAt: 0, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
@@ -576,10 +577,13 @@ export class Game {
   log(userId: number, text: string, c: Company | null = null, amount: number | null = null, tone: LogRow['tone'] = amount === null ? null : amount >= 0 ? 'up' : 'down') {
     this.dirty.logs.push({ userId, t: this.meta.now, text, amount: amount === null ? null : round2(amount), tone, companyId: c?.id ?? null });
   }
+  /** 分段算法過渡到哪裡，0～1。 */
+  tierEase = () => Math.min(1, Math.max(0, (this.meta.now - this.meta.tiersAt) / CFG.peEaseMs));
+  profitWorth = (c: Company) => profitWorth(c.ema * 24, this.tierEase());
   fairValue(c: Company) {
     return c.kind === 'npc'
       ? c.fund * this.cycle(c.industry) * CFG.peDays
-      : c.ema * 24 * CFG.peDays * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due - (c.wind?.owe ?? 0);
+      : this.profitWorth(c) * (1 + marketBoost(c)) + c.treasury + c.works + c.pending * (1 - CFG.payout) - c.loan - c.due - (c.wind?.owe ?? 0);
   }
   /** 24 小時均價。 */
   average = (c: Company) => round2(Math.exp(c.mean));
@@ -944,8 +948,7 @@ export class Game {
     const pool = GAMBLES.map((_, k) => k).filter((k) => !GAMBLES[k]!.tip && Boolean(GAMBLES[k]!.small) === small && (!GAMBLES[k]!.only || GAMBLES[k]!.only === c.industry) && !c.offered.includes(k));
     const gamble = !small && this.rng.uniform() < CFG.offerTip ? GAMBLES.findIndex((x) => x.tip) : this.pick(pool);
     c.offered = [...c.offered, gamble].slice(-CFG.offerSkip);
-    // 賭注基準跟著公司規模走，最多一天的獲利；不然囤一大筆錢就能每次穩拿 8%
-    const base = Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * 10, Math.min(c.treasury, c.ema * 24)));
+    const base = Math.round((small ? CFG.offerSmallBet : 1) * Math.max(3000, c.ema * CFG.offerBetH));
     c.offer = { gamble, until: this.meta.now + CFG.offerTtlMs, base: GAMBLES[gamble]!.tip ? tipPrice(this, base) : base };
     this.dirty.companies.add(c.id);
     this.onUserChange(c.ownerId!);
