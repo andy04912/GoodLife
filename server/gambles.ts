@@ -239,3 +239,11 @@ export const NEWCOMERS: [string, IndustryId, string][] = [
   ['吃飽再說餐飲', 'food', '所有決策都在飯後進行。'], ['下集待續影業', 'show', '沒有任何一部片有結局。'], ['假裝很紅娛樂', 'show', '粉絲數四捨五入有一百萬。'], ['迷路快遞', 'ship', '保證送達，地點不保證。'],
   ['省電模式電力', 'energy', '辦公室只開一盞燈。'], ['看天吃飯農場', 'farm', '每天的會議是看天空。'], ['隨便種種農園', 'farm', '長出什麼就賣什麼。'], ['明天再練體育', 'sport', '創立十年，還沒開始練。'],
 ];
+
+const BETS = GAMBLES.flatMap((g) => g.choices.filter((x) => x.tier !== 'safe').map((x) => `${g.title}・${x.label}：`));
+/** 從公司紀錄數目前連輸幾次；rows 由新到舊，穩穩來和其他紀錄不算。 */
+export function coldStreak(rows: { text: string; amount: number }[]) {
+  let n = 0;
+  for (const r of rows) if (BETS.some((b) => r.text.startsWith(b))) { if (r.amount >= 0) break; n++; }
+  return n;
+}

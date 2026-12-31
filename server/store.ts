@@ -6,6 +6,7 @@ import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
 import { fillCosts } from './gains.ts';
 import { adopt, repay, resettle, syncAll } from './pros.ts';
+import { coldStreak } from './gambles.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
 
 const SCHEMA = [
@@ -95,6 +96,12 @@ export class Store {
       const book = (await this.db.query(`SELECT coalesce(-sum((data->>'amount')::float8) FILTER (WHERE data->>'kind' IN ('inject', 'acquire')), 0) AS put, coalesce(sum((data->>'amount')::float8) FILTER (WHERE data->>'kind' IN ('collect', 'bonus')), 0) AS mine FROM ledger WHERE user_id = $1 AND data->>'companyId' = $2`, args))[0]!;
       const cost = (await this.db.query(`SELECT coalesce(-sum((data->>'amount')::float8), 0) AS spent FROM logs WHERE user_id = $1 AND data->>'companyId' = $2 AND (data->>'amount')::float8 < 0 AND data->>'text' !~ '還款|抵債'`, args))[0]!;
       c.tally = { put: Number(book.put), mine: Number(book.mine), spent: Number(cost.spent), income: c.totalProfit + c.pending, raised: 0 };
+      game.dirty.companies.add(c.id);
+    }
+    // 舊公司沒有記連敗：照公司紀錄從最新的往回數到上一次賭贏
+    for (const r of await this.db.query(`SELECT id FROM companies WHERE NOT data ? 'cold' AND data->>'ownerId' IS NOT NULL AND data->>'status' <> 'retired'`)) {
+      const c = game.companies.get(r.id)!;
+      c.cold = coldStreak((await this.db.query(`SELECT data->>'text' AS text, (data->>'amount')::float8 AS amount FROM logs WHERE user_id = $1 AND data->>'companyId' = $2 AND data->>'amount' IS NOT NULL ORDER BY id DESC`, [c.ownerId, String(c.id)])) as { text: string; amount: number }[]);
       game.dirty.companies.add(c.id);
     }
     game.nextId = { user: await last('users'), company: await last('companies'), event: await last('events'), order: Math.max(await last('orders'), meta.nextOrder) };

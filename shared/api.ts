@@ -78,7 +78,8 @@ export interface OfferView {
   text: string;
   until: number;
   small: boolean; // 小事：賭注小、不影響自家股價
-  choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
+  // pity：chance 裡有多少是連敗加的
+  choices: { tier: 'safe' | 'risky' | 'insane'; label: string; chance: number; pity: number; gain: number; loss: number; quit: number; debt: boolean; win: Effect[]; lose: Effect[] }[];
 }
 /** 想離職的一般員工。up：每小時要多加多少薪水才留得住；level 2 留不住。 */
 export interface LeaveView { id: number; until: number; level: Leaning; why: string; up: number }
