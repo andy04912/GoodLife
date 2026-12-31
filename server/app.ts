@@ -11,7 +11,7 @@ import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, ro
 import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { audit, bailout, betray, buyAd, checkAudit, checkPact, contract, donate, donateRoom, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
-import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
+import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { closeLever, leverView, openLever, leverOff } from './lever.ts';
 import { coverShort, openShort, shortView } from './short.ts';
@@ -411,6 +411,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'talent/stir': (u, b) => stir(game, u, b.id),
     'talent/raise': (u, b) => raise(game, u, b.id, b.pay),
     'talent/raise-all': (u) => raiseAll(game, u),
+    'talent/raise-everyone': (u, b) => raiseEveryone(game, u, b.pct, b.staff === true),
     'talent/renew': (u, b) => renew(game, u, b.id),
     'talent/study': (u, b) => study(game, u, b.id),
     'talent/stay': (u, b) => stay(game, u, b.id),

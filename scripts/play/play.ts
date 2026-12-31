@@ -38,7 +38,7 @@ async function look() {
 const HELP = `look 自己的狀態｜market 全部股票｜rivals 玩家公司｜company <id> 能對它做什麼｜power 政府與大戰｜news｜rank｜next 結束這回合（往前 8 小時）｜quit｜gems 領 1000 鑽（一次）
 do <動作> <JSON>：有兩間以上公司時 JSON 要加 "at":公司id
 studio/found{name,industry:tech|bio|food|show|ship|energy|farm|sport} studio/collect-all studio/inject{amount} studio/hire{dept:sales|rd|mkt|fin|hr} studio/train{dept} studio/build studio/wage{wage:0-2} studio/decide{choice} studio/ipo{pct:0.1-0.4} studio/raise{pct:0.05-0.25}
-talent/sign{id,pay} talent/offer{id,pay} talent/buyout{id} talent/stir{id} talent/raise{id,pay} talent/raise-all talent/renew{id} talent/study{id} talent/stay{id} talent/let-go{id} talent/lock{id} talent/guard{on} studio/assign{id} studio/bench{id} studio/swap{id,to,pay} studio/hours{hours:0-3} studio/image
+talent/sign{id,pay} talent/offer{id,pay} talent/buyout{id} talent/stir{id} talent/raise{id,pay} talent/raise-all talent/raise-everyone{pct,staff} talent/renew{id} talent/study{id} talent/stay{id} talent/let-go{id} talent/lock{id} talent/guard{on} studio/assign{id} studio/bench{id} studio/swap{id,to,pay} studio/hours{hours:0-3} studio/image
 trade{companyId,side:buy|sell,qty} order{companyId,side,qty,limit} bank/borrow{amount} bank/repay{amount} group/set{name,logo:{i:"crown",c:1,s:2}} deal/sell{on} deal/buy{companyId} deal/fund
 battle/launch{companyId} battle/vote{id,side:atk|def} battle/campaign{id,side,amount} battle/claim{companyId} media/buy{companyId,up,plan:whisper|front|blitz,gem} media/trace gov/donate{party:chill|grind,amount,gem} gov/audit{companyId} gov/shield gov/contract gov/bailout
 pact/propose{companyId} pact/reply{companyId,yes} pact/break{companyId} shop/pass shop/sprint shop/finish shop/insure`;

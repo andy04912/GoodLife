@@ -887,10 +887,15 @@ export class Game {
     const c = this.ownStudio(userId);
     need(wage === 0 || wage === 1 || wage === 2, '沒有這個薪資水準');
     need(wage !== c.wage, `已經是${WAGES[c.wage]!.name}了`);
+    this.applyWage(c, wage);
+  }
+
+  /** 換薪資水準；要先檢查過。 */
+  applyWage(c: Company, wage: Wage) {
     if (wage < c.wage) c.moraleUntil = this.meta.now + CFG.payCutMs;
-    c.wage = wage as Wage;
+    c.wage = wage;
     this.dirty.companies.add(c.id);
-    this.onUserChange(userId);
+    if (c.ownerId) this.onUserChange(c.ownerId);
   }
 
   build(userId: number, own = false) {
