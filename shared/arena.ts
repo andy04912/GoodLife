@@ -74,7 +74,7 @@ export const DEAL = {
   tax: 0.05,
   fund: 0.75, // 創投收購價
   lockMs: 3 * DAY, // 成交後多久不能再轉手
-  holdMin: 0.15, // 挑戰經營權要持有多少股份
+  holdMin: 0.1, // 挑戰經營權要持有多少股份
   launchFee: 0.02, // 發動挑戰的宣傳費，占市值
   battleMs: 12 * HOUR, // 開戰後多久開票；改了只影響之後開打的，進行中的照原訂時間
   takeMs: 2 * DAY, takePremium: 0.1, // 贏家多久內可以加價幾成，買下原老闆的全部股份
@@ -105,7 +105,7 @@ export const MEDIA = {
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
   detective: 1000, reveal: 0.6,
-  fans: 0.05, fansMs: 12 * HOUR, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少
+  fans: 0.05, fansMs: 4 * HOUR, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少；結束後重新算次數
 };
 /** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
 export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));
@@ -118,9 +118,9 @@ export const DOOM = {
   warn: 30, safe: 50, warnMs: DAY, // 低於 warn 收到下市警告；warnMs 內沒回到 safe 就下市
   heal: 5, // 每天自己恢復多少
   comboMs: 3 * DAY, combo: 0.25, // 幾天內對同一家用過的手法算在一起；每多一種，威力加多少
-  perDay: 18, perWay: 6, allDay: 32, // 同一個人一天最多打掉多少、每多一種手法上限加多少；所有人加起來一天最多打掉多少
+  perDay: 30, perWay: 6, allDay: 50, // 同一個人一天最多打掉多少、每多一種手法上限加多少；所有人加起來一天最多打掉多少
   ad: { whisper: 3, front: 6, blitz: 9 }, audit: 15, poach: 12, stir: 5, // 壞消息、查稅成功、挖走人才、挑撥各掉多少；重複買同一招不打折，才能一直打到倒
-  rally: 10, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
+  rally: 20, rallyFee: 0.02, rallyMin: 1000, rallyMs: DAY, // 記者會：恢復多少、費用占市值、多久一次
   fresh: 60, // 換老闆後至少有多少信心
   windMs: 2 * DAY, owe: 1.2, oweMin: 0.2, // 下市後多久要還清；要還的錢＝公司價值 × 外面的股份（至少兩成）× 1.2
   relistMs: 3 * DAY, // 下市後多久才能重新上市
@@ -152,7 +152,7 @@ export const GOV = {
   daily: 0.5, // 每天第一次操作送的人情；要有上市滿 12 小時的公司，免得開小號領
   keep: 0.8, // 每次選舉後人情留下幾成
   audit: 3, shield: 2, contract: 3, bailout: 4, // 花費的人情
-  auditWin: 0.6, auditDirty: 0.3, auditHours: 6, auditCap: 0.05, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: 3 * DAY, // 每家公司三天內最多被查稅成功幾次；同一人三天內也只能檢舉同一家一次
+  auditWin: 0.7, auditDirty: 0.2, auditHours: 6, auditCap: 0.05, auditHit: 0.06, auditBuff: 0.1, buffMs: 12 * HOUR, auditMax: 2, auditMs: DAY, // 每家公司 auditMs 內最多被查稅成功幾次；同一人這段時間也只能檢舉同一家一次
  
   shieldMs: 2 * DAY, contractPct: 0.2,
   bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金
