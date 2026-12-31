@@ -15,7 +15,7 @@ import { Stars } from './Emblem.tsx';
 import { openWait } from './Decide.tsx';
 import { openSwap } from './Swap.tsx';
 import { useTalentFace } from './portrait.ts';
-import { act, int, span, useStore, wage } from './store.ts';
+import { act, goSeat, int, span, useStore, wage } from './store.ts';
 import { Line } from './ui.tsx';
 
 const list = (x: (string | false)[]) => x.filter(Boolean) as string[];
@@ -92,6 +92,7 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
   return (
     <Sheet title={talentById.get(p.talent)!.name} close={close}><div className="prox">
       <Head p={p} />
+      {at && <button className="whereat" onClick={() => goSeat(p.id, at.id)}><small>位置</small><b>{at.name}・{DEPTS[talentById.get(p.talent)!.dept].name}</b></button>}
       {at ? <Loyalty c={c} p={p} /> : <section className="loyal risk"><header><span>在家待命</span><b className="to warn">再 {span(p.idle - c.now)}就離開</b></header><p>沒班可上，他就會去找別的工作。</p></section>}
       <Facts p={p} c={at ?? s} pay={p.pay} label="薪水／時" />
       <p className="proskill"><b>專屬技能</b>{skillText({ id: p.talent, star: p.star })}</p>

@@ -7,7 +7,7 @@ import {
 } from '../../shared/economy.ts';
 import { DOOM, GROUP, groupMax, groupParts, synergyOf } from '../../shared/arena.ts';
 import { isFull, limits, skillLimits, type Limit } from '../../shared/parts.ts';
-import { coins } from './effects.ts';
+import { calm, coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Todos } from './Decide.tsx';
 import { flowOf } from './Side.tsx';
@@ -153,6 +153,16 @@ const effect = (s: StudioView, d: DeptId, morale: number) => {
 
 function Dept({ s, d }: { s: StudioView; d: DeptId }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), me = useStore((x) => x.me!), { cash } = me, morale = useStore((x) => (s.moraleUntil > x.now ? CFG.payCutOutput : 1));
+  const box = useRef<HTMLLIElement>(null), seat = useStore((x) => x.seat), [here, setHere] = useState<number | null>(null);
+  useEffect(() => { // 從人才資料跳過來：展開他的部門，捲到他那裡，框起來幾秒；大螢幕整個畫面會放大，捲多少要換算回來
+    if (seat === null || !s.team.some((m) => m.pro === seat && talentById.get(m.id)!.dept === d)) return;
+    setOpen(true); setHere(seat); set({ seat: null });
+  }, [seat, s, d]);
+  useEffect(() => {
+    if (here === null) return;
+    const go = setTimeout(() => { const el = box.current?.querySelector('.here'), page = el?.closest<HTMLElement>('.body'); if (!el || !page) return; const a = el.getBoundingClientRect(), b = page.getBoundingClientRect(); page.scrollBy({ top: ((a.top - b.top - (b.height - a.height) / 2.5) * page.offsetHeight) / b.height, behavior: calm() ? 'auto' : 'smooth' }); }, 340), off = setTimeout(() => setHere(null), 4000);
+    return () => { clearTimeout(go); clearTimeout(off); };
+  }, [here]);
   const { n, lv } = s.dept[d], cost = trainCost(s, d), stars = s.team.filter((m) => talentById.get(m.id)!.dept === d), size = n + stars.length;
   const next = useMemo(() => ({ ...s, dept: { ...s.dept, [d]: { ...s.dept[d], lv: lv + 1 } } }), [s, d, lv]), more = useMemo(() => studioRate(next, s.cycle) - studioRate(s, s.cycle), [next, s]);
   const upgrade = async () => {
@@ -168,7 +178,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
     setBusy(false);
   };
   return (
-    <li>
+    <li ref={box}>
       <button className="info" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`badge ${d}`}><Icon name={d} /></span>
         <span><b>{DEPTS[d].name}</b><em>{lv} 級・{size ? `${size} 人` : '還沒有人'}</em>{(size || d === 'sales' ? effect(s, d, morale) : [BRIEF[d]]).map((x) => <small key={x}>{x}</small>)}</span>
@@ -178,7 +188,7 @@ function Dept({ s, d }: { s: StudioView; d: DeptId }) {
       {open && (
         <div className="more"><p>{DEPTS[d].about}。{size > 0 ? '點員工可以調職或請他離職。' : ''}</p>
           <DeptParts s={s} d={d} />
-          <div className="deck mini">{stars.map((m) => <TalentCard key={m.pro} id={m.id} star={m.star} onClick={() => { const p = get().me!.mates.find((x) => x.id === m.pro); if (p) set({ card: { pro: p.id } }); }} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
+          <div className="deck mini">{stars.map((m) => <TalentCard key={m.pro} here={m.pro === here} id={m.id} star={m.star} onClick={() => { const p = get().me!.mates.find((x) => x.id === m.pro); if (p) set({ card: { pro: p.id } }); }} />)}{s.people.filter((p) => p.d === d).map((p) => <PersonCard key={p.id} companyId={s.id} id={p.id} d={d} onClick={() => set({ card: { person: p.id } })} />)}</div></div>
       )}
     </li>
   );

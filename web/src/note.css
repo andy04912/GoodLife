@@ -234,7 +234,8 @@ input::placeholder{color:var(--mute)!important}
 /* 加成：到頂是金色 */
 .app .factors .meters{padding:0;background:none}.app .rate :is(n-t,n-p,n-m){color:inherit!important}.app .rate:not(.full)>i{color:var(--mute)!important}.app .rate.full,.app .rate.full>i{color:var(--gold)!important}
 /* 收合的標題：和其他列一樣靠左 */
-.app .drawerhead{padding:0!important;min-height:36px!important}.app .drawerhead>b{font-size:15px!important;font-weight:700!important}.app .drawer>.factors{padding:0!important}.app .meters p b{color:var(--text)}
+.app .drawerhead{padding:0!important;min-height:36px!important}.app .drawerhead>b{font-size:15px!important;font-weight:700!important}.app .drawer>.factors{padding:0!important}.app .meters p{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 28px!important;margin:4px 0 0!important}.app .giver{display:flex!important;width:auto;padding:3px 0!important;gap:8px!important;align-items:baseline}.app .giver .gname{display:inline!important;color:var(--go)!important}.app .giver b{margin-left:auto}.app .giver:hover .gname{text-decoration:underline}
+.whereat{padding:0!important}.whereat b{margin:0!important;color:var(--go)!important}.app .card3.here{outline:2px solid var(--go)!important}
 }
 html[data-skin=note] .forcebar{display:none!important}
 .app .crowd li,dialog .crowd li{padding:0 12px 0 0!important}

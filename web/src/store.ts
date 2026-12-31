@@ -34,6 +34,7 @@ interface State {
   crises: number[]; // 財務危機中的公司
   pool: ProView[]; // 人才池
   card: { pro: number } | { person: number } | null; // 正在看的員工卡
+  seat: number | null; // 要帶玩家去看的人才，公司頁捲到他那裡就清掉
   reveal: { label: string; result: DecideResult | null } | null;
   swan: string | null;
   bull: string | null; // 進行中的牛市
@@ -59,7 +60,7 @@ export function setLow(low: boolean) {
 let state: State = {
   mega: null, megaDone: null,
   phase: 'loading', me: null, companies: [], prices: {}, forces: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, swan: null, bull: null, wave: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
+  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, seat: null, swan: null, bull: null, wave: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
 };
 const listeners = new Set<() => void>();
 export const get = () => state;
@@ -323,6 +324,8 @@ export function useArena() {
   return data;
 }
 /** 前往某個分頁；公司子頁與其他分頁共用。 */
+/** 帶玩家到這位人才上班的公司和部門。 */
+export const goSeat = (pro: number, at: number) => { manage(at); set({ card: null, seat: pro }); goTab('company'); };
 export const goTab = (tab: Tab) => set({ tab, sheet: null, tall: true });
 
 let sparkAt = 0;
