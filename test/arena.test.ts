@@ -555,7 +555,7 @@ test('結盟：雙方同意、加成看盟友持股、不能互打；背刺有�
 
 // ───────── 黑馬、加成 ─────────
 
-test('黑馬加成連續遞減，每天固定；所有加成相加且有上限', () => {
+test('黑馬加成連續遞減，每天固定；所有加成相加，加多少都算，限時最多扣 40%', () => {
   assert.deepEqual([dogBonus(0, 100), dogBonus(50, 100), dogBonus(100, 100), dogBonus(300, 100)], [0.5, 0.25, 0, 0]);
   const g = world(), a = boss(g, '甲', { cash: 9e6 }), b = boss(g, '乙', { cash: 9e6 }), s = g.addUser('小'), c = g.found(s.id, '小小公司', 'food');
   g.advance(Date.UTC(2026, 11, 24, 10));
@@ -563,7 +563,7 @@ test('黑馬加成連續遞減，每天固定；所有加成相加且有上限',
   g.advance(Date.UTC(2026, 11, 24, 16) + 1000);
   assert.ok(s.dog > 0.4 && a.u.dog === 0, `${s.dog}`);
   for (let i = 0; i < 6; i++) g.addBuff(c, `加成${i}`, 0.3, 5);
-  assert.ok(g.boost(c) <= 2.0001 && g.boost(c) > 1.7);
+  assert.ok(g.boost(c) > 2.8, '六個 30% 全部算');
   for (let i = 0; i < 20; i++) g.addBuff(c, `倒楣${i}`, -0.3, 5);
   assert.ok(g.boost(c) >= 0.6);
 });

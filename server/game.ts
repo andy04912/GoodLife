@@ -469,7 +469,7 @@ export class Game {
     }
     add('集團綜效', groupBonus(this, c), true);
     if (c.ownerId !== null) {
-      const firms = this.studiosOf(c.ownerId), skill = (name: string, pct: number) => { if (pct) out.push({ name, pct, lasting: true, skill: true }); };
+      const firms = this.studiosOf(c.ownerId), skill = (name: string, pct: number) => { if (pct) out.push({ name, pct, lasting: true }); };
       if (firms.length > 1) skill('分公司人才', skillAll(firms.filter((x) => x !== c), 'branch'));
       if (this.users.get(c.ownerId)?.group) skill('集團人才', skillAll(firms, 'group'));
     }

@@ -6,12 +6,13 @@ import {
   seats, studioRate, trainCost, type DeptId, type IndustryId, type Wage,
 } from '../../shared/economy.ts';
 import { DOOM, GROUP, groupMax, groupParts, synergyOf } from '../../shared/arena.ts';
+import { isFull, skillLimits } from '../../shared/parts.ts';
 import { coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
 import { Todos } from './Decide.tsx';
 import { Rescue } from './Doom.tsx';
 import { Safety, Switcher } from './Firms.tsx';
-import { Caps, DeptParts, Num, capLines, openBrand, openIncome, openPay, openTired, openTrust, openWorth } from './Parts.tsx';
+import { DeptParts, Num, Pools, Skills, openBrand, openIncome, openPay, openTired, openTrust, openWorth } from './Parts.tsx';
 import { HireButton, compare, gapOf, openHire } from './Hire.tsx';
 import { BonusCard } from './Bonus.tsx';
 import { Effects, ask, report } from './Modal.tsx';
@@ -78,7 +79,7 @@ export function Founding() {
 export function CompanyTab() {
   const s = useStore((x) => x.me!.studio)!;
   const used = headcount(s), room = seats(s.floors), calmDown = !s.debtUntil && !s.loan.owed && !s.battle && !s.warnUntil && !s.wind; // 沒事的時候，安全提示放下面
-  const full = capLines(s).filter((x) => x.full).length;
+  const me = useStore((x) => x.me!), skills = skillLimits(s, me.studios, Boolean(me.group)), full = skills.filter(isFull).length;
   const danger = Boolean(s.wind) || s.warnUntil > 0; // 快下市或快倒閉時，自救的按鈕放最上面
   const [open, setOpen] = useState<string | null>(null), fold = (id: string) => ({ open: open === id, flip: () => setOpen(open === id ? null : id) }); // 手機一次只展開一張
   return (
@@ -89,7 +90,7 @@ export function CompanyTab() {
       <Overview s={s} used={used} room={room} />
       {!danger && s.status === 'listed' && <Fold name="市場信心" now={`${Math.round(s.trust)}`} {...fold('trust')}><Rescue s={s} /></Fold>}
       {!calmDown && <Safety s={s} />}
-      <Fold name="加成上限" now={full ? `${full} 項到頂` : '都還能加'} {...fold('capcard')}><Caps s={s} /></Fold>
+      {skills.length > 0 && <Fold name="人才專長" now={full ? `${full} 項到頂` : `${skills.length} 項`} {...fold('skillcard')}><Skills s={s} /></Fold>}
       <HireButton />
       <Tips s={s} full={used >= room} />
       <h3 className="part">部門<small>點部門看員工；升級讓整個部門更強</small></h3>
@@ -111,7 +112,7 @@ export function CompanyNav() {
 }
 
 /** 營收加成的其中一邊：左邊加分、右邊扣分，影響大的排前面。 */
-const Boosts = ({ name, list }: { name: string; list: Factor[] }) => <section><h4>{name}</h4>{list.length ? <ul>{[...list].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).map((f, i) => <li key={i}><span>{f.name}</span><b>{f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</b></li>)}</ul> : <p>目前沒有</p>}</section>;
+const Boosts = ({ name, list }: { name: string; list: Factor[] }) => <section><h4>{name}</h4>{list.length ? <ul>{[...list].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).map((f, i) => <li key={i}><span>{f.name}{f.until && <small>剩 {span(f.until - get().now)}</small>}</span><b>{f.pct > 0 ? '+' : '−'}{Math.round(Math.abs(f.pct) * 100)}%</b></li>)}</ul> : <p>目前沒有</p>}</section>;
 /** 公司現況：收支拆開來看，一眼知道是賺是賠。 */
 function Overview({ s, used, room }: { s: StudioView; used: number; room: number }) {
   const now = useStore((x) => x.now), morale = s.moraleUntil > now ? CFG.payCutOutput : 1, income = revenue(s, s.cycle) * morale, pay = payroll(s), net = income - pay;
@@ -121,7 +122,7 @@ function Overview({ s, used, room }: { s: StudioView; used: number; room: number
       <div className="flow" role="img" aria-label={`每小時營收 ${int(income)}，薪水 ${int(pay)}，淨賺 ${int(net)}`}><i className="pay" style={{ flexGrow: Math.min(1, pay / Math.max(1, income)) }} /><i className="net" style={{ flexGrow: Math.max(0, net) / Math.max(1, income) }} /></div>
       <dl className="trio"><div><dt>每小時營收</dt><dd><Num label="營收明細" onClick={() => openIncome(s)}>{int(income)}</Num></dd></div><div><dt><i className="key pay" />薪水</dt><dd className="minus"><Num label="薪水明細" onClick={() => openPay(s)}>−{int(pay)}</Num></dd></div><div><dt><i className="key net" />{net >= 0 ? '淨賺' : '倒賠'}</dt><dd><Num label="淨賺明細" onClick={() => openIncome(s)}>{net >= 0 ? '+' : '−'}{int(Math.abs(net))}</Num></dd></div></dl>
       <div className="vitals"><button onClick={() => openBrand(s)}><small>公司形象</small><b><span className={s.brand < 40 ? 'fail' : ''}>{Math.round(s.brand)}</span><em>{brandWord(s.brand)}</em></b><Bar v={s.brand} tone={s.brand >= 62 ? 'good' : s.brand >= 40 ? 'mid' : 'bad'} /></button><button onClick={() => openTired(s)}><small>員工疲勞</small><b><span className={s.tired > 65 ? 'fail' : ''}>{Math.round(s.tired)}</span><em>{s.tired > 70 ? '快撐不住' : s.tired > 45 ? '有點累' : '還不錯'}</em></b><Bar v={s.tired} tone={s.tired > 65 ? 'bad' : s.tired > 40 ? 'mid' : 'good'} /></button>{s.status === 'listed' && <button onClick={() => openTrust(s)}><small>市場信心</small><b><span className={s.trust < DOOM.safe ? 'fail' : ''}>{Math.round(s.trust)}</span><em>{s.warnUntil ? '下市警告' : s.trust < DOOM.warn ? '危險' : s.trust < DOOM.safe ? '偏低' : '穩定'}</em></b><Bar v={s.trust} tone={s.trust < DOOM.warn ? 'bad' : s.trust < DOOM.safe ? 'mid' : 'good'} /></button>}</div>
-      <div className="factors"><Boosts name="加分" list={s.factors.filter((f) => f.pct > 0)} /><Boosts name="扣分" list={s.factors.filter((f) => f.pct < 0)} /></div>
+      <div className="factors"><Boosts name="加分" list={s.factors.filter((f) => f.pct > 0)} /><Boosts name="扣分" list={s.factors.filter((f) => f.pct < 0)} /><Pools s={s} /></div>
       <div className={s.treasury < 0 ? 'fund debt' : 'fund'}><span>公司現金<small>每次收成存進七成，用來請人、升級、加蓋</small></span><b className="treasury"><Rolling value={Math.floor(s.treasury)} /></b></div>
       {s.due >= 1 && <p className="tip bad">欠繳罰款 {int(s.due)}。公司一有現金就會先扣掉。</p>}
     </section>

@@ -231,5 +231,7 @@ input::placeholder{color:var(--mute)!important}
 .app .stocks .px{display:grid;grid-template-columns:6em 6em;align-items:baseline}
 /* 數字明細：名稱用一般文字色，只有數字上色 */
 .app .parts li:is(.up,.down)>span,dialog .parts li:is(.up,.down)>span{color:var(--text)!important}.app .parts .part>span{color:var(--mute)!important}.app .parts li span small,dialog .parts li span small{color:var(--mute)!important}
+/* 加成量表：沒有長條，和其他列一樣靠左 */
+.app .factors .meters{padding:0;background:none}.app .meters p b{color:var(--text)}
 }
 html[data-skin=note] .forcebar{display:none!important}

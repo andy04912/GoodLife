@@ -219,7 +219,8 @@ test('一樣的人才最多 5 位：滿了不能簽、出價、收買，一次�
 test('同一種專長最多加到上限；多賺多少是算「這一位」，不是把一樣的全部拿掉', () => {
   const c = newStaffing(); c.floors = 20; const one = (pro: number, id = 'phone', star = 5): Member => ({ id, star, pay: 0, pro }), of = (n: number, id = 'phone') => Array.from({ length: n }, (_, i) => one(i + 1, id));
   c.team = of(3); const v = talentValue(c, one(3)); assert.ok(Math.abs(v - (studioRate(c) - studioRate({ ...c, team: of(2) }))) < 1e-6, '已經在公司的：少了他一位差多少'); assert.ok(Math.abs(talentValue(c, one(9)) - (studioRate({ ...c, team: of(4) }) - studioRate(c))) < 1e-6, '還沒來的：多了他一位差多少');
-  for (const [id, kind] of [['phone', 'revenue'], ['monk', 'train'], ['groupbuy', 'hire'], ['meme', 'market'], ['gossip', 'luck'], ['chair', 'build'], ['retired', 'pay'], ['cat', 'auto']] as const) { assert.equal(skillSum(of(100, id), kind), SKILL_CAP[kind], id); assert.ok(skillSum(of(1, id), kind) < SKILL_CAP[kind]); }
+  for (const [id, kind] of [['monk', 'train'], ['groupbuy', 'hire'], ['gossip', 'luck'], ['chair', 'build'], ['retired', 'pay'], ['cat', 'auto']] as const) { assert.equal(skillSum(of(100, id), kind), SKILL_CAP[kind], id); assert.ok(skillSum(of(1, id), kind) < SKILL_CAP[kind]); }
+  for (const [id, kind, v] of [['phone', 'revenue', 0.024], ['meme', 'market', 0.06]] as const) assert.ok(Math.abs(skillSum(of(100, id), kind) - 100 * v) < 1e-6, `${id} 沒有上限`);
   assert.equal(SKILL_CAP.luck, 0.2); c.team = of(100, 'monk'); assert.ok(trainCost(c, 'sales') >= 0.5 * trainCost({ ...c, team: [] }, 'sales') - 1); c.team = of(100, 'chair'); assert.equal(floorTimeMs(c), floorTimeMs({ ...c, team: [] }) / 2);
 });
 

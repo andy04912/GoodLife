@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { StudioView } from '../shared/api.ts';
+import { boostOf } from '../shared/arena.ts';
 import { DEPT_IDS, HOUR, earnings, payroll } from '../shared/economy.ts';
 import { deptParts, incomeParts, limits, payParts, skillLimits, worthParts } from '../shared/parts.ts';
 import type { Member } from '../shared/talents.ts';
@@ -21,16 +22,16 @@ for (const [name, team, buffs] of [
   c.people = [{ id: 1, d: 'sales', up: 6 }];
   for (const [n, p] of buffs) g.addBuff(c, n, p, 5);
   if (team.length > 2) (g as unknown as { factors: unknown }).factors = ((old) => (x: typeof c) => [...old(x), { name: '大集團', pct: 0.8, lasting: true }])(g.factors.bind(g));
-  if (team.length) (g as unknown as { factors: unknown }).factors = ((old) => (x: typeof c) => [...old(x), { name: '分公司人才', pct: 0.12, lasting: true, skill: true }, { name: '集團人才', pct: 0.06, lasting: true, skill: true }])(g.factors.bind(g));
+  if (team.length) (g as unknown as { factors: unknown }).factors = ((old) => (x: typeof c) => [...old(x), { name: '分公司人才', pct: 0.12, lasting: true }, { name: '集團人才', pct: 0.06, lasting: true }])(g.factors.bind(g));
   const s = { ...c, factors: g.factors(c), cycle: g.cycle(c.industry) * g.boost(c), loan: { owed: c.loan }, worth: { rate: c.ema, works: c.works } } as unknown as StudioView, m = g.morale(c);
   const p = incomeParts(s, m), pay = payParts(s);
-  near(sum(p.base) + p.skill.v + p.heat.v + sum(p.talent) + sum(p.long.list) + p.long.over + sum(p.brief.list) + p.brief.over + p.morale.v, p.total, '營收');
+  near(sum(p.base) + p.skill.v + p.heat.v + sum(p.long.list) + p.long.over + sum(p.brief.list) + p.brief.over + p.morale.v, p.total, '營收');
   near(Math.max(0, p.total - pay.total), g.rate(c), '淨賺');
   near(sum(pay.staff) + pay.raised + pay.team + pay.fin.v + pay.skill.v + pay.over.v, payroll(c), '薪水');
   near(worthParts(s)!.total, g.fairValue(c), '估值');
   for (const d of DEPT_IDS) { const x = deptParts(s, d, m); assert.ok(Math.abs(sum(x.rows) - x.total) < 5, d); near(x.total, earnings(s, s.cycle)[d] * m, d); }
-  assert.ok(!p.long.list.some((x) => /人才/.test(x.name))); if (team.length) near(sum(p.talent) / (p.total / m / g.boost(c)), 0.18, '集團與分公司人才');
-  if (team.length > 2) { assert.ok(p.long.over < 0 && p.brief.over < 0 && pay.over.v >= 0); assert.ok(limits(s.factors).long.raw > 0.6); }
+  if (team.length > 2) { assert.ok(p.long.over === 0 && p.brief.over === 0 && pay.over.v >= 0, '加多少都算'); assert.ok(limits(s.factors).long.raw > 0.6 && limits(s.factors).brief.raw > 0.4); }
+  if (buffs.some(([, x]) => x < 0)) { near(boostOf(s.factors), 1 + limits(s.factors).long.raw - 0.4, '限時最多扣 40%'); assert.ok(p.brief.over > 0); }
 });
 
 test('加成上限：分公司專長看其他公司，集團專長要有集團，股票專長看全部公司', () => {

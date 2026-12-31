@@ -6,7 +6,8 @@ import { HOURS, brandGoal, brandParts, overtime, tiredGoal, walkRate } from '../
 import { CFG, DEPTS, INDUSTRIES, hrDiscount, marketBoost, studioRate, type DeptId } from '../../shared/economy.ts';
 import { deptParts, incomeParts, isFull, limits, payParts, skillLimits, worthParts, type Limit, type Part } from '../../shared/parts.ts';
 import { tint } from './jsx/paint.ts';
-import { SKILL_CAP, isPoints, skillNum, skillSum, type SkillKind } from '../../shared/talents.ts';
+import { SKILL_CAP, isPoints, skillNum, skillSum, talentById, type SkillKind } from '../../shared/talents.ts';
+import { TalentFace } from './Emblem.tsx';
 import { openModal } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
@@ -28,20 +29,19 @@ export const Num = ({ label, onClick, children, className = '' }: { label: strin
 /** 一行一項：名稱、百分比、金額，三欄對齊。plain：這一項是本來就有的，不是增減，不加正負號。 */
 const Row = ({ x, plain, note }: { x: Part; plain?: boolean; note?: string | undefined }) => <li className={plain ? '' : x.v < 0 ? 'down' : 'up'}><span>{x.name}{note && <small>{note}</small>}</span><em>{x.pct !== undefined && pct(x.pct)}</em><b>{plain ? int(x.v) : signed(x.v)}</b></li>;
 const Head = ({ name, limit }: { name: string; limit?: Limit }) => <li className="part"><span>{name}</span>{limit && <Cap x={limit} />}</li>;
-/** 加了多少、上限多少、到頂了沒。 */
-const Cap = ({ x }: { x: Limit }) => <small className="cap">{pct(x.raw)}／上限 {x.low !== undefined && '±'}{bare(x.max)}{isFull(x) && <i>到頂</i>}</small>;
+/** 加起來多少。 */
+const Cap = ({ x }: { x: Limit }) => <small className="cap">{pct(x.raw)}</small>;
 const Sum = ({ name, v, sign }: { name: string; v: number; sign?: boolean }) => <li className="sum"><span>{name}</span><b>{sign ? signed(v) : int(v)}</b></li>;
 
 export function openIncome(s: StudioView) {
   const p = incomeParts(s, morale(s)), pay = payParts(s).total, now = get().now, heat = get().heat?.[s.industry] ?? 0;
-  const group = (name: string, g: typeof p.long) => <><Head name={name} limit={g.limit} />{g.list.map((x) => <Row key={x.name + (x.until ?? '')} x={x} note={x.until === undefined ? undefined : `剩 ${span(x.until - now)}`} />)}{Math.abs(g.over) >= 0.5 && <Row x={{ name: '超過上限，不算', v: g.over }} />}</>;
+  const group = (name: string, g: typeof p.long) => <><Head name={name} limit={g.limit} />{g.list.map((x) => <Row key={x.name + (x.until ?? '')} x={x} note={x.until === undefined ? undefined : `剩 ${span(x.until - now)}`} />)}{Math.abs(g.over) >= 0.5 && <Row x={{ name: `限時最多扣 ${bare(-(g.limit.low ?? 0))}`, v: g.over }} />}</>;
   show('營收明細', (
     <ul className="bill parts">
       <Head name="部門" />
       {p.base.filter((x) => x.v >= 0.5).map((x) => <Row key={x.d} plain x={{ name: DEPTS[x.d].name, v: x.v }} />)}
       {p.skill.pct > 0 && <Row x={{ name: '營收專長', ...p.skill }} />}
       {Math.abs(p.heat.v) >= 0.5 && <Row x={{ name: `${INDUSTRIES[s.industry].name}業`, ...p.heat }} note={`景氣${HEAT[heatLevel(heat)]}`} />}
-      {p.talent.length > 0 && <><Head name="集團與分公司人才" />{p.talent.map((x) => <Row key={x.name} x={x} />)}</>}
       {group('長期加成', p.long)}
       {group('限時加成', p.brief)}
       {p.morale.v < 0 && <Row x={{ name: '士氣低落', ...p.morale }} />}
@@ -146,13 +146,13 @@ export function openTrust(s: StudioView) {
   ));
 }
 
-/** 行銷、財務、人資另外幫的忙：部門戰力給多少、專長給多少，各自的上限。人資的專長分成好幾種，看「加成上限」。 */
+/** 行銷、財務、人資另外幫的忙：部門戰力給多少、專長給多少，各自的上限。人資的專長分成好幾種，看「人才專長」。 */
 const helps = (s: StudioView, d: DeptId): [title: string, sign: '+' | '−', all: number, max: number, skill: SkillKind | null] | null => (d === 'mkt' ? ['公司評價', '+', marketBoost(s), 0.8, 'market'] : d === 'fin' ? ['全公司薪水', '−', payParts(s).fin.pct + payParts(s).skill.pct, 0.3, 'pay'] : d === 'hr' ? ['請人與升級費用', '−', hrDiscount(s), 0.3, null] : null);
 /** 部門展開後的明細。 */
 export function DeptParts({ s, d }: { s: StudioView; d: DeptId }) {
   const m = useStore((x) => (s.moraleUntil > x.now ? CFG.payCutOutput : 1)), p = deptParts(s, d, m), help = helps(s, d);
   if (!p.rows.length && !(help && help[2] > 0)) return null;
-  const line = (name: string, v: number, max: number) => v > 0 && <li key={name}><span>{name}<small>最多 {bare(max)}</small></span><em /><b>{help![1] === '−' ? saved(pct(-v)) : pct(v)}</b></li>, skill = help?.[4] ? skillSum(s.team, help[4]) : 0;
+  const line = (name: string, v: number, max: number) => v > 0 && <li key={name}><span>{name}{max < Infinity && <small>最多 {bare(max)}</small>}</span><em /><b>{help![1] === '−' ? saved(pct(-v)) : pct(v)}</b></li>, skill = help?.[4] ? skillSum(s.team, help[4]) : 0;
   return (
     <ul className="bill parts">
       {p.rows.map((x) => <Row key={x.name} plain={!/專長|景氣|加成|士氣/.test(x.name)} x={x} />)}
@@ -163,15 +163,24 @@ export function DeptParts({ s, d }: { s: StudioView; d: DeptId }) {
 }
 
 const SKILL: Record<SkillKind, [name: string, sign: '+' | '−']> = { revenue: ['全公司營收', '+'], pay: ['薪水', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], build: ['加蓋時間', '−'], auto: ['代收多收', '+'], tired: ['員工疲勞', '−'], brand: ['公司形象', '+'], loyal: ['人才忠誠', '+'], teach: ['其他人才升星', '+'], calm: ['被挑撥的效果', '−'], trust: ['市場信心的傷害', '−'], branch: ['其他分公司帶來', '+'], group: ['集團帶來', '+'], divi: ['股票分紅', '+'], borrow: ['做空借股費', '−'] };
-interface Line { name: string; now: ReactNode; max: string; full: boolean }
-/** 所有有上限的加成：長期、限時，以及每一種人才專長。 */
-export function capLines(s: StudioView): Line[] {
-  const { long, brief } = limits(s.factors), row = (name: string, x: Limit): Line => ({ name, now: pct(x.raw), max: `${x.low === undefined ? '' : '±'}${bare(x.max)}`, full: isFull(x) });
-  return [row('長期加成', long), row('限時加成', brief), ...skillLimits(s, get().me?.studios ?? [], Boolean(get().me?.group)).map((x) => { const k = x.kind === 'auto' ? 0.1 : 1, [name, sign] = SKILL[x.kind], num = (v: number) => (isPoints(x.kind) ? skillNum(x.kind, v) : bare(v * k)); return { name: `專長：${name}`, now: sign === '−' ? saved(`−${num(x.raw)}`) : `+${num(x.raw)}`, max: num(x.max), full: isFull(x) }; })];
+/** 一項加成的量表：現在多少、長條佔上限幾成、還能加多少。到頂時寫多出來、沒有用到的部分。沒有上限的只寫現在多少。num：數字怎麼寫，點數類不是百分比。 */
+function Meter({ x, sign = '+', num = bare }: { x: Limit; sign?: '+' | '−'; num?: (v: number) => string }) {
+  const real = Math.max(x.low ?? -Infinity, Math.min(x.max, x.raw)), full = isFull(x), over = Math.abs(x.raw) - Math.abs(real), low = real < 0, now = sign === '−' ? saved(`−${num(real)}`) : num === bare ? pct(real) : `+${num(real)}`;
+  if (x.max === Infinity) return <><b>{now}</b><span /><em>{full && `最多扣 ${num(-real)}`}</em></>;
+  return <><b>{now}</b><span className={`fillbar${full ? ' full' : ''}${low ? ' low' : ''}`}><i style={{ width: `${Math.min(100, (Math.abs(real) / x.max) * 100)}%` }} /></span><em>{full ? <><i>到頂</i>{over >= 5e-4 && ` 多出 ${num(over)}`}</> : `還能${sign === '−' ? '減' : '加'} ${num(x.max - real)}`}</em></>;
 }
-export function Caps({ s }: { s: StudioView }) {
+/** 營收的長期、限時加成各加起來多少；放在加分、扣分的清單下面。 */
+export function Pools({ s }: { s: StudioView }) {
+  const { long, brief } = limits(s.factors);
+  return <ul className="meters">{([['長期', long], ['限時', brief]] as const).map(([name, x]) => <li key={name}><span>{name}</span><Meter x={x} /></li>)}</ul>;
+}
+/** 人才專長：每一項是誰帶來的、現在多少、還能加多少。 */
+export function Skills({ s }: { s: StudioView }) {
   return (
-    <div className="card capcard"><header><b>加成上限</b></header><table className="caps"><thead><tr><th>項目</th><th>加起來</th><th>上限</th></tr></thead>
-      <tbody>{capLines(s).map((x) => <tr key={x.name}><td>{x.name}</td><td>{x.now}{x.full && <i>到頂</i>}</td><td>{x.max}</td></tr>)}</tbody></table></div>
+    <div className="card skillcard"><header><b>人才專長</b></header>
+      <ul className="meters">{skillLimits(s, get().me?.studios ?? [], Boolean(get().me?.group)).map((x) => { const [name, sign] = SKILL[x.kind], num = x.kind === 'auto' ? (v: number) => bare(v * 0.1) : isPoints(x.kind) ? (v: number) => skillNum(x.kind, v) : bare; return (
+        <li key={x.kind}><span>{name}</span><Meter x={x} sign={sign} num={num} />
+          <p>{x.from.map((g) => <span key={g.id}><TalentFace id={g.id} />{talentById.get(g.id)!.name}{g.n > 1 && ` ×${g.n}`}<b>{num(g.v)}</b></span>)}</p></li>
+      ); })}</ul></div>
   );
 }
