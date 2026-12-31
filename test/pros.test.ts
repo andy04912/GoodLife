@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA } from '../shared/arena.ts';
-import { CAREER, askPay, careOf, dealChance, lowRatio, offerParts, offerScore, payToBeat, proItch, signingOf, starOf, wantsOf } from '../shared/career.ts';
+import { CAREER, askPay, careOf, dealChance, lowRatio, mostOf, offerParts, offerScore, payToBeat, proItch, signingOf, starOf, wantsOf } from '../shared/career.ts';
 import { DAY, HOUR, INDUSTRY_IDS, floorTimeMs, headcount, moveCost, newStaffing, round2, seats, studioRate, talentValue, trainCost } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { SKILL_CAP, TALENTS, basePay, skillSum, type Member } from '../shared/talents.ts';
@@ -327,10 +327,10 @@ test('稀有人才總數有上限：滿了不能再請，史詩不算；超過�
   assert.equal(pros.signMany(g, b.u.id, free.map((x) => x.id)).joined.length, 2); assert.equal(pros.countOf(g, b.u.id, 'R'), CAREER.most.R);
   const left = free.find((x) => x.owner === null)!; throws(() => pros.sign(g, b.u.id, left.id, 999), new RegExp(`稀有人才已經有 ${CAREER.most.R} 位，到上限了`)); assert.match(pros.proView(g, b.u, left).why!, /稀有人才.*到上限了/);
   const epic = stage(g, 'million'); assert.equal(pros.proView(g, b.u, epic).full, null, '史詩不受影響');
-  // 買公司：到上限的稀有回到市場，史詩照樣過來
-  const r = more('sheet', { owner: a.u.id, at: a.c.id }), e = more('engineer', { owner: a.u.id, at: a.c.id }); pros.syncAll(g); assert.deepEqual(pros.comeAlong(g, a.c, b.u).map((x) => x.id), [e.id]); pros.handPros(g, a.c, b.u); assert.equal(r.owner, null); assert.equal(e.owner, b.u.id);
+  // 買公司：連多一間的名額也滿了，稀有回到市場，史詩照樣過來
+  own(CAREER.more.R); const r = more('sheet', { owner: a.u.id, at: a.c.id }), e = more('engineer', { owner: a.u.id, at: a.c.id }); pros.syncAll(g); assert.deepEqual(pros.comeAlong(g, a.c, b.u).map((x) => x.id), [e.id]); pros.handPros(g, a.c, b.u); assert.equal(r.owner, null); assert.equal(e.owner, b.u.id);
   // 改規則前就超過的：全部留著，降到上限以下才能再請
-  own(5); pros.syncAll(g); assert.equal(pros.countOf(g, b.u.id, 'R'), CAREER.most.R + 5); assert.match(pros.proView(g, b.u, left).full!, /超過上限/); for (const x of first.slice(0, 6)) pros.letGo(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, left).full, null);
+  own(5); pros.syncAll(g); assert.equal(pros.countOf(g, b.u.id, 'R'), CAREER.most.R + CAREER.more.R + 5); assert.match(pros.proView(g, b.u, left).full!, /超過上限/); for (const x of first.slice(0, CAREER.more.R + 6)) pros.letGo(g, b.u.id, x.id); assert.equal(pros.proView(g, b.u, left).full, null);
 });
 
 test('稀有滿了：換人不能順便簽一位新的稀有，自己在家等的可以換上來', () => {
@@ -351,6 +351,20 @@ test('史詩人才總數有上限：同時搶好幾位，滿了就退簽約金�
   more(kinds[4]!, { owner: a.u.id, idle: g.meta.now }); assert.match(pros.proView(g, a.u, next).full!, /超過上限/); for (const x of own.slice(0, 2)) pros.letGo(g, a.u.id, x.id); assert.equal(pros.proView(g, a.u, next).full, null);
   // 超過上限時，在家等座位的史詩照樣可以換上去：本來就算在總數裡
   const seat = more(kinds[0]!, { owner: a.u.id, at: a.c.id }), home = own.at(-1)!; while (pros.countOf(g, a.u.id, 'SR') <= CAREER.most.SR) more(kinds[3]!, { owner: a.u.id, idle: g.meta.now }); pros.syncAll(g); assert.equal(pros.proView(g, a.u, home).full, null); pros.swap(g, a.u.id, seat.id, home.id, undefined); assert.deepEqual([home.at, seat.at, seat.owner], [a.c.id, null, a.u.id]);
+});
+
+test('多開一間公司，稀有、史詩的上限變高但不到兩倍；少一間時超過的留著，買公司照買下後的間數算', () => {
+  assert.deepEqual([1, 2, 3, 5].map((n) => mostOf('R', n)), [1, 2, 3, 5].map((n) => CAREER.most.R + CAREER.more.R * (n - 1))); assert.equal(mostOf('R', 0), CAREER.most.R); assert.equal(mostOf('SSR', 3), Infinity);
+  for (const k of ['R', 'SR'] as const) assert.ok(mostOf(k, 2) > mostOf(k, 1) && mostOf(k, 2) < 2 * mostOf(k, 1), k);
+  const g = world(), a = boss(g, '甲'), b = boss(g, '乙'), kinds = TALENTS.filter((t) => t.rarity === 'R').map((t) => t.id), p = stage(g, 'phone'), more = (talent: string, o: Partial<pros.Pro>) => { const x = { ...structuredClone(p), id: ++g.meta.serial, talent, ...o }; g.meta.pros.push(x); return x; };
+  const own = (n: number) => Array.from({ length: n }, (_, i) => more(kinds[(i % 5) + 5]!, { owner: b.u.id, idle: g.meta.now })), full = () => pros.proView(g, b.u, p).full; own(CAREER.most.R); assert.match(full()!, /到上限了/);
+  const c2 = g.found(b.u.id, '分店', 'tech'); assert.equal(full(), null, '開了分公司就有新名額'); own(CAREER.more.R); assert.match(full()!, new RegExp(`已經有 ${mostOf('R', 2)} 位，到上限了`));
+  // 分公司沒了：人都留著，降到上限以下才能再請
+  c2.status = 'retired'; pros.syncAll(g); assert.equal(pros.countOf(g, b.u.id, 'R'), mostOf('R', 2)); assert.match(full()!, new RegExp(`超過上限 ${CAREER.most.R} 位`));
+  // 買公司：原本滿 15 位，買下第二間後多出來的名額馬上能用，畫面預告的和真的過來的一樣
+  for (const x of pros.prosOf(g, b.u.id).slice(CAREER.most.R)) pros.leave(g, x, false);
+  const come = Array.from({ length: CAREER.more.R + 2 }, (_, i) => more(kinds[i % 5]!, { owner: a.u.id, at: a.c.id })); pros.syncAll(g); assert.equal(pros.comeAlong(g, a.c, b.u).length, CAREER.more.R);
+  pros.handPros(g, a.c, b.u); assert.equal(come.filter((x) => x.owner === b.u.id).length, CAREER.more.R); assert.equal(pros.countOf(g, b.u.id, 'R'), mostOf('R', 2));
 });
 
 test('全部加薪：高於行情的也加，所有公司一起；分很多次小幅加，忠誠不會比較多', () => {

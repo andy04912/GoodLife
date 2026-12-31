@@ -1,7 +1,7 @@
 // 人才池：每一位人才現在在哪裡、什麼狀態，以及談薪水、公開搶人、挖角、強制收買、挑撥。
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Effect, ProView, StudioView } from '../../shared/api.ts';
-import { CAREER, CARES, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance, loyaltyWord, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Want } from '../../shared/career.ts';
+import { CAREER, CARES, DOG_SCORE, brandGoal, brandParts, brandWord, dealChance, loyaltyWord, mostOf, offerParts, payToBeat, signingOf, walkRate, wantsMet, wantsOf, type Want } from '../../shared/career.ts';
 import { DEPTS, DEPT_IDS, headcount, seats, type DeptId } from '../../shared/economy.ts';
 import { RARITY, SKILL_CAP, skillRaw, skillValue, talentById, type Member, type SkillKind } from '../../shared/talents.ts';
 import { ask, openModal, tell, report } from './Modal.tsx';
@@ -257,7 +257,7 @@ export function Pool() {
   return (
     <>
       <div className="pooldepts" role="group" aria-label="部門">{([null, ...DEPT_IDS] as const).map((k) => <button key={k ?? 'all'} aria-pressed={dept === k} onClick={() => { setDept(k); setMore({}); }}>{k ? DEPTS[k].name.replace('部', '') : '全部'}</button>)}</div>
-      <div className="rares">{(['R', 'SR'] as const).map((k) => <p key={k}>你的{RARITY[k].name}人才<b>{me.mates.filter((p) => talentById.get(p.talent)!.rarity === k).length}／{CAREER.most[k]} 位</b></p>)}</div>
+      <div className="rares">{(['R', 'SR'] as const).map((k) => <p key={k}>你的{RARITY[k].name}人才<b>{me.mates.filter((p) => talentById.get(p.talent)!.rarity === k).length}／{mostOf(k, me.studios.length)} 位</b></p>)}</div>
       {!list.length && <p className="hint">這個部門現在沒有人可以請。</p>}
       {WAYS.map(([way, title, about]) => {
         const rows = list.filter((x) => x.way === way), names = byName(rows), n = more[way] ?? FIRST, left = names.slice(n).reduce((sum, x) => sum + x.length, 0);
