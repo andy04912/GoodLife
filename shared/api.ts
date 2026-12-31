@@ -1,7 +1,7 @@
 // 前後端共用的資料格式。
 import type { Pack } from './sale.ts';
 import type { IndustryId, Lever, Short, Staffing } from './economy.ts';
-import type { TrickId, AdId, Combo, PartyId } from './arena.ts';
+import type { TrickId, AdId, Combo, LawId, PartyId, StrikeId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
 import type { Hours, Leaning } from './career.ts';
@@ -50,6 +50,7 @@ export interface CompanyDetail extends CompanyView {
   combo: Combo; // 你最近對它用過的手法
   tricks: TricksView | null; // 小動作；自己的公司與電腦公司沒有
   audit: Can & { cost: number; chance: number };
+  strikes: Record<StrikeId, Can & { cost: number }>;
   pact: Can & { state: 'none' | 'asked' | 'invited' | 'allied' };
   fight: Can & { stake: number; fee: number };
 }
@@ -71,7 +72,12 @@ export interface AdQuote extends Can { room: number | null; team: number; plans:
 export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
 /** 權謀頁的公開與個人資料。 */
 export interface ArenaView {
-  gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; tired: number; daily: 'got' | 'wait' | 'no'; donors: { name: string; party: PartyId; amount: number }[] };
+  gov: { ruling: PartyId; term: number; poll: number; last: { winner: PartyId; share: number } | null; gift: { chill: number; grind: number }; tired: number; daily: 'got' | 'wait' | 'no'; donors: { name: string; party: PartyId; amount: number }[];
+    minister: { name: string; party: PartyId; mine: boolean } | null;
+    vote: { kind: LawId; by: string; until: number; yes: number; no: number; mine: boolean | null; why: string | null } | null; // 投票中的法案；why：不能投的原因
+    law: { kind: LawId; until: number; who: string[] } | null; // 實施中的法案；who：要繳富人稅的人
+    laws: Record<LawId, Can>; lawCost: number; leak: Can & { fee: number };
+  };
   battles: { id: number; companyId: number; company: string; logo: Logo; attacker: string; defender: string; until: number; role: 'atk' | 'def' | 'holder' | 'none'; vote: 'atk' | 'def' | null; stake: { atk: number; def: number; retail: number; mine: number }; noPay: string | null; mySpend: number; room: { atk: number; def: number } }[];
   claims: { companyId: number; company: string; from: string; qty: number; cost: number; until: number }[];
   traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息
@@ -173,6 +179,8 @@ export interface StudioView extends Staffing {
   sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
   pacts: PactView[];
   shieldUntil: number;
+  squeezeUntil: number; // 金管會關切到什麼時候
+  dig: { until: number; fee: number } | null; // 門口在挖馬路；fee 是催工費
   fansUntil: number;
   battle: boolean;
   trust: number; // 市場信心
@@ -204,6 +212,9 @@ export interface MeView {
   safeUntil: number; // 保護期到什麼時候；0＝已經結束
   dog: number; // 今天的黑馬加成
   favor: number;
+  cheaper: number; // 用人情每次少花幾點（黑馬、部長）
+  summonUntil: number; // 被傳喚質詢到什麼時候；0＝沒有
+  toVote: boolean; // 有法案還沒投票
   group: { name: string; logo: Logo } | null;
   slotFee: number | null; // 開下一間公司的名額費；null＝滿了
   guard: boolean;
@@ -245,7 +256,7 @@ export interface RankingView {
 }
 export interface LedgerView {
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'trick';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'leak' | 'trick';
   amount: number;
   company: string;
   qty: number;
