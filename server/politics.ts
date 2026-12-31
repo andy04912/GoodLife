@@ -302,7 +302,7 @@ export function pactBonus(g: Game, c: Company) {
     const boss = g.users.get(other.ownerId ?? 0);
     if (boss && g.meta.now - boss.seen.t < PACT.idleMs) sum += PACT.bonus + (g.holding(boss.id, c.id).qty / Math.max(1, c.shares)) * PACT.perShare;
   }
-  return Math.round(sum * 1000) / 1000;
+  return Math.round(Math.min(PACT.cap, sum) * 1000) / 1000;
 }
 export function checkPact(g: Game, c: Company, t: Company) {
   need(t.kind === 'studio' && t.ownerId && t.ownerId !== c.ownerId, '只能跟其他玩家的公司結盟');

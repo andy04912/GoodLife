@@ -243,7 +243,7 @@ export const PARTIES: Record<PartyId, { name: string; post: string; slogan: stri
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));
 
 /** 結盟：基本加成，加上盟友持有對方股份的比例（每 1% 股份再 +1%）。 */
-export const PACT = { bonus: 0.02, perShare: 1, max: 3, idleMs: 7 * DAY, betray: 0.12, betrayMs: DAY, offerMs: 2 * DAY };
+export const PACT = { bonus: 0.02, perShare: 1, cap: 0.3, max: 3, idleMs: 7 * DAY, betray: 0.12, betrayMs: DAY, offerMs: 2 * DAY };
 
 /** 黑馬：總資產低於活躍玩家平均就有加成，落後越多加越多，最多 +50%；每天 00:00 算一次，固定一整天。 */
 export const dogBonus = (mine: number, average: number) => Math.round(Math.min(0.5, Math.max(0, 0.5 * (1 - mine / Math.max(1, average)))) * 100) / 100;

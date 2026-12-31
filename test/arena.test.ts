@@ -571,7 +571,7 @@ test('結盟：雙方同意、加成看盟友持股、不能互打；背刺有�
   assert.equal(pol.pactBonus(g, b.c), 0.02);
   g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.05), 1);
   assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.07) < 0.001, '盟友買你的股票，你的營收會增加');
-  g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.3), 1); assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.32) < 0.001, '沒有上限');
+  g.setHolding(a.u.id, b.c.id, Math.round(b.c.shares * 0.3), 1); assert.ok(Math.abs(pol.pactBonus(g, b.c) - 0.3) < 0.001, '最多 30%');
   throws(() => pol.buyAd(g, a.u.id, b.c.id, false, 'whisper'), /盟友/);
   a.u.favor = 9; throws(() => pol.audit(g, a.u.id, b.c.id), /盟友/);
   pol.betray(g, a.u.id, b.c.id);
