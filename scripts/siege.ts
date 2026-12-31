@@ -8,17 +8,19 @@ import { rally, settleWind, stirHit } from '../server/delist.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
 import * as pol from '../server/politics.ts';
 import * as pros from '../server/pros.ts';
+import { fixPower, huntMole, matchWar, playTrick } from '../server/tricks.ts';
 import { cope, grow, recruit } from './bot.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
 /** idle：完全不上線；auto：一天上線一次，只收成和升級，不理警告；fight：一天三次，會開記者會、買好消息、信心不到一半就先存錢、還債。 */
 type Defence = 'idle' | 'auto' | 'fight';
-/** ad：只買壞消息；mix：能用的手法都用。 */
-type Style = 'ad' | 'mix';
+/** ad：只買壞消息；mix：能用的手法都用；trick：只用小動作。 */
+type Style = 'ad' | 'mix' | 'trick';
 interface Plan { name: string; foes: number; every: number; def: Defence; style: Style }
 const plans: Plan[] = [
   ...(['idle', 'auto', 'fight'] as const).map((def) => ({ name: `1 人只買壞消息／${{ idle: '不上線', auto: '不理警告', fight: '會自救' }[def]}`, foes: 1, every: 6, def, style: 'ad' as const })),
   ...(['idle', 'auto', 'fight'] as const).flatMap((def) => [1, 2, 3, 4].map((foes) => ({ name: `${foes} 人多手法／${{ idle: '不上線', auto: '不理警告', fight: '會自救' }[def]}`, foes, every: 6, def, style: 'mix' as const }))),
+  ...(['idle', 'auto', 'fight'] as const).map((def) => ({ name: `1 人只用小動作／${{ idle: '不上線', auto: '不理警告', fight: '會自救' }[def]}`, foes: 1, every: 6, def, style: 'trick' as const })),
   { name: '沒人打／不上線', foes: 0, every: 6, def: 'idle', style: 'mix' }, { name: '沒人打／不理警告', foes: 0, every: 6, def: 'auto', style: 'mix' },
 ];
 const WARM = 12, WAR = 21;
@@ -31,7 +33,10 @@ function run(g: Game, u: User, h: number, save = false) {
   for (const c of g.studiosOf(u.id)) g.at(c.id, () => { cope(g, u, c); recruit(g, u, c); if (c.status === 'private') attempt(() => g.inject(u.id, Math.floor(u.cash))); if (!save) grow(g, u, c); attempt(() => g.ipo(u.id, 0.25)); });
 }
 /** 出手的人：人情不夠就捐獻金，能用的手法都用，最後才把剩的錢拿去買壞消息。 */
+const tricks = (g: Game, u: User, c: Company) => { for (const id of ['mole', 'war', 'plug', 'stars', 'karen', 'booze'] as const) attempt(() => playTrick(g, u.id, c.id, id, undefined)); };
 function strike(g: Game, u: User, c: Company, style: Style) {
+  if (style !== 'ad') tricks(g, u, c);
+  if (style === 'trick') return;
   if (style === 'mix') {
     pol.dailyFavor(g, u.id);
     if (u.favor < 6) attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, Math.floor(u.cash * 0.3))); // 捐款沒有上限：不夠用就捐三成現金
@@ -45,6 +50,7 @@ function strike(g: Game, u: User, c: Company, style: Style) {
 function defend(g: Game, u: User, c: Company) {
   if (u.summonUntil > g.meta.now) attempt(() => gov.sickLeave(g, u.id));
   if (c.treasury > gov.rushFee(g, c) * 3) attempt(() => gov.rush(g, u.id));
+  attempt(() => matchWar(g, u.id)); attempt(() => fixPower(g, u.id)); attempt(() => huntMole(g, u.id));
   if (c.wind) return void attempt(() => settleWind(g, u.id, true));
   if (c.status === 'listed' && c.trust < 75) attempt(() => rally(g, u.id, true));
   if (c.warnUntil) for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, true, plan))) break;
@@ -75,7 +81,7 @@ for (const p of plans.filter((x) => x.name.includes(only))) {
     if (!seen.bust) alive++;
     const most = (ms: number) => Math.max(0, ...gone.map((t) => gone.filter((x) => x >= t && x < t + ms).length));
     lost.push(gone.length); night = Math.max(night, most(8 * HOUR)); day = Math.max(day, most(DAY));
-    spent.push(-g.dirty.ledger.reduce((n, r) => n + (['ad', 'donate', 'battle'].includes(r.kind) && gang.some((u) => u.id === r.userId) ? r.amount : 0), 0));
+    spent.push(-g.dirty.ledger.reduce((n, r) => n + (['ad', 'fine', 'trick', 'donate', 'battle'].includes(r.kind) && gang.some((u) => u.id === r.userId) ? r.amount : 0), 0));
   }
   const mid = (a: number[]) => (a.length ? `${a.length}/${rounds}（第 ${[...a].sort((x, y) => x - y)[a.length >> 1]!.toFixed(1)} 天）` : `0/${rounds}`);
   console.log(`${p.name.padEnd(14, '　')} 警告 ${mid(days.warn)}｜下市 ${mid(days.out)}｜倒閉 ${mid(days.bust)}｜活著 ${alive}｜被挖走平均 ${(lost.reduce((a, b) => a + b, 0) / rounds).toFixed(1)} 位（8 小時內最多 ${night}、一天最多 ${day}）｜合計花費約 ${Math.round(spent.reduce((a, b) => a + b, 0) / rounds / 1e4)} 萬`);

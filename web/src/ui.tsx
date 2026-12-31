@@ -1,16 +1,23 @@
 // 共用小元件與圖示。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DeptId } from '../../shared/economy.ts';
+import { tint } from './jsx/paint.ts';
 import { calm } from './effects.ts';
 import { ask, type Ask } from './Modal.tsx';
 import { arrow, int, pct, tone, type Tab } from './store.ts';
 
-type IconName = DeptId | Tab | 'shield' | 'press' | 'gov' | 'pact' | 'fight' | 'lock' | 'gear';
+type IconName = DeptId | Tab | 'shield' | 'press' | 'gov' | 'pact' | 'fight' | 'lock' | 'gear' | 'talk' | 'cup' | 'star' | 'cut' | 'spy' | 'plug';
 const PATHS: Record<IconName, string> = {
   bank: 'M4 9l8-5 8 5M5 9h14M6.5 9v8M10 9v8M14 9v8M17.5 9v8M4 19.5h16',
   found: 'M12 5v14M5 12h14',
   power: 'M5.5 16.5L4 8l4.8 3.2L12 5l3.2 6.2L20 8l-1.5 8.5zM6 20h12',
   shield: 'M12 3.5l7 2.5v5c0 5-3 8-7 9.5-4-1.5-7-4.5-7-9.500V6z',
+  talk: 'M5 5h14v10H11l-4 4v-4H5zM12 7.5v3M12 12.4v.2',
+  cup: 'M6 7h9v12H6zM15 10h3v6h-3M6 11h9M8 4.5v2.5M12 4v3',
+  star: 'M12 4l2.400 5 5.400.700-4 3.800 1 5.500-4.800-2.700L7.200 19l1-5.500-4-3.800 5.400-.700z',
+  cut: 'M4 11l7-7h8v8l-8 8zM15.500 8.400v.2M9 11.500l3.500 3.500',
+  spy: 'M4 11h16M7 11l1.500-6h7L17 11M9 13.500a2.500 2.500 0 1 0 .01 0M15 13.500a2.500 2.500 0 1 0 .01 0M11.500 15.500h1',
+  plug: 'M9 4v5M15 4v5M6.500 9h11v3a5.500 5.500 0 0 1-11 0zM12 17.500V21',
   press: 'M5 5h11v14H6.500A1.500 1.500 0 0 1 5 17.500zM16 9h3v8.500a1.500 1.500 0 0 1-3 0M8 8.500h5M8 12h5M8 15.500h3',
   gov: 'M12 3.500v3M6 10c0-4.500 12-4.500 12 0M4.500 10h15M7 10v6.500M12 10v6.500M17 10v6.500M4 19.500h16',
   pact: 'M9.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM14.500 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z',
@@ -32,6 +39,10 @@ const PATHS: Record<IconName, string> = {
 };
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 /** 資料視窗裡的一列：圖示、名稱、說明，右邊放按鈕。 */
+/** 一個動作按鈕；不能做時直接寫原因。 */
+export function Move({ icon, name, note, why, onRun, tone }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: string | string[]; why?: string; onRun: () => void; tone?: string }) {
+  return <button className={`move ${tone ?? ''}`} disabled={Boolean(why)} onClick={onRun}><span className="badge2"><Icon name={icon} /></span><span><b>{name}</b>{[why ?? note].flat().map((t) => <small key={t}>{tint(t, { foe: tone === 'evil' })}</small>)}</span></button>;
+}
 export const Line = ({ icon, name, note, children }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: ReactNode; children: ReactNode }) => <li><span className="lineicon"><Icon name={icon} /></span><span><b>{name}</b><small>{note}</small></span>{children}</li>;
 
 export const Delta = ({ x }: { x: number }) => <span className={`delta ${tone(x)}`}>{arrow(x)} {pct(Math.abs(x)).replace('+', '')}</span>;

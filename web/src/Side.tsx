@@ -10,8 +10,9 @@ import { LogoMark } from './Logo.tsx';
 import { big, change, goTab, int, liveParts, liveStake, manage, positions, set, spentOn, useStore } from './store.ts';
 import { Delta, Rolling } from './ui.tsx';
 
-/** 每小時的營收、支出與淨賺。 */
+/** 每小時的營收、支出與淨賺；停電時全部停工，三項都是 0。 */
 export function flowOf(s: StudioView, now: number) {
+  if ((s.plot.dark?.until ?? 0) > now) return { income: 0, pay: 0, net: 0 };
   const income = revenue(s, s.cycle) * (s.moraleUntil > now ? CFG.payCutOutput : 1), pay = payroll(s);
   return { income, pay, net: income - pay };
 }

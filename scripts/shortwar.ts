@@ -8,6 +8,7 @@ import { Game, GameError, makeRng, type Company, type User } from '../server/gam
 import * as pol from '../server/politics.ts';
 import * as pros from '../server/pros.ts';
 import { coverShort, openShort, shortRoom } from '../server/short.ts';
+import { playTrick } from '../server/tricks.ts';
 import { cope, grow, recruit } from './bot.ts';
 
 const attempt = (fn: () => unknown) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
@@ -20,7 +21,8 @@ const STYLES = {
   全部收買: (g: Game, u: User, c: Company) => { const home = g.studiosOf(u.id)[0]!; for (const p of crew(g, c)) g.at(home.id, () => attempt(() => pros.buyout(g, u.id, p.id))); },
   挑撥加收買: (g: Game, u: User, c: Company) => { STYLES.全部收買(g, u, c); STYLES.一直挑撥(g, u, c); },
   買壞消息: (g: Game, u: User, c: Company) => { for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, false, plan))) break; },
-  全部手法: (g: Game, u: User, c: Company) => { if (u.favor < 6) attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, Math.floor(u.cash * 0.3))); attempt(() => pol.audit(g, u.id, c.id)); STYLES.挑撥加收買(g, u, c); STYLES.買壞消息(g, u, c); },
+  小動作: (g: Game, u: User, c: Company) => { for (const id of ['mole', 'war', 'plug', 'stars', 'karen', 'booze'] as const) attempt(() => playTrick(g, u.id, c.id, id, undefined)); },
+  全部手法: (g: Game, u: User, c: Company) => { if (u.favor < 6) attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, Math.floor(u.cash * 0.3))); attempt(() => pol.audit(g, u.id, c.id)); STYLES.挑撥加收買(g, u, c); STYLES.小動作(g, u, c); STYLES.買壞消息(g, u, c); },
 } satisfies Record<string, (g: Game, u: User, c: Company) => void>;
 type Style = keyof typeof STYLES;
 function run(g: Game, u: User, h: number) {
@@ -49,7 +51,7 @@ for (const target of ['玩家公司', '外面七成', '電腦公司'].filter((x)
       g.advance(t1 + (h + 2) * HOUR, 5 * 60_000);
     }
     for (const u of gang) if (u.shorts[c.id]) if (!attempt(() => coverShort(g, u.id, c.id, u.shorts[c.id]!.qty))) { g.advance(g.meta.now + MEDIA.noTradeMs, 5 * 60_000); if (u.shorts[c.id]) attempt(() => coverShort(g, u.id, c.id, u.shorts[c.id]!.qty)); }
-    const ids = new Set(gang.map((u) => u.id)), rows = g.dirty.ledger.filter((x) => ids.has(x.userId)), got = rows.filter((x) => x.kind === 'cover').reduce((s, x) => s + x.amount - x.cost!, 0), spent = paid - rows.filter((x) => ['ad', 'fine', 'donate'].includes(x.kind)).reduce((s, x) => s + x.amount, 0);
+    const ids = new Set(gang.map((u) => u.id)), rows = g.dirty.ledger.filter((x) => ids.has(x.userId)), got = rows.filter((x) => x.kind === 'cover').reduce((s, x) => s + x.amount - x.cost!, 0), spent = paid - rows.filter((x) => ['ad', 'fine', 'trick', 'donate'].includes(x.kind)).reduce((s, x) => s + x.amount, 0);
     const key = `${target}${days}|${r}`; if (style === '不出手') base.set(key, got); const extra = got - (base.get(key) ?? 0); more += extra;
     gain += got; cost += spent; margin += m; n++; win += Number(extra > spent); out += Number(c.status !== 'listed'); nets.push(extra - spent);
   }

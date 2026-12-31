@@ -1,7 +1,7 @@
 // 前後端共用的資料格式。
 import type { Pack } from './sale.ts';
 import type { IndustryId, Lever, Short, Staffing } from './economy.ts';
-import type { AdId, Combo, LawId, PartyId, StrikeId } from './arena.ts';
+import type { TrickId, AdId, Combo, LawId, PartyId, StrikeId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
 import type { Hours, Leaning } from './career.ts';
@@ -48,12 +48,25 @@ export interface CompanyDetail extends CompanyView {
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
   combo: Combo; // 你最近對它用過的手法
+  tricks: TricksView | null; // 小動作；自己的公司與電腦公司沒有
   audit: Can & { cost: number; chance: number };
   strikes: Record<StrikeId, Can & { cost: number }>;
   pact: Can & { state: 'none' | 'asked' | 'invited' | 'allied' };
   fight: Can & { stake: number; fee: number };
 }
 export interface Can { ok: boolean; why?: string }
+/** 對這家公司能用的小動作。cut：削價大戰能搶走多少營收；war：正在打的削價大戰；dark：停工到什麼時候；inside：臥底看到的內部情況。 */
+export interface TricksView {
+  list: Record<TrickId, Can & { cost: number }>;
+  cut: number; home: string | null; war: { by: string; cut: number; until: number } | null; dark: number;
+  inside: { until: number; treasury: number; rate: number; tired: number; brand: number; shieldUntil: number } | null;
+}
+/** 自己的公司正在被用的小動作。moles：還沒抓到的可疑人物；fix：發電機多少錢。 */
+export interface PlotView {
+  war: { by: string; companyId: number; cut: number; until: number; met: boolean } | null;
+  dark: { until: number; fix: number } | null;
+  moles: { n: number; until: number; cost: number } | null;
+}
 /** 買新聞的報價：每個方案的現金價、鑽石價與預估漲跌範圍。 */
 export interface AdQuote extends Can { room: number | null; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
 export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
@@ -173,6 +186,7 @@ export interface StudioView extends Staffing {
   trust: number; // 市場信心
   warnUntil: number; // 下市警告到什麼時候；0＝沒有
   rally: { cost: number; at: number }; // 記者會費用、最早什麼時候可以再開
+  plot: PlotView; // 別人正在對它用的小動作
   wind: { until: number; owe: number } | null; // 下市後的還債期
   relistAt: number; // 最早什麼時候可以重新上市
 }
@@ -242,7 +256,7 @@ export interface RankingView {
 }
 export interface LedgerView {
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'leak';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'leak' | 'trick';
   amount: number;
   company: string;
   qty: number;
