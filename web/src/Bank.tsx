@@ -7,7 +7,7 @@ import { Facts2, Points } from './Table.tsx';
 import { act, favor as favorText, int, span, useStore } from './store.ts';
 
 export function Bank() {
-  const s = useStore((x) => x.me!.studio)!, now = useStore((x) => x.now), favor = useStore((x) => x.me!.favor), { loan } = s, owed = Math.ceil(loan.owed), over = owed - loan.cap;
+  const s = useStore((x) => x.me!.studio)!, now = useStore((x) => x.now), favor = useStore((x) => x.me!.favor), { loan } = s, owed = Math.ceil(loan.owed), over = owed - loan.cap, gap = Math.ceil(-s.treasury);
   const borrow = async () => {
     const n = await askAmount({ title: '借多少？', min: BANK.min, max: loan.left, yes: '借', text: <Facts2 rows={[['每天利率', `${(loan.rate * 100).toFixed(1)}%`], ['錢會放進', '公司現金']]} />, preview: (v) => v > 0 && `每天利息約 ${int((loan.owed + v) * loan.rate)}` });
     if (n && await act('bank/borrow', { amount: n })) report(`借到 ${int(n)}`);
@@ -21,9 +21,10 @@ export function Bank() {
         <small>{loan.owed > 0 ? '欠款（含利息）' : '目前沒有貸款'}</small><strong>{int(Math.ceil(loan.owed))}</strong>
         {loan.owed > 0 && <Gauge s={s} />}
         <div className="pair even"><button className="cta big" disabled={loan.left < BANK.min || loan.callUntil > now} onClick={() => void borrow()}>借錢<small>還能借 {int(loan.left)}</small></button><button className="cta big ghost" disabled={loan.owed <= 0 || s.treasury < 1} onClick={() => void repay()}>還款<small>公司現金 {int(s.treasury)}</small></button></div>
+        {s.debtUntil > now && <div className="tip bad"><b>公司現金是負的</b><Facts2 rows={[['還差', int(gap)], loan.left >= BANK.min && gap > loan.left ? ['借滿後還差', int(gap - loan.left)] : ['', null], ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]} />{loan.stop && loan.callUntil <= now && <small>{loan.stop}</small>}</div>}
         {loan.callUntil > now ? <div className="tip bad"><b>銀行催收中</b><Facts2 rows={[['剩', span(loan.callUntil - now)], ['要還到', `${int(loan.safe)} 以下`], ['沒還', s.status === 'listed' ? '銀行賣掉你的股份' : '公司倒閉']]} /></div>
           : <Facts2 rows={[[s.status === 'listed' ? '平均市值（24 小時）' : '公司估值', int(loan.base)], [`最多借 ${BANK.limit[s.status === 'listed' ? 'listed' : 'private'] * 100}%`, int(loan.cap)], ['已經欠', int(owed)], over > 0 ? ['超過額度', int(over)] : ['還能借', int(loan.left)], loan.owed > 0 ? ['每天利息約', int(loan.owed * loan.rate)] : ['每天利率', `${(loan.rate * 100).toFixed(1)}%`]]} />}
-        {loan.callUntil <= now && (loan.stop ? <div className="tip">{loan.stop}</div> : over > 0 && <div className="tip"><Points list={['超過的不用馬上還', `還到 ${int(loan.cap)} 以下，才能再借`]} /></div>)}
+        {loan.callUntil <= now && !(loan.stop && s.debtUntil > now) && (loan.stop ? <div className="tip">{loan.stop}</div> : over > 0 && <div className="tip"><Points list={['超過的不用馬上還', `還到 ${int(loan.cap)} 以下，才能再借`]} /></div>)}
         {loan.owed > 0 && <label className="toggle"><input type="checkbox" checked={loan.autoPay} onChange={(e) => void act('bank/auto', { on: e.target.checked })} />收成時自動還款<small>公司那份的三成拿去還錢</small></label>}
       </section>
       {loan.callUntil > now && <section className="card"><header><b>政府紓困</b><small>人情 {favorText(favor)}</small></header><div className="line"><Points list={['催收延後兩天', '期間不計利息']} /><button className="cta" disabled={favor < 1 || now - loan.bailoutAt < GOV.bailoutRestMs} onClick={() => void bail()}>申請</button></div></section>}
