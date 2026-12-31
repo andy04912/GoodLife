@@ -102,7 +102,8 @@ function Holdings() {
 }
 
 const RANGES = [['1d', '1 天'], ['1w', '1 週'], ['1m', '1 個月']] as const;
-function History() {
+/** 總資產走勢。height：圖有多高；左側欄也用這一張。 */
+export function History({ height = 170, className = 'card', title }: { height?: number; className?: string; title?: string }) {
   const [range, setRange] = useState<'1d' | '1w' | '1m'>('1d'), [data, setData] = useState<{ range: string; list: WorthPoint[] } | null>(null), total = useStore((s) => Math.round(liveParts(s).total)), capital = useStore((s) => s.me!.capital);
   useEffect(() => {
     let on = true;
@@ -112,5 +113,5 @@ function History() {
     return () => { on = false; clearInterval(t); };
   }, [range]);
   const pts = useMemo(() => (data?.list ?? []).map((p, i, a) => ({ t: p.t, v: i === a.length - 1 ? total : p.cash + p.stocks + p.company })), [data, total]);
-  return <section className="card"><Ranges list={RANGES} value={range} onPick={setRange} /><LineChart pts={pts} range={range} stale={data?.range !== range} height={170} format={int} label="總資產走勢" mark={{ v: capital, text: `本金 ${int(capital)}` }} /></section>;
+  return <section className={className}><Ranges list={RANGES} value={range} onPick={setRange}>{title && <b>{title}</b>}</Ranges><LineChart pts={pts} range={range} stale={data?.range !== range} height={height} format={int} label="總資產走勢" mark={{ v: capital, text: `本金 ${int(capital)}` }} /></section>;
 }
