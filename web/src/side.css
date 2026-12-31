@@ -2,6 +2,12 @@
    data-fit 由 Side.tsx 的 useFit 依剩下的高度決定：0 最寬鬆，3 最緊湊，4 是真的放不下時整欄才捲動。 */
 @media (min-width: 961px) {
   .hud { display: flex; flex-direction: column; max-height: calc((var(--full) - 40px) / var(--ui)); }
+  /* 左欄和右邊面板的上緣、下緣對齊，再高的螢幕都一樣：剩下的空間放總資產走勢，不夠放就給持股清單 */
+  html:not([data-skin=note]) .app {
+    .hud, .panel:not(.auth) { top: calc(18px + var(--bar, 0px)); height: calc((var(--full) - 44px) / var(--ui) - var(--bar, 0px)); max-height: none; }
+    .hud.full :is(.leftbar, .stockcard:has(ul)) { flex-grow: 1; } .hud.full .stockcard ul { flex: 1 1 auto; grid-auto-rows: minmax(min-content, 66px); }
+  }
+  .worthcard { display: block; } .worthcard .plot { min-height: 0; } .worthcard .ranges { align-items: center; } .worthcard .ranges > b { order: -1; margin-right: auto; font-size: 15px; }
   .hud > * { flex: none; }
   .hud > .leftbar { flex: 0 1 auto; display: flex; flex-direction: column; }
   .leftbar > * { flex: none; }

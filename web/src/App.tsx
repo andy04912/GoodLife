@@ -40,7 +40,7 @@ function Hud() {
   const box = useRef<HTMLElement>(null), bar = useStore((s) => Boolean(s.mega ?? s.megaDone ?? s.wave));
   // 手機版的面板與提示要接在資訊列下面，高度會隨警示列改變
   useEffect(() => { const o = new ResizeObserver(() => document.documentElement.style.setProperty('--hud', `${Math.round(box.current!.getBoundingClientRect().bottom)}px`)); o.observe(box.current!); return () => o.disconnect(); }, [bar]); // 跑馬燈出現時整個往下移，高度沒變也要重量
-  useFit(box, bar);
+  const room = useFit(box, bar);
   return (
     <header className="hud" ref={box}>
       <div className="who"><BossFace userId={me.id} /><div><h1>{me.studio?.name ?? (note ? '未命名' : '股得人生')}{me.group && <small>{groupTitle(me.group.name)}</small>}</h1><p>{online ? (me.studio ? `${INDUSTRIES[me.studio.industry].name}業・景氣${HEAT[heatLevel(heat)]}` : '先開一間公司吧') : '連線中斷，重新連接中…'}</p></div><button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button><GearButton /></div>
@@ -53,7 +53,7 @@ function Hud() {
         <span className="today"><small>今日變動</small><Diff v={total - me.dayWorth} /><small>本週</small><Diff v={total - me.baseline} /></span>
       </button>
       <FirmStrip />
-      <Side />
+      <Side room={room} />
       <div className="alarms">
         {swan && <p className="alarm wavy"><span>黑天鵝・{swan}</span></p>}
         {bull && <p className="alarm wavy boom"><span>牛市・{bull}</span></p>}
