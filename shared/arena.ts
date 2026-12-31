@@ -98,14 +98,22 @@ export const MEDIA = {
   allyBonus: 0.35, // 每多一位不同的買家，效果加多少
   allyMax: 2,
   repeat: 0.7, // 同一人重複買，效果打幾折
-  capMs: DAY, down: 0.35, up: 0.15, npc: 0.12, // 24 小時內買來的漲跌上限
+  capMs: DAY, down: 0.35, up: 0.15, // 玩家公司 24 小時內買來的漲跌上限；電腦公司沒有上限（使用者 2026-12-31：「大家要一直買同一間的好消息，沒有問題啊，但一定會有禿鷹」）
+  steep: 0.3, // 電腦公司越買越貴：一天內已經買出 10% 的話，下一則多收市值的 10% × 這個數。只用股票的人連買、聯手買都不會穩賺（scripts/ads.ts）
   buffMs: 12 * HOUR,
-  noTradeMs: DAY, // 買了新聞的人多久不能買賣那檔股票
+  noTradeMs: 0.5 * HOUR, // 買了新聞的人多久不能買賣那檔股票；股價約 20 分鐘反應完
+  noLeverMs: DAY, // 買了新聞的人多久不能對那檔開槓桿
   rebound: 1.2, // 被抓包時目標反彈的倍數
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
   detective: 1000, reveal: 0.6,
   fans: 0.05, fansMs: 4 * HOUR, fansHits: 3, // 全城聲援：被打滿上限或被成功攻擊幾次後，免疫多久、營收加多少；結束後重新算次數
+};
+/** 抓內線交易（server/ring.ts）：同一組人一個開槓桿、一個買同方向的新聞，平倉有賺算一次。改完跑 node scripts/ads.ts 和 node scripts/ring.ts。 */
+export const RING = {
+  ms: 2 * DAY, times: 3, // 多久內第幾次就抓，不管是哪一檔（使用者 2026-12-31：「一天三次，然後兩天去紀錄」「不管哪一隻」）
+  beforeMs: HOUR / 6, // 開倉前多久內買的新聞也算：先買新聞再馬上開一樣穩賺，等超過 10 分鐘再開就賺不到了；放到半小時的話，看到快報才跟著開的人會常被誤抓
+  fine: 0.5, // 沒收這幾次賺的以外，每個人再罰多少（占沒收的幾成）
 };
 /** 買新聞的費用：看自己和目標兩家市值的幾何平均，小公司打得動大公司，大公司欺負小公司不划算。 */
 export const adCost = (id: AdId, mine: number, target: number) => Math.round(Math.max(ADS[id].min, Math.sqrt(Math.max(1, mine) * Math.max(1, target)) * ADS[id].rate));

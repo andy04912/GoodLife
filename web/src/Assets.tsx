@@ -25,10 +25,10 @@ export function MixBar({ tall }: { tall?: boolean }) {
   );
 }
 
-/** 槓桿欠款：欠多少、怎麼還。 */
+/** 現金是負的：負多少、怎麼補回來。 */
 const Owed = ({ n }: { n: number }) => (
-  <section className="card owed"><header><b>槓桿欠款</b><strong className="minus">{int(Math.ceil(n))}</strong></header>
-    <Points list={['之後的收入會全部拿來還，沒有利息', '還清以前不能投資，也不能付錢給別人']} /></section>
+  <section className="card owed"><header><b>個人現金是負的</b><strong className="minus">−{int(Math.ceil(n))}</strong></header>
+    <Points list={['之後的收入會先補回來，沒有利息', '補回來以前不能投資，也不能付錢給別人']} /></section>
 );
 
 export function Assets() {
@@ -49,8 +49,8 @@ export function Assets() {
       <section className="card">
         <header><b>錢都在哪裡</b><small>點開看細項</small></header>
         <MixBar tall />
-        {head('cash', '現金', PARTS[0][2], cash, me.owed > 0 ? '已經扣掉槓桿欠款' : '隨時可以用')}
-        {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{me.owed > 0 && <li><span>槓桿欠款</span><b className="minus">−{int(me.owed)}</b></li>}{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
+        {head('cash', '現金', PARTS[0][2], cash, me.owed > 0 ? '之後的收入會先補回來' : '隨時可以用')}
+        {open === 'cash' && <ul className="rows inner"><li><span>可以動用</span><b>{int(me.cash)}</b></li>{me.owed > 0 && <li><span>負的現金</span><b className="minus">−{int(me.owed)}</b></li>}{reserved > 0 && <li><span>掛單凍結中<small>取消掛單就會退回</small></span><b>{int(reserved)}</b></li>}</ul>}
         {head('stocks', '股票', PARTS[1][2], stocks, countOf(me) ? <>未實現 <Diff v={paper} base={cost} /></> : '還沒有持股')}
         {open === 'stocks' && <Holdings />}
         {head('company', '我的公司', PARTS[2][2], company, me.studios.length ? `${me.group ? `${groupTitle(me.group.name)}，` : ''}${me.studios.length} 間` : '還沒開公司')}

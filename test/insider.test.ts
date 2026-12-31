@@ -47,7 +47,7 @@ test('買的人一定用得上：會跌的手上有或借得到；大事件、�
   for (let s = 1; s <= 12; s++) { const g = world(s), u = g.addUser('甲'), u2 = u.id; const mega = announce(g, g.meta.now + HOUR)!; for (let i = 0; i < 20; i++) { const { c, move } = pickTip(g, u2); assert.notEqual(c.id, mega.companyId); assert.equal(c.kind, 'npc'); if (move < 0) { assert.ok(shortView(g, u, c).room > 0); openShort(g, u2, c.id, 1); delete u.shorts[c.id]; } else g.trade(u2, c.id, 'buy', 1), g.setHolding(u2, c.id, 0, 0); } }
 });
 test('公告只說誰買到，不說哪一檔；槓桿不另外擋，也不會因此看出是哪一檔', () => {
-  const g = world(), { u } = boss(g), other = g.addUser('乙'); other.aid = 0; other.cash = 1e6; g.dirty.events = []; u.aid = 0; u.cash = 1e6; Object.assign(g.meta, { omenAt: 0, tips: [], pulse: {}, drifts: [] }); const can = (who: typeof u) => npcs(g).map((c) => leverView(g, who, c).ok), before = [can(u), can(other)], { tip, x } = buy(g, u.id), e = g.dirty.events.find((k) => k.kind === 'insider')!;
+  const g = world(), { u } = boss(g), other = g.addUser('乙'); other.aid = 0; other.cash = 1e6; g.dirty.events = []; u.aid = 0; u.cash = 1e6; Object.assign(g.meta, { tips: [], pulse: {}, drifts: [] }); const can = (who: typeof u) => npcs(g).map((c) => leverView(g, who, c).ok), before = [can(u), can(other)], { tip, x } = buy(g, u.id), e = g.dirty.events.find((k) => k.kind === 'insider')!;
   assert.match(e.text, /^甲得到內線情報/); assert.equal(e.companyId, null); assert.equal(e.industry, null); assert.ok(!JSON.stringify(g.dirty.events).includes(x.name)); assert.ok(!e.tone);
   assert.ok(g.dirty.logs.filter((l) => l.companyId === x.id || l.text.includes(x.name)).every((l) => l.userId === u.id));
   assert.deepEqual([can(u), can(other)], before); assert.ok(before[0]!.some(Boolean) && before[1]!.some(Boolean)); assert.equal(e.impact, undefined);
