@@ -4,7 +4,7 @@ import type { DeptId } from '../../shared/economy.ts';
 import { tint } from './jsx/paint.ts';
 import { calm } from './effects.ts';
 import { ask, type Ask } from './Modal.tsx';
-import { arrow, int, pct, tone, type Tab } from './store.ts';
+import { arrow, int, pct, recall, remember, tone, type Tab } from './store.ts';
 
 type IconName = DeptId | Tab | 'shield' | 'press' | 'gov' | 'pact' | 'fight' | 'lock' | 'gear' | 'talk' | 'cup' | 'star' | 'cut' | 'spy' | 'plug';
 const PATHS: Record<IconName, string> = {
@@ -85,6 +85,11 @@ export function Confirm({ children, about, onRun, disabled, className = 'cta' }:
   return <button type="button" className={className} disabled={disabled} onClick={() => void ask(about).then((ok) => { if (ok) onRun(); })}>{children}</button>;
 }
 
+/** 電腦、手機都能收合的清單：平常收成一行，寫著總數；會記住上次是開還是關。 */
+export function Drawer({ id, name, now, children }: { id: string; name: string; now: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(() => recall(`open:${id}`) === '1');
+  return <div className={open ? 'drawer open' : 'drawer'}><button className="drawerhead" aria-expanded={open} onClick={() => { remember(`open:${id}`, open ? '0' : '1'); setOpen(!open); }}><b>{name}</b><span>{now}</span></button>{open && children}</div>;
+}
 /** 不是天天要動的設定：手機收成一行，寫著現在是多少，點了才展開；電腦直接看到整張卡片。 */
 export function Fold({ name, now, open, flip, children }: { name: string; now?: string; open: boolean; flip: () => void; children: ReactNode }) {
   return <div className={open ? 'fold open' : 'fold'}><button className="foldhead" aria-expanded={open} onClick={flip}><b>{name}</b>{now && <span>{now}</span>}</button>{children}</div>;

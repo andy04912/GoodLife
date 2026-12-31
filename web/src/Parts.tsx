@@ -162,10 +162,10 @@ export function DeptParts({ s, d }: { s: StudioView; d: DeptId }) {
 }
 
 const SKILL: Record<SkillKind, [name: string, sign: '+' | '−']> = { revenue: ['全公司營收', '+'], pay: ['薪水', '−'], market: ['公司評價', '+'], luck: ['抉擇成功率', '+'], train: ['升級費用', '−'], hire: ['招募費用', '−'], build: ['加蓋時間', '−'], auto: ['代收多收', '+'] };
-/** 一項加成的量表：現在多少、長條佔上限幾成、還能加多少。到頂時寫多出來、沒有用到的部分。k：畫面上的單位換算。 */
-function Meter({ x, sign = '+', k = 1 }: { x: Limit; sign?: '+' | '−'; k?: number }) {
-  const real = Math.max(x.low ?? -Infinity, Math.min(x.max, x.raw)), full = isFull(x), over = Math.abs(x.raw) - Math.abs(real), low = real < 0;
-  return <><b>{sign === '−' ? saved(`−${bare(real * k)}`) : pct(real * k)}</b><span className={`fillbar${full ? ' full' : ''}${low ? ' low' : ''}`}><i style={{ width: `${Math.min(100, (Math.abs(real) / x.max) * 100)}%` }} /></span><em>{full ? <><i>到頂</i>{over >= 5e-4 && ` 多出 ${bare(over * k)}`}</> : `還能${sign === '−' ? '減' : '加'} ${bare((x.max - real) * k)}`}</em></>;
+/** 一項加成：目前／上限，到頂才變金色。沒有上限（Infinity）或 short 只寫目前。num：數字怎麼寫。 */
+export function Meter({ x, sign = '+', num = bare, short }: { x: Limit; sign?: '+' | '−'; num?: (v: number) => string; short?: boolean }) {
+  const real = Math.max(x.low ?? -Infinity, Math.min(x.max, x.raw)), low = real < 0, max = low ? -(x.low ?? 0) : x.max, now = `${low || sign === '−' ? '−' : real > 0 ? '+' : ''}${num(Math.abs(real))}`;
+  return <b className={`rate ${isFull(x) ? 'full' : low ? 'minus' : real > 0 ? 'plus' : ''}`}>{now}{!short && max < Infinity && <i>/{num(max)}</i>}</b>;
 }
 /** 營收的長期、限時加成各到哪裡；放在加分、扣分的清單下面，兩條的上限分開算。 */
 export function Pools({ s }: { s: StudioView }) {
@@ -176,9 +176,9 @@ export function Pools({ s }: { s: StudioView }) {
 export function Skills({ s }: { s: StudioView }) {
   return (
     <div className="card skillcard"><header><b>人才專長</b></header>
-      <ul className="meters">{skillLimits(s).map((x) => { const k = x.kind === 'auto' ? 0.1 : 1, [name, sign] = SKILL[x.kind]; return (
-        <li key={x.kind}><span>{name}</span><Meter x={x} sign={sign} k={k} />
-          <p>{x.from.map((g) => <span key={g.id}><TalentFace id={g.id} />{talentById.get(g.id)!.name}{g.n > 1 && ` ×${g.n}`}<b>{bare(g.v * k)}</b></span>)}</p></li>
+      <ul className="meters">{skillLimits(s).map((x) => { const [name, sign] = SKILL[x.kind], num = x.kind === 'auto' ? (v: number) => bare(v * 0.1) : bare; return (
+        <li key={x.kind}><span>{name}</span><Meter x={x} sign={sign} num={num} />
+          <p>{x.from.map((g) => <span key={g.id}><TalentFace id={g.id} />{talentById.get(g.id)!.name}{g.n > 1 && ` ×${g.n}`}<b>{num(g.v)}</b></span>)}</p></li>
       ); })}</ul></div>
   );
 }
