@@ -158,10 +158,36 @@ export const GOV = {
   bailoutMs: 2 * DAY, bailoutRestMs: 14 * DAY, // 紓困：催收延後，期間不計息；不減本金
   gemFavor: 2, // 用鑽石捐一次拿到的人情
 };
+/** 政府的新招：四招打人的，加上部長、法案、爆料。都不打市場信心。 */
+export const DECREE = {
+  digName: '門口在挖馬路', dig: 0.15, digMs: 12 * HOUR, rush: 0.5, rushMin: 500, // 催工費＝剩下時間少賺的錢 × rush
+  squeeze: 2, squeezeMs: DAY, // 金管會關切：利息變幾倍，多久不能借錢
+  summonMs: 6 * HOUR, sick: 1, // 傳喚多久；請病假花幾點人情
+  rootMs: 6 * HOUR, // 剛找的靠山多久內拔不掉
+  rest: { dig: DAY, squeeze: 2 * DAY, summon: DAY, uproot: 0 }, // 同一個目標多久以後才能再被打一次
+  minister: 1, // 部長用人情每次少花幾點
+  law: 2, voteMs: 12 * HOUR, lawMs: DAY, lawRestMs: 3 * DAY, tax: 0.1, rich: 3, over: 0.1,
+  leak: 0.05, leakFail: 0.3, leakCap: 0.15, leakMin: 5000, leakRate: 0.005, // 爆料：民調幾成、被打臉的機率、每一黨合計上限、最低費用、身家幾成
+};
+export type StrikeId = 'dig' | 'squeeze' | 'summon' | 'uproot';
+/** what：打中會怎樣；save：對方怎麼躲。 */
+export const STRIKES: Record<StrikeId, { name: string; cost: number; what: [string, string][]; save: string }> = {
+  dig: { name: '門口挖馬路', cost: 3, what: [['對方營收', `−${DECREE.dig * 100}%`], ['時間', `${DECREE.digMs / HOUR} 小時`]], save: '花公司現金催工' },
+  squeeze: { name: '金管會關切', cost: 3, what: [['對方借錢', '不行'], ['對方貸款利息', `×${DECREE.squeeze}`], ['時間', `${DECREE.squeezeMs / HOUR} 小時`]], save: '先還清貸款' },
+  summon: { name: '傳喚老闆質詢', cost: 4, what: [['對方買新聞', '不行'], ['對方檢舉別人', '不行'], ['時間', `${DECREE.summonMs / HOUR} 小時`]], save: `花 ${DECREE.sick} 點人情請病假` },
+  uproot: { name: '拔樁', cost: 2, what: [['對方的靠山', '拿掉'], ['沒有靠山', '白忙一場']], save: `剛找的靠山 ${DECREE.rootMs / HOUR} 小時內拔不掉` },
+};
+export const STRIKE_IDS = Object.keys(STRIKES) as StrikeId[];
+export type LawId = 'tax' | 'over';
+export const LAWS: Record<LawId, { name: string; what: [string, string][] }> = {
+  tax: { name: '富人稅', what: [[`總資產前 ${DECREE.rich} 名的公司`, `營收 −${DECREE.tax * 100}%`]] },
+  over: { name: '全民加班', what: [['全城的公司', `營收 +${DECREE.over * 100}%`]] },
+};
+export const LAW_IDS = Object.keys(LAWS) as LawId[];
 /** 執政的好處：名稱與數字分開，畫面一行一項；數字都從 GOV 帶出，改規則時畫面會跟著變。 */
-export const PARTIES: Record<PartyId, { name: string; slogan: string; perks: [string, string][] }> = {
-  chill: { name: '躺著賺黨', slogan: '能躺著賺，就不要站著賺。', perks: [['離線多累積', `${GOV.offline / HOUR} 小時`], ['貸款利率', `打 ${Math.round(GOV.loan * 100)} 折`]] },
-  grind: { name: '衝衝衝黨', slogan: '先衝再說，方向之後再決定。', perks: [['全城營收', `+${Math.round(GOV.revenue * 100)}%`], ['加蓋快', `${Math.round(GOV.build * 100)}%`]] },
+export const PARTIES: Record<PartyId, { name: string; post: string; slogan: string; perks: [string, string][] }> = {
+  chill: { name: '躺著賺黨', post: '午睡部長', slogan: '能躺著賺，就不要站著賺。', perks: [['離線多累積', `${GOV.offline / HOUR} 小時`], ['貸款利率', `打 ${Math.round(GOV.loan * 100)} 折`]] },
+  grind: { name: '衝衝衝黨', post: '加班部長', slogan: '先衝再說，方向之後再決定。', perks: [['全城營收', `+${Math.round(GOV.revenue * 100)}%`], ['加蓋快', `${Math.round(GOV.build * 100)}%`]] },
 };
 /** 這一屆累計獻金換人情；拆成很多筆不會比較多。身家越大，一點人情越貴。 */
 export const favorOf = (total: number, worth: number) => Math.sqrt(Math.max(0, total) / Math.max(1000, worth * 0.001));

@@ -1,9 +1,10 @@
 // 多間公司：切換、開新公司、集團、賣公司，以及公司安全度。
 import type { StudioView } from '../../shared/api.ts';
-import { BANK, DEAL, GROUP, groupPct, groupTitle } from '../../shared/arena.ts';
+import { BANK, DEAL, DECREE, GROUP, groupPct, groupTitle } from '../../shared/arena.ts';
 import { mostOf } from '../../shared/career.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { RARITY } from '../../shared/talents.ts';
+import { rushNow } from './Decree.tsx';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { ask, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
@@ -52,6 +53,8 @@ export function Safety({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), owed = s.loan.owed, rows: [string, string, [string, () => void] | null, [string, string][]?][] = [];
   if (s.debtUntil > now) rows.push(['danger', '公司現金是負的', ['投入現金', () => goTab('expand')], [['公司現金', int(s.treasury)], ...(s.loan.left >= BANK.min ? [['銀行還能借', int(s.loan.left)] as [string, string]] : []), ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]]);
   if (s.loan.callUntil > now) rows.push(['danger', '銀行催收中', ['去還款', () => goTab('bank')], [['剩', span(s.loan.callUntil - now)], ['要還到', `${int(s.loan.safe)} 以下`]]]);
+  if (s.dig && s.dig.until > now) rows.push(['warn', '門口在挖馬路', ['催工', () => void rushNow(s)], [['剩', span(s.dig.until - now)], ['催工費', int(s.dig.fee)]]]);
+  if (s.squeezeUntil > now) rows.push(['warn', '金管會關切中，不能借錢', null, [['剩', span(s.squeezeUntil - now)], ['貸款利息', `×${DECREE.squeeze}`]]]);
   if (s.battle) rows.push(['warn', '經營權大戰進行中，快去拉票', ['去看戰況', () => goTab('power')]]);
   if (s.fansUntil > now) rows.push(['good', '全城聲援中，沒人能打你', null, [['剩', span(s.fansUntil - now)]]]);
   if (owed > 0 && s.loan.callUntil <= now) rows.push([owed > s.loan.call * 0.8 ? 'warn' : 'good', '有貸款', ['銀行', () => goTab('bank')], [['欠款', int(owed)], ['欠到多少會被催收', int(s.loan.call)]]]);

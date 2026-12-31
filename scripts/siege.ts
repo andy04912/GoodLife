@@ -1,7 +1,9 @@
 // 圍攻模擬：幾個人認真打，多久能把一間公司打到下市、倒閉？改 DOOM、MEDIA、GOV 的數字後要跑。
+// OLD=1：不用政府的新招，拿來比較。
 // 用法：node scripts/siege.ts [每種情況幾輪] [只跑名稱裡有這段文字的情況]
 import { DOOM } from '../shared/arena.ts';
 import { DAY, HOUR } from '../shared/economy.ts';
+import * as gov from '../server/decrees.ts';
 import { rally, settleWind, stirHit } from '../server/delist.ts';
 import { Game, GameError, makeRng, type Company, type User } from '../server/game.ts';
 import * as pol from '../server/politics.ts';
@@ -34,12 +36,15 @@ function strike(g: Game, u: User, c: Company, style: Style) {
     pol.dailyFavor(g, u.id);
     if (u.favor < 6) attempt(() => pol.donate(g, u.id, g.meta.gov.ruling, Math.floor(u.cash * 0.3))); // 捐款沒有上限：不夠用就捐三成現金
     attempt(() => pol.audit(g, u.id, c.id));
+    if (!process.env.OLD) for (const kind of ['summon', 'dig', 'squeeze'] as const) attempt(() => gov.strike(g, u.id, c.id, kind));
     const home = g.studiosOf(u.id)[0];
     for (const p of g.meta.pros.filter((x) => x.owner === c.ownerId && x.at === c.id)) if (home) g.at(home.id, () => { if (!attempt(() => pros.buyout(g, u.id, p.id))) { const hit = stirHit(g, c, u.id); if (hit && hit.trust + hit.owe > 0) attempt(() => pros.stir(g, u.id, p.id)); } }); // 挑撥不限次數，今天打到上限就先把錢留著
   }
   for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, false, plan))) break;
 }
 function defend(g: Game, u: User, c: Company) {
+  if (u.summonUntil > g.meta.now) attempt(() => gov.sickLeave(g, u.id));
+  if (c.treasury > gov.rushFee(g, c) * 3) attempt(() => gov.rush(g, u.id));
   if (c.wind) return void attempt(() => settleWind(g, u.id, true));
   if (c.status === 'listed' && c.trust < 75) attempt(() => rally(g, u.id, true));
   if (c.warnUntil) for (const plan of ['blitz', 'front', 'whisper']) if (attempt(() => pol.buyAd(g, u.id, c.id, true, plan))) break;

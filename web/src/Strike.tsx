@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
 import { ADS, AD_IDS, DEAL, DOOM, GOV, PACT, blowOf, type AdId } from '../../shared/arena.ts';
 import { HOUR } from '../../shared/economy.ts';
+import { Strikes } from './Decree.tsx';
 import { Combos, Doomed, Rivals } from './Doom.tsx';
 import { tint } from './jsx/paint.ts';
 import { Facts2 } from './Table.tsx';
@@ -71,18 +72,23 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
   const names = { none: '結盟', asked: '等對方答應', invited: '答應結盟', allied: '背刺盟友' };
   return (
     <>
-    <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b><small>人情 {favor(me.favor)}</small></header>
+    <section className="card strike"><header><b>{mine ? '幫自己宣傳' : rival ? '對這家公司出手' : '操作這檔股票'}</b></header>
       {c.sale !== null && !mine && <button className="cta big deal2" onClick={() => void run(buy())}>買下這間公司<small>{int(c.sale.price)}</small></button>}
       {rival && !c.wind && <Doomed c={c} />}
       {rival && <Combos c={c} />}
       <div className="moves">
         {!c.wind && <Move icon="mkt" name="買好消息" note={`股價最多 +${Math.round(c.media.up.room * 100)}%`} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />}
         {!mine && <Move icon="press" name="買壞消息" note={c.wind ? '讓它欠更多' : `股價最多 −${Math.round(c.media.down.room * 100)}%`} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
-        {rival && <><Move icon="gov" name="檢舉查稅" note={[`成功率 ${Math.round(c.audit.chance * 100)}%`, `花 ${c.audit.cost} 點人情`]} why={c.audit.ok ? undefined : c.audit.why} tone="evil" onRun={() => void run(audit())} />
-          {!c.wind && <>          <Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
-          <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}</>}
+        {rival && !c.wind && <><Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
+          <Move icon="fight" name="搶經營權" note={`${DEAL.battleMs / HOUR} 小時後開票`} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}
       </div>
     </section>
+    {rival && <section className="card strike"><header><b>叫政府出手</b><small>人情 {favor(me.favor)}</small></header>
+      <div className="moves">
+        <Move icon="gov" name="檢舉查稅" note={[`成功率 ${Math.round(c.audit.chance * 100)}%`, `花 ${c.audit.cost} 點人情`]} why={c.audit.ok ? undefined : c.audit.why} tone="evil" onRun={() => void run(audit())} />
+        <Strikes c={c} run={(p) => void run(p)} />
+      </div>
+    </section>}
     {rival && <Rivals c={c} />}
     </>
   );

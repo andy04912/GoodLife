@@ -10,7 +10,7 @@ import { GOALS, TASKS, TASK_BONUS, TASK_REWARD, newStats, tasksOf, type Progress
 import { GUIDE, GUIDE_REWARD, type GuideStep } from '../shared/guide.ts';
 import { addBuy, gainView } from './gains.ts';
 import { personInfo, skillSum, talentById, type Bonus } from '../shared/talents.ts';
-import { AID, openingCash, ARENA, BANK, BOOST_CAP, BUYBACK, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
+import { AID, openingCash, ARENA, BANK, BOOST_CAP, BUYBACK, DOOM, DOG_ACTIVE, DOG_MIN, DOG_WIN, GEM_DAILY, GOV, LAWS, LEAGUES, LISTED, SHOP, boostOf, dogBonus, leagueOf } from '../shared/arena.ts';
 import { payDue, troubleStep } from './troubles.ts';
 import { forceOf, outPrice, pushBy, xOf } from './force.ts';
 import { grow, onIndustry, onPrice, onProfit, onSales, priceBetween } from './impact.ts';
@@ -24,6 +24,7 @@ import { needClear, oweHour, skim } from './owe.ts';
 import { cutForBust, leverFees, leverStep, leversOn, settleLevers } from './lever.ts';
 import { chargeShorts, settleShorts, shortFees, shortStep, shortsOn } from './short.ts';
 import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './delist.ts';
+import { decreeStep, lawPct, newDecrees, type Decrees } from './decrees.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
 import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
@@ -65,6 +66,8 @@ export interface User {
   deals: { with: number; t: number }[]; // 最近跟誰買賣過公司
   group: { name: string; logo: Logo } | null; // 集團
   favor: number; // 政府人情
+  summonUntil: number; // 被傳喚質詢到什麼時候
+  summonAt: number; // 上次被傳喚的時間
   dog: number; // 今天的黑馬加成
   gems: number; // 鑽石
   passUntil: number; // 月卡到期時間
@@ -136,6 +139,7 @@ export interface Company extends Staffing {
   battleAt: number; // 上次經營權大戰結束的時間
   losers: Record<number, number>; // 輸掉的挑戰者多久以後才能再來
   shieldUntil: number; // 政府靠山
+  squeezeUntil: number; // 金管會關切到什麼時候
   fansUntil: number; // 全城聲援（免疫攻擊）
   trust: number; // 市場信心 0～100；只有被攻擊才會掉，見 delist.ts
   warnUntil: number; // 下市警告的期限；0＝沒有警告
@@ -163,10 +167,10 @@ export interface Company extends Staffing {
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({
   safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
-  rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
+  rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, summonUntil: 0, summonAt: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -200,7 +204,7 @@ export type LeverEnd = 'self' | 'auto' | 'mega' | 'ad' | 'bust' | 'retire';
 export interface LedgerRow {
   userId: number;
   t: number;
-  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever';
+  kind: 'buy' | 'sell' | 'dividend' | 'collect' | 'inject' | 'buyback' | 'buyout' | 'expire' | 'bust' | 'comeback' | 'fee' | 'ad' | 'fine' | 'donate' | 'battle' | 'acquire' | 'sold' | 'bonus' | 'short' | 'cover' | 'lever' | 'unlever' | 'leak';
   amount: number; // 個人現金的變化
   companyId: number | null;
   qty: number;
@@ -254,6 +258,7 @@ export interface Meta {
   ads: Ad[];
   audits: Audit[];
   gov: Gov;
+  decrees: Decrees;
   lord: { id: number; since: number } | null; // 城主：總資產第一名
 }
 
@@ -343,7 +348,7 @@ export class Game {
     now: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], omenAt: 0, tips: [], insider: [], pulse: {},
-    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), lord: null,
+    serial: 0, earners: true, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();
@@ -470,6 +475,8 @@ export class Game {
     add('集團綜效', groupBonus(this, c), true);
     add('結盟', pactBonus(this, c), false);
     if (this.meta.gov.ruling === 'grind') add('衝衝衝黨執政', GOV.revenue, false);
+    const law = lawPct(this, c);
+    if (law) add(law > 0 ? LAWS.over.name : LAWS.tax.name, law, false, this.meta.decrees.law!.until);
     add('黑馬加成', this.dog(c.ownerId!), false);
     add(HOURS[c.hours]!.name, overtimeOf(c), false);
     for (const b of c.buffs) if (b.until > this.meta.now) add(b.name, b.pct, false, b.until);
@@ -1513,6 +1520,7 @@ export class Game {
     prosStep(this, prev);
     battleStep(this);
     politicsStep(this);
+    decreeStep(this);
     delistStep(this, dt);
     megaStep(this);
     waveStep(this, dt);

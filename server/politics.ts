@@ -1,7 +1,8 @@
 // 買新聞、政府與結盟。
+import { appoint, leakLean, needFree } from './decrees.ts';
 import { needClear } from './owe.ts';
 import type { AdQuote, Effect } from '../shared/api.ts';
-import { ADS, AD_IDS, ARENA, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
+import { ADS, AD_IDS, ARENA, DECREE, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
 import { DAY, HOUR, round2 } from '../shared/economy.ts';
@@ -43,6 +44,7 @@ function checkAd(g: Game, u: User, c: Company, up: boolean) {
   const home = flagship(g, u), own = c.ownerId === u.id;
   need(c.status === 'listed' || (c.wind && !up), c.wind ? '已經下市，買好消息沒有用' : '上市的公司才上得了新聞');
   if (c.ownerId && !own && !up) g.needFight(u, c); else g.needFighter(u);
+  needFree(g, u);
   need(home, '先讓一間公司上市，才能買新聞');
   need(up || !own, '不用買自己的壞消息');
   need(up || !allied(g, u, c), '盟友之間不能互相買壞消息，要先解除結盟');
@@ -138,12 +140,12 @@ const giftOf = (g: Game, id: number) => (g.meta.gov.gifts[id] ??= { chill: 0, gr
 /** 躺著賺黨目前的民調，也就是它選贏的機率。 */
 export const poll = (g: Game) => {
   const lean = Object.values(g.meta.gov.gifts).reduce((n, x) => { const d = x.chill - x.grind; return n + (GOV.sway * d) / (Math.abs(d) + GOV.swayHalf); }, 0);
-  // 先限制獻金能推多高，再扣連任包袱，所以大家都捐執政黨也不會永遠穩贏
-  const { gov } = g.meta, base = Math.min(GOV.most, Math.max(1 - GOV.most, 0.5 + lean));
+  // 先限制獻金和爆料能推多高，再扣連任包袱，所以大家都捐執政黨也不會永遠穩贏
+  const { gov } = g.meta, base = Math.min(GOV.most, Math.max(1 - GOV.most, 0.5 + lean + leakLean(g)));
   return Math.min(GOV.most, Math.max(1 - GOV.most, base - (gov.ruling === 'chill' ? 1 : -1) * tired(gov)));
 };
 /** 換人情時看的身家：加回這一屆已經捐掉的，不然捐越多身家越小、人情反而越便宜，拆成很多筆也會佔便宜。 */
-const giver = (g: Game, id: number, x: Gift) => g.networth(id) + x.chill + x.grind;
+export const giver = (g: Game, id: number, x: Gift) => g.networth(id) + x.chill + x.grind;
 
 export function donate(g: Game, userId: number, party: unknown, rawAmount: unknown, gem = false) {
   const u = g.user(userId), { gov } = g.meta;
@@ -178,7 +180,9 @@ function elect(g: Game) {
   gov.last = { t: g.meta.now, winner, share: pct / 100 };
   gov.again = flip ? 0 : (gov.again ?? 0) + 1;
   gov.ruling = winner;
+  appoint(g, winner);
   gov.gifts = {};
+  g.meta.decrees.leaks = [];
   gov.term = nextElection(g.meta.now + HOUR);
   g.event('gov', 'up', `${PARTIES[winner].name}以 ${pct}% ${flip ? '拿下政權' : '繼續執政'}：${PARTIES[winner].perks.map((x) => x.join(' ')).join('、')}`);
   for (const id of g.users.keys()) g.onUserChange(id);
@@ -203,8 +207,8 @@ function catchUp(g: Game) {
     g.notice(u.id, `捐在野黨現在也馬上有人情，補給你 +${gain.toFixed(1)}`, 'up', { tab: 'power' });
   }
 }
-/** 花掉人情；黑馬少花一點。 */
-function useFavor(g: Game, u: User, n: number) {
+/** 花掉人情；黑馬和部長少花一點。 */
+export function useFavor(g: Game, u: User, n: number) {
   const cost = favorCost(g, u, n);
   need(u.favor >= cost, `人情不夠，需要 ${cost} 點`);
   u.favor = round2(u.favor - cost);
@@ -214,6 +218,7 @@ function useFavor(g: Game, u: User, n: number) {
 }
 export function checkAudit(g: Game, u: User, c: Company) {
   need(c.kind === 'studio' && c.ownerId && c.ownerId !== u.id, '只能檢舉其他玩家的公司');
+  needFree(g, u);
   g.needFight(u, c);
   need(!allied(g, u, c), '盟友之間不能互相檢舉，要先解除結盟');
   need(c.fansUntil <= g.meta.now, `全城都在聲援「${c.name}」，政府不敢動它`);
@@ -221,7 +226,9 @@ export function checkAudit(g: Game, u: User, c: Company) {
   need(past.filter((a) => a.hit).length < GOV.auditMax, `這家公司 ${GOV.auditMs / HOUR} 小時內已經被查到 ${GOV.auditMax} 次了`);
   need(!past.some((a) => a.by === u.id), `${GOV.auditMs / HOUR} 小時內只能檢舉同一家公司一次`);
 }
-export const favorCost = (g: Game, u: User, n: number) => Math.max(1, n - (g.dog(u.id) >= DOG_MIN ? 1 : 0));
+/** 這個人用人情每次少花幾點：黑馬少 1，部長再少 1。 */
+export const cheaper = (g: Game, u: User) => (g.dog(u.id) >= DOG_MIN ? 1 : 0) + (g.meta.decrees.minister?.id === u.id ? DECREE.minister : 0);
+export const favorCost = (g: Game, u: User, n: number) => Math.max(1, n - cheaper(g, u));
 export function audit(g: Game, userId: number, companyId: unknown) {
   const u = g.user(userId), c = g.company(int(companyId, '找不到這家公司'));
   checkAudit(g, u, c);

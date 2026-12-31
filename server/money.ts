@@ -1,6 +1,6 @@
 // 銀行、買賣公司、經營權大戰與集團。
 import { needClear } from './owe.ts';
-import { BANK, BUYBACK, CASHOUT, DEAL, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
+import { BANK, BUYBACK, CASHOUT, DEAL, DECREE, GOV, GROUP, SLOTS, groupPct, groupTitle } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, LEVER, round2 } from '../shared/economy.ts';
 import { validLogo, type Logo } from '../shared/logos.ts';
 import { onSales } from './impact.ts';
@@ -28,7 +28,7 @@ export const creditBase = (g: Game, c: Company) => Math.max(0, c.status === 'lis
 export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays;
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
 /** 為什麼現在不能借；可以借就是 null。 */
-export const creditStop = (g: Game, c: Company) => c.callUntil ? '被銀行催收中，不能再借' : c.treasury < 0 && -c.treasury >= creditBase(g, c) * BANK.short ? `公司現金負到${c.status === 'listed' ? '平均市值' : '公司估值'}的 ${BANK.short * 100}%，銀行不借` : c.wind ? '正在還股東的錢，銀行不借' : g.meta.now - c.dealAt < BANK.newOwnerMs ? '剛接手的公司 7 天內不能借錢' : null;
+export const creditStop = (g: Game, c: Company) => c.callUntil ? '被銀行催收中，不能再借' : c.squeezeUntil > g.meta.now ? '金管會正在關切，銀行不敢借' : c.treasury < 0 && -c.treasury >= creditBase(g, c) * BANK.short ? `公司現金負到${c.status === 'listed' ? '平均市值' : '公司估值'}的 ${BANK.short * 100}%，銀行不借` : c.wind ? '正在還股東的錢，銀行不借' : g.meta.now - c.dealAt < BANK.newOwnerMs ? '剛接手的公司 7 天內不能借錢' : null;
 /** 總共最多借多少，包含已經欠的。 */
 export const creditCap = (g: Game, c: Company) => Math.floor(creditBase(g, c) * BANK.limit[kind(c)]);
 /** 還能借多少＝最多能借 − 已經欠的。已經超過的人不用馬上還，只是不能再借。 */
@@ -36,7 +36,7 @@ export const creditLeft = (g: Game, c: Company) => creditStop(g, c) ? 0 : Math.m
 /** 欠到多少會被催收、催收後要還到多少以下。 */
 export const callLine = (g: Game, c: Company) => Math.floor(collateral(g, c) * BANK.callAt);
 export const safeLine = (g: Game, c: Company) => Math.floor(collateral(g, c) * BANK.safeAt);
-export const loanRate = (g: Game, c: Company) => BANK.daily[kind(c)] * (g.meta.gov.ruling === 'chill' ? GOV.loan : 1);
+export const loanRate = (g: Game, c: Company) => BANK.daily[kind(c)] * (g.meta.gov.ruling === 'chill' ? GOV.loan : 1) * (c.squeezeUntil > g.meta.now ? DECREE.squeeze : 1);
 
 export function borrow(g: Game, userId: number, rawAmount: unknown) {
   const c = g.ownStudio(userId), amount = int(rawAmount, '請輸入借款金額');
