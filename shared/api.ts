@@ -168,7 +168,7 @@ export interface StudioView extends Staffing {
   fullAt: number; // 離線累積滿的時間
   value: number;
   size: number; // 24 小時均價是 1,000 的幾倍，沒超過的是 1；加蓋、升級的價錢要乘它
-  worth: { rate: number; works: number; cut: number } | null; // 沒上市的估值怎麼組成：平均每小時獲利、蓋樓投入、下市前股價超過 1,000 要打掉的；上市後看股價，合理價值不公開，所以是 null
+  worth: { rate: number; works: number; cut: number; lag: number } | null; // 沒上市的估值怎麼組成：平均每小時獲利、蓋樓投入、下市前股價超過 1,000 要打掉的、投資人還沒反映的；上市後看股價，合理價值不公開，所以是 null
   price: number; // 自家股價；沒上市是 0
   ownership: number;
   tally: { put: number; income: number; spent: number; raised: number; mine: number }; // 你接手到現在：投入、收入、支出、募資、分給你的錢
@@ -189,7 +189,7 @@ export interface StudioView extends Staffing {
   out: { least: number; most: number }; // 套現一次最少、最多賣幾股
   back: { price: number; least: number; most: number; stop: string | null }; // 買回散戶的股票：每股多少、一次最少與現在最多買幾股；stop：為什麼不能買
   cashAt: number; // 最早什麼時候可以套現；只有剛接手的公司要等
-  sale: { on: boolean; price: number; from: number }; // from：最早什麼時候可以賣
+  sale: { on: boolean; price: number; fund: number; from: number }; // price：賣給玩家的價錢，照公司真正的價值；fund：賣給創投拿多少，照股價； from：最早什麼時候可以賣
   pacts: PactView[];
   shieldUntil: number;
   squeezeUntil: number; // 金管會關切到什麼時候
@@ -251,7 +251,7 @@ export interface Impact { text: string; tone: 'up' | 'down'; companyId?: number 
 export interface NewsView {
   id: number;
   t: number;
-  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega' | 'insider';
+  kind: 'industry' | 'company' | 'rumor' | 'founded' | 'floor' | 'ipo' | 'raise' | 'retire' | 'crown' | 'surge' | 'swan' | 'bull' | 'leap' | 'meme' | 'gossip' | 'gamble' | 'crisis' | 'bust' | 'talent' | 'ad' | 'expose' | 'gov' | 'pact' | 'deal' | 'battle' | 'group' | 'mega' | 'insider';
   tone: 'up' | 'down' | null;
   text: string;
   companyId: number | null;

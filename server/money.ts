@@ -24,8 +24,8 @@ export interface Claim { companyId: number; buyer: number; from: number; until: 
 const kind = (c: Company) => (c.status === 'listed' ? 'listed' as const : 'private' as const);
 /** 借款額度看的公司價值：上市看 24 小時平均市值（不算黑天鵝與牛市），沒上市看估值。銀行頁會直接列出來，不要再加別的東西。 */
 export const creditBase = (g: Game, c: Company) => Math.max(0, c.status === 'listed' ? c.shares * g.calmAverage(c) : g.fairValue(c));
-/** 催收看的公司價值：再把離線折價、股價超過 1,000 被打掉的市值加回來，睡一覺或公司變大不會被催收。只用在催收，不影響能借多少。 */
-export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays + g.bigLoss(c);
+/** 催收看的公司價值：再把離線折價、股價超過 1,000 被打掉的、投資人還沒反映的市值加回來，睡一覺或公司變大不會被催收。只用在催收，不影響能借多少。 */
+export const collateral = (g: Game, c: Company) => creditBase(g, c) + Math.max(0, g.steady(c) - c.ema) * 24 * CFG.peDays + g.rawValue(c) - g.fairValue(c);
 export const debtRatio = (g: Game, c: Company) => (c.loan > 0 ? c.loan / Math.max(1, collateral(g, c)) : 0);
 /** 為什麼現在不能借；可以借就是 null。 */
 export const creditStop = (g: Game, c: Company) => c.callUntil ? '被銀行催收中，不能再借' : c.squeezeUntil > g.meta.now ? '金管會正在關切，銀行不敢借' : c.treasury < 0 && -c.treasury >= creditBase(g, c) * BANK.short ? `公司現金負到${c.status === 'listed' ? '平均市值' : '公司估值'}的 ${BANK.short * 100}%，銀行不借` : c.wind ? '正在還股東的錢，銀行不借' : g.meta.now - c.dealAt < BANK.newOwnerMs ? '剛接手的公司 7 天內不能借錢' : null;
@@ -149,6 +149,8 @@ const present = (g: Game, c: Company) => Math.max(0, g.fairValue({ ...c, ema: Ma
 export const ownerPrice = (g: Game, c: Company) => Math.min(g.price(c), g.average(c), present(g, c) / c.shares);
 /** 老闆全部股份的成交價。不能自己喊價，免得用高價或低價送錢。 */
 export const salePrice = (g: Game, c: Company) => round2(c.founderShares * ownerPrice(g, c));
+/** 整間賣給其他玩家的價錢：照公司真正的價值，不然股價還沒反映時等於半買半送。賣給創投是系統出錢，照股價。 */
+export const dealPrice = (g: Game, c: Company) => round2(salePrice(g, c) * g.lift(c));
 function needSellable(g: Game, c: Company) {
   need(c.status === 'listed', '上市的公司才能賣');
   need(g.meta.now - c.listedAt >= DEAL.listedMs, '上市滿 7 天才能賣');
@@ -194,7 +196,7 @@ export function buyCompany(g: Game, userId: number, companyId: unknown) {
   need(c.kind === 'studio' && c.forSale && c.ownerId, '這家公司沒有要賣');
   need(c.ownerId !== userId, '這是你自己的公司');
   needSellable(g, c);
-  const seller = g.user(c.ownerId), price = salePrice(g, c);
+  const seller = g.user(c.ownerId), price = dealPrice(g, c);
   needSlot(g, u);
   need(!u.deals.some((d) => d.with === seller.id && g.meta.now - d.t < 30 * DAY), '30 天內已經跟同一個人買賣過公司');
   need(u.cash >= price, `需要 ${Math.ceil(price).toLocaleString('zh-TW')}，個人現金不夠`);
@@ -217,6 +219,7 @@ function toFund(g: Game, c: Company) {
   g.meta.claims = g.meta.claims.filter((k) => k.companyId !== c.id);
   handOver(g, c, null);
   c.kind = 'npc';
+  c.leap = null;
   c.fund = c.report = Math.max(100, worth / CFG.peDays / g.cycle(c.industry));
   c.founderShares = 0;
   c.loan = 0;
@@ -270,7 +273,7 @@ export function cashOut(g: Game, userId: number, pct: unknown, qty?: unknown, se
 export const retailQty = (g: Game, c: Company) => Math.max(0, g.float(c) - g.heldTotal(c.id));
 /** 買回一股多少錢：現價、最近 7 天最高的均價、目前人馬的價值取最高，再加一成。
  *  老闆決定得了自己公司的好壞，所以不能先把股價弄低再便宜買回，也不能先套現再低價接回來。 */
-export const backPrice = (g: Game, c: Company) => round2(Math.max(g.price(c), g.average(c), Math.exp(c.peak.v), g.fairValue({ ...c, ema: Math.max(c.ema, g.steady(c)) }) / c.shares) * (1 + BUYBACK.premium));
+export const backPrice = (g: Game, c: Company) => round2(Math.max(g.price(c), g.average(c), Math.exp(c.peak.v), g.trueValue({ ...c, ema: Math.max(c.ema, g.steady(c)) }) / c.shares) * (1 + BUYBACK.premium));
 /** 現在最多可以買回幾股：散戶手上有多少、外面至少要留多少。 */
 const backMost = (g: Game, c: Company) => Math.max(0, Math.min(retailQty(g, c), g.float(c) - Math.ceil(c.shares * BUYBACK.float)));
 /** 公司現金是負的也可以買回（使用者 2026-12-30）：花的是老闆自己的錢，畫面會提醒沒補上就會倒閉。 */
@@ -364,7 +367,7 @@ export function sellFirms(g: Game, u: User) {
 
 // ───────── 經營權大戰 ─────────
 
-const marketCap = (g: Game, c: Company) => c.shares * g.calmPrice(c); // 黑天鵝時不會變便宜，免得有人趁機搶公司
+const marketCap = (g: Game, c: Company) => c.shares * g.calmPrice(c) * g.lift(c); // 照公司真正的價值，股價還沒反映時也不會變便宜； 黑天鵝時不會變便宜，免得有人趁機搶公司
 export const contestable = (c: Company) => c.status === 'listed' && c.kind === 'studio' && c.founderShares / c.shares < 0.5;
 
 /** 發動挑戰要付的宣傳費。 */
@@ -468,13 +471,15 @@ function settle(g: Game, b: Battle) {
   backUp(g, old, c);
   g.event('battle', 'down', `變天了！${u.name}以 ${pct}% 得票搶下「${c.name}」`, c);
 }
+/** 收購原老闆的股份，一股多少錢。 */
+export const claimPrice = (g: Game, c: Company) => round2(Math.max(g.price(c), g.average(c)) * g.lift(c) * (1 + DEAL.takePremium));
 /** 贏家加價一成，買下原老闆剩下的股份。 */
 export function claimShares(g: Game, userId: number, companyId: unknown) {
   const x = g.meta.claims.find((k) => k.companyId === companyId && k.buyer === userId), u = g.user(userId);
   need(x, '收購權已經過期');
   const c = g.company(x.companyId), h = g.holding(x.from, c.id), locked = g.lockedQty(x.from, c.id);
   need(h.qty > 0, '對方已經沒有股份了');
-  const price = round2(Math.max(g.price(c), g.average(c)) * (1 + DEAL.takePremium)), cost = round2(h.qty * price);
+  const price = claimPrice(g, c), cost = round2(h.qty * price);
   need(u.cash >= cost, `需要 ${Math.ceil(cost).toLocaleString('zh-TW')}，個人現金不夠`);
   g.needOwn(u, cost);
   if (locked) for (const o of [...g.orders.values()]) if (o.userId === x.from && o.companyId === c.id) g.dropOrder(o);

@@ -23,7 +23,7 @@ for (const [name, team, buffs] of [
   for (const [n, p] of buffs) g.addBuff(c, n, p, 5);
   if (team.length > 2) (g as unknown as { factors: unknown }).factors = ((old) => (x: typeof c) => [...old(x), { name: '大集團', pct: 0.8, lasting: true }])(g.factors.bind(g));
   if (team.length) (g as unknown as { factors: unknown }).factors = ((old) => (x: typeof c) => [...old(x), { name: '分公司人才', pct: 0.12, lasting: true }, { name: '集團人才', pct: 0.06, lasting: true }])(g.factors.bind(g));
-  const s = { ...c, factors: g.factors(c), cycle: g.cycle(c.industry) * g.boost(c), loan: { owed: c.loan }, worth: { rate: c.ema, works: c.works, cut: g.bigLoss(c) } } as unknown as StudioView, m = g.morale(c);
+  const s = { ...c, factors: g.factors(c), cycle: g.cycle(c.industry) * g.boost(c), loan: { owed: c.loan }, worth: { rate: c.ema, works: c.works, cut: g.bigLoss(c), lag: 0 } } as unknown as StudioView, m = g.morale(c);
   const p = incomeParts(s, m), pay = payParts(s);
   near(sum(p.base) + p.skill.v + p.heat.v + sum(p.long.list) + p.long.over + sum(p.brief.list) + p.brief.over + p.morale.v, p.total, '營收');
   near(Math.max(0, p.total - pay.total), g.rate(c), '淨賺');

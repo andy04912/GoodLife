@@ -11,6 +11,7 @@ import { openEmbedded } from '../../server/db.ts';
 import { payConfig } from '../../server/ecpay.ts';
 import { sellOff } from '../../server/owe.ts';
 import { GameError, broken, makeRng, type Bought } from '../../server/game.ts';
+import { LEAP, leapStep, type Leap } from '../../server/leap.ts';
 import * as money from '../../server/money.ts';
 import * as politics from '../../server/politics.ts';
 import * as pros from '../../server/pros.ts';
@@ -108,6 +109,11 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
     pros.syncAll(g);
   }
   if (process.env.BIG) { fa!.dept.sales.lv = fa!.dept.rd.lv = 13; fa!.floors = 12; fa!.treasury = 2_200_000; const cut = 3000 / fa!.shares; fa!.shares = Math.round(fa!.shares * cut); fa!.founderShares = Math.round(fa!.founderShares * cut); for (const m of g.holdings.values()) m.delete(fa!.id); g.recount(fa!); fa!.ema = g.rate(fa!); fa!.lp = fa!.mean = Math.log(g.fairValue(fa!) / fa!.shares); fa!.offer = { gamble: 0, until: g.meta.now + 5 * HOUR, base: Math.round(fa!.ema * 10) }; } // BIG=1：主角的公司股價超過 1,000，看市值明細、抉擇金額、加蓋與升級的價錢
+  if (process.env.LEAP) for (const [f, k] of [[fa!, 0.35], [fb!, 0.6]] as const) { // LEAP=up 或 down：主角和小魚的公司馬上突破或失望，看快報、通知和賣公司、買回股票的價錢
+    g.meta.now += 1; f.leap = null; leapStep(g, f); const x = f.leap! as Leap; x.seen = x.core * k; x.top = x.seen; f.lp = f.mean = Math.log(g.fairValue(f) / f.shares); x.at = g.meta.now - LEAP.lookMs;
+    if (process.env.LEAP === 'up') x.need = 0; else { x.need = Infinity; x.last = x.rest = 0; x.at -= 2 * LEAP.everyH * HOUR; }
+    f.lp += leapStep(g, f); x.need = Infinity; x.rest = Infinity;
+  }
   if (process.env.FORCE) for (const f of g.active()) if (f.kind === 'npc') Object.assign(f, { bulls: 0.06, bears: 0.24 }); // FORCE=1：每一檔都有人做多、更多人做空，看多空力道
   if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補
