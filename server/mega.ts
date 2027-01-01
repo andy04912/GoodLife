@@ -1,6 +1,7 @@
 // 全服大事件：先預告、全城一起倒數，時間到才揭曉。
 // 結果在揭曉的那一刻才抽，之前記憶體、資料庫、API 裡都沒有答案，所以沒有東西可以外洩。下一次的時間也只留在伺服器。
-import { HOUR, MEGA, megaMove, megaPitch, signedPct } from '../shared/economy.ts';
+import { HOUR, MEGA, megaLuck, megaOdds, megaPitch, signedPct } from '../shared/economy.ts';
+import type { MegaDone, MegaView } from '../shared/api.ts';
 import { MEGAS } from './content.ts';
 import type { Game } from './game.ts';
 import { isTipped } from './insider.ts';
@@ -8,12 +9,10 @@ import { leversOn } from './lever.ts';
 import { shortsOn } from './short.ts';
 
 const MINUTE = 60_000;
-/** 要調整頻率、幅度與機率只改這裡。玩家的畫面不寫機率，所以不放在 shared。 */
+/** 多久一次、怎麼點名。玩家不該知道下一次什麼時候來，所以不放在 shared；機率與幅度是公開的，在 shared/economy.ts 的 MEGA。 */
 export const ODDS = {
   gapMs: [2 * HOUR, 3 * HOUR], // 兩次揭曉相隔多久，每次隨機
-  sizes: [0.06, 0.08, 0.1], // 預告的漲跌幅，每次抽一個
-  upShare: 0.5, // 預告「漲」的比例。可以做空之後，使用者 2026-12-30 同意從七成改成漲跌各半；不影響長期賺賠，見 scripts/short.ts
-  hit: 0.6, // 照預告走的機率。hit ＝ (1 − hit) × MEGA.flip 時長期不賺不賠，兩個要一起改
+  upShare: 0.5, // 故事是好事的比例；只影響文字，漲跌的機率另外抽
   rest: 5, // 最近幾次點名過的公司不再點
 } as const;
 
@@ -33,10 +32,10 @@ export function megaStep(g: Game) {
 export function announce(g: Game, at: number) {
   const { meta, rng } = g, pool = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed' && !isTipped(g, c.id) && !meta.hot.some((h) => h.id === c.id) && !meta.crises.some((x) => x.id === c.id) && !meta.drifts.some((d) => d.target === 'price' && d.id === c.id && (d.from ?? 0) < at));
   if (!pool.length) return null;
-  const fresh = pool.filter((c) => !meta.megaPast.includes(c.id)), c = g.lively(fresh.length ? fresh : pool, 1), up = rng.uniform() < ODDS.upShare, size = g.pick([...ODDS.sizes]), text = g.fresh(MEGAS[up ? 'up' : 'down'].map((x) => x.say)).replace('{c}', c.name);
-  meta.mega = { id: ++meta.serial, companyId: c.id, name: c.name, up, size, at, text };
+  const fresh = pool.filter((c) => !meta.megaPast.includes(c.id)), c = g.lively(fresh.length ? fresh : pool, 1), up = rng.uniform() < ODDS.upShare, [lo, hi] = MEGA.odds, odds = (Math.round(lo * 20) + Math.floor(rng.uniform() * (Math.round((hi - lo) * 20) + 1))) / 20, bet = megaOdds(odds, g.pick([...MEGA.big])), text = g.fresh(MEGAS[up ? 'up' : 'down'].map((x) => x.say)).replace('{c}', c.name);
+  meta.mega = { id: ++meta.serial, companyId: c.id, name: c.name, up, ...bet, at, text };
   meta.megaPast = [...meta.megaPast, c.id].slice(-ODDS.rest);
-  g.event('mega', up ? 'up' : 'down', `大事件預告：${text}。要不要賭一把？${megaPitch(up, size)}，${clock(at)} 揭曉`, c);
+  g.event('mega', null, `大事件預告：${text}。要不要賭一把？${megaPitch(bet)}，${clock(at)} 揭曉`, c);
   g.urgent = true;
   return meta.mega;
 }
@@ -54,13 +53,13 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   g.urgent = true;
   const c = g.companies.get(m.companyId);
   if (c?.status !== 'listed') { g.event('mega', null, `大事件取消：「${m.name}」已經不在市場上`); return null; }
-  const hit = g.rng.uniform() < ODDS.hit, move = megaMove(m.up, m.size, hit), log = Math.log(1 + move), from = g.price(c);
+  const rise = g.rng.uniform() < m.odds, move = rise ? m.rise : -m.fall, log = Math.log(1 + move), from = g.price(c);
   c.lp += log;
   c.fund *= 1 + move;
   g.dirty.companies.add(c.id);
-  const to = g.price(c), story = MEGAS[m.up ? 'up' : 'down'].find((x) => x.say.replace('{c}', m.name) === m.text), line = story ? story[hit ? 'hit' : 'flip'] : '結果出爐';
-  meta.megaDone = { ...m, text: line, hit, move, from, to };
-  g.event('mega', move > 0 ? 'up' : 'down', `大事件揭曉：${line}。「${c.name}」股價 ${signedPct(move)}，${hit ? '照預告走' : '跟預告相反'}`, c, { move });
+  const to = g.price(c), story = MEGAS[m.up ? 'up' : 'down'].find((x) => x.say.replace('{c}', m.name) === m.text), line = story ? story[rise === m.up ? 'hit' : 'flip'] : '結果出爐';
+  meta.megaDone = { ...m, text: line, move, from, to };
+  g.event('mega', move > 0 ? 'up' : 'down', `大事件揭曉：${line}。「${c.name}」股價 ${signedPct(move)}，${megaLuck(m.odds, move)}`, c, { move });
   for (const [uid, held] of g.holdings) {
     const h = held.get(c.id), diff = h ? Math.round(h.qty * (to - from)) : 0;
     // 在線的人會看到橫幅，不用再跳一次提示；只留紀錄，離線報告會列出來
@@ -69,6 +68,13 @@ export function settleMega(g: Game): { id: number; move: number } | null {
   for (const { u, s } of shortsOn(g, c.id)) { const diff = Math.round(s.qty * (from - to)); g.dirty.logs.push({ userId: u.id, t: meta.now, text: `大事件揭曉：你做空的「${c.name}」股價 ${signedPct(move)}，空單 ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, amount: null, tone: diff >= 0 ? 'up' : 'down', companyId: c.id, go: { sheet: c.id } }); }
   for (const { u, l } of leversOn(g, c.id)) { const diff = Math.round(l.dir * l.qty * (to - from)); g.dirty.logs.push({ userId: u.id, t: meta.now, text: `大事件揭曉：你開槓桿的「${c.name}」股價 ${signedPct(move)}，槓桿單 ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, amount: null, tone: diff >= 0 ? 'up' : 'down', companyId: c.id, go: { sheet: c.id } }); }
   return { id: c.id, move: log };
+}
+
+/** 改版前就在倒數或剛揭曉的大事件：那時只存方向與幅度，照當時的規則（六成照預告、四成反向 1.5 倍）補上機率。 */
+export function fillOdds<T extends MegaView | MegaDone>(m: (T & { size?: number }) | null): T | null {
+  if (!m || m.odds !== undefined) return m;
+  const { size = 0, ...x } = m, far = size * 1.5;
+  return { ...x, ...(m.up ? { odds: 0.6, rise: size, fall: far } : { odds: 0.4, rise: far, fall: size }) } as unknown as T;
 }
 
 /** 停機超過五分鐘才開回來：停機期間該預告的那一次沒有人看得到，不補辦，重新抽時間。已經預告過的照常揭曉。 */

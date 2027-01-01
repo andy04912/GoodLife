@@ -34,7 +34,7 @@ function world(out: Row, seed: number, days: number) {
     n++;
     for (const e of news.splice(0)) {
       const c = e.companyId ? g.companies.get(e.companyId) : null, on = c?.status === 'listed' ? c : null;
-      if (on && e.kind === 'mega' && e.text.startsWith('大事件預告')) go(e.tone === 'down' ? '大事件預告跌' : '大事件預告漲', on, [0.6]);
+      if (on && e.kind === 'mega' && e.text.startsWith('大事件預告')) go(g.meta.mega && g.meta.mega.odds > 0.5 ? '大事件預告，漲的機率高' : '大事件預告，漲的機率五成以下', on, [0.6]);
       if (on && (e.kind === 'surge' || e.kind === 'crisis')) { const name = e.kind === 'surge' ? '飆漲快報' : e.tone === 'down' ? '危機快報' : '危機獲救'; go(name, on); wait.push({ name: `${name}，一借得到就空`, c: on, until: g.meta.now + 2 * DAY }); }
       if (on && e.kind === 'company') go(e.tone === 'down' ? '公司壞消息' : '公司好消息', on);
       if (e.kind === 'industry' && e.tone === 'down') for (const x of listed()) if (x.industry === e.industry) go('產業壞消息', x);
