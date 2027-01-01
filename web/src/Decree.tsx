@@ -80,8 +80,8 @@ function LeakForm({ g, close }: { g: Gov; close: (ok: boolean) => void }) {
     <>
       <div className="plans two" role="radiogroup" aria-label="爆哪一黨的料">{(['chill', 'grind'] as const).map((p) => <button key={p} role="radio" aria-checked={party === p} onClick={() => setParty(p)}><b>{PARTIES[p].name}</b><small>{g.ruling === p ? '執政中' : '在野'}</small></button>)}</div>
       <Facts2 rows={[[`${Math.round((1 - DECREE.leakFail) * 100)}% 機率`, `民調少 ${x}`], [`${Math.round(DECREE.leakFail * 100)}% 機率被打臉`, `民調多 ${x}`], ['被打臉時', '全城知道是你'], ['每次選舉', '只能爆一次']]} />
-      <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big risk" disabled={busy} onClick={() => void go()}>付 {int(g.leak.fee)}<small>用現金</small></button></Foot>
+      <Foot><button className="cta big ghost" onClick={() => close(false)}>取消</button><button className="cta big risk" disabled={busy} onClick={() => void go()}>付 {int(g.leak.fee)}<small>用個人現金</small></button></Foot>
     </>
   );
 }
-export const LeakButton = ({ g }: { g: Gov }) => <button className="cta ghost" disabled={!g.leak.ok} onClick={() => void openModal({ title: '爆哪一黨的料？', tone: 'danger', body: (close) => <LeakForm g={g} close={close} /> })}>選前爆料<small>{g.leak.ok ? int(g.leak.fee) : g.leak.why}</small></button>;
+export const LeakButton = ({ g }: { g: Gov }) => <button className="cta ghost" disabled={!g.leak.ok} onClick={() => void openModal({ title: '爆哪一黨的料？', tone: 'danger', body: (close) => <LeakForm g={g} close={close} /> })}>選前爆料<small>{g.leak.ok ? `個人現金 ${int(g.leak.fee)}` : g.leak.why}</small></button>;

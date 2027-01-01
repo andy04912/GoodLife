@@ -167,15 +167,15 @@ async function stirUp(p: ProView) {
   if (r) await tell(r.result.caught ? '被抓到了！' : '話傳出去了', [{ text: `${nameOf(p)}的忠誠度掉到 ${r.result.loy}`, tone: 'up' }, ...r.result.effects, ...(r.result.open && !p.full ? [{ text: '合約綁不住他了，可以直接挖', tone: 'up' as const }] : []), ...(r.result.caught ? [{ text: '公司形象 −6', tone: 'down' as const }, { text: '對方也知道是你', tone: 'down' as const }] : [])], { tone: r.result.caught ? 'danger' : undefined });
 }
 
-/** 動作按鈕：上面寫做什麼，下面寫多少錢；錢不夠就寫還差多少。main：主要的那一個。 */
-const Deal = ({ name, note, short = 0, off, main, guide, onRun }: { name: string; note?: string; short?: number; off?: boolean; main?: boolean; guide?: string; onRun: () => void }) => <button className={main ? 'cta' : 'cta ghost'} data-guide={guide} disabled={off || short > 0} onClick={onRun}>{name}{(short > 0 || note) && <small>{short > 0 ? `還差 ${int(Math.ceil(short))}` : note}</small>}</button>;
+/** 動作按鈕：上面寫做什麼，下面寫多少錢；錢不夠就寫還差多少。from：花個人還是公司的現金；main：主要的那一個。 */
+const Deal = ({ name, note, from, short = 0, off, main, guide, onRun }: { name: string; note?: string; from?: '個人' | '公司'; short?: number; off?: boolean; main?: boolean; guide?: string; onRun: () => void }) => <button className={main ? 'cta' : 'cta ghost'} data-guide={guide} disabled={off || short > 0} onClick={onRun}>{name}{(short > 0 || note) && <small>{from ? <>{from}{short > 0 && '還差'} <span>{short > 0 ? int(Math.ceil(short)) : note}</span></> : note}</small>}</button>;
 const waiting = (p: ProView, now: number) => `你放棄過他，${span(p.wait - now)}後才能再出價`;
 /** 依照狀態，現在能對他做的事；資料頁和對手公司的人才清單共用。 */
 export function Moves({ p }: { p: ProView }) {
   const me = useStore((x) => x.me)!, now = useStore((x) => x.now), s = me.studio, hired = p.company !== null || p.boss !== null;
   if (!s) return <button className="cta" onClick={() => goTab('company')}>先開公司</button>;
   if (p.status === 'rest') return null;
-  const stir = (main = false) => <Deal name="挑撥" note={int(p.stir)} short={lackOf(me, p.stir)} main={main} onRun={() => void stirUp(p)} />;
+  const stir = (main = false) => <Deal name="挑撥" from="個人" note={int(p.stir)} short={lackOf(me, p.stir)} main={main} onRun={() => void stirUp(p)} />;
   if (p.why) return <><span className="nope">{p.why}</span>{p.canStir && stir()}</>;
   if (p.full) return stir(true);
   if (p.direct) return <><Deal name={headcount(s) >= seats(s.floors) ? '簽約，先在家等' : '簽約'} note={`${wage(p.ask)}／時`} main guide="sign" onRun={() => void signAt(p)} /><Deal name="殺價" onRun={() => haggle(p, s)} /></>;
@@ -184,7 +184,7 @@ export function Moves({ p }: { p: ProView }) {
     <>
       {miss > 0 ? <Deal name="看條件" note={`還差 ${miss} 項`} onRun={() => void bidFor(p)} /> : p.wait > now ? !bound && <span className="nope">{waiting(p, now)}</span> : p.calm > now ? !bound && <span className="nope">老闆剛被搶走一位，{span(p.calm - now)}後才能挖角</span> : !bound && <Deal name={b.mine ? '加價' : p.status === 'quit' ? '先預約' : hired && p.contest?.why !== 'hunt' ? '高薪挖角' : '出價搶人'} note={b.mine ? `你現在第 ${placeOf(b.rivals, b.mine.score)}` : `${wage(p.min)}／時起`} main onRun={() => void bidFor(p)} />}
       {b.mine && b.mine.back > 0 && <Deal name="放棄" note={tooLate(p, now) ? '來不及了' : `拿回 ${int(b.mine.back)}`} off={tooLate(p, now)} onRun={() => void dropBid(p)} />}
-      {hired && !miss && <Deal name="強制收買" note={int(p.buyout)} short={p.buyout - s.treasury} main={bound || p.calm > now} onRun={() => void buyOut(p)} />}
+      {hired && !miss && <Deal name="強制收買" from="公司" note={int(p.buyout)} short={p.buyout - s.treasury} main={bound || p.calm > now} onRun={() => void buyOut(p)} />}
       {p.canStir && stir()}
     </>
   );
@@ -193,12 +193,12 @@ export function Moves({ p }: { p: ProView }) {
 const RAID_FIRST = 5; // 先顯示幾位
 /** 對手公司的人才：每人一列，按鈕直接挖或挑撥；點臉看詳細。先列已經想走的，再列稀有度高的、便宜的。 */
 export function Raid({ crew }: { crew: ProView[] }) {
-  const s = useStore((x) => x.me!.studio), now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [n, setN] = useState(RAID_FIRST);
+  const me = useStore((x) => x.me)!, s = me.studio, now = useStore((x) => Math.floor(x.now / 60_000) * 60_000), [n, setN] = useState(RAID_FIRST);
   const rank = (p: ProView) => (p.why ? 2 : p.status === 'bound' ? 1 : 0), power = (p: ProView) => RARITY[talentById.get(p.talent)!.rarity].power, kind = (p: ProView) => `${rank(p)} ${p.talent}`, low = new Map<string, number>();
   for (const p of crew) low.set(kind(p), Math.min(low.get(kind(p)) ?? Infinity, p.buyout)); // 名字一樣的排在一起，用其中最便宜的那位排順序
   const rows = [...crew].sort((a, b) => rank(a) - rank(b) || power(b) - power(a) || low.get(kind(a))! - low.get(kind(b))! || a.talent.localeCompare(b.talent) || a.buyout - b.buyout || a.id - b.id);
   return (
-    <section className="card poolcard raid"><header><b>搶它的人才<em>{crew.length} 位</em></b>{s && <small>公司現金 {int(s.treasury)}</small>}</header>
+    <section className="card poolcard raid"><header><b>搶它的人才<em>{crew.length} 位</em></b>{s && <dl className="wallets"><dt>個人現金</dt><dd>{purse(me)}</dd><dt>公司現金</dt><dd>{int(s.treasury)}</dd></dl>}</header>
       <ul className="poollist">{rows.slice(0, n).map((p) => { const t = talentById.get(p.talent)!, k = p.contest; return (
         <li key={p.id} className={t.rarity}>
           <button className="open poolwho" onClick={() => set({ card: { pro: p.id } })}><TalentFace id={p.talent} /><span><b>{t.name}<i className="st">{p.star}★</i><Have p={p} /></b>{s && <span className="poolgood">每小時多賺 <strong>{signed(gainOf(p, s, now, Math.max(p.fair, p.min)))}</strong></span>}<small>{skillShort({ id: p.talent, star: p.star })}</small>{p.status !== 'bound' && <Status p={p} />}{k && <small>{k.offers.length > 0 && `${k.offers.length} 家在搶・`}剩 {span(k.until - now)}</small>}</span></button>
