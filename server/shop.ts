@@ -9,6 +9,7 @@ export function buyPass(g: Game, userId: number) {
   need(u.passUntil - g.meta.now < SHOP.passMs, '月卡還有一個月以上，不用再買');
   g.payGems(u, 'pass', GEMS.pass);
   u.passUntil = Math.max(u.passUntil, g.meta.now) + SHOP.passMs;
+  g.listVersion++; // 選過的大樓外觀要馬上恢復
 }
 export function sprint(g: Game, userId: number) {
   const c = g.ownStudio(userId);

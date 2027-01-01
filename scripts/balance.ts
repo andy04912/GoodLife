@@ -1,5 +1,6 @@
 // 平衡模擬：同一個世界裡放進各種打法，比較 28 天後的淨資產。改數值後一定要跑。
 // 用法：npm run balance [輪數] [天數]
+import { setAide } from '../server/aide.ts';
 import { HOUR, INDUSTRIES, INDUSTRY_IDS } from '../shared/economy.ts';
 import { Game, GameError, makeRng, type User } from '../server/game.ts';
 import * as money from '../server/money.ts';
@@ -20,7 +21,7 @@ function play(g: Game, u: User, b: Bot, h: number) {
   if (b.hold) { const best = g.active().filter((c) => c.kind === 'npc' && c.status === 'listed').sort((x, y) => INDUSTRIES[y.industry].pay - INDUSTRIES[x.industry].pay).slice(0, 5); for (const c of best) attempt(() => g.trade(u.id, c.id, 'buy', Math.floor((u.cash * 0.24) / g.price(c)))); return; }
   if (b.stocks) { if (h === 0) for (const c of g.active().slice(0, 8)) attempt(() => g.trade(u.id, c.id, 'buy', Math.floor(12_000 / g.price(c)))); return; }
   if (!g.studioOf(u.id)) attempt(() => g.found(u.id, `重開${h}號${u.id}`, 'food'));
-  if (b.pass && !g.vip(u.id)) shop.buyPass(g, u.id);
+  if (b.pass && !g.vip(u.id)) { shop.buyPass(g, u.id); setAide(g, u.id, { offer: true, renew: true }); } // 秘書全部打開
   if (b.whale) { const c = g.studioOf(u.id); if (c) g.at(c.id, () => { attempt(() => shop.sprint(g, u.id)); attempt(() => shop.finish(g, u.id)); }); }
   attempt(() => g.collectAll(u.id));
   const fee = money.slotFee(g, u);

@@ -1,5 +1,6 @@
 // 多人試玩場：時間加速，大家都按「下一回合」後才往前跳。改規則後用來實際對戰。
 // 用法：node scripts/play/world.ts <埠> <老手名單> <新手名單> <天數> [種子]。老手的公司會先自動經營 5 天；名單用逗號分隔，沒有就寫 -。
+import type { TowerId } from '../../shared/perks.ts';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -152,6 +153,10 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   const held = g.active().filter((f) => f.kind === 'npc' && f.id !== mega.companyId).slice(-3);
   for (const [i, f] of held.entries()) { const qty = [800, Math.floor(g.float(f) * 0.04), 200][i]!; g.setHolding(a!.id, f.id, qty, Math.round(qty * g.price(f) * [0.8, 1.15, 1][i]!), [[g.meta.now - 50 * HOUR, g.meta.now - 3 * HOUR], [g.meta.now - 20 * HOUR, g.meta.now - 20 * HOUR], null][i] as Bought); attempt(() => g.trade(a!.id, f.id, 'sell', Math.ceil(qty / 2))); if (i === 2) { const r = g.dirty.ledger.at(-1)!; r.cost = null; delete r.quote; } }
   g.credit(a!.id, 126.4, 'dividend', held[0]!, 400); g.credit(a!.id, 3.27, 'dividend', held[2]!, 100);
+  if (process.env.PASS) { // PASS=1：主角有老闆月卡，秘書做過幾件事；小魚和機器大雄的大樓也換了外觀。PASS=end：月卡剛到期
+    const t = g.meta.now; a!.passUntil = process.env.PASS === 'end' ? t : t + 20 * DAY; a!.gems = 620; fa!.tower = (process.env.TOWER ?? 'palace') as TowerId; fb!.ownerId !== a!.id && (b!.passUntil = t + 9 * DAY, fb!.tower = 'neon'); const big = firm('機器大雄'); if (big.ownerId) { g.user(big.ownerId).passUntil = t + 9 * DAY; big.tower = 'gold'; }
+    a!.aide = { look: 'lin', offer: true, renew: true, log: [{ t: t - 40 * 60_000, text: '幫接線王阿凱簽了 14 天長約', cost: 4820, gain: 0, companyId: fa!.id }, { t: t - 5 * HOUR, text: '網紅來踩點：選「請她吃一頓」', cost: 0, gain: 1260, companyId: fa!.id }] };
+  }
   if (process.env.BROKE) a!.cash = Number(process.env.BROKE); // BROKE=3000：主角的個人現金是這麼多，可以是負的，看買新聞等按鈕怎麼寫
   await store.commit(g, [], true);
   setInterval(() => { g.advance(Math.max(g.meta.now, Date.now())); app.tick(); }, 1000);

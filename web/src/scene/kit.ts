@@ -236,7 +236,7 @@ function glowPoints(glows: Glow[]) {
 
 // ───────── 人物：一個幾何、一次繪製，動作在著色器裡做 ─────────
 
-export interface Person { m: THREE.Matrix4; sit: boolean; cloth: string; hat?: boolean; light?: [number, number, number] }
+export interface Person { m: THREE.Matrix4; sit: boolean; cloth: string; skin?: string; hair?: string; hat?: boolean; light?: [number, number, number] }
 const SLOT = { skin: 0, cloth: 1, hair: 2, pants: 3, hat: 4, eye: 5 };
 
 function personGeometry(sit: boolean) {
@@ -309,8 +309,8 @@ export function crowd(people: Person[], shadow = true) {
     const g = bodies.get(sit)!.clone(), mesh = new THREE.InstancedMesh(g, peopleMaterial(), list.length);
     const at = (f: (p: Person) => number[]) => new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f)), 3);
     list.forEach((p, i) => mesh.setMatrixAt(i, p.m));
-    g.setAttribute('iSkin', at(() => col(pick(SKIN)).toArray()));
-    g.setAttribute('iHair', at(() => col(pick(HAIR)).toArray()));
+    g.setAttribute('iSkin', at((p) => col(p.skin ?? pick(SKIN)).toArray()));
+    g.setAttribute('iHair', at((p) => col(p.hair ?? pick(HAIR)).toArray()));
     g.setAttribute('iCloth', at((p) => col(p.cloth).toArray()));
     g.setAttribute('iLight', at((p) => p.light ?? [0, 0, 0]));
     g.setAttribute('iAnim', at((p) => [rnd() * 6.28, p.hat ? 1 : 0, sit ? 1.3 : 1.55]));

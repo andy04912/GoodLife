@@ -20,7 +20,7 @@ export function Scene() {
   // 只有外觀相關的欄位改變時才重建大樓
   const office = useStore((s) => {
     const st = s.me?.studio;
-    if (st) return JSON.stringify({ id: st.id, name: st.name, logo: st.logo, industry: st.industry, floors: st.floors, building: st.buildUntil > 0, crown: st.crown, staff: Object.fromEntries(Object.entries(st.dept).map(([k, d]) => [k, d.n])), team: st.team.map((m) => ({ d: talentById.get(m.id)!.dept, cloth: LOOKS[m.id]!.cloth })) });
+    if (st) return JSON.stringify({ id: st.id, name: st.name, logo: st.logo, industry: st.industry, floors: st.floors, building: st.buildUntil > 0, tower: st.tower, aide: s.me!.passUntil > s.now ? s.me!.aide.look : null, crown: st.crown, staff: Object.fromEntries(Object.entries(st.dept).map(([k, d]) => [k, d.n])), team: st.team.map((m) => ({ d: talentById.get(m.id)!.dept, cloth: LOOKS[m.id]!.cloth })) });
     if (s.phase === 'ready') return JSON.stringify({ ...DEMO, name: s.preview?.name || '你的招牌', logo: s.preview?.logo ?? defaultLogo('', 'food', 0), industry: s.preview?.industry ?? 'food', floors: 1, building: false, staff: { sales: 1, rd: 0, mkt: 0, fin: 0, hr: 0 } });
     return JSON.stringify(DEMO);
   });
@@ -63,7 +63,7 @@ export function Scene() {
     const { companies, prices } = get();
     const size = (cap: number) => Math.min(1, Math.max(0, (Math.log10(Math.max(1, cap)) - 5.4) / 1.5));
     // 同事的公司優先放在最近的位置
-    const list: (Neighbor & { rank: number })[] = companies.filter((c) => c.id !== mine).map((c) => ({ id: c.id, name: c.name, logo: c.logo, size: c.status === 'listed' ? size(c.shares * (prices[c.id] ?? c.price)) : c.floors * 0.05, rank: c.kind === 'studio' ? 1 : 0 }));
+    const list: (Neighbor & { rank: number })[] = companies.filter((c) => c.id !== mine).map((c) => ({ id: c.id, name: c.name, logo: c.logo, tower: c.tower, size: c.status === 'listed' ? size(c.shares * (prices[c.id] ?? c.price)) : c.floors * 0.05, rank: c.kind === 'studio' ? 1 : 0 }));
     list.sort((a, b) => b.rank - a.rank || b.size - a.size);
     let on = true;
     void document.fonts.load(FONT, list.map((n) => n.name).join('')).catch(() => {}).then(() => { if (on) stage.current?.setNeighbors(list.slice(0, 13)); });

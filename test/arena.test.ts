@@ -11,6 +11,7 @@ import * as money from '../server/money.ts';
 import * as pol from '../server/politics.ts';
 import * as career from '../server/career.ts';
 import { CAREER, calmNow, mostOf, overtime, walkRate } from '../shared/career.ts';
+import { setAide, setTower } from '../server/aide.ts';
 import * as pros from '../server/pros.ts';
 import * as shop from '../server/shop.ts';
 import { oweHour } from '../server/owe.ts';
@@ -682,7 +683,7 @@ test('大亂鬥 25 天：亂數操作所有玩法，數字不壞、現金不為�
       if (rng.uniform() < 0.2) attempt(() => pol.buyAd(g, u.id, t.id, rng.uniform() < 0.4, any(['whisper', 'front', 'blitz']), rng.uniform() < 0.3));
       attempt(() => pol.donate(g, u.id, any(['chill', 'grind']), n() % 8000 + 1000, rng.uniform() < 0.1)); if (rng.uniform() < 0.2) attempt(() => pol.audit(g, u.id, t.id)); on(() => any([pol.shield, pol.contract, pol.bailout, pol.investigate])(g, u.id));
       const vc = g.studioOf(v.id); if (vc) { on(() => pol.propose(g, u.id, vc.id)); if (rng.uniform() < 0.05) on(() => pol.betray(g, u.id, vc.id)); } for (const p of g.meta.pacts.filter((x) => !x.ok)) attempt(() => pol.replyPact(g, u.id, p.by, rng.uniform() < 0.8));
-      if (rng.uniform() < 0.1) on(() => any([shop.sprint, shop.finish, shop.insure, shop.buyPass])(g, u.id));
+      if (rng.uniform() < 0.1) on(() => any([shop.sprint, shop.finish, shop.insure, shop.buyPass])(g, u.id)); attempt(() => setAide(g, u.id, { offer: true, renew: true })); on(() => setTower(g, u.id, 'gold'));
     }
     assert.equal(broken(g), null, `第 ${h} 小時`);
     for (const u of us) {

@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import type { Logo } from '../../../shared/logos.ts';
 import { CFG, DEPT_IDS, type DeptId, type IndustryId } from '../../../shared/economy.ts';
+import type { AideId, TowerId } from '../../../shared/perks.ts';
+import { SKINS } from './skins.ts';
 import { Baker, C, OUTFITS, canvasTexture, crowd, drawLogo, pick, reseed, rnd, sample, type Person } from './kit.ts';
 
 export interface OfficeState {
@@ -11,6 +13,8 @@ export interface OfficeState {
   industry: IndustryId;
   floors: number;
   building: boolean;
+  tower?: TowerId; // 大樓外觀
+  aide?: AideId | null; // 月卡的秘書，站在老闆旁邊
   crown: boolean;
   staff: Record<DeptId, number>;
   team: { d: DeptId; cloth: string }[]; // 派駐的人才
@@ -32,7 +36,7 @@ const ORDER: DeptId[] = ['mkt', 'sales', 'rd', 'hr', 'fin'];
 
 export function buildOffice(o: OfficeState) {
   reseed(o.id * 31 + 5);
-  const b = new Baker(), people: Person[] = [], labels: FloorLabel[] = [];
+  const b = new Baker(), people: Person[] = [], labels: FloorLabel[] = [], skin = SKINS[o.tower ?? ''];
   // 每個座位：部門與人才的衣服顏色；人才排在同部門前面
   const roster = ORDER.flatMap((d) => [...o.team.filter((m) => m.d === d).map((m) => ({ d, vip: m.cloth as string | null })), ...Array.from({ length: o.staff[d] }, () => ({ d, vip: null as string | null }))]);
   const person = (x: number, z: number, ry: number, sit: boolean, cloth: string, extra: Partial<Person> & { y?: number } = {}) => {
@@ -46,7 +50,8 @@ export function buildOffice(o: OfficeState) {
     const dept = main.n ? main.d : null, style = STYLE[dept ?? 'empty'];
     labels.push({ y: BASE + f * FH, dept, n: main.n });
     b.at(0, BASE + f * FH, 0, 0, () => {
-      shell(b, style.wall, style.floor);
+      shell(b, style.wall, style.floor, skin);
+      skin.edge?.(b, BW + 0.5, BD + 0.5, f);
       for (const [x, z] of [[-3.9, 0.2], [0.6, 0.2], [4.6, 0.2]] as const) b.lamp(x, 2.75, z, 3, 8.5, -0.35, FH + 0.1);
       for (const x of [-4.8, -2.5, -0.2]) pendant(b, x, -0.4, 0.5, 0.19);
       for (let s = 0; s < CFG.seatsPerFloor; s++) {
@@ -57,6 +62,7 @@ export function buildOffice(o: OfficeState) {
         if (seat?.vip) { b.cyl(0.62, 0.62, 0.03, '#ffcf7a', x, 0.045, z + 0.9, 'glow', 28); b.glow(x, 0.5, z + 0.9, 2.6, '#ffb84a'); }
       }
       plant(b, -5.85, 3.4, 1.15);
+      if (o.aide && f === o.floors - 1) aide(b, person, o.aide, f ? 2.35 : 2.5, f ? -1.2 : 3.2);
       if (f === o.floors - 1 && f > 0) bossOffice(b, person);
       else if (f === 0) {
         SHOW[o.industry](b, person);
@@ -67,12 +73,14 @@ export function buildOffice(o: OfficeState) {
   }
 
   b.at(0, roofY(o.floors), 0, 0, () => {
-    b.box(BW + 0.5, 0.3, BD + 0.5, C.slab, 0, -0.15, 0, 'gloss', 0.1);
-    b.box(BW + 0.56, 0.07, BD + 0.56, C.trim, 0, -0.27, 0, 'metal', 0.02);
+    b.box(BW + 0.5, 0.3, BD + 0.5, skin.slab, 0, -0.15, 0, skin.metal, 0.1);
+    b.box(BW + 0.56, 0.07, BD + 0.56, skin.trim, 0, -0.27, 0, 'metal', 0.02);
+    skin.edge?.(b, BW + 0.5, BD + 0.5, o.floors);
     b.box(6, 0.04, BD - 1, C.leaf, -3, 0.02, 0, 'matte', 0);
     for (const [x, z] of [[-5.4, -3], [-4, 2.5], [-1.2, 2.4], [-5.5, 1.8], [-0.8, -0.4]] as const) plant(b, x, z, 1.15);
     for (const x of [-5.2, -3.1, -1]) { b.ball(0.12, C.lamp, x, 0.32, BD / 2 - 0.05, 'glow'); b.glow(x, 0.5, BD / 2 + 0.1, 1.5); }
     if (o.building) scaffold(b, person);
+    else if (skin.roof) b.at(3.9, 0, -0.9, 0, () => skin.roof!(b), 1.15);
     else { b.box(1.6, 1.1, 1.6, C.steel, 4.2, 0.55, -2.2, 'metal', 0.06); b.cyl(0.55, 0.55, 0.1, C.dark, 4.2, 1.14, -2.2, 'metal'); b.cyl(0.05, 0.05, 2.4, C.steel, 5.6, 1.2, -3.2, 'metal', 8); b.ball(0.1, '#ff6b5a', 5.6, 2.45, -3.2, 'glow'); b.glow(5.6, 2.45, -3.2, 1.6, '#ff5a4a'); }
     if (o.crown) crown(b);
     b.lamp(-3.1, 1.6, BD / 2 + 0.9, 1.4, 6, -0.4, 5);
@@ -87,9 +95,9 @@ export function buildOffice(o: OfficeState) {
 
 type PersonFn = (x: number, z: number, ry: number, sit: boolean, cloth: string, extra?: Partial<Person> & { y?: number }) => void;
 
-function shell(b: Baker, wall: string, floor: string) {
-  b.box(BW + 0.5, 0.3, BD + 0.5, C.slab, 0, -0.15, 0, 'gloss', 0.1);
-  b.box(BW + 0.56, 0.07, BD + 0.56, C.trim, 0, -0.27, 0, 'metal', 0.02);
+function shell(b: Baker, wall: string, floor: string, skin: (typeof SKINS)['']) {
+  b.box(BW + 0.5, 0.3, BD + 0.5, skin.slab, 0, -0.15, 0, skin.metal, 0.1);
+  b.box(BW + 0.56, 0.07, BD + 0.56, skin.trim, 0, -0.27, 0, 'metal', 0.02);
   b.wall(BW, 0.03, BD, floor, 0, 0.012, 0, 'gloss');
   for (const [len, back] of [[BW, true], [BD, false]] as const)
     b.at(back ? 0 : -BW / 2 + 0.1, 0, back ? -BD / 2 + 0.1 : 0, back ? 0 : Math.PI / 2, () => {
@@ -100,8 +108,27 @@ function shell(b: Baker, wall: string, floor: string) {
       b.wall(len - 0.3, 2.3, 0.04, C.pane, 0, 1.95, -0.06, 'glass');
       b.box(len, 0.05, 0.3, C.trim, 0, 0.77, 0.03, 'metal', 0);
     });
-  for (const [x, z] of [[BW / 2 - 0.2, BD / 2 - 0.2], [BW / 2 - 0.25, -BD / 2 + 0.25], [-BW / 2 + 0.25, BD / 2 - 0.25]] as const) b.cyl(x > 0 && z > 0 ? 0.06 : 0.12, x > 0 && z > 0 ? 0.06 : 0.12, FH - 0.3, C.trim, x, (FH - 0.3) / 2, z, 'metal', 14);
+  for (const [x, z] of [[BW / 2 - 0.2, BD / 2 - 0.2], [BW / 2 - 0.25, -BD / 2 + 0.25], [-BW / 2 + 0.25, BD / 2 - 0.25]] as const) b.cyl(x > 0 && z > 0 ? 0.06 : 0.12, x > 0 && z > 0 ? 0.06 : 0.12, FH - 0.3, skin.post, x, (FH - 0.3) / 2, z, 'metal', 14);
 }
+/** 秘書：人是一般的小人，貓和機器人另外拼。 */
+function aide(b: Baker, person: PersonFn, id: AideId, x: number, z: number) {
+  const who = AIDE_BODY[id];
+  if (who) return person(x, z, 0.5, false, who.cloth, who);
+  b.at(x, 0, z, 0.5, () => {
+    if (id === 'mimi') {
+      b.ball(0.3, '#4a3566', 0, 0.42, 0, 'matte', [1, 1.3, 0.9]); b.ball(0.31, '#9aa3b5', 0, 1, 0.02, 'matte', [1.1, 0.95, 1]);
+      for (const s of [-1, 1]) { b.cyl(0, 0.12, 0.24, '#9aa3b5', s * 0.19, 1.31, 0, 'matte', 6); b.ball(0.035, '#23272f', s * 0.12, 1.02, 0.31); b.ball(0.1, '#f6f7fb', s * 0.13, 0.08, 0.12); b.ball(0.08, '#f6f7fb', s * 0.28, 0.5, 0.16); }
+      b.ball(0.09, '#f6f7fb', 0, 0.91, 0.3, 'matte', [1.4, 0.8, 0.7]); b.box(0.13, 0.13, 0.05, '#f0c64a', 0, 0.7, 0.28, 'metal', 0); b.cyl(0.05, 0.07, 0.62, '#9aa3b5', 0.1, 0.55, -0.36, 'matte', 8, [-0.5, 0, 0.2]);
+    } else {
+      b.cyl(0.24, 0.3, 0.14, '#5b6a80', 0, 0.1, 0, 'metal', 18); b.cyl(0.24, 0.2, 0.62, '#f4f7fb', 0, 0.52, 0, 'gloss', 18); b.cyl(0.25, 0.25, 0.05, '#38d6ff', 0, 0.84, 0, 'glow', 18);
+      b.box(0.62, 0.5, 0.5, '#f4f7fb', 0, 1.18, 0, 'gloss', 0.16); b.box(0.5, 0.3, 0.05, '#0d1b30', 0, 1.18, 0.25, 'gloss', 0.02); for (const s of [-1, 1]) { b.ball(0.05, '#38d6ff', s * 0.12, 1.2, 0.28, 'glow'); b.ball(0.09, '#5b6a80', s * 0.34, 0.66, 0.06, 'metal', [0.8, 2, 0.8]); }
+      b.cyl(0.015, 0.015, 0.2, '#5b6a80', 0, 1.52, 0, 'metal', 5); b.ball(0.05, '#38d6ff', 0, 1.64, 0, 'glow'); b.glow(0, 1.2, 0.35, 1.5, '#38d6ff');
+    }
+  });
+}
+const AIDE_BODY: Partial<Record<AideId, { cloth: string; hair: string; skin: string }>> = {
+  lin: { cloth: '#22345f', hair: '#2a1d1c', skin: '#f6d6bf' }, an: { cloth: '#2f8f83', hair: '#6b3f24', skin: '#f0c4a0' }, zhou: { cloth: '#1b1b22', hair: '#dcd9d4', skin: '#eec3a0' },
+};
 function pendant(b: Baker, x: number, z: number, drop = 0.6, r = 0.17) {
   const y = FH - 0.3 - drop;
   b.cyl(0.014, 0.014, drop, C.trim, x, FH - 0.3 - drop / 2, z, 'metal', 5);
@@ -299,11 +326,11 @@ function crown(b: Baker) {
 
 function sign(o: OfficeState) {
   const g = new THREE.Group(), map = canvasTexture(1024, 170, (c, w, h) => {
-    c.fillStyle = '#1a1210';
+    c.fillStyle = SKINS[o.tower ?? ''].sign[0];
     c.fillRect(0, 0, w, h);
     c.font = "800 108px 'Chiron GoRound TC Variable', sans-serif";
     c.textBaseline = 'middle';
-    c.fillStyle = '#ffd596';
+    c.fillStyle = SKINS[o.tower ?? ''].sign[1];
     // 標誌加店名一起置中
     const mark = 128, gap = 26, text = Math.min(c.measureText(o.name).width, w - 60 - mark - gap), left = (w - text - mark - gap) / 2;
     c.fillText(o.name, left + mark + gap, h / 2 + 6, text);
@@ -311,7 +338,7 @@ function sign(o: OfficeState) {
   });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 1.035), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
   const frame = new Baker();
-  frame.box(6.5, 1.22, 0.16, C.trim, 0, 0, 0, 'metal', 0.04);
+  frame.box(6.5, 1.22, 0.16, SKINS[o.tower ?? ''].trim, 0, 0, 0, 'metal', 0.04);
   for (const x of [-2.4, 2.4]) frame.box(0.1, 0.6, 0.1, C.trim, x, -0.85, 0, 'metal', 0);
   face.position.z = 0.09;
   g.add(frame.build(), face);

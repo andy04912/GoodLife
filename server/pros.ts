@@ -4,6 +4,7 @@ import type { ProView } from '../shared/api.ts';
 import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, RAISE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, mostOf, offerScore, proItch, raiseLoyalty, raisedPay, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
 import { CFG, DAY, HOUR, LEVER, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
 import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
+import { AIDE, helps, noteAide } from './aide.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
 import { GameError, need, type Company, type Game, type User } from './game.ts';
@@ -113,12 +114,29 @@ export function guardLimit(g: Game, p: Pro) {
 const renewPay = (g: Game, p: Pro, fair: number) => { const pay = Math.max(p.pay, fair); return bossOf(g, p)?.guard && pay <= guardLimit(g, p) ? pay : null; };
 /** 合約快到期、他又可能不續約，要提醒老闆。 */
 const ending = (g: Game, p: Pro) => { const left = p.term - g.meta.now; return p.at !== null && p.owner !== null && !p.contest && left > 0 && left <= CAREER.remindMs && p.loy < CAREER.renewAt; };
+/** 秘書要不要代簽這位：合約快到期、可能不續約，自動留人也不會處理的才簽。pct：要先發幾成獎金他才肯簽；cost：一共花公司多少錢。null＝不用管或簽不動。 */
+function aidePlan(g: Game, p: Pro): { pct: number; cost: number } | null {
+  const c = firmOf(g, p);
+  if (!c || !helps(g, p.owner, 'renew') || !ending(g, p) || renewPay(g, p, fairPay(c, memberOf(p))) !== null) return null;
+  const pct = Math.ceil(Math.max(0, ((CAREER.quitAt - p.loy) / BONUS.one.loy) * 100));
+  return pct > 100 ? null : { pct, cost: (pct ? bonusCost(p.pay, pct) : 0) + Math.round(p.pay * CAREER.longFee) };
+}
+function aideRenew(g: Game, p: Pro, c: Company) {
+  const plan = aidePlan(g, p), left = p.term - g.meta.now;
+  if (!plan || left > AIDE.renewMs) return;
+  if (c.treasury < plan.cost) { if (left <= HOUR) g.notice(p.owner!, `秘書想幫${nameOf(p)}續約，但「${c.name}」的公司現金不夠付 ${money(plan.cost)}`, 'down', { tab: 'talent', pro: p.id }); return; }
+  g.at(c.id, () => { if (plan.pct) bonusPro(g, p.owner!, p.id, plan.pct); renew(g, p.owner!, p.id); });
+  noteAide(g, c, `幫${nameOf(p)}簽了 ${CAREER.longMs / DAY} 天長約`, { cost: plan.cost });
+}
 /** 要加到多少，他才會覺得留下來比較好。加太多也留不住時回傳 null。 */
 function payToStay(g: Game, p: Pro, best: number) {
   const top = fairPay(firmOf(g, p)?.kind === 'studio' ? firmOf(g, p) : null, memberOf(p)) * 1.85;
   for (let pay = p.pay; pay <= top * 1.05; pay = pay * 1.04 + 0.05) if (stayOf(g, p, pay) > best) return round2(tenth(pay));
   return null;
 }
+
+/** 給畫面看：秘書到時候會花多少錢代簽；公司現金不夠就是 null，要老闆自己處理。 */
+const aideCost = (g: Game, p: Pro, c: Company | null) => { const plan = aidePlan(g, p); return plan && c && c.treasury >= plan.cost ? plan.cost : null; };
 
 // ───────── 進出公司 ─────────
 
@@ -689,6 +707,7 @@ function mood(g: Game, p: Pro, h: number) {
   p.loy = round2(p.loy + (goal - p.loy) * (1 - (1 - CAREER.drift) ** h));
   if (npc && rng.uniform() < 0.016 * h) p.loy = Math.max(5, p.loy - 20 - 25 * rng.uniform()); // 電腦公司的員工偶爾也會對公司失望
   if (p.contest) return;
+  aideRenew(g, p, c);
   if (p.term && p.term <= now) {
     const pay = p.loy >= CAREER.renewAt ? null : renewPay(g, p, fair);
     if (p.loy >= CAREER.renewAt) p.term = now + CAREER.termMs;
@@ -699,9 +718,9 @@ function mood(g: Game, p: Pro, h: number) {
     g.log(u!.id, `${nameOf(p)}覺得薪水太低，自動加到行情每小時 ${fair}`, c, null, 'down');
   }
   if (u && ending(g, p) && p.told !== p.term) { // 合約快到期：一份合約只提醒一次；自動留人會處理的，寫清楚不用擔心
-    const pay = renewPay(g, p, fair), soon = `${nameOf(p)}的合約再 ${Math.ceil((p.term - now) / HOUR)} 小時到期`;
+    const pay = renewPay(g, p, fair), plan = aidePlan(g, p), soon = `${nameOf(p)}的合約再 ${Math.ceil((p.term - now) / HOUR)} 小時到期`;
     p.told = p.term;
-    g.notice(u.id, pay === null ? `${soon}，他可能不續約，${p.loy >= CAREER.quitAt ? '可以先續約或加薪' : '要先加薪'}` : `${soon}，到時會自動${pay > p.pay ? `加薪到每小時 ${pay} ` : '照現在的薪水'}續約，不用處理`, pay === null ? 'down' : null, { tab: 'talent', pro: p.id });
+    g.notice(u.id, plan ? `${soon}，到時秘書會用公司現金 ${money(plan.cost)} 幫他簽長約，不用處理` : pay === null ? `${soon}，他可能不續約，${p.loy >= CAREER.quitAt ? '可以先續約或加薪' : '要先加薪'}` : `${soon}，到時會自動${pay > p.pay ? `加薪到每小時 ${pay} ` : '照現在的薪水'}續約，不用處理`, pay === null && !plan ? 'down' : null, { tab: 'talent', pro: p.id });
   }
   // 個人因素：工時正常、薪水也夠，還是可能有人想走；忠誠度越高越少，80 以上完全不會
   const life = !npc && present(g, u!.id) && rng.uniform() < 1 - Math.exp((-proItch(p.loy) * h) / 24);
@@ -752,6 +771,6 @@ export function proView(g: Game, me: User, p: Pro): ProView {
     fair: fairFor(g, me, p), ask: askFor(g, me, p), min: own ? 0 : minPay(g, me, p), direct: direct(g, me.id, p), walk: p.eye?.user === me.id ? p.eye.until : 0, left: CAREER.tries - (p.no[me.id] ?? 0), why, stay,
     contest: k && { why: k.why, until: k.until, offers: k.offers.map((o) => ({ name: g.companies.get(o.company)?.name ?? '', mine: o.user === me.id, score: scoreOf(g, p, o), pay: o.user === me.id ? o.pay : null, back: o.user === me.id && payer(g, o) ? o.fee : 0 })).sort((a, b) => b.score - a.score) },
     buyout: own || !hired ? 0 : buyoutCost(g, me, p), buyoutPay: own || !hired ? 0 : buyoutPay(g, p), bought: own || !hired ? 0 : boughtFrom(g, p), calm: own || k ? 0 : calmUntil(g, p), stir: own || !c ? 0 : stirCost(g, me, p), stirHit: own || !c ? null : stirHit(g, c, me.id), stirLoy: CAREER.stir.hit.map((x) => Math.round(x * (own || !c ? 1 : calmed(c)))) as [number, number], canStir: !own && c !== null && (full ? !why : !guarded(g, p)), full, worth: own ? 0 : hired ? round2(best.v) : 0, wait: waitOf(g, me.id, p),
-    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null, end: ending(g, p) ? { pay: renewPay(g, p, fairPay(c, memberOf(p))) } : null } }),
+    ...(own && { own: { loy: Math.round(p.loy), xp: Math.floor(p.xp), quit: p.quit, level: p.level ?? 0, why: p.why ?? '', study: studyCost(g, p), studyAt: p.study + DAY, keep: k?.why === 'poach' && k.offers.length ? payToStay(g, p, Math.max(...k.offers.map((o) => scoreOf(g, p, o)))) : null, end: ending(g, p) ? { pay: renewPay(g, p, fairPay(c, memberOf(p))), aide: aideCost(g, p, c) } : null } }),
   };
 }

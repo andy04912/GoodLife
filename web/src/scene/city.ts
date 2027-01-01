@@ -1,6 +1,8 @@
 // 街道與周圍的公司大樓。
 import * as THREE from 'three';
 import type { Logo } from '../../../shared/logos.ts';
+import type { TowerId } from '../../../shared/perks.ts';
+import { SKINS } from './skins.ts';
 import { Baker, C, OUTFITS, canvasTexture, crowd, drawLogo, pick, reseed, rnd, type Person } from './kit.ts';
 
 export function buildStreet() {
@@ -43,7 +45,7 @@ export function buildCars() {
   });
 }
 
-export interface Neighbor { id: number; name: string; logo: Logo; size: number } // size：0–1，越大越高
+export interface Neighbor { id: number; name: string; logo: Logo; size: number; tower?: TowerId } // size：0–1，越大越高
 
 const LOTS: [x: number, z: number, w: number, d: number, tall: number][] = [
   [-15, -10, 7, 7, 1], [20.5, -9, 7, 8, 1], [-9, -22, 7, 6, 1.35], [8, -23, 6.5, 6, 1.3], [-23, -13, 7, 7, 1.3], [21, 1, 7, 7, 0.6], [-19, 0, 6, 7, 0.6], [-1, -25, 7, 6, 1.2],
@@ -73,7 +75,7 @@ function windowMaterial() {
 export function buildNeighbors(list: Neighbor[]) {
   const g = new THREE.Group(), hits: THREE.Mesh[] = [];
   LOTS.forEach(([x, z, w, d, tall], i) => {
-    const n = list[i], h = Math.round((n ? 7 + n.size * 9 : 9) * tall), geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv!, nor = geo.attributes.normal!, tint = new THREE.Color(TINT[i % 4]);
+    const n = list[i], h = Math.round((n ? 7 + n.size * 9 : 9) * tall), geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv!, nor = geo.attributes.normal!, skin = SKINS[n?.tower ?? ''], tint = new THREE.Color(skin.far || TINT[i % 4]);
     const color = new Float32Array(uv.count * 3);
     for (let k = 0; k < uv.count; k++) {
       const side = Math.abs(nor.getY(k)) < 0.5, len = Math.abs(nor.getX(k)) > 0.5 ? d : w;
@@ -86,7 +88,11 @@ export function buildNeighbors(list: Neighbor[]) {
     m.receiveShadow = m.castShadow = true;
     g.add(m);
     const top = new Baker();
-    top.box(w + 0.3, 0.3, d + 0.3, TINT[(i + 1) % 4]!, x, h + 0.5, z, 'matte', 0);
+    top.box(w + 0.3, 0.3, d + 0.3, skin.far ? skin.slab : TINT[(i + 1) % 4]!, x, h + 0.5, z, skin.far ? skin.metal : 'matte', 0);
+    if (skin.far) { // 老闆換過外觀：每隔幾層一圈裝飾，屋頂擺同一個擺設
+      for (let y = h + 0.65, f = 0; y > 3; y -= 3.4, f++) top.at(x, y, z, 0, () => skin.edge?.(top, w + 0.3, d + 0.3, f));
+      top.at(x, h + 0.65, z - 0.6, 0, () => skin.roof?.(top), 1.25);
+    }
     g.add(top.build());
     if (!n) return;
     m.userData.company = n.id;

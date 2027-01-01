@@ -9,6 +9,7 @@ import { DOOM, GROUP, groupMax, groupParts, synergyOf } from '../../shared/arena
 import { isFull, limits, skillLimits, type Limit } from '../../shared/parts.ts';
 import { calm, coins } from './effects.ts';
 import { talentById } from '../../shared/talents.ts';
+import { PerkCard } from './Aide.tsx';
 import { Todos } from './Decide.tsx';
 import { flowOf } from './Side.tsx';
 import { Rescue } from './Doom.tsx';
@@ -100,6 +101,7 @@ export function CompanyTab() {
       <Fold name="工時" now={HOURS[s.hours]!.name} {...fold('hourscard')}><WorkHours s={s} /></Fold>
       <Fold name="薪資水準" now={WAGES[s.wage]!.name} {...fold('wages')}><Wages s={s} /></Fold>
       <BonusCard s={s} />
+      <PerkCard />
       {calmDown && <Safety s={s} />}
       <HarvestBar s={s} />
     </div>

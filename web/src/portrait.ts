@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { AideId } from '../../shared/perks.ts';
 import { personInfo } from '../../shared/talents.ts';
 
 type V3 = [number, number, number];
@@ -22,6 +23,8 @@ export interface Look {
   ruff?: boolean; // 文藝復興的荷葉領
   ears?: number; // 耳朵放大幾倍
   cat?: boolean;
+  fur?: [string, string, string]; // 貓的毛色：底色、淺色、條紋
+  robot?: boolean;
 }
 
 export const LOOKS: Record<string, Look> = {
@@ -99,6 +102,15 @@ export const LOOKS: Record<string, Look> = {
   scheduler: { skin: '#f7d6ba', hair: 'bob', hairColor: '#1d1b22', top: 'turtleneck', cloth: '#3a8a8a', pose: 'sheet', mood: 'smirk', bg: ['#a0d8d0', '#24545a'] },
 };
 
+/** 月卡的秘書，見 shared/perks.ts。 */
+export const AIDE_LOOKS: Record<AideId, Look> = {
+  lin: { skin: '#f6d6bf', hair: 'bun', hairColor: '#2a1d1c', glasses: 'square', top: 'suit', cloth: '#22345f', accent: '#eef3ff', pose: 'sheet', mood: 'smile', bg: ['#a9c4f2', '#2c4684'] },
+  an: { skin: '#f0c4a0', hair: 'side', hairColor: '#6b3f24', top: 'vest', cloth: '#2f8f83', accent: '#ffffff', pose: 'phone', mood: 'wow', bg: ['#a8ecd8', '#1f6a62'] },
+  zhou: { skin: '#eec3a0', hair: 'side', hairColor: '#dcd9d4', beard: 'mustache', top: 'suit', cloth: '#1b1b22', accent: '#ffffff', pose: 'cup', mood: 'serious', bg: ['#e0c79a', '#5d3a22'] },
+  mimi: { hair: 'bald', top: 'suit', cloth: '#4a3566', accent: '#f0c64a', glasses: 'round', fur: ['#9aa3b5', '#f6f7fb', '#6c7589'], bg: ['#e2c8f5', '#62407f'], cat: true },
+  zero: { hair: 'bald', top: 'suit', cloth: '#e9eef5', accent: '#38d6ff', bg: ['#7de0ff', '#123a66'], robot: true },
+};
+
 const pick = <T,>(a: readonly T[], n: number) => a[n % a.length]!;
 const PLAIN_BG: [string, string][] = [['#7f8ea8', '#38445c'], ['#8a97a0', '#3c4850'], ['#8f8aa0', '#403c54'], ['#829a96', '#364a48']];
 /** 一般員工：樸素的背景和衣服，每人長相不同。 */
@@ -144,6 +156,7 @@ export function build(o: Look) {
   // 身體
   const chest = put(new THREE.SphereGeometry(1, 40, 28), cloth, [0, -2.52, -0.05], [1.62, 1.3, 0.92]);
   if (o.cat) { cat(); return { g, trash, chest }; }
+  if (o.robot) { robot(); return { g, trash, chest }; }
   limb([0, -1.5, -0.05], [0, -0.9, -0.02], 0.36, skin);
   if (o.top === 'turtleneck') { put(new THREE.CylinderGeometry(0.47, 0.6, 0.52, 36), cloth, [0, -1.26, -0.02]); put(new THREE.TorusGeometry(0.45, 0.085, 14, 40), cloth, [0, -1.03, -0.02], [1, 1, 1], [Math.PI / 2, 0, 0]); }
   if (o.top === 'suit') {
@@ -275,7 +288,7 @@ export function build(o: Look) {
   return { g, trash, chest };
 
   function cat() {
-    const fur = mat('#f0983e'), light = mat('#fff1dc'), stripe = mat('#c86a1e'), pink = mat('#f08a8a');
+    const [f1, f2, f3] = o.fur ?? ['#f0983e', '#fff1dc', '#c86a1e'], fur = mat(f1), light = mat(f2), stripe = mat(f3), pink = mat('#f08a8a');
     ball(1.12, fur, [0, -0.1, 0], [1.08, 0.94, 0.95]);
     for (const s of [-1, 1]) {
       put(new THREE.ConeGeometry(0.42, 0.75, 4), fur, [s * 0.72, 0.92, -0.05], [1, 1, 0.6], [0, Math.PI / 4, s * -0.32]); put(new THREE.ConeGeometry(0.24, 0.45, 4), pink, [s * 0.71, 0.88, 0.14], [1, 1, 0.4], [0, Math.PI / 4, s * -0.32]);
@@ -288,6 +301,21 @@ export function build(o: Look) {
     ball(0.09, pink, [0, -0.28, 1.1], [1.3, 0.85, 0.7]);
     put(new THREE.ConeGeometry(0.5, 1.2, 3), white, [0, -1.95, 0.75], [1, 1, 0.3], [Math.PI + 0.2, 0, 0]);
     box(0.22, 0.2, 0.14, accent, [0, -1.42, 0.86], [0, 0, Math.PI / 4]); put(new THREE.ConeGeometry(0.2, 0.95, 4), accent, [0, -1.95, 1.0], [1, 1, 0.35], [-0.12, 0, 0]);
+    if (o.glasses) { // 秘書貓戴眼鏡
+      const m = mat('#e6b04c', { metalness: 0.7, roughness: 0.3 });
+      for (const s of [-1, 1]) { put(new THREE.TorusGeometry(0.33, 0.035, 10, 40), m, [s * 0.44, 0.06, 1.09], [1, 1, 1], [0, s * 0.1, 0]); limb([s * 0.76, 0.1, 1.04], [s * 1.14, 0.16, 0.3], 0.024, m); }
+      limb([-0.12, 0.1, 1.12], [0.12, 0.1, 1.12], 0.024, m);
+    }
+  }
+  function robot() {
+    const shell = mat('#f4f7fb', { roughness: 0.25 }), joint = mat('#5b6a80', { metalness: 0.6, roughness: 0.35 }), face = mat('#0d1b30', { roughness: 0.15 }), light = mat('#38d6ff', { emissive: '#38d6ff', emissiveIntensity: 1.1 });
+    put(new THREE.CylinderGeometry(0.24, 0.3, 0.6, 24), joint, [0, -1.22, -0.05]); put(new THREE.TorusGeometry(0.42, 0.09, 12, 36), light, [0, -1.44, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+    box(2, 1.72, 1.6, shell, [0, 0, 0], [0, 0, 0], 0.55); box(1.6, 1.06, 0.2, face, [0, -0.02, 0.76], [0, 0, 0], 0.3);
+    for (const s of [-1, 1]) { put(new THREE.CapsuleGeometry(0.1, 0.16, 6, 14), light, [s * 0.38, 0.12, 0.88], [1, 1, 0.4]); put(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 28), joint, [s * 1.05, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]); put(new THREE.CylinderGeometry(0.2, 0.2, 0.24, 24), light, [s * 1.07, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]); }
+    put(new THREE.TorusGeometry(0.2, 0.035, 10, 28, Math.PI), light, [0, -0.2, 0.88], [1, 0.7, 0.5], [0, 0, Math.PI]);
+    limb([0, 0.85, 0], [0, 1.25, 0], 0.045, joint); ball(0.14, light, [0, 1.36, 0]);
+    const bow = mat('#d23f4c'); for (const s of [-1, 1]) put(new THREE.ConeGeometry(0.22, 0.42, 4), bow, [s * 0.24, -1.7, 0.84], [1, 1, 0.5], [0, 0, s * Math.PI / 2]); ball(0.11, bow, [0, -1.7, 0.9]); // 領結
+    for (let i = 0; i < 2; i++) ball(0.07, light, [0, -2.1 - i * 0.3, 0.9 + i * 0.02]);
   }
 }
 
@@ -347,6 +375,7 @@ function usePortrait(key: string | null, look: () => Look) {
   return url;
 }
 export const useTalentFace = (id: string) => { const shot = usePortrait(ART[id] ? null : `t:${id}`, () => LOOKS[id]!); return ART[id] ?? shot; };
+export const useAideFace = (id: AideId) => usePortrait(`a:${id}`, () => AIDE_LOOKS[id]);
 /** 老闆：每位玩家長相不同，都穿金色西裝。 */
 export const useBossFace = (userId: number) => usePortrait(`b:${userId}`, () => ({ ...plainLook(Math.imul(userId + 77, 2654435761) >>> 0), top: 'suit', cloth: '#d9a03a', accent: '#ffffff', mood: 'smile', bg: ['#f4c778', '#8a5218'] }));
 export const usePersonFace = (companyId: number, id: number) => { const { seed } = personInfo(companyId, id); return usePortrait(`p:${seed}`, () => plainLook(seed)); };

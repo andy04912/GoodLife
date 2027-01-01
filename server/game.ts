@@ -30,6 +30,8 @@ import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './de
 import { decreeStep, lawPct, newDecrees, type Decrees } from './decrees.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
+import { aideOffer, newAide, passStep, type Aide } from './aide.ts';
+import type { TowerId } from '../shared/perks.ts';
 import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
 import { goalOf, isTipped, keepTip, pickTip, tipPrice, INSIDER, type Insider } from './insider.ts';
 import { careerStep, overtimeOf } from './career.ts';
@@ -74,6 +76,7 @@ export interface User {
   dog: number; // 今天的黑馬加成
   gems: number; // 鑽石
   passUntil: number; // 月卡到期時間
+  aide: Aide; // 月卡的秘書：長相、設定與做過的事，見 aide.ts
   insured: boolean; // 破產保險
   saved: { floors: number; people: number } | null; // 保險留下來的規模，開下一間公司時用
   used: { day: number; n: Record<string, number> }; // 今天用過的課金項目次數
@@ -131,6 +134,7 @@ export interface Company extends Staffing {
   totalProfit: number;
   crown: boolean;
   logo: Logo;
+  tower: TowerId; // 老闆選的大樓外觀；有月卡才會顯示，見 aide.ts 的 towerOf
   buffs: Buff[]; // 暫時的營收加減
   loan: number; // 銀行欠款，含利息
   repaid: number; // 這筆貸款到目前還了多少；還清後再借才歸零
@@ -173,10 +177,10 @@ export interface Company extends Staffing {
 /** 後來才加的欄位；讀到舊存檔時用這些值補上。 */
 export const userDefaults = () => ({
   safeUntil: 0, met: [] as string[], guard: true, poachedAt: 0,
-  rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, summonUntil: 0, summonAt: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
+  rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, summonUntil: 0, summonAt: 0, dog: 0, gems: 0, passUntil: 0, aide: newAide(), insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ oldShares: 0, tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), gang: newGang(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ oldShares: 0, tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), tower: '' as TowerId, buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), gang: newGang(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -1007,8 +1011,9 @@ export class Game {
   /** 連敗保底疊在專長上面，不受專長上限限制，最高到 100%。 */
   private chance = (c: Company, tier: Tier, cold = c.cold) => Math.min(1, TIERS[tier].chance + (tier === 'safe' ? 0 : skillSum(c.team, 'luck') + cold * CFG.offerPity));
 
-  /** 選擇突發事件的做法；choice 是 null 代表跳過。 */
-  decide(userId: number, choice: unknown, own = false) {
+  /** 選擇突發事件的做法；choice 是 null 代表跳過。
+   *  aide：老闆沒處理，秘書代勞：下一次照「錯過」的間隔再來，也不算老闆自己做過的任務。 */
+  decide(userId: number, choice: unknown, own = false, aide = false) {
     const c = this.ownStudio(userId);
     need(c.offer, '這個機會已經過去了');
     const { gamble, base } = c.offer, g = GAMBLES[gamble]!;
@@ -1043,9 +1048,8 @@ export class Game {
     ];
     this.log(userId, `${g.title}・${pick.label}：${text.replace(/^的/, '')}`, c, delta);
     for (const e of effects.slice(1)) this.log(userId, e.text, e.companyId ? this.company(e.companyId) : c, null, e.tone);
-    this.closeOffer(c);
-    if (tier === 'safe') this.count(userId, 'decide');
-    else this.count(userId, 'decide', win ? 'win' : 'lose');
+    this.closeOffer(c, aide);
+    if (!aide) this.count(userId, 'decide', ...(tier === 'safe' ? [] : [win ? 'win' as const : 'lose' as const]));
     return { win, tier, delta, quit, text, debt: c.treasury < 0, effects };
   }
 
@@ -1492,7 +1496,7 @@ export class Game {
           this.onUserChange(c.ownerId!);
         }
         if (c.buffs.length && c.buffs.some((b) => b.until <= now)) { c.buffs = c.buffs.filter((b) => b.until > now); this.onUserChange(c.ownerId!); }
-        if (c.offer ? now >= c.offer.until : now >= c.nextOffer && this.studioOf(c.ownerId!) === c) c.offer ? this.closeOffer(c, true) : this.makeOffer(c); // 只有第一間公司會遇到突發事件
+        if (c.offer ? now >= c.offer.until : now >= c.nextOffer && this.studioOf(c.ownerId!) === c) c.offer ? aideOffer(this, c) || this.closeOffer(c, true) : this.makeOffer(c); // 只有第一間公司會遇到突發事件
         if (c.debtUntil && now >= c.debtUntil) this.sweep(c);
         if (c.debtUntil && now >= c.debtUntil) { broke.push(c); continue; }
         bankStep(this, c, dt);
@@ -1559,6 +1563,7 @@ export class Game {
     tricksStep(this);
     gangStep(this);
     megaStep(this);
+    passStep(this, prev);
     waveStep(this, dt);
     if (now >= meta.nextCrisis) this.spawnCrisis();
     if (meta.crises.length) this.settleCrises();

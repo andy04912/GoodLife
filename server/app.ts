@@ -1,4 +1,5 @@
 // HTTP API、登入與每秒推播。
+import { setAide, setTower, towerOf } from './aide.ts';
 import { boycott, coupon, gangView, guardView, openBooks, publish } from './gang.ts';
 import { handle, troubleView } from './troubles.ts';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -115,7 +116,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
   // ───────── 畫面資料（只給公開資訊，不含合理價值與新聞的真實影響） ─────────
 
   const companyView = (c: Company): CompanyView => ({
-    id: c.id, name: c.name, logo: c.logo, industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
+    id: c.id, name: c.name, logo: c.logo, tower: towerOf(game, c), industry: c.industry, kind: c.kind, status: c.status, motto: c.motto,
     owner: c.ownerId ? game.user(c.ownerId).name : null, ownerId: c.ownerId, group: c.ownerId ? game.user(c.ownerId).group?.name ?? null : null, forSale: c.forSale, open: contestable(c), battle: game.meta.battles.some((b) => b.companyId === c.id), fans: c.fansUntil > game.meta.now, trust: Math.round(c.trust), warnUntil: c.warnUntil, wind: c.wind && { until: c.wind.until, owe: c.wind.owe }, crown: c.crown, floors: c.floors, building: c.buildUntil > 0, staff: c.kind === 'studio' ? headcount(c) : 0,
     price: c.status === 'listed' ? game.price(c) : 0, dayOpen: c.dayOpen, shares: c.shares, float: game.float(c), report: Math.round(c.report),
   });
@@ -126,7 +127,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return backRoom(game, s);
   };
   const studioView = (s: Company): StudioView => ({
-    id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
+    id: s.id, name: s.name, logo: s.logo, tower: towerOf(game, s), buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
     floors: s.floors, size: game.size(s), dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), guard: guardView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
@@ -150,7 +151,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       studios: game.studiosOf(userId).map(studioView),
       safeUntil: game.shielded(u) ? Math.max(u.createdAt + ARENA.rookieMs, u.safeUntil) : 0, dog: u.dog, favor: u.favor, cheaper: cheaper(game, u), summonUntil: u.summonUntil > game.meta.now ? u.summonUntil : 0, toVote: toVote(game, u), group: u.group, slotFee: slotFee(game, u),
       guard: u.guard, mates: prosOf(game, userId).map((p) => proView(game, u, p)), bids: game.meta.pros.filter((p) => p.eye?.user === userId || p.contest?.offers.some((o) => o.user === userId)).map((p) => proView(game, u, p)),
-      players: game.users.size, gems: u.gems, passUntil: u.passUntil, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
+      players: game.users.size, gems: u.gems, passUntil: u.passUntil, aide: u.aide, insured: u.insured, gemsUsed: u.used.day === dayIndex(game.meta.now) ? u.used.n : {},
       holdings: [...(game.holdings.get(userId) ?? [])].map(([companyId, h]) => ({ companyId, ...h, locked: game.lockedQty(userId, companyId) })),
       shorts: Object.entries(u.shorts).map(([id, s]) => ({ companyId: Number(id), ...s })),
       levers: Object.entries(u.levers).map(([id, l]) => ({ companyId: Number(id), ...l })),
@@ -258,7 +259,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const news = (await store.db.query(`SELECT data FROM events WHERE t > $1 AND data->>'kind' IN ${major} ORDER BY id DESC LIMIT 5`, [since])).map((r) => r.data);
     return {
       why: reasons, ms, worthFrom: from.worth, worthTo: game.networth(userId), pending: all.reduce((n, s) => n + Math.floor(s.pending), 0), full: all.some((s) => game.meta.now >= s.lastCollect + game.offlineCap(s)),
-      dividend: sum('dividend'), collected: sum('collect'), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news, mine,
+      dividend: sum('dividend'), collected: sum('collect'), aide: u.aide.log.filter((x) => x.t > since), lost: rows.filter((r) => r.kind === 'bust').map((r) => game.companies.get(r.companyId)?.name ?? ''), news, mine,
     };
   }
 
@@ -476,6 +477,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'pact/propose': (u, b) => propose(game, u, b.companyId),
     'pact/reply': (u, b) => replyPact(game, u, b.companyId, b.yes),
     'pact/break': (u, b) => betray(game, u, b.companyId),
+    'aide/set': (u, b) => setAide(game, u, b),
+    'studio/tower': (u, b) => setTower(game, u, b.tower),
     'shop/pass': (u) => buyPass(game, u),
     'shop/sprint': (u) => sprint(game, u),
     'shop/finish': (u) => finish(game, u),

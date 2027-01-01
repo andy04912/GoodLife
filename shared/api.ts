@@ -4,6 +4,7 @@ import type { IndustryId, Lever, Short, Staffing } from './economy.ts';
 import type { TrickId, AdId, Combo, LawId, PartyId, StrikeId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
+import type { AideId, TowerId } from './perks.ts';
 import type { Hours, Leaning } from './career.ts';
 import type { Bonus } from './talents.ts';
 
@@ -13,6 +14,7 @@ export interface CompanyView {
   id: number;
   name: string;
   logo: Logo;
+  tower: TowerId; // 大樓外觀；老闆沒有月卡是 ''
   industry: IndustryId;
   kind: 'npc' | 'studio';
   status: 'private' | 'listed' | 'retired';
@@ -127,7 +129,7 @@ export interface ProView {
   company: string | null; companyId: number | null; boss: string | null; pay: number; happy: boolean; term: number; rest: number; idle: number; lock: boolean;
   fair: number; ask: number; min: number; direct: boolean; walk: number; left: number; why: string | null; stay: number | null; buyout: number; buyoutPay: number; bought: number; calm: number; stir: number; canStir: boolean; stirLoy: [number, number]; stirHit: { trust: number; owe: number } | null; full: string | null; worth: number; wait: number; // wait：放棄過，到什麼時候才能再出價；0＝沒有
   contest: { why: 'hunt' | 'poach' | 'quit'; until: number; offers: { name: string; mine: boolean; score: number; pay: number | null; back: number }[] } | null; // back：我現在放棄可以拿回多少簽約金
-  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null; end: { pay: number | null } | null }; // 自己的人才才看得到；keep：加到多少可以留住；end：合約一天內到期、忠誠度又不夠自動續約，pay 是自動留人到時會付的薪水，null＝不會續約
+  own?: { loy: number; xp: number; quit: number; level: Leaning; why: string; study: number; studyAt: number; keep: number | null; end: { pay: number | null; aide: number | null } | null }; // 自己的人才才看得到；keep：加到多少可以留住；end：合約一天內到期、忠誠度又不夠自動續約，pay 是自動留人到時會付的薪水，null＝不會續約；aide 是月卡秘書到時會花多少公司現金代簽長約，null＝秘書不會處理
 }
 /** 暫時的營收加減。 */
 export interface Buff { name: string; pct: number; until: number }
@@ -135,7 +137,7 @@ export interface Buff { name: string; pct: number; until: number }
 export interface WhyLine { text: string; amount: number; note?: string; companyId?: number }
 export interface WhyGroup { key: 'cash' | 'stocks' | 'company'; name: string; amount: number; lines: WhyLine[]; note?: string }
 /** 離線報告。 */
-export interface AwayView { why: WhyGroup[]; ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; lost: string[]; news: NewsView[]; mine: LogView[] }
+export interface AwayView { why: WhyGroup[]; ms: number; worthFrom: number; worthTo: number; pending: number; full: boolean; dividend: number; collected: number; aide: AideLog[]; lost: string[]; news: NewsView[]; mine: LogView[] }
 export interface DecideResult { win: boolean; tier: 'safe' | 'risky' | 'insane' | 'buy'; delta: number; quit: number; text: string; debt: boolean; effects: Effect[] }
 export interface MarketView extends Mood { f: Forces; index: number; indexOpen: number; t: number; v: number; heat: Heat; companies: CompanyView[] }
 /** 多空力道：做多、做空各占流通股幾成；都是 0 的公司不列。 */
@@ -148,6 +150,7 @@ export interface StudioView extends Staffing {
   id: number;
   name: string;
   logo: Logo;
+  tower: TowerId; // 大家看到的大樓外觀
   buffs: Buff[];
   industry: IndustryId;
   status: 'private' | 'listed' | 'retired';
@@ -204,6 +207,9 @@ export interface StudioView extends Staffing {
   wind: { until: number; owe: number } | null; // 下市後的還債期
   relistAt: number; // 最早什麼時候可以重新上市
 }
+/** 秘書。offer、renew：這一項有沒有打開；log：做過的事，新的在前面。 */
+export interface AideView { look: AideId; offer: boolean; renew: boolean; log: AideLog[] }
+export interface AideLog { t: number; text: string; cost: number; gain: number; companyId: number }
 export interface OrderView { id: number; companyId: number; side: 'buy' | 'sell'; qty: number; limit: number; createdAt: number }
 export interface MeView {
   id: number;
@@ -237,6 +243,7 @@ export interface MeView {
   players: number; // 全城玩家數，決定史詩人才有幾位
   gems: number;
   passUntil: number;
+  aide: AideView; // 月卡的秘書；沒有月卡時設定留著，但不會做事
   insured: boolean;
   gemsUsed: Record<string, number>; // 今天各項目用過幾次
   holdings: { companyId: number; qty: number; cost: number; locked: number }[];

@@ -176,8 +176,8 @@ const firmTodos = (s: StudioView, many: boolean): Todo[] => [
   ...[...guardTodos(s), ...plotTodos(s)].map((x) => ({ ...x, mark: <i className="mark2 bad">!</i>, kind: `${many ? `${s.name}・` : ''}${x.kind}`, hot: true })),
   ...s.leaving.map((x) => ({ key: `l${s.id}-${x.id}`, mark: <PersonFace companyId={s.id} id={x.id} />, title: `${personInfo(s.id, x.id).name}想離職`, kind: `一般員工・${LEAVE.names[x.level]}`, left: x.until, open: () => openLeave(s, x) })),
 ];
-/** 合約一天內到期，自動留人也不會處理，要老闆自己決定。 */
-export const lapsing = (p: ProView) => p.own?.end?.pay === null;
+/** 合約一天內到期，自動留人和秘書都不會處理，要老闆自己決定。 */
+export const lapsing = (p: ProView) => p.own?.end?.pay === null && p.own.end.aide === null;
 const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
   const face = (p: ProView) => <TalentFace id={p.talent} />, show = (title: string, body: (close: () => void) => ReactNode) => void openModal({ title, body: (close) => body(() => close(false)) });
   return [
