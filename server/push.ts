@@ -90,7 +90,7 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
   }
   const rows = async (users?: number[]) => (await db.query(`SELECT * FROM push ${users ? 'WHERE user_id = ANY($1)' : ''}`, users ? [users] : [])).map((r): Sub => ({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, userId: r.user_id, note: r.note }));
 
-  /** 每秒看一次有沒有新的大事件：預告推給所有開通知的人，揭曉只推給有持股的人。 */
+  /** 每秒看一次有沒有新的大事件：預告推給所有開通知的人，揭曉只推給有持股的人和那家公司的老闆。 */
   function watch(game: Game) {
     let told = game.meta.mega?.id ?? 0, shown = game.meta.megaDone?.id ?? 0, waved = game.meta.wave?.id ?? 0;
     return async () => {
@@ -113,11 +113,13 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
           const mine = new Map([...game.holdings].flatMap(([uid, held]) => { const h = held.get(done.companyId); return h ? [[uid, Math.round(h.qty * (done.to - done.from))] as const] : []; }));
           for (const { u, s } of shortsOn(game, done.companyId)) mine.set(u.id, Math.round(s.qty * (done.from - done.to)));
           for (const { u, l } of leversOn(game, done.companyId)) mine.set(u.id, (mine.get(u.id) ?? 0) + Math.round(l.dir * l.qty * (done.to - done.from)));
+          const firm = game.companies.get(done.companyId), boss = firm?.ownerId;
+          if (boss) mine.set(boss, Math.round(firm.founderShares * (done.to - done.from)));
           if (!quiet(now) && mine.size) await send(await rows([...mine.keys()]), (s) => {
             const diff = mine.get(s.userId)!;
             return s.note
               ? { title: '工作紀錄', body: '公告有結果了', id: done.companyId, note: true }
-              : { title: `揭曉：「${done.name}」${signedPct(done.move)}`, body: `${done.text}。你${game.user(s.userId).shorts[done.companyId] ? '的空單' : game.user(s.userId).levers[done.companyId] ? '在這檔' : '的持股'} ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, id: done.companyId, note: false };
+              : { title: `揭曉：「${done.name}」${signedPct(done.move)}`, body: `${done.text}。你${s.userId === boss ? '的公司' : game.user(s.userId).shorts[done.companyId] ? '的空單' : game.user(s.userId).levers[done.companyId] ? '在這檔' : '的持股'} ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('zh-TW')}`, id: done.companyId, note: false };
           }, 3600);
         }
       } catch (e) { console.error('推播失敗：', (e as Error).message); }

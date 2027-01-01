@@ -134,7 +134,11 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   }
   // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
+  // MINE=1：點名主角自己的公司；MINE=機器大雄商行：點名那家玩家公司
+  const named = process.env.MINE && [...g.companies.values()].find((f) => f.name === (process.env.MINE === '1' ? fa!.name : process.env.MINE)), before = g.active;
+  if (named) { g.meta.battles = g.meta.battles.filter((x) => x.companyId !== named.id); g.active = () => [named]; }
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
+  g.active = before;
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
   // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
   Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null, tips: [] }); // 剛有大消息或凶兆時不能開槓桿，先清掉

@@ -37,7 +37,7 @@ export function Quote({ id }: { id: number }) {
       {c.status === 'private' ? (detail && c.wind ? <><Doomed c={{ ...detail, wind: c.wind }} /><Strike c={detail} done={refresh} /></> : <Facts2 rows={[['狀態', '還沒上市'], ['大樓', `${c.floors} 層`], ['員工', `${c.staff} 人`]]} />) : (
         <>
           <p className="spot"><strong className={`quote ${tone(change(c, price))}`}><Tick v={price} /></strong><Delta x={change(c, price)} /></p>
-          <MegaCard id={id} price={price} qty={mine?.qty ?? -(short?.qty ?? 0)} />
+          <MegaCard id={id} price={price} />
           {detail && <SiegeCards c={detail} own={c.ownerId === me.id} done={refresh} />}
           <Chart id={id} price={price} avg={mine ? mine.cost / mine.qty : short ? short.open / short.qty : null} />
           {c.kind === 'npc' && <Force c={c} price={price} />}
