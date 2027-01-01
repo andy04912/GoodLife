@@ -6,6 +6,7 @@
 .megaleft { flex: none; display: flex; align-items: baseline; gap: 7px; white-space: nowrap; } .megaleft b { min-width: 4.3em; font: 800 18px var(--num); font-variant-numeric: tabular-nums; color: var(--warm-1); } .megabar .megaleft .soon { color: #fff; animation: megasoon 1s steps(2, jump-none) infinite; }
 @keyframes megasoon { to { opacity: .7; } }
 .megashow.rise { background: linear-gradient(90deg, transparent, rgb(176 40 28 / .97) 12% 88%, transparent); } .megashow.sink { background: linear-gradient(90deg, transparent, rgb(12 92 62 / .97) 12% 88%, transparent); } .megashow.sink small { color: #c9f7e2; } .megashow.sink em { color: #0a5a3c; } .megashow strong { font-size: clamp(34px, 6.4vw, 76px); }
+.odds { display: flex; gap: 3px; height: 10px; } .odds i { flex-basis: 0; border-radius: 5px; background: var(--up); } .odds i + i { background: var(--down); } html[data-skin=note] .odds { display: none; }
 .app:has(.megabar) { --bar: 36px; }
 .app:has(.megabar) .hud { top: calc(24px + var(--bar)); max-height: calc((var(--full) - 40px) / var(--ui) - var(--bar)); }
 .app:has(.megabar) .panel { top: calc(18px + var(--bar)); max-height: calc((var(--full) - 44px) / var(--ui) - var(--bar)); }

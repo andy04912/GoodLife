@@ -46,7 +46,7 @@ test('預告推給每個開通知的人，揭曉只推給持股的人；深夜�
   await step(); assert.equal(sent.length, 0);
   g.advance(NOON + 31 * 60_000); await step(); await step(); assert.equal(sent.length, 2, '一人一次，不重複');
   const m = g.meta.mega!, got = (d: ReturnType<typeof device>) => { const x = sent.find((s) => s.url === d.b.endpoint)!; return { ...x.init, say: d.open(Buffer.from(x.init.body)) }; }, one = got(d1), two = got(d2);
-  assert.match(one.say.title, new RegExp(`大事件：「${m.name}」`)); assert.match(one.say.body, /要不要賭一把？很有機率/); assert.ok(!/[46]0%/.test(one.say.title + one.say.body)); assert.equal(one.say.id, m.companyId);
+  assert.match(one.say.title, new RegExp(`大事件：「${m.name}」`)); assert.match(one.say.body, /^\d\d% 機率 \+[\d.]+%，\d\d% 機率 −[\d.]+%，/); assert.equal(one.say.id, m.companyId);
   assert.ok(!/大事件|賭|股|漲|跌|%/.test(two.say.title + two.say.body) && !two.say.body.includes(m.name), JSON.stringify(two.say)); assert.ok(Number(one.headers.TTL) <= 1800);
   // 身分證明：簽章對得上公開金鑰
   const [, t, k] = one.headers.Authorization!.match(/^vapid t=(.+), k=(.+)$/)!, [h, p, s] = t!.split('.'), pub = raw(k!), claim = JSON.parse(raw(p!).toString());

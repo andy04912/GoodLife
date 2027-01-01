@@ -39,7 +39,7 @@ node scripts/pace.ts    # 模擬突發抉擇與公司狀況的次數、罰款與
 | `server/waves.ts` | 黑天鵝與牛市：全部股票一起跌、一起漲；頻率與幅度在 `WAVE`，改完跑 `node scripts/waves.ts` |
 | `server/insider.ts` | 內線情報：突發抉擇花錢買，十分鐘內一定發生（很多人對做時漲不上去）；價格與幅度在 `INSIDER`，改完跑 `node scripts/insider.ts` |
 | `server/force.ts` | 多空力道：做多推高、做空壓低電腦公司的股價；數值與防刷的原因在 `FORCE`，改完跑 `node scripts/force.ts` |
-| `server/mega.ts` | 全服大事件：預告、倒數、揭曉；機率與頻率在 `ODDS` |
+| `server/mega.ts` | 全服大事件：預告、倒數、揭曉；頻率在 `ODDS`，機率與幅度在 `shared/economy.ts` 的 `MEGA` |
 | `server/push.ts` | 推播通知：訂閱、加密、發送；金鑰自動產生，存在資料庫 |
 | `server/pros.ts`、`career.ts`、`money.ts`、`politics.ts`、`shop.ts` | 人才池、公司形象與工時、銀行與併購、媒體政府與結盟、鑽石 |
 | `scripts/codes.ts` | 產生鑽石兌換碼 |

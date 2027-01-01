@@ -3,7 +3,7 @@
 import { leversOn } from './lever.ts';
 import { shortsOn } from './short.ts';
 import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type webcrypto } from 'node:crypto';
-import { HOUR, megaMove, megaPitch, round2, signedPct } from '../shared/economy.ts';
+import { HOUR, megaPitch, round2, signedPct } from '../shared/economy.ts';
 import type { Db } from './db.ts';
 import { GameError, type Game } from './game.ts';
 import { clock } from './mega.ts';
@@ -106,7 +106,7 @@ export function createPush(db: Db, origin = 'https://localhost', post: Post = fe
           const secs = Math.round((mega.at - now) / 1000);
           if (!quiet(now) && secs > 0) await send(await rows(), (s) => s.note
             ? { title: '工作紀錄', body: `有一則新公告，${clock(mega.at)} 截止`, id: mega.companyId, note: true }
-            : { title: `大事件：「${mega.name}」${signedPct(megaMove(mega.up, mega.size, true))}？`, body: `${mega.text}。要不要賭一把？${megaPitch(mega.up, mega.size)}，${clock(mega.at)} 揭曉`, id: mega.companyId, note: false }, secs);
+            : { title: `大事件：「${mega.name}」要漲還是要跌？`, body: `${megaPitch(mega)}，${clock(mega.at)} 揭曉。${mega.text}，要不要賭一把？`, id: mega.companyId, note: false }, secs);
         }
         if (done && done.id !== shown) {
           shown = done.id;

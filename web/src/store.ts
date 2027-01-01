@@ -251,7 +251,7 @@ function onNews(n: NewsView) {
     if (n.kind === 'bust' && state.me?.holdings.some((h) => h.companyId === n.companyId)) toast(`${n.text}。你的持股歸零了`, true);
     if (n.kind === 'surge' || n.kind === 'crisis' || n.kind === 'insider') toast(n.text, false, n.companyId ?? undefined);
     // 分頁在背景時，用標題提醒重大消息
-    if (document.hidden && !state.note && (n.kind === 'surge' || n.kind === 'swan' || n.kind === 'bull' || n.kind === 'mega')) document.title = `${n.tone === 'up' ? '▲' : '▼'} ${n.text}`;
+    if (document.hidden && !state.note && (n.kind === 'surge' || n.kind === 'swan' || n.kind === 'bull' || n.kind === 'mega')) document.title = `${n.tone === 'up' ? '▲ ' : n.tone === 'down' ? '▼ ' : ''}${n.text}`;
     for (const l of newsListeners) l(n);
 }
 setInterval(() => { if (state.phase === 'ready' && !document.hidden) void refreshMe(); }, 30_000);

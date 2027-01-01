@@ -107,10 +107,10 @@ test('公開資料不洩漏合理價值與新聞的真實影響', async () => {
   game.meta.drifts = []; game.meta.hot = []; game.meta.megaDone = null; game.meta.mega = null;
   assert.ok(announce(game, game.meta.now + HOUR));
   const soon = (await c.get('market')).data;
-  assert.deepEqual(Object.keys(soon.mega).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']);
+  assert.deepEqual(Object.keys(soon.mega).sort(), ['at', 'companyId', 'fall', 'id', 'name', 'odds', 'rise', 'text', 'up']);
   assert.equal(soon.megaDone, null); assert.equal('nextMega' in soon, false);
   // 結果只在跑馬燈留 10 分鐘
-  const { now } = game.meta, after = async (minutes: number) => { game.meta.megaDone = { ...game.meta.mega!, at: now - minutes * 60_000, hit: true, move: 0.1, from: 1, to: 1.1 }; return (await c.get('market')).data.megaDone; };
+  const { now } = game.meta, after = async (minutes: number) => { game.meta.megaDone = { ...game.meta.mega!, at: now - minutes * 60_000, move: 0.1, from: 1, to: 1.1 }; return (await c.get('market')).data.megaDone; };
   assert.ok(await after(9.9)); assert.equal(await after(10), null);
   game.meta.megaDone = null; game.meta.mega = null;
 });

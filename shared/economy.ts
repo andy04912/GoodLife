@@ -122,14 +122,20 @@ export const leverStop = (l: LeverSum, loss: number) => leverAt(l, 1 - loss / l.
 /** 押金、倍數換成股數；不滿一股的不算。 */
 export const leverQty = (margin: number, times: number, price: number) => Math.floor((margin * times) / price);
 
-/** 全服大事件裡玩家看得到的數字。機率、間隔與幅度在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。 */
+/** 全服大事件裡玩家看得到的數字；機率也公開（使用者 2027-01-01：「要直接揭露出機率，然後不要是固定機率了，要讓大家真的去賭」）。間隔在 server/mega.ts 的 ODDS，不能搬過來：這個檔案會打包進網頁。改完跑 node scripts/mega.ts。 */
 export const MEGA = {
   leadMs: 0.5 * HOUR, // 提前多久預告
-  flip: 1.5, // 反著走時，幅度是預告的幾倍；要跟 ODDS.hit 一起改
+  odds: [0.2, 0.8], // 上漲的機率最低、最高多少，每次隨機，每 5% 一格
+  big: [0.1, 0.12, 0.15], // 機率比較低的那一邊動多少，每次抽一個。最大的 × LEVER.mega 不能超過 LEVER.part，不然會賠的有底、賺的沒底
   showMs: 10 * 60_000, // 揭曉後，結果在跑馬燈上留多久
 } as const;
-/** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */
-export const megaMove = (up: boolean, size: number, hit: boolean) => (up ? 1 : -1) * (hit ? size : -size * MEGA.flip);
+/** 一次大事件的賭局。odds：上漲的機率；rise、fall：漲了、跌了各動幾成，都是正的。 */
+export interface MegaOdds { odds: number; rise: number; fall: number }
+/** 機率低的那一邊動 big，機率高的那一邊照比例縮小，平均剛好是 0：買漲、買跌長期都不賺不賠。四捨五入到 0.1%，畫面寫多少就是多少；加 1e-6 是讓 3.75% 這種剛好一半的，漲跌都進位。 */
+export const megaOdds = (odds: number, big: number): MegaOdds => {
+  const small = (p: number) => Math.round(((big * p) / (1 - p)) * 1000 + 1e-6) / 1000;
+  return odds <= 0.5 ? { odds, rise: big, fall: small(odds) } : { odds, rise: small(1 - odds), fall: big };
+};
 
 export type IndustryId = 'tech' | 'bio' | 'food' | 'show' | 'ship' | 'energy' | 'farm' | 'sport';
 
@@ -329,11 +335,10 @@ export const decay = (halfLifeH: number, dtMs: number) => Math.exp((-Math.LN2 * 
 export const dayIndex = (t: number) => Math.floor((t + TAIPEI) / DAY);
 /** 帶正負號的百分比：+15%、−22.5%。 */
 export const signedPct = (x: number) => `${x >= 0 ? '+' : '−'}${Number((Math.abs(x) * 100).toFixed(1))}%`;
-/** 大事件的賭局怎麼說。玩家看得到的地方都用這一句，不寫機率是多少。 */
-export const megaPitch = (up: boolean, size: number) => {
-  const hit = signedPct(megaMove(up, size, true)), flip = signedPct(megaMove(up, size, false));
-  return up ? `很有機率成功 ${hit}，些微機率失敗 ${flip}` : `很有機率下跌 ${hit}，些微機率反彈 ${flip}`;
-};
+/** 大事件的賭局怎麼說：兩邊的機率和幅度都寫出來。 */
+export const megaPitch = ({ odds, rise, fall }: MegaOdds) => `${Math.round(odds * 100)}% 機率 ${signedPct(rise)}，${Math.round((1 - odds) * 100)}% 機率 ${signedPct(-fall)}`;
+/** 揭曉時開出哪一邊；機率不到四成的算爆冷。 */
+export const megaLuck = (odds: number, move: number) => { const p = Math.round((move > 0 ? odds : 1 - odds) * 100); return `${p < 40 ? '爆冷，' : ''}開出 ${p}% 的機率`; };
 /** 台北時間的週次。1970-01-01 是週四，加 3 對齊週一。 */
 export const weekIndex = (t: number) => Math.floor((dayIndex(t) + 3) / 7);
 export const weekStart = (w: number) => (w * 7 - 3) * DAY - TAIPEI;
