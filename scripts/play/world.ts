@@ -18,6 +18,7 @@ import { openShort } from '../../server/short.ts';
 import { delist } from '../../server/delist.ts';
 import { GAMBLES } from '../../server/gambles.ts';
 import { tipPrice } from '../../server/insider.ts';
+import { MEGAS } from '../../server/content.ts';
 import { announce } from '../../server/mega.ts';
 import { spawnBull, spawnSwan } from '../../server/waves.ts';
 import { cope, recruit } from '../bot.ts';
@@ -136,9 +137,11 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   // MINE=1：點名主角自己的公司；MINE=機器大雄商行：點名那家玩家公司
   const named = process.env.MINE && [...g.companies.values()].find((f) => f.name === (process.env.MINE === '1' ? fa!.name : process.env.MINE)), before = g.active;
-  if (named) { g.meta.battles = g.meta.battles.filter((x) => x.companyId !== named.id); g.active = () => [named]; }
+  if (named) { g.meta.megaPast = []; g.meta.hot = g.meta.hot.filter((x) => x.id !== named.id); for (const k of ['battles', 'claims'] as const) g.meta[k] = g.meta[k].filter((x) => x.companyId !== named.id) as never; g.active = () => [named]; }
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;
   g.active = before;
+  if (process.env.UP) Object.assign(mega, { up: process.env.UP === '1', text: (process.env.UP === '1' ? MEGAS.up : MEGAS.down)[3]!.say.replace('{c}', mega.name) }); // UP=1 好事、UP=0 壞事
+
   attempt(() => g.trade(a!.id, mega.companyId, 'buy', 500));
   // 黑天鵝與牛市：平常不排；WAVE=swan 或 bull 時幾秒後發快報，大事件先收起來
   Object.assign(g.meta, { nextSwan: Infinity, nextBull: Infinity, swan: null, bull: null, shock: null, wave: null, tips: [] }); // 剛有大消息或凶兆時不能開槓桿，先清掉

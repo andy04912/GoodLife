@@ -225,7 +225,7 @@ function connect() {
     const m = JSON.parse((e as MessageEvent).data) as TickMessage;
     lastTick = Date.now();
     if (m.b && build && m.b !== build) { toast('遊戲更新了，馬上重新整理'); build = ''; setTimeout(() => location.reload(), 2500); } else if (m.b) build ||= m.b;
-    set({ prices: m.p, forces: m.f, heat: m.heat, now: m.t, index: m.i, swan: m.swan, bull: m.bull, wave: sameId(state.wave, m.wave), mega: sameId(state.mega, m.mega), megaDone: sameId(state.megaDone, m.megaDone), hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
+    set({ prices: m.p, forces: m.f, heat: m.heat, now: m.t, index: m.i, swan: m.swan, bull: m.bull, wave: sameId(state.wave, m.wave), mega: state.mega?.bet === m.mega?.bet && state.mega?.miss === m.mega?.miss ? sameId(state.mega, m.mega) : m.mega, megaDone: sameId(state.megaDone, m.megaDone), hot: same(state.hot, m.hot), crises: same(state.crises, m.crises) });
     if (m.v !== state.version) void refreshMarket();
   });
   source.addEventListener('notice', (e) => {

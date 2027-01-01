@@ -1,4 +1,5 @@
 // HTTP API、登入與每秒推播。
+import { blockMega, blockOf, doubleMega } from './mega.ts';
 import { boycott, coupon, gangView, guardView, openBooks, publish } from './gang.ts';
 import { handle, troubleView } from './troubles.ts';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -126,7 +127,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     return backRoom(game, s);
   };
   const studioView = (s: Company): StudioView => ({
-    id: s.id, name: s.name, logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
+    id: s.id, name: s.name, ...(game.meta.mega?.companyId === s.id && !game.meta.mega.up && !game.meta.mega.miss && { block: blockOf(game, s) }), logo: s.logo, buffs: s.buffs, industry: s.industry, status: s.status, motto: s.motto, crown: s.crown,
     floors: s.floors, size: game.size(s), dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), guard: guardView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
@@ -457,6 +458,8 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'trick/use': (u, b) => playTrick(game, u, b.companyId, b.trick, b.seen),
     'trick/match': (u) => matchWar(game, u),
     'trick/hunt': (u, b) => huntMole(game, u, b.own === true),
+    'mega/block': (u, b) => blockMega(game, u, b.id, b.seen),
+    'mega/double': (u, b) => doubleMega(game, u, b.id),
     'gang/join': (u, b) => boycott(game, u, b.companyId, b.seen),
     'gang/coupon': (u, b) => coupon(game, u, b.own === true),
     'gang/report': (u, b) => publish(game, u, b.companyId, b.seen),

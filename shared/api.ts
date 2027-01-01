@@ -96,9 +96,9 @@ export interface ArenaView {
   sales: { companyId: number; price: number }[];
 }
 /** 倒數中的大事件。up、size：預告的方向與幅度；結果要到 at 才抽，之前伺服器也不知道。 */
-export interface MegaView { id: number; companyId: number; name: string; up: boolean; size: number; at: number; text: string }
-/** 剛揭曉的大事件。hit：有沒有照預告走；move：股價實際變動幾成。 */
-export interface MegaDone extends MegaView { hit: boolean; move: number; from: number; to: number }
+export interface MegaView { id: number; companyId: number; name: string; up: boolean; size: number; at: number; text: string; bet?: true; miss?: true }
+/** 剛揭曉的大事件。hit：有沒有照預告走；move：股價實際變動幾成；won：老闆賭加倍的輸贏，沒賭或跟預告相反就沒有。 */
+export interface MegaDone extends MegaView { hit: boolean; won?: boolean; move: number; from: number; to: number }
 
 /** 剛發布的黑天鵝或牛市快報。move：大盤已經動了幾成。 */
 export interface WaveView { id: number; up: boolean; move: number; at: number; text: string }
@@ -146,6 +146,7 @@ export interface Candle2 { t: number; o: number; h: number; l: number; c: number
 
 export interface StudioView extends Staffing {
   id: number;
+  block?: { cost: number; chance: number }; // 壞的大事件點到它、還沒試過擋：要花多少公司現金、成功率
   name: string;
   logo: Logo;
   buffs: Buff[];
