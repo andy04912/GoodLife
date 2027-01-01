@@ -5,8 +5,6 @@ import { DAY, HOUR, MEGA, megaMove, megaPitch } from '../shared/economy.ts';
 import { openEmbedded } from '../server/db.ts';
 import { Game, makeRng } from '../server/game.ts';
 import { ODDS, announce, settleMega, skipMissed } from '../server/mega.ts';
-import { backPrice, creditBase, creditCap, ownerPrice } from '../server/money.ts';
-import { cap } from '../server/politics.ts';
 import { clearStart } from '../server/waves.ts';
 import { Store } from '../server/store.ts';
 import { snap, whyChanged } from '../server/why.ts';
@@ -38,7 +36,7 @@ test('長期不賺不賠：六成照預告、四成反向 1.5 倍，平均是 0�
   assert.ok(Math.abs(ups / N - 0.5) < 0.02, `預告漲跌各半：${ups / N}`);
 });
 
-test('預告、倒數、揭曉：間隔隨機 2～3 小時，全天都有；沒有玩家公司上市時只挑電腦公司，不會連續點名同一檔', () => {
+test('預告、倒數、揭曉：間隔隨機 2～3 小時，全天都有，只挑電腦公司，不會連續點名同一檔', () => {
   const { g } = world(2), at: number[] = [], who: number[] = [];
   g.onEvent = (e) => { if (e.kind === 'mega' && e.move !== undefined) { at.push(g.meta.megaDone!.at); who.push(e.companyId!); assert.equal(g.company(e.companyId!).kind, 'npc'); } };
   g.advance(NOON + 29 * MINUTE); assert.equal(g.meta.mega, null);
@@ -96,36 +94,4 @@ test('重開機：倒數接著走、結果不重抽；停機錯過的不補辦�
   await db.query(`UPDATE meta SET value = value #- '{state,mega}' #- '{state,megaDone}' #- '{state,nextMega}' #- '{state,megaPast}' WHERE key = 'game'`, []);
   const old = await store.load(NOON, makeRng(11)); assert.deepEqual([old.meta.mega, old.meta.megaDone, old.meta.nextMega, old.meta.megaPast], [null, null, 0, []]); old.advance(old.meta.now + 2 * DAY); assert.ok(old.meta.megaDone);
   await db.close();
-});
-
-/** 一家上市的玩家公司，老闆是 boss。 */
-function firm(g: Game, name: string) {
-  const boss = g.addUser(name), c = g.found(boss.id, `${name}公司`, 'food');
-  c.floors = 6; c.treasury = 300_000; c.ema = g.steady(c); g.ipo(boss.id, 0.2); c.listedAt -= 30 * DAY; c.lp = c.mean = Math.log(g.fairValue(c) / c.shares); c.peak = { v: c.mean, t: g.meta.now };
-  c.nextOffer = c.nextTrouble = Infinity;
-  return { boss, c };
-}
-
-test('玩家的公司：大約一半的大事件輪到它們，幅度比較大，一天左右不會再點到；正在搶經營權的不點', () => {
-  const { g } = world(21), firms = Array.from({ length: 3 }, (_, i) => firm(g, `老闆${i}`).c); let mine = 0; const N = 3000, past: number[] = [];
-  for (let i = 0; i < N; i++) {
-    g.meta.mega = null; const m = announce(g, g.meta.now)!, c = g.company(m.companyId), studio = c.kind === 'studio';
-    assert.ok((studio ? ODDS.studio : ODDS).sizes.some((x) => x === m.size), `${c.kind} ${m.size}`); assert.ok(!past.slice(-(studio ? ODDS.studio : ODDS).rest).includes(c.id)); past.push(c.id); mine += Number(studio);
-  }
-  assert.ok(mine / N > 0.2 && mine / N < 0.31, `只有三家時，大家都在休息就輪到電腦公司：${mine / N}`);
-  const many = world(22).g; for (let i = 0; i < 12; i++) firm(many, `老闆${i}`); let n = 0; for (let i = 0; i < N; i++) { many.meta.mega = null; n += Number(many.company(announce(many, many.meta.now)!.companyId).kind === 'studio'); } assert.ok(Math.abs(n / N - 0.5) < 0.03, `${n / N}`);
-  g.meta.battles = firms.map((c) => ({ id: c.id, companyId: c.id }) as never); for (let i = 0; i < 300; i++) { g.meta.mega = null; assert.equal(g.company(announce(g, g.meta.now)!.companyId).kind, 'npc'); }
-});
-
-test('玩家的公司大漲大跌只動股價：獲利、借款額度、催收、下市、買回價都不會因此變便宜或變寬；老闆收得到通知', () => {
-  for (const up of [true, false]) {
-    const { g } = world(23), { boss, c } = firm(g, '老闆'); g.meta.mega = { id: 1, companyId: c.id, name: c.name, up, size: 0.25, at: g.meta.now, text: 'x' };
-    const seen = () => [g.fairValue(c), creditBase(g, c), creditCap(g, c), cap(g, c), g.calmPrice(c), c.trust, c.callUntil, g.size(c)], before = seen(), back = backPrice(g, c), owner = ownerPrice(g, c), price = g.price(c);
-    settleMega(g); const { move } = g.meta.megaDone!; assert.ok(Math.abs(g.price(c) / price - 1 - move) < 0.001);
-    seen().forEach((x, i) => assert.ok(Math.abs(x - before[i]!) < 1e-6 * Math.max(1, Math.abs(before[i]!)), `第 ${i} 項`));
-    assert.ok(backPrice(g, c) >= back - 0.01, '跌了也不能便宜買回'); assert.ok(ownerPrice(g, c) <= owner + 0.01, '漲了也不能高價套現');
-    assert.ok(g.dirty.logs.some((x) => x.userId === boss.id && /你的公司「.+」股價 [+−]/.test(x.text)));
-    g.meta.nextMega = Infinity; g.advance(g.meta.now + 3 * DAY, 5 * MINUTE); assert.equal(c.status, 'listed'); assert.equal(c.callUntil, 0);
-  }
-  const { g } = world(24), { boss, c } = firm(g, '老闆'); g.active = () => [c]; announce(g, g.meta.now + HOUR); assert.ok(g.dirty.logs.some((x) => x.userId === boss.id && /被大事件點名/.test(x.text)));
 });

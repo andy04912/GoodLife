@@ -1,6 +1,6 @@
 // 全服大事件：最上面的跑馬燈與倒數、揭曉時的橫幅、個股頁的說明。樣式在 mega.css。
 import { useEffect, useRef, useState } from 'react';
-import type { MeView, MegaDone, StudioView, WaveView } from '../../shared/api.ts';
+import type { MegaDone, WaveView } from '../../shared/api.ts';
 import { megaMove, megaPitch, signedPct } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
 import { PushOffer } from './push.tsx';
@@ -48,14 +48,9 @@ function WaveBar({ wave }: { wave: WaveView }) {
   );
 }
 
-/** 自己手上有幾股：持股，老闆算自己的股份，做空寫成負的。 */
-const sharesOf = (me: MeView | null, id?: number) => me?.holdings.find((h) => h.companyId === id)?.qty ?? ownShares(me?.studios.find((x) => x.id === id)) ?? -(me?.shorts.find((x) => x.companyId === id)?.qty ?? 0);
-const ownShares = (c?: StudioView) => c && Math.round(c.ownership * c.shares);
-const nameOf = (me: MeView | null, id: number | undefined, qty: number) => (me?.studios.some((x) => x.id === id) ? '你的股份' : qty > 0 ? '你的持股' : '你的空單');
-
 /** 揭曉的那一刻，全城同時看到的橫幅。 */
 export function MegaShow() {
-  const done = useStore((s) => s.megaDone), me = useStore((s) => s.me), qty = sharesOf(me, done?.companyId), known = useRef(done?.id ?? 0), [show, setShow] = useState<MegaDone | null>(null);
+  const done = useStore((s) => s.megaDone), qty = useStore((s) => s.me?.holdings.find((h) => h.companyId === s.megaDone?.companyId)?.qty ?? -(s.me?.shorts.find((x) => x.companyId === s.megaDone?.companyId)?.qty ?? 0)), known = useRef(done?.id ?? 0), [show, setShow] = useState<MegaDone | null>(null);
   useEffect(() => {
     if (!done || done.id === known.current) return; // 剛打開遊戲時，之前的結果看跑馬燈就好
     known.current = done.id;
@@ -70,22 +65,21 @@ export function MegaShow() {
   return (
     <button className={`blackswan megashow ${show.move > 0 ? 'rise' : 'sink'}${calm() ? ' calm' : ''}`} role="alert" onClick={() => { setShow(null); set({ sheet: show.companyId, tab: 'market', tall: true }); }}>
       <small>大事件揭曉・{show.hit ? '照預告走' : '跟預告相反'}</small><strong>{show.name} {signedPct(show.move)}</strong><span>{show.text}</span>
-      {qty !== 0 && <span>{nameOf(me, show.companyId, qty)} {signed(qty * (show.to - show.from))}</span>}<em>看這檔股票</em>
+      {qty !== 0 && <span>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * (show.to - show.from))}</span>}<em>看這檔股票</em>
     </button>
   );
 }
 
-/** 個股頁：這檔股票被點名時，把兩種結果與你的輸贏列清楚。 */
-export function MegaCard({ id, price }: { id: number; price: number }) {
-  const me = useStore((s) => s.me), qty = sharesOf(me, id), own = me?.studios.some((x) => x.id === id);
+/** 個股頁：這檔股票被點名時，把兩種結果與你的輸贏列清楚。qty：持股數，做空寫成負的。 */
+export function MegaCard({ id, price, qty }: { id: number; price: number; qty: number }) {
   const mega = useStore((s) => (s.mega?.companyId === id ? s.mega : null)), done = useStore((s) => (s.megaDone?.companyId === id ? s.megaDone : null));
   if (!mega) return done && <section className="card"><header><b>大事件揭曉</b><small>{clock(done.at)}</small></header><Facts2 rows={[['結果', done.text], ['跟預告比', done.hit ? '照預告走' : '相反'], ['股價變動', signedPct(done.move)], ['股價', `${done.from.toFixed(2)} → ${done.to.toFixed(2)}`]]} /></section>;
-  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return <>股價 {signedPct(move)}{qty !== 0 && <small>{nameOf(me, id, qty)} {signed(qty * price * move)}</small>}</>; };
+  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return <>股價 {signedPct(move)}{qty !== 0 && <small>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * price * move)}</small>}</>; };
   return (
     <section className="card"><header><b>大事件倒數</b><small><Left at={mega.at} /></small></header>
       <p className="hint">{mega.text}。<b>要不要賭一把？</b></p>
       <Facts2 rows={[['揭曉時間', clock(mega.at)], [mega.up ? '很有機率成功' : '很有機率下跌', line(true)], [mega.up ? '些微機率失敗' : '些微機率反彈', line(false)]]} />
-      <Points list={['時間到才抽結果，股價一次到位', ...(own ? ['公司賺的錢不變', '借款額度不變，不會被銀行催收，也不會下市'] : ['揭曉前隨時可以買賣', '手續費和大量交易費照算'])]} />
+      <Points list={['時間到才抽結果，股價一次到位', '揭曉前隨時可以買賣', '手續費和大量交易費照算']} />
       <PushOffer />
     </section>
   );
