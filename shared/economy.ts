@@ -126,7 +126,6 @@ export const leverQty = (margin: number, times: number, price: number) => Math.f
 export const MEGA = {
   leadMs: 0.5 * HOUR, // 提前多久預告
   flip: 1.5, // 反著走時，幅度是預告的幾倍；要跟 ODDS.hit 一起改
-  win: 2, lose: 0.5, // 老闆對好的大事件賭加倍：照預告走時，贏了、輸了漲幅是原本的幾倍（使用者 2027-01-01）
   showMs: 10 * 60_000, // 揭曉後，結果在跑馬燈上留多久
 } as const;
 /** 大事件揭曉後股價變動多少：up 是預告的方向，hit 是有沒有照預告走。 */

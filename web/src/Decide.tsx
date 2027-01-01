@@ -1,6 +1,6 @@
 // 要玩家決定的事：頁面上只列清單，點開才看詳細。每個選項的結果都一條一條列出來，看完再選。
 import { useState, type ReactNode } from 'react';
-import type { DecideResult, HandleResult, LeaveView, MegaView, OfferView, ProView, StudioView, TroubleView } from '../../shared/api.ts';
+import type { DecideResult, HandleResult, LeaveView, OfferView, ProView, StudioView, TroubleView } from '../../shared/api.ts';
 import { BONUS, LEAVE, bonusCost, bonusGain } from '../../shared/career.ts';
 import { DEPTS, headcount, personPay, seats } from '../../shared/economy.ts';
 import { personInfo, talentById } from '../../shared/talents.ts';
@@ -170,8 +170,7 @@ export const openWait = (id: number) => void openModal({ title: '他在家等座
 /** 清單上只寫大概剩多久，名字才放得下；點開有完整的。 */
 const short = (ms: number) => (ms >= 3 * 3_600_000 ? `${Math.round(ms / 3_600_000)} 小時` : ms >= 3_600_000 ? `${(Math.floor(ms / 360_000) / 10).toFixed(1).replace('.0', '')} 小時` : `${Math.max(1, Math.ceil(ms / 60_000))} 分鐘`);
 interface Todo { key: string; mark: ReactNode; title: string; kind: string; left: number; hot?: boolean; open: () => void }
-const firmTodos = (s: StudioView, many: boolean, mega: MegaView | null): Todo[] => [
-  ...(mega?.companyId === s.id && !mega.bet && !mega.miss ? [{ key: `g${mega.id}`, mark: <i className={mega.up ? 'mark2 bet2' : 'mark2 bad'}>{mega.up ? '?' : '!'}</i>, title: mega.up ? '大事件：要不要賭加倍' : '大事件：要不要擋下來', kind: `${s.name}・${mega.up ? '好消息' : '壞消息'}`, left: mega.at, hot: true, open: () => set({ sheet: s.id, tab: 'market', tall: true }) }] : []),
+const firmTodos = (s: StudioView, many: boolean): Todo[] => [
   ...(s.trouble ? [{ key: `t${s.id}`, mark: <i className="mark2 bad">!</i>, title: s.trouble.title, kind: `${many ? `${s.name}・` : ''}公司出狀況`, left: s.trouble.until, hot: true, open: () => openTrouble(s) }] : []),
   ...(s.offer ? [{ key: `o${s.id}`, mark: <i className="mark2 bet2">?</i>, title: s.offer.title, kind: `${many ? `${s.name}・` : ''}突發抉擇・${s.offer.small ? '小事' : '大機會'}`, left: s.offer.until, open: () => openOffer(s) }] : []),
   ...[...guardTodos(s), ...plotTodos(s)].map((x) => ({ ...x, mark: <i className="mark2 bad">!</i>, kind: `${many ? `${s.name}・` : ''}${x.kind}`, hot: true })),
@@ -193,7 +192,7 @@ const proTodos = (mates: ProView[], bids: ProView[]): Todo[] => {
 const FEW = 3;
 /** 要你決定的事。firm：公司頁，全部都列；人才頁只列人才的。 */
 export function Todos({ firm }: { firm?: boolean }) {
-  const me = useStore((s) => s.me)!, now = useStore((s) => s.now), mega = useStore((s) => s.mega), list = [...(firm ? me.studios.flatMap((s) => firmTodos(s, me.studios.length > 1, mega)) : []), ...proTodos(me.mates, me.bids)].sort((a, b) => Number(b.hot ?? false) - Number(a.hot ?? false) || a.left - b.left);
+  const me = useStore((s) => s.me)!, now = useStore((s) => s.now), list = [...(firm ? me.studios.flatMap((s) => firmTodos(s, me.studios.length > 1)) : []), ...proTodos(me.mates, me.bids)].sort((a, b) => Number(b.hot ?? false) - Number(a.hot ?? false) || a.left - b.left);
   const [all, setAll] = useState(false);
   return list.length > 0 && (
     <section className={firm ? 'card todos whole' : 'card todos'}><header><b>要你決定</b><small>{list.length} 件</small></header>

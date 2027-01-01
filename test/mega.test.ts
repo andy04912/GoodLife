@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { DAY, HOUR, MEGA, megaMove, megaPitch } from '../shared/economy.ts';
 import { openEmbedded } from '../server/db.ts';
 import { Game, makeRng } from '../server/game.ts';
-import { ODDS, announce, blockMega, blockOf, doubleMega, settleMega, skipMissed } from '../server/mega.ts';
+import { ODDS, announce, settleMega, skipMissed } from '../server/mega.ts';
 import { backPrice, creditBase, creditCap, ownerPrice } from '../server/money.ts';
 import { cap } from '../server/politics.ts';
 import { clearStart } from '../server/waves.ts';
@@ -128,25 +128,4 @@ test('玩家的公司大漲大跌只動股價：獲利、借款額度、催收�
     g.meta.nextMega = Infinity; g.advance(g.meta.now + 3 * DAY, 5 * MINUTE); assert.equal(c.status, 'listed'); assert.equal(c.callUntil, 0);
   }
   const { g } = world(24), { boss, c } = firm(g, '老闆'); g.active = () => [c]; announce(g, g.meta.now + HOUR); assert.ok(g.dirty.logs.some((x) => x.userId === boss.id && /被大事件點名/.test(x.text)));
-});
-
-test('老闆擋下壞的：整次取消、股價不變；好的賭加倍：四成 2 倍、六成 0.5 倍，相反時不算；別人、按錯、按兩次都不行', () => {
-  const { g, u } = world(31), { boss, c } = firm(g, '老闆'), mega = (up: boolean) => (g.meta.mega = { id: ++g.meta.serial, companyId: c.id, name: c.name, up, size: 0.2, at: g.meta.now + HOUR, text: 'x' });
-  let m = mega(false); const price = g.price(c);
-  assert.throws(() => blockMega(g, u.id, m.id), /只有老闆/); assert.throws(() => doubleMega(g, boss.id, m.id), /不能賭加倍/); assert.throws(() => blockMega(g, boss.id, m.id - 1), /已經揭曉/);
-  blockMega(g, boss.id, m.id); assert.equal(g.meta.mega, null); assert.equal(g.price(c), price); assert.equal(said(g, /^大事件取消：老闆/).length, 1); assert.throws(() => blockMega(g, boss.id, m.id), /已經揭曉/);
-  m = mega(true); assert.throws(() => blockMega(g, boss.id, m.id), /不用擋/); doubleMega(g, boss.id, m.id); assert.throws(() => doubleMega(g, boss.id, m.id), /已經賭了/);
-  const n: Record<string, number> = {}, N = 6000, { lp, tide } = c; for (let i = 0; i < N; i++) { Object.assign(c, { lp, tide }); mega(true); g.meta.mega!.bet = true; g.meta.mega!.at = g.meta.now; settleMega(g); const d = g.meta.megaDone!, k = d.move.toFixed(2); assert.equal(d.won, d.hit ? k === '0.40' : undefined); n[k] = (n[k] ?? 0) + 1; }
-  assert.deepEqual(Object.keys(n).sort(), ['-0.30', '0.10', '0.40']); assert.ok(Math.abs(n['0.40']! / (n['0.40']! + n['0.10']!) - 0.4) < 0.03, JSON.stringify(n));
-  for (const e of said(g, /賭加倍|取消/).slice(0, 9)) assert.ok(!/[46]0 ?%.*機|四成|六成|機率 ?\d/.test(e.text), e.text);
-  m = mega(false); m.at = g.meta.now; assert.throws(() => blockMega(g, boss.id, m.id), /已經揭曉/, '時間到就來不及');
-});
-
-test('擋下來花公司現金：越大越貴，市值兩百萬以下一定成功，越大越容易失敗；失敗錢不退、不能再試，照常揭曉', () => {
-  const { g } = world(33), { boss, c } = firm(g, '老闆'), at = (worth: number) => { c.lp = c.mean = Math.log(worth / c.shares); c.tide = c.tideMean = 0; return blockOf(g, c); };
-  const list = [3e5, 2e6, 4e6, 8e6, 5e7].map(at); assert.deepEqual(list.map((x) => x.chance), [1, 1, 0.71, 0.5, ODDS.block.least]); assert.deepEqual(list.map((x) => x.cost), [3000, 20_000, 40_000, 80_000, 500_000]);
-  const full = at(2e6); c.lp += Math.log(0.7); c.tide += Math.log(0.7); assert.equal(blockOf(g, c).cost, full.cost, '剛大跌不會變便宜'); at(8e6);
-  const mega = () => (g.meta.mega = { id: ++g.meta.serial, companyId: c.id, name: c.name, up: false, size: 0.2, at: g.meta.now + HOUR, text: 'x' });
-  c.treasury = 100; assert.throws(() => blockMega(g, boss.id, mega().id), /公司現金不夠/); assert.equal(c.treasury, 100); assert.throws(() => blockMega(g, boss.id, g.meta.mega!.id, 100), /請再確認/);
-  let ok = 0; const N = 2000; for (let i = 0; i < N; i++) { c.treasury = 100_000; const m = mega(), r = blockMega(g, boss.id, m.id); assert.equal(c.treasury, 20_000); ok += Number(r.ok); if (r.ok) assert.equal(g.meta.mega, null); else { assert.equal(g.meta.mega, m); assert.throws(() => blockMega(g, boss.id, m.id), /已經擋過/); } } assert.ok(Math.abs(ok / N - 0.5) < 0.04, `${ok / N}`);
 });
