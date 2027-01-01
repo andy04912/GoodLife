@@ -79,7 +79,7 @@ function BuyBack({ s }: { s: StudioView }) {
     <section className="card buyback"><header><b>買回散戶的股票</b><small>你持股 {(s.ownership * 100).toFixed(1)}%</small></header>
       {back.stop ? <p className="hint">{back.stop}。</p> : (
         <>
-          <p className="hint">照股價、7 天內最高均價、公司價值取最高，再加 {BUYBACK.premium * 100}%。</p>
+          <p className="hint">照股價、7 天內最高均價、公司真正的價值取最高，再加 {BUYBACK.premium * 100}%。</p>
           <NumField label="買回股數" unit="股" min={back.least} max={max} note={poor ? `最少 ${int(back.least)} 股` : undefined} value={typed} onChange={setQty} quick={poor ? undefined : quickOf(max)} />
           <Facts2 rows={[['現在股價', s.price.toFixed(2)], ['買回一股', back.price.toFixed(2)], ...(fits ? [['個人現金約付', int(cost)], ['持股變成', `${(own * 100).toFixed(1)}%`], ['經營權', control(own)], ['外面至少留', n === back.most && own > 0.98 - BUYBACK.float && `${BUYBACK.float * 100}%`]] as [string, ReactNode][] : [])]} />
           <button className="cta" disabled={busy || !fits} onClick={() => void buy()}>{poor ? '個人現金不夠' : '買回'}</button>

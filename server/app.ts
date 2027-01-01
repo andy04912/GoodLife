@@ -9,7 +9,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { ARENA, DEAL, DECREE, DOOM, GOV, LAW_IDS, STRIKES, STRIKE_IDS, type AdId } from '../shared/arena.ts';
 import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, round2, weekIndex, weekStart } from '../shared/economy.ts';
-import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
+import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimPrice, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, dealPrice, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { castVote, checkLaw, checkLeak, checkStrike, digOf, leak, leakFee, propose as proposeLaw, rush, rushFee, sickLeave, strike, toVote } from './decrees.ts';
 import { debtOf } from './owe.ts';
 import { audit, bailout, banned, betray, buyAd, canDaily, cheaper, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
@@ -130,7 +130,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     floors: s.floors, size: game.size(s), dept: s.dept, people: s.people, team: s.team, wage: s.wage, buildUntil: s.buildUntil, offer: game.offerView(s), trouble: troubleView(s), due: s.due, leaving: s.leaving, debtUntil: s.debtUntil, moraleUntil: s.moraleUntil, cycle: game.cycle(s.industry) * game.boost(s),
     treasury: s.treasury, pending: s.pending, rate: darkFor(s, game.meta.now, game.meta.now + 1) ? 0 : game.rate(s), plot: plotView(game, s), guard: guardView(game, s), at: game.meta.now, fullAt: s.lastCollect + game.offlineCap(s),
     value: round2(s.status === 'listed' ? s.shares * game.price(s) : game.fairValue(s)),
-    worth: s.status === 'listed' ? null : { rate: s.ema, works: s.works, cut: game.bigLoss(s) },
+    worth: s.status === 'listed' ? null : { rate: s.ema, works: s.works, cut: game.bigLoss(s), lag: Math.max(0, game.rawValue(s) - game.bigLoss(s) - game.fairValue(s)) },
     price: s.status === 'listed' ? game.price(s) : 0,
     ownership: s.status === 'listed' ? s.founderShares / s.shares : 1,
     tally: s.tally, brand: s.brand, tired: s.tired, hours: s.hours, adAt: s.brandAt + DAY, adCost: imageCost(s), bonus: s.bonus, raiseAt: s.lastRaise ? s.lastRaise + CFG.raiseCooldownMs : 0, totalProfit: s.totalProfit,
@@ -138,7 +138,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     trust: s.trust, warnUntil: s.warnUntil, rally: { cost: s.status === 'listed' ? rallyCost(game, s) : 0, at: s.rallyAt + DOOM.rallyMs }, wind: s.wind && { until: s.wind.until, owe: s.wind.owe }, relistAt: s.relistAt,
     loan: { owed: s.loan, rate: loanRate(game, s), left: creditLeft(game, s), base: round2(creditBase(game, s)), cap: creditCap(game, s), stop: creditStop(game, s), call: callLine(game, s), safe: safeLine(game, s), callUntil: s.callUntil, autoPay: s.autoPay, bailoutAt: s.bailoutAt },
     issue: s.status === 'listed' ? Math.min(game.price(s), game.average(s)) * s.shares : game.fairValue(s), cashValue: s.status === 'listed' ? ownerPrice(game, s) * s.shares : 0, back: backView(s), shares: s.shares, out: s.status === 'listed' ? cashRoom(s) : { least: 0, most: 0 }, cashAt: s.status === 'listed' ? s.dealAt + DEAL.lockMs : 0,
-    sale: { on: s.forSale, price: s.status === 'listed' ? salePrice(game, s) : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
+    sale: { on: s.forSale, price: s.status === 'listed' ? dealPrice(game, s) : 0, fund: s.status === 'listed' ? salePrice(game, s) * DEAL.fund : 0, from: s.status === 'listed' ? Math.max(s.listedAt + DEAL.listedMs, s.dealAt + DEAL.lockMs) : 0 },
     pacts: pactsOf(game, s).map(({ p, other }) => ({ id: other.id, name: other.name, logo: other.logo, boss: other.ownerId ? game.user(other.ownerId).name : '', ok: p.ok, mine: p.by === s.id, share: other.ownerId ? game.holding(other.ownerId, s.id).qty / Math.max(1, s.shares) : 0 })),
   });
   function meView(userId: number): MeView {
@@ -178,7 +178,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     const dirty = game.meta.ads.some((a) => a.buyer === c.ownerId && a.known && game.meta.now - a.t < DAY); // 只算已經曝光的，不洩漏誰買過新聞
     return {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
-      banned: banned(game, viewer, id), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
+      banned: banned(game, viewer, id), sale: c.forSale ? { price: dealPrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
       combo: comboFor(game, c, viewer), tricks: tricksView(game, u, c), gang: gangView(game, u, c),
       strikes: Object.fromEntries(STRIKE_IDS.map((k) => { const cost = favorCost(game, u, STRIKES[k].cost); return [k, { ...can(() => { checkStrike(game, u, c, k); needFavor(u, cost); }), cost }]; })) as CompanyDetail['strikes'],
@@ -206,9 +206,9 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
         const c = game.company(b.companyId), me = game.holding(userId, c.id).qty, role = userId === b.attacker ? 'atk' as const : userId === c.ownerId ? 'def' as const : me ? 'holder' as const : 'none' as const, x = battleStakes(game, b);
         return { id: b.id, companyId: c.id, company: c.name, logo: c.logo, attacker: game.user(b.attacker).name, defender: game.user(c.ownerId!).name, until: b.until, role, vote: b.votes[userId] ?? null, stake: { ...x.stake, mine: role === 'def' ? c.founderShares / c.shares : me / c.shares }, noPay: role === 'def' ? null : can(() => game.needFighter(u)).why ?? null, mySpend: (b.spend.atk[userId] ?? 0) + (b.spend.def[userId] ?? 0), room: x.room };
       }),
-      claims: claims.filter((k) => k.buyer === userId).map((k) => { const c = game.company(k.companyId), qty = game.holding(k.from, c.id).qty; return { companyId: c.id, company: c.name, from: game.user(k.from).name, qty, cost: round2(qty * Math.max(game.price(c), game.average(c)) * (1 + DEAL.takePremium)), until: k.until }; }).filter((k) => k.qty > 0),
+      claims: claims.filter((k) => k.buyer === userId).map((k) => { const c = game.company(k.companyId), qty = game.holding(k.from, c.id).qty; return { companyId: c.id, company: c.name, from: game.user(k.from).name, qty, cost: round2(qty * claimPrice(game, c)), until: k.until }; }).filter((k) => k.qty > 0),
       traces: game.studiosOf(userId).map((c) => ({ companyId: c.id, company: c.name, n: game.meta.ads.filter((a) => a.target === c.id && !a.up && !a.known && a.buyer !== userId && game.meta.now - a.t < DAY).length })).filter((x) => x.n > 0),
-      sales: game.active().filter((c) => c.forSale).map((c) => ({ companyId: c.id, price: salePrice(game, c) })),
+      sales: game.active().filter((c) => c.forSale).map((c) => ({ companyId: c.id, price: dealPrice(game, c) })),
     };
   }
 
