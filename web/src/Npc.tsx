@@ -154,13 +154,18 @@ function NpcInner({ s }: { s: StudioView }) {
     const place = () => {
       if (window.innerWidth <= 960) { el.style.cssText = ''; return; }
       const dock = document.querySelector('.dock');
-      if (!dock || dock.offsetHeight === 0) { el.style.cssText = ''; return; }
+      if (!dock || (dock as HTMLElement).offsetHeight === 0) { el.style.cssText = ''; return; }
       const btns = dock.querySelectorAll('button:not(.news)');
       const last = btns[btns.length - 1];
       if (!last) { el.style.cssText = ''; return; }
       const r = last.getBoundingClientRect();
       el.style.left = `${r.right + 14}px`;
-      el.style.bottom = `${window.innerHeight - r.bottom}px`;
+      el.style.bottom = `${window.innerHeight - r.top + 10}px`;
+      const cs = getComputedStyle(document.documentElement);
+      const ui = parseFloat(cs.getPropertyValue('--ui')) || 1;
+      const pw = parseFloat(cs.getPropertyValue('--panel')) || 470;
+      const panelLeft = window.innerWidth - pw * ui - 24;
+      el.style.maxWidth = `${Math.max(120, panelLeft - r.right - 28)}px`;
     };
     place();
     window.addEventListener('resize', place);
@@ -171,11 +176,11 @@ function NpcInner({ s }: { s: StudioView }) {
 
   return (
     <div className="npc-advisor" ref={box}>
-      <NpcPortrait anim={anim} onClick={handleTap} />
       <div className={`npc-bubble${advice.action ? ' npc-clickable' : ''}`} onClick={handleBubble} role={advice.action ? 'button' : undefined} tabIndex={advice.action ? 0 : undefined}>
         <span className="npc-text">{typed}<i className="npc-cursor" /></span>
         {advice.action && advice.label && <small className="npc-go">{advice.label} ›</small>}
       </div>
+      <NpcPortrait anim={anim} onClick={handleTap} />
     </div>
   );
 }
