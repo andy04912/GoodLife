@@ -18,7 +18,7 @@ try {
     const wide = await p.evaluate(() => [...document.querySelectorAll('.strike *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > Math.min(innerWidth, e.closest('.card').getBoundingClientRect().right) + 1).length); if (wide) fail(`${state}：${wide} 處超出`);
     await p.locator('.cheer').evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: `${D}/${mode}-${state}.png` });
     if (mobile) await p.setViewportSize({ width: 390, height: 2600 }); await p.waitForTimeout(900); // 拉高才不會被下方的分頁列蓋住
-    await p.locator('.strike').first().screenshot({ path: `${D}/${mode}-${state}-卡片.png` });
+    await p.locator('.strike').first().screenshot({ path: `${D}/${mode}-${state}-卡片.png`, animations: 'disabled' });
     if (mobile) await p.setViewportSize({ width: 390, height: 844 });
     if (await p.locator('.sheet .x, .detail .back').count()) await p.locator('.sheet .x, .detail .back').first().click();
   }
