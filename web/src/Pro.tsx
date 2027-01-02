@@ -12,7 +12,7 @@ import { Facts2, Points } from './Table.tsx';
 import { netOf } from './Talent.tsx';
 import { signed } from './Why.tsx';
 import { Stars } from './Emblem.tsx';
-import { lapsing, openWait } from './Decide.tsx';
+import { openWait } from './Decide.tsx';
 import { openSwap } from './Swap.tsx';
 import { useTalentFace } from './portrait.ts';
 import { act, goSeat, int, span, useStore, wage } from './store.ts';
@@ -100,7 +100,7 @@ function Mine({ p, close }: { p: ProView; close: () => void }) {
       {at && capText(at.team, p.talent) && <p className="proskill"><b>專長已到上限</b>{capText(at.team, p.talent)}</p>}
       <ul className="prolines">
         <Line icon="rank" name={c.next ? `升到 ${p.star + 1} 星` : '滿星'} note={<>{c.next ? `再 ${span(((c.next - c.own.xp) * 3_600_000) / c.fast)}` : '已經最強了'}<Bar v={c.step * 100} tone="good" /></>}>{c.next && <button className="chip" disabled={c.study.off} onClick={c.study.run}>進修 {c.study.text}</button>}</Line>
-        <Line icon="log" name="合約" note={p.term > c.now ? <>剩 {span(p.term - c.now)}{c.own.end && <em className={lapsing(p) ? 'late' : ''}>{c.own.end.aide !== null ? `到期前秘書會花 ${int(c.own.end.aide)} 續約` : c.own.end.pay === null ? '到期可能不續約' : c.own.end.pay > p.pay ? `到期自動加到 ${wage(c.own.end.pay)} 續約` : '到期自動續約'}</em>}</> : '沒有合約，容易被挖'}><button className="chip" disabled={c.renew.off} onClick={c.renew.run}>續約 {c.renew.text}</button></Line>
+        <Line icon="log" name="合約" note={p.term > c.now ? <>剩 {span(p.term - c.now)}{c.own.end && <em className={c.own.end.pay === null ? 'late' : ''}>{c.own.end.pay === null ? '到期可能不續約' : c.own.end.pay > p.pay ? `到期自動加到 ${wage(c.own.end.pay)} 續約` : '到期自動續約'}</em>}</> : '沒有合約，容易被挖'}><button className="chip" disabled={c.renew.off} onClick={c.renew.run}>續約 {c.renew.text}</button></Line>
         <Line icon="shield" name="保護" note={p.lock ? '別人動不了他' : `別人可以挖他（${c.used}／${CAREER.locks}）`}><Switch on={p.lock} name="保護" onClick={c.guard} /></Line>
         {at && <ProBonus p={p} at={at} />}
       </ul>

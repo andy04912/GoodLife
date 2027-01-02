@@ -1,5 +1,5 @@
 // 拍月卡外觀：node scripts/play/looks.mjs [輸出資料夾]
-// 大樓縮圖寫進 web/src/towers/（改了 scene/skins.ts 之後要重拍），另外把秘書和街景存到輸出資料夾給人看。要先開 npx vite。
+// 大樓縮圖寫進 web/src/towers/（改了 scene/skins.ts 之後要重拍），另外把街景存到輸出資料夾給人看。要先開 npx vite。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright'), D = process.argv[2] ?? 'data/shots/looks';
@@ -8,7 +8,6 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 p.on('pageerror', (e) => console.log('錯誤', e.message));
 await p.goto('http://127.0.0.1:5173/offline.html');
 const save = (f, url) => writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
-for (const [id, url] of Object.entries(await p.evaluate(async () => { const m = await import('/src/portrait.ts'); return Object.fromEntries(Object.entries(m.AIDE_LOOKS).map(([id, look]) => [id, m.render(id, look)])); }))) save(`${D}/aide-${id}.webp`, url);
 const shoot = (o) => p.evaluate(async (o) => {
   const { Stage } = await import('/src/scene/stage.ts'), host = document.createElement('div');
   host.style.cssText = `position:fixed;inset:0;width:${o.w}px;height:${o.h}px`; document.body.replaceChildren(host);
@@ -25,7 +24,6 @@ const only = process.argv[3];
 if (!only || only === 'towers') for (const tower of ['', 'gold', 'neon', 'garden', 'palace']) save(`web/src/towers/${tower || 'plain'}.webp`, await shoot({ w: 480, h: 360, zoom: 1.02, lift: 0, office: { floors: 2, tower } }));
 if (!only || only === 'street') {
   const T = ['gold', 'neon', 'garden', 'palace'], near = Array.from({ length: 10 }, (_, i) => ({ id: i + 20, name: `鄰居${i + 1}`, logo: { i: 'cat', c: i % 5, s: 0 }, size: 0.5, tower: i < 4 ? T[i] : '' }));
-  save(`${D}/street.webp`, await shoot({ w: 1200, h: 800, zoom: 0.62, near, office: { floors: 3, tower: '', aide: 'lin' } }));
-  for (const aide of ['zhou', 'mimi', 'zero']) save(`${D}/room-${aide}.webp`, await shoot({ w: 700, h: 500, zoom: 2.4, lift: 1, office: { floors: 3, tower: 'gold', aide } }));
+  save(`${D}/street.webp`, await shoot({ w: 1200, h: 800, zoom: 0.62, near, office: { floors: 3, tower: '' } }));
 }
 await b.close();

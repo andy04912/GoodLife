@@ -2,15 +2,13 @@
 import { STAR } from '../../shared/talents.ts';
 import type { Logo } from '../../shared/logos.ts';
 import { LogoMark } from './Logo.tsx';
-import { AIDES, type AideId } from '../../shared/perks.ts';
-import { useAideFace, useBossFace, usePersonFace, useTalentFace } from './portrait.ts';
+import { useBossFace, usePersonFace, useTalentFace } from './portrait.ts';
 import { int, pct, tone } from './store.ts';
 
 export const Emblem = ({ c, size = 42 }: { c: { logo: Logo }; size?: number }) => <LogoMark logo={c.logo} size={size} />;
 
 const Face = ({ url, label }: { url: string | null; label: string }) => <span className="face1">{url ? <img src={url} alt="" /> : label[0]}</span>;
 export const BossFace = ({ userId }: { userId: number }) => <Face url={useBossFace(userId)} label="闆" />;
-export const AideFace = ({ id }: { id: AideId }) => <Face url={useAideFace(id)} label={AIDES[id].name} />;
 export const PersonFace = ({ companyId, id }: { companyId: number; id: number }) => <Face url={usePersonFace(companyId, id)} label="員" />;
 /** 星等：亮的是現在幾星，暗的是還能升的。人才卡、人才介紹都用這個。 */
 export const Stars = ({ n }: { n: number }) => <span className="stars" aria-label={`${n} 星`}>{'★'.repeat(n)}<i>{'★'.repeat(STAR.max - n)}</i></span>;

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Logo } from '../../../shared/logos.ts';
 import { CFG, DEPT_IDS, type DeptId, type IndustryId } from '../../../shared/economy.ts';
-import type { AideId, TowerId } from '../../../shared/perks.ts';
+import type { TowerId } from '../../../shared/perks.ts';
 import { SKINS } from './skins.ts';
 import { Baker, C, OUTFITS, canvasTexture, crowd, drawLogo, pick, reseed, rnd, sample, type Person } from './kit.ts';
 
@@ -14,7 +14,6 @@ export interface OfficeState {
   floors: number;
   building: boolean;
   tower?: TowerId; // 大樓外觀
-  aide?: AideId | null; // 月卡的秘書，站在老闆旁邊
   crown: boolean;
   staff: Record<DeptId, number>;
   team: { d: DeptId; cloth: string }[]; // 派駐的人才
@@ -63,7 +62,6 @@ export function buildOffice(o: OfficeState) {
         if (seat?.vip) { b.cyl(0.62, 0.62, 0.03, '#ffcf7a', x, 0.045, z + 0.9, 'glow', 28); b.glow(x, 0.5, z + 0.9, 2.6, '#ffb84a'); }
       }
       plant(b, -5.85, 3.4, 1.15);
-      if (o.aide && f === o.floors - 1) aide(b, person, o.aide, f ? 2.35 : 2.5, f ? -1.2 : 3.2);
       if (f === o.floors - 1 && f > 0) bossOffice(b, person);
       else if (f === 0) {
         SHOW[o.industry](b, person);
@@ -114,25 +112,6 @@ function shell(b: Baker, wall: string, floor: string, skin: (typeof SKINS)['']) 
     });
   for (const [x, z] of [[BW / 2 - 0.2, BD / 2 - 0.2], [BW / 2 - 0.25, -BD / 2 + 0.25], [-BW / 2 + 0.25, BD / 2 - 0.25]] as const) if (skin.pillar) b.at(x, 0, z, 0, () => skin.pillar!(b, FH - 0.3)); else b.cyl(x > 0 && z > 0 ? 0.06 : 0.12, x > 0 && z > 0 ? 0.06 : 0.12, FH - 0.3, skin.post, x, (FH - 0.3) / 2, z, 'metal', 14);
 }
-/** 秘書：人是一般的小人，貓和機器人另外拼。 */
-function aide(b: Baker, person: PersonFn, id: AideId, x: number, z: number) {
-  const who = AIDE_BODY[id];
-  if (who) return person(x, z, 0.5, false, who.cloth, who);
-  b.at(x, 0, z, 0.5, () => {
-    if (id === 'mimi') {
-      b.ball(0.3, '#4a3566', 0, 0.42, 0, 'matte', [1, 1.3, 0.9]); b.ball(0.31, '#9aa3b5', 0, 1, 0.02, 'matte', [1.1, 0.95, 1]);
-      for (const s of [-1, 1]) { b.cyl(0, 0.12, 0.24, '#9aa3b5', s * 0.19, 1.31, 0, 'matte', 6); b.ball(0.035, '#23272f', s * 0.12, 1.02, 0.31); b.ball(0.1, '#f6f7fb', s * 0.13, 0.08, 0.12); b.ball(0.08, '#f6f7fb', s * 0.28, 0.5, 0.16); }
-      b.ball(0.09, '#f6f7fb', 0, 0.91, 0.3, 'matte', [1.4, 0.8, 0.7]); b.box(0.13, 0.13, 0.05, '#f0c64a', 0, 0.7, 0.28, 'metal', 0); b.cyl(0.05, 0.07, 0.62, '#9aa3b5', 0.1, 0.55, -0.36, 'matte', 8, [-0.5, 0, 0.2]);
-    } else {
-      b.cyl(0.24, 0.3, 0.14, '#5b6a80', 0, 0.1, 0, 'metal', 18); b.cyl(0.24, 0.2, 0.62, '#f4f7fb', 0, 0.52, 0, 'gloss', 18); b.cyl(0.25, 0.25, 0.05, '#38d6ff', 0, 0.84, 0, 'glow', 18);
-      b.box(0.62, 0.5, 0.5, '#f4f7fb', 0, 1.18, 0, 'gloss', 0.16); b.box(0.5, 0.3, 0.05, '#0d1b30', 0, 1.18, 0.25, 'gloss', 0.02); for (const s of [-1, 1]) { b.ball(0.05, '#38d6ff', s * 0.12, 1.2, 0.28, 'glow'); b.ball(0.09, '#5b6a80', s * 0.34, 0.66, 0.06, 'metal', [0.8, 2, 0.8]); }
-      b.cyl(0.015, 0.015, 0.2, '#5b6a80', 0, 1.52, 0, 'metal', 5); b.ball(0.05, '#38d6ff', 0, 1.64, 0, 'glow'); b.glow(0, 1.2, 0.35, 1.5, '#38d6ff');
-    }
-  });
-}
-const AIDE_BODY: Partial<Record<AideId, { cloth: string; hair: string; skin: string }>> = {
-  lin: { cloth: '#22345f', hair: '#2a1d1c', skin: '#f6d6bf' }, an: { cloth: '#2f8f83', hair: '#6b3f24', skin: '#f0c4a0' }, zhou: { cloth: '#1b1b22', hair: '#dcd9d4', skin: '#eec3a0' },
-};
 function pendant(b: Baker, x: number, z: number, drop = 0.6, r = 0.17) {
   const y = FH - 0.3 - drop;
   b.cyl(0.014, 0.014, drop, C.trim, x, FH - 0.3 - drop / 2, z, 'metal', 5);

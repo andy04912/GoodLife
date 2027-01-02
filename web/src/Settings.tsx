@@ -1,6 +1,4 @@
 // 設定視窗：左上角（手機在右上角）的齒輪打開。各種設定都收在這裡，一行一項，按鈕和勾選都靠右。
-import { AIDES } from '../../shared/perks.ts';
-import { openAide } from './Aide.tsx';
 import { openHelp } from './Guide.tsx';
 import { InstallButton } from './Install.tsx';
 import { openModal, tell } from './Modal.tsx';
@@ -28,7 +26,7 @@ const openReleases = () => void openModal({
 });
 
 function Settings({ close }: { close: (ok: boolean) => void }) {
-  const me = useStore((s) => s.me), low = useStore((s) => s.low), note = useStore((s) => s.note), tone = useStore((s) => s.tone), now = useStore((s) => s.now);
+  const me = useStore((s) => s.me), low = useStore((s) => s.low), note = useStore((s) => s.note), tone = useStore((s) => s.tone);
   if (!me) return null;
   const loans = me.studios.filter((s) => s.loan.owed > 0);
   return (
@@ -36,7 +34,6 @@ function Settings({ close }: { close: (ok: boolean) => void }) {
       <div className="prefs">
         <button onClick={() => { close(true); openHelp(); }}>玩法說明<em>›</em></button>
         <button onClick={() => renameUser(me.name)}>改玩家名稱<em>{me.name} ›</em></button>
-        {me.passUntil > now && <button onClick={openAide}>我的秘書<em>{AIDES[me.aide.look].name} ›</em></button>}
         {(note || canNote()) && <label className="toggle"><input type="checkbox" checked={note} onChange={(e) => wearNote(e.target.checked)} />記事本外觀</label>}
         {note && <div>深淺<span className="seg">{TONES.map(([k, label]) => <button key={k} aria-pressed={tone === k} onClick={() => setTone(k)}>{label}</button>)}</span></div>}
         <PushToggle />

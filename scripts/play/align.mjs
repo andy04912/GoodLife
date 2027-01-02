@@ -38,7 +38,7 @@ const audit = () => { // 記事本的按鈕是文字，寬度本來就不同
       } else {
         // 二、左右並排的同類項目：同一排的標題要在同一條線、數字也是，外框一樣高
         for (const row of Map.groupBy(g, (x) => Math.round(x.getBoundingClientRect().top / 4)).values()) {
-          if (row.length < 2 || row[0].closest('.perks')) continue; /* 沒有 3D 時，秘書頭像會變成一個字，不能拿來比 */ const h = row.map((x) => x.getBoundingClientRect().height); if (spread(h) > T && getComputedStyle(row[0]).display !== 'inline') add('同排高度不同', row[0], spread(h));
+          if (row.length < 2) continue; const h = row.map((x) => x.getBoundingClientRect().height); if (spread(h) > T && getComputedStyle(row[0]).display !== 'inline') add('同排高度不同', row[0], spread(h));
           const lines = new Map(), walk = (x, path) => { const y = base(x); if (y) (lines.get(path) ?? lines.set(path, []).get(path)).push([x, y]); kids(x).forEach((c, i) => walk(c, `${path}/${i}${c.tagName}`)); }; for (const x of row) walk(x, '');
           for (const c of lines.values()) if (c.length > 1 && spread(c.map(([, y]) => y)) > T) add('同排文字高低不一', c[0][0], spread(c.map(([, y]) => y)));
         }

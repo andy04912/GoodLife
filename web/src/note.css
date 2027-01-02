@@ -240,9 +240,7 @@ input::placeholder{color:var(--mute)!important}
 html[data-skin=note] .forcebar{display:none!important}
 .app .crowd li,dialog .crowd li{padding:0 12px 0 0!important}
 html[data-skin=note]{
-/* 老闆月卡：秘書與大樓外觀，只留名字 */
-.aidewho{display:block!important;padding:0!important}.aidepick{display:flex!important;gap:20px!important}.aidepick button{padding:4px 0!important}.aidepick small{font-size:14px!important;color:var(--mute)!important}.aidepick [aria-pressed=true] small{color:var(--text)!important;text-decoration:underline;text-decoration-color:var(--go);text-underline-offset:5px;text-decoration-thickness:2px}
-.aidelog{gap:0!important}.aidelog li{padding:6px 0!important;border-top:1px solid var(--line)}
+/* 老闆月卡：大樓外觀，只留名字 */
 .towers ul{display:block!important}.towers li button{display:flex!important;align-items:baseline;gap:14px!important;padding:7px 0!important;border-top:1px solid var(--line)!important}.towers li b{width:7em;padding:0!important}.towers li small{padding:0!important}.towers li em{position:static!important;margin-left:auto;padding:0!important;color:var(--go)!important}.towers li button:hover{background:var(--hover)!important}
-.app .perks button{justify-content:space-between;padding:6px 10px!important;border:1px solid var(--line)!important;border-radius:4px!important}.app .perks button:hover{background:var(--hover)!important}.app .perks span:not(.face1){display:flex!important;gap:14px;align-items:baseline}
+.app .look{padding:6px 10px!important;border:1px solid var(--line)!important;border-radius:4px!important}.app .look:hover{background:var(--hover)!important}
 }

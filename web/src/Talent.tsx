@@ -1,5 +1,4 @@
 // 人才分頁：人才池、我的人才、員工名冊、任務與成就。
-import { AideList } from './Aide.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AwayView, StudioView } from '../../shared/api.ts';
 import { LEAVE } from '../../shared/career.ts';
@@ -135,7 +134,6 @@ export function AwayReport() {
         {r.why.length > 0 && <><h3>{diff >= 0 ? '增加明細' : '減少明細'}</h3><Why list={r.why} onStock={() => setR(null)} /></>}
         {r.pending > 0 && <p className="unpaid"><span>還沒入帳：公司待收成{r.full && '（已經滿了，停止累積）'}</span><b>{int(r.pending)}</b></p>}
         {r.lost.length > 0 && <ul className="mine">{r.lost.map((x) => <li key={x}>{x}倒閉，持股歸零</li>)}</ul>}
-        {r.aide.length > 0 && <><h3>秘書幫你處理了</h3><AideList list={r.aide.slice(0, 5)} /></>}
         {r.mine.length > 0 && <><h3>你不在的時候</h3><ul className="mine">{r.mine.slice(0, 4).map((l, i) => <li key={i}>{l.text}</li>)}</ul></>}
         {r.news.length > 0 && <><h3>城市大事</h3><ul className="feed">{r.news.map((n) => <li key={n.id}><div><span><NewsText n={n} /> <Effects of={n} /></span></div></li>)}</ul></>}
         <Foot kind="one"><button className="cta big" onClick={() => setR(null)}>開工</button></Foot>
