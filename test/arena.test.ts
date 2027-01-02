@@ -435,12 +435,14 @@ test('現金是負的：第一間公司照樣能開、東山再起金不會多�
   { const g = world(), { u, c } = boss(g, '甲'); u.cash = -5000; c.ownerId = null; assert.equal(g.comeback(u, c), CFG.comeback); assert.equal(u.cash, CFG.comeback - 5000); }
   { const g = world(), { u, c } = boss(g, '甲', { cash: 5e6 }), n = g.active().find((x) => x.kind === 'npc')!; g.trade(u.id, n.id, 'buy', 1000); const own = c.founderShares; u.cash = -3000; u.owed = g.price(n) * 100; oweHour(g); assert.equal(u.owed, 0); assert.ok(u.cash < 0 && u.cash >= -3000, `${u.cash}`); assert.ok(g.holding(u.id, n.id).qty > 850); assert.equal(c.founderShares, own); }
 });
-test('聯手更有效，但一天最多跌 35%，打滿後全城聲援、暫時免疫', () => {
+test('聯手更有效，但一天最多跌 50%，打滿後全城聲援、暫時免疫', () => {
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙', '丁'].map((n) => boss(g, n, { cash: 5e6 }));
   const hit = (i: number) => rig(g, [0.5, 0.99], () => pol.buyAd(g, gang[i]!.u.id, v.c.id, false, 'blitz'));
   hit(0); const one = g.meta.ads.at(-1)!.hit;
   hit(1); const two = g.meta.ads.at(-1)!.hit;
   assert.ok(two > one * 1.2, `${one} ${two}`);
+  assert.ok(one + two > 0.35); assert.equal(v.c.fansUntil, 0, '跌超過 35%、還沒跌滿，不會有聲援');
+  g.advance(g.meta.now + DAY + HOUR); g.meta.ads = []; hit(0); g.meta.ads.at(-1)!.hit = MEDIA.down - 0.1; hit(1); // 兩次就跌滿：還沒被打中三次，也有聲援
   assert.ok(g.meta.ads.reduce((n, a) => n + a.hit, 0) <= MEDIA.down + 1e-9);
   assert.ok(v.c.fansUntil > g.meta.now, '打滿就有人聲援');
   throws(() => hit(2), /全城都在聲援/);
