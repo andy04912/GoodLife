@@ -113,6 +113,7 @@ function NpcInner({ s }: { s: StudioView }) {
   const [cheerIdx, setCheerIdx] = useState(() => Math.floor(Math.random() * CHEERS.length));
   const [tapCount, setTapCount] = useState(0);
   const [anim, setAnim] = useState('');
+  const [mobileBubble, setMobileBubble] = useState(false);
   const tapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // 更新對話
@@ -123,13 +124,13 @@ function NpcInner({ s }: { s: StudioView }) {
   const displayText = advice.text || CHEERS[cheerIdx % CHEERS.length]!;
   const typed = useTypewriter(displayText);
 
-  // 點擊立繪：觸控反應
+  // 點擊立繪：觸控反應（手機版同時切換氣泡顯示）
   const handleTap = () => {
+    if (window.innerWidth <= 960) { setMobileBubble((v) => !v); }
     const next = tapCount % REACTIONS.length;
     const r = REACTIONS[next]!;
     setAnim(r.cls);
     setTapCount(tapCount + 1);
-    // 反應後換一句話
     const newAdvice = getAdvice();
     if (newAdvice.text) {
       setAdvice(newAdvice);
@@ -137,7 +138,6 @@ function NpcInner({ s }: { s: StudioView }) {
       setCheerIdx((cheerIdx + 1) % CHEERS.length);
       setAdvice({ text: r.text });
     }
-    // 動畫結束後清除 class
     clearTimeout(tapTimer.current);
     tapTimer.current = setTimeout(() => setAnim(''), 600);
   };
@@ -151,31 +151,47 @@ function NpcInner({ s }: { s: StudioView }) {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const place = () => {
+    const measure = () => {
       if (window.innerWidth <= 960) { el.style.cssText = ''; return; }
       const dock = document.querySelector('.dock');
       if (!dock || (dock as HTMLElement).offsetHeight === 0) { el.style.cssText = ''; return; }
+      const cs = getComputedStyle(document.documentElement);
+      const ui = parseFloat(cs.getPropertyValue('--ui')) || 1;
+      const glass = dock.querySelector('.glass:not(.pick):not(.news)') as HTMLElement | null;
       const btns = dock.querySelectorAll('button:not(.news)');
       const last = btns[btns.length - 1];
       if (!last) { el.style.cssText = ''; return; }
-      const r = last.getBoundingClientRect();
-      el.style.left = `${r.right + 14}px`;
-      el.style.bottom = `${window.innerHeight - r.top + 10}px`;
-      const cs = getComputedStyle(document.documentElement);
-      const ui = parseFloat(cs.getPropertyValue('--ui')) || 1;
+      const lr = last.getBoundingClientRect();
+      const gr = glass ? glass.getBoundingClientRect() : lr;
+      el.style.left = `${lr.right + 14}px`;
+      el.style.bottom = `${window.innerHeight - gr.bottom}px`;
       const pw = parseFloat(cs.getPropertyValue('--panel')) || 470;
       const panelLeft = window.innerWidth - pw * ui - 24;
-      el.style.maxWidth = `${Math.max(120, panelLeft - r.right - 28)}px`;
+      el.style.maxWidth = `${Math.max(120, panelLeft - lr.right - 28)}px`;
     };
-    place();
-    window.addEventListener('resize', place);
-    const mo = new MutationObserver(place);
+    let tid: ReturnType<typeof setTimeout>;
+    const place = () => {
+      clearTimeout(tid);
+      if (window.innerWidth <= 960) { el.style.cssText = ''; return; }
+      const dock = document.querySelector('.dock');
+      if (!dock) { measure(); return; }
+      const anims = [...dock.querySelectorAll('*')].flatMap(e => e.getAnimations());
+      if (anims.some(a => a.playState !== 'finished' && a.playState !== 'idle')) {
+        Promise.all(anims.map(a => a.finished.catch(() => {}))).then(measure);
+        return;
+      }
+      measure();
+    };
+    const deferPlace = () => { clearTimeout(tid); tid = setTimeout(place, 100); };
+    deferPlace();
+    window.addEventListener('resize', deferPlace);
+    const mo = new MutationObserver(deferPlace);
     mo.observe(document.querySelector('.dock') ?? document.body, { childList: true, subtree: true });
-    return () => { window.removeEventListener('resize', place); mo.disconnect(); };
+    return () => { clearTimeout(tid); window.removeEventListener('resize', deferPlace); mo.disconnect(); };
   }, []);
 
   return (
-    <div className="npc-advisor" ref={box}>
+    <div className={`npc-advisor${mobileBubble ? ' npc-open' : ''}`} ref={box}>
       <div className={`npc-bubble${advice.action ? ' npc-clickable' : ''}`} onClick={handleBubble} role={advice.action ? 'button' : undefined} tabIndex={advice.action ? 0 : undefined}>
         <span className="npc-text">{typed}<i className="npc-cursor" /></span>
         {advice.action && advice.label && <small className="npc-go">{advice.label} ›</small>}
