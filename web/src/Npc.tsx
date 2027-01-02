@@ -1,6 +1,6 @@
 // NPC 顧問：月卡會員專屬的公司小助手，會根據公司狀況說不同的話。
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StudioView } from '../../shared/api.ts';
+import type { StudioView } from '../../shared/api.ts'; // NpcInner still uses it
 import { DOOM } from '../../shared/arena.ts';
 import { set, useStore } from './store.ts';
 
@@ -83,9 +83,10 @@ function NpcPortrait({ anim, onClick }: { anim: string; onClick: () => void }) {
 
 // ─── 主元件 ───
 
-export function NpcAdvisor({ s }: { s: StudioView }) {
+export function NpcAdvisor() {
   const isPass = useStore((x) => x.me!.passUntil > x.now);
-  if (!isPass) return null;
+  const s = useStore((x) => x.me!.studio);
+  if (!isPass || !s) return null;
   return <NpcInner s={s} />;
 }
 

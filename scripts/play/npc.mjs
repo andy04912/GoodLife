@@ -39,19 +39,17 @@ try {
     await p.click('dialog.modal[open] .acts .cta >> nth=-1');
   if (await p.locator('.away').count()) await p.click('.away .acts .cta');
 
-  // 公司頁
-  await p.click('.panel nav button:nth-child(1)');
-  await p.waitForTimeout(800);
+  // NPC 在場景區，不需要切到公司頁
+  await p.waitForTimeout(500);
 
   // 確認 NPC 顧問出現
   const npc = p.locator('.npc-advisor');
   if (await npc.count() === 0) { fail('NPC 顧問沒出現'); throw new Error('stop'); }
   console.log('NPC 文字：', await npc.locator('.npc-text').innerText());
 
-  // 截整個公司頁
-  await npc.scrollIntoViewIfNeeded();
+  // 截整頁（NPC 在場景區）
   await p.waitForTimeout(600);
-  await p.screenshot({ path: `${D}/${mode}-公司頁.png` });
+  await p.screenshot({ path: `${D}/${mode}-場景.png` });
 
   // 截 NPC 區塊
   await npc.screenshot({ path: `${D}/${mode}-NPC區塊.png` });

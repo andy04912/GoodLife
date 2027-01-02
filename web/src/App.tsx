@@ -24,6 +24,7 @@ import { Modals } from './Modal.tsx';
 import { NoteSkin } from './Note.tsx';
 import { canNote, setNote } from './skin.ts';
 import { Scene } from './Scene.tsx';
+import { NpcAdvisor } from './Npc.tsx';
 import { FirmStrip, Side, useFit } from './Side.tsx';
 import { GearButton } from './Settings.tsx';
 import { PayBack } from './Pay.tsx';
@@ -203,7 +204,7 @@ export function App() {
       {note ? <NoteSkin /> : <><Scene /><div className="shade" /></>}
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}
-      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><PayBack /><MegaShow /></>}
+      {phase === 'ready' && <><MegaBar /><Income /><Hud /><Dock /><NpcAdvisor /><Panel /><CardDetail /><Reveal /><Bust /><AwayReport /><Coach /><BetaNews /><PayBack /><MegaShow /></>}
       <Alerts />
       <Modals />
       <Toasts />

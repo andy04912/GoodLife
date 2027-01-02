@@ -568,12 +568,12 @@ html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6p
 @media (max-width: 480px) { .parthead > span { min-width: 0; } .parthead .gain { flex-wrap: wrap; } .sources .tiles:not(.two) { grid-template-columns: minmax(0, 1fr); gap: 6px; } .sources .tiles:not(.two) > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; } }
 
 /* ───── NPC 顧問（Npc.tsx）───── */
-.npc-advisor { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 17px; background: var(--well); border: 1px solid var(--line); }
-.npc-portrait { flex: none; width: 80px; height: 120px; padding: 0; border-radius: 12px; background: linear-gradient(180deg, #1a2744, #0f1a30); border: 1px solid rgb(255 255 255 / .12); cursor: pointer; transition: transform .15s var(--spring); overflow: hidden; }
+/* NPC 顧問：場景區浮動定位 */
+.npc-advisor { position: fixed; z-index: 2; bottom: 90px; right: calc(var(--panel) * var(--ui) + 30px); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 10px; max-width: 320px; pointer-events: auto; animation: up .4s var(--ease) backwards .15s; }
+.npc-portrait { flex: none; width: 72px; height: 108px; padding: 0; border-radius: 12px; background: linear-gradient(180deg, #1a2744, #0f1a30); border: 1px solid rgb(255 255 255 / .12); cursor: pointer; transition: transform .15s var(--spring); overflow: hidden; box-shadow: 0 6px 20px rgb(0 0 0 / .5); }
 .npc-portrait:hover { transform: scale(1.04); }
 .npc-portrait:active { transform: scale(.96); }
 .npc-portrait svg { display: block; width: 100%; height: 100%; }
-/* 觸控反應動畫 */
 .npc-wave { animation: npc-wave .5s var(--spring); }
 .npc-bounce { animation: npc-bounce .5s var(--spring); }
 .npc-shake { animation: npc-shake .4s ease; }
@@ -582,16 +582,14 @@ html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6p
 @keyframes npc-bounce { 0% { transform: translateY(0); } 30% { transform: translateY(-10px); } 60% { transform: translateY(2px); } 100% { transform: translateY(0); } }
 @keyframes npc-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
 @keyframes npc-spin { 0% { transform: rotateY(0); } 50% { transform: rotateY(180deg); } 100% { transform: rotateY(360deg); } }
-/* 對話氣泡 */
-.npc-bubble { position: relative; flex: 1; min-height: 52px; padding: 12px 16px; border-radius: 15px; background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .1); font-size: 14px; line-height: 1.6; }
-.npc-bubble::before { content: ''; position: absolute; left: -7px; top: 18px; width: 12px; height: 12px; background: inherit; border-left: 1px solid rgb(255 255 255 / .1); border-bottom: 1px solid rgb(255 255 255 / .1); transform: rotate(45deg); }
-.npc-clickable { cursor: pointer; } .npc-clickable:hover { background: rgb(255 255 255 / .11); }
+.npc-bubble { position: relative; flex: 1; min-width: 0; padding: 10px 14px; border-radius: 14px; background: rgb(16 24 42 / .85); backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .12); font-size: 13px; line-height: 1.55; box-shadow: 0 6px 20px rgb(0 0 0 / .4); }
+.npc-bubble::before { content: ''; position: absolute; right: -6px; bottom: 16px; width: 10px; height: 10px; background: rgb(16 24 42 / .85); border-right: 1px solid rgb(255 255 255 / .12); border-bottom: 1px solid rgb(255 255 255 / .12); transform: rotate(-45deg); }
+.npc-clickable { cursor: pointer; } .npc-clickable:hover { background: rgb(16 24 42 / .95); }
 .npc-text { color: var(--text); }
 .npc-cursor { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: text-bottom; background: var(--warm); animation: npc-blink 1s step-end infinite; }
 @keyframes npc-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-.npc-go { display: block; margin-top: 6px; font-size: 13px; font-weight: 650; color: var(--warm); }
-/* 手機版：排更緊 */
-@media (max-width: 600px) { .npc-advisor { gap: 8px; padding: 10px 12px; } .npc-portrait { width: 56px; height: 84px; } .npc-bubble { padding: 9px 12px; font-size: 13px; min-height: 44px; } .npc-bubble::before { top: 14px; left: -6px; width: 10px; height: 10px; } }
+.npc-go { display: block; margin-top: 4px; font-size: 12px; font-weight: 650; color: var(--warm); }
+@media (max-width: 960px) { .npc-advisor { bottom: auto; right: 10px; top: calc(var(--full) * .28); max-width: 180px; flex-direction: column; align-items: flex-end; gap: 6px; } .npc-portrait { width: 52px; height: 78px; } .npc-bubble { font-size: 11px; padding: 7px 9px; } .npc-bubble::before { display: none; } }
 
 /* 老闆月卡：大樓外觀 */
 .towers { display: grid; gap: 13px; width: 100%; text-align: left; } .towers li button:hover, .look:hover { background: var(--soft); } .towers [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--warm-2); }
@@ -601,7 +599,7 @@ html.typing dialog:is(.modal, .detail)[open] { inset-block: calc((var(--vt) + 6p
 
 /* 全城地圖：只留城市和一顆回來的按鈕 */
 .citybtn { position: fixed; z-index: 1; right: calc(var(--panel) * var(--ui) + 36px); top: 22px; padding: 10px 16px; border-radius: 14px; font-size: 15px; font-weight: 650; background: linear-gradient(150deg, #34559c, #1d2a5c); border: 1px solid rgb(255 255 255 / .16); } .citybtn:hover { filter: brightness(1.15); } .app:has(.megabar) .citybtn { top: calc(22px + var(--bar)); }
-.citymap :is(.hud, .dock, .panel, .pins, .shade, .pops, .megabar, .coachpill) { visibility: hidden; } .citymap .pins { display: none; }
+.citymap :is(.hud, .dock, .panel, .pins, .shade, .pops, .megabar, .coachpill, .npc-advisor) { visibility: hidden; } .citymap .pins { display: none; }
 .cityback { position: fixed; z-index: 3; left: 0; right: 0; width: max-content; min-width: 200px; margin-inline: auto; bottom: calc(22px + env(safe-area-inset-bottom)); }
 .cityhome { position: fixed; z-index: 1; left: 0; top: 0; padding: 5px 13px; border-radius: 11px; font-size: 14px; font-weight: 700; white-space: nowrap; color: var(--on-warm); background: var(--warm-2); pointer-events: none; }
 @media (max-width: 960px) { .citybtn, .app:has(.megabar) .citybtn { right: 12px; top: auto; bottom: calc(var(--full) * .54 + 10px); padding: 8px 13px; font-size: 14px; } }
