@@ -13,7 +13,7 @@ mkdirSync(D, { recursive: true });
 let bad = 0;
 const fail = (t) => { bad++; console.log('✖', t); };
 
-const b = await chromium.launch({ args: ['--disable-3d-apis'] });
+const b = await chromium.launch({ args: note ? ['--disable-3d-apis'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const c = await b.newContext({
   viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
   isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2,
@@ -42,29 +42,38 @@ try {
   // NPC 在場景區，不需要切到公司頁
   await p.waitForTimeout(500);
 
-  // 確認 NPC 顧問出現
+  // 確認 NPC 顧問
   const npc = p.locator('.npc-advisor');
   if (await npc.count() === 0) { fail('NPC 顧問沒出現'); throw new Error('stop'); }
-  console.log('NPC 文字：', await npc.locator('.npc-text').innerText());
 
-  // 截整頁（NPC 在場景區）
-  await p.waitForTimeout(600);
-  await p.screenshot({ path: `${D}/${mode}-場景.png` });
+  // 記事本外觀：NPC 應該隱藏
+  if (note) {
+    const vis = await npc.isVisible();
+    if (vis) fail('記事本外觀 NPC 應該隱藏');
+    else console.log('記事本外觀 NPC 正確隱藏');
+    await p.screenshot({ path: `${D}/${mode}-場景.png` });
+  } else {
+    console.log('NPC 文字：', await npc.locator('.npc-text').innerText());
 
-  // 截 NPC 區塊
-  await npc.screenshot({ path: `${D}/${mode}-NPC區塊.png` });
+    // 截整頁（NPC 在場景區）
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: `${D}/${mode}-場景.png` });
 
-  // 點擊觸控反應
-  const portrait = p.locator('.npc-portrait');
-  await portrait.click();
-  await p.waitForTimeout(400);
-  await p.screenshot({ path: `${D}/${mode}-反應1.png` });
-  console.log('反應1文字：', await npc.locator('.npc-text').innerText());
+    // 截 NPC 區塊
+    await npc.screenshot({ path: `${D}/${mode}-NPC區塊.png` });
 
-  await portrait.click();
-  await p.waitForTimeout(400);
-  await p.screenshot({ path: `${D}/${mode}-反應2.png` });
-  console.log('反應2文字：', await npc.locator('.npc-text').innerText());
+    // 點擊觸控反應
+    const portrait = p.locator('.npc-portrait');
+    await portrait.click();
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: `${D}/${mode}-反應1.png` });
+    console.log('反應1文字：', await npc.locator('.npc-text').innerText());
+
+    await portrait.click();
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: `${D}/${mode}-反應2.png` });
+    console.log('反應2文字：', await npc.locator('.npc-text').innerText());
+  }
 
 } catch (e) {
   if (e.message !== 'stop') fail(String(e).split('\n').slice(0, 3).join(' '));

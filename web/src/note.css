@@ -22,7 +22,7 @@ body{background:var(--night)!important;font-weight:400!important}
 .app *{color:var(--text)!important}.app :is(small,dt,.hint,label,legend,th,.note,.motto),dialog :is(small,dt,.hint){color:var(--mute)!important}
 .app :is(n-p,.plus,.up,.up *),dialog :is(n-p,.plus,.up){color:var(--up)!important}.app :is(n-m,.minus,.down,.down *,.fail),dialog :is(n-m,.minus,.down,.fail){color:var(--down)!important}
 /* 遊戲感的東西全部收掉 */
-.stage3d,.shade,.fx,.pins,.pops,.dock,.coin,.face1,.logo,.mylogo,.badge,.portrait,.crew,.mix,.flow,.spark,.meter,.seal,.heat,.emblem,.applogo,.key,.legend i,.card3,.brand,.parthead i,.pic{display:none!important}
+.stage3d,.shade,.fx,.pins,.pops,.dock,.npc-advisor,.coin,.face1,.logo,.mylogo,.badge,.portrait,.crew,.mix,.flow,.spark,.meter,.seal,.heat,.emblem,.applogo,.key,.legend i,.card3,.brand,.parthead i,.pic{display:none!important}
 /* 視窗外框 */
 .np-title{position:fixed;z-index:1;left:0;right:0;top:0;height:42px;background:var(--head)!important;display:flex;align-items:end;font-size:13px}
 .np *{font-family:var(--bar)!important}.np button{cursor:default}

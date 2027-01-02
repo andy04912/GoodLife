@@ -1,5 +1,5 @@
 // NPC 顧問：月卡會員專屬的公司小助手，會根據公司狀況說不同的話。
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StudioView } from '../../shared/api.ts'; // NpcInner still uses it
 import { DOOM } from '../../shared/arena.ts';
 import { set, useStore } from './store.ts';
@@ -147,8 +147,30 @@ function NpcInner({ s }: { s: StudioView }) {
     if (advice.action) advice.action();
   };
 
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const place = () => {
+      if (window.innerWidth <= 960) { el.style.cssText = ''; return; }
+      const dock = document.querySelector('.dock');
+      if (!dock || dock.offsetHeight === 0) { el.style.cssText = ''; return; }
+      const btns = dock.querySelectorAll('button:not(.news)');
+      const last = btns[btns.length - 1];
+      if (!last) { el.style.cssText = ''; return; }
+      const r = last.getBoundingClientRect();
+      el.style.left = `${r.right + 14}px`;
+      el.style.bottom = `${window.innerHeight - r.bottom}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    const mo = new MutationObserver(place);
+    mo.observe(document.querySelector('.dock') ?? document.body, { childList: true, subtree: true });
+    return () => { window.removeEventListener('resize', place); mo.disconnect(); };
+  }, []);
+
   return (
-    <div className="npc-advisor">
+    <div className="npc-advisor" ref={box}>
       <NpcPortrait anim={anim} onClick={handleTap} />
       <div className={`npc-bubble${advice.action ? ' npc-clickable' : ''}`} onClick={handleBubble} role={advice.action ? 'button' : undefined} tabIndex={advice.action ? 0 : undefined}>
         <span className="npc-text">{typed}<i className="npc-cursor" /></span>
