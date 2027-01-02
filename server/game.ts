@@ -30,6 +30,8 @@ import { delistStep, isTarget, payWind, reward, type Foe, type Wind } from './de
 import { decreeStep, lawPct, newDecrees, type Decrees } from './decrees.ts';
 import { breakPacts, banned, newGov, pactBonus, politicsStep, smear, type Ad, type Audit, type Gov, type Pact } from './politics.ts';
 import { rescue } from './shop.ts';
+import { passStep } from './tower.ts';
+import type { TowerId } from '../shared/perks.ts';
 import { bestPicks, fillPool, prosOf, prosStep, scatter, starsOf, type Pro } from './pros.ts';
 import { goalOf, isTipped, keepTip, pickTip, tipPrice, INSIDER, type Insider } from './insider.ts';
 import { careerStep, overtimeOf } from './career.ts';
@@ -131,6 +133,7 @@ export interface Company extends Staffing {
   totalProfit: number;
   crown: boolean;
   logo: Logo;
+  tower: TowerId; // 老闆選的大樓外觀；有月卡才會顯示，見 tower.ts 的 towerOf
   buffs: Buff[]; // 暫時的營收加減
   loan: number; // 銀行欠款，含利息
   repaid: number; // 這筆貸款到目前還了多少；還清後再借才歸零
@@ -176,7 +179,7 @@ export const userDefaults = () => ({
   rescuedAt: 0, sold: 0, deals: [] as User['deals'], group: null as User['group'], favor: 0, summonUntil: 0, summonAt: 0, dog: 0, gems: 0, passUntil: 0, insured: false, saved: null as User['saved'], used: { day: 0, n: {} as Record<string, number> },
   realized: 0, dividends: 0, capital: CFG.startCash, aid: 0, dayWorth: CFG.startCash, shorts: {} as Record<number, Short>, levers: {} as Record<number, Lever>, owed: 0, skipped: [] as string[], taught: false });
 
-export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ oldShares: 0, tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), gang: newGang(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
+export const companyDefaults = (c: { id: number; name: string; industry: IndustryId; lp?: number }) => ({ oldShares: 0, tally: newTally(), cold: 0, brand: 50, tired: 20, hours: 1 as Hours, brandAt: 0, bonus: { at: 0, calm: 0 } as Bonus, bought: [] as number[], sway: { away: calmSway(), day: calmSway() }, trouble: null as Company['trouble'], nextTrouble: 0, troubled: [] as number[], slack: 0, due: 0, leaving: [] as Company['leaving'], logo: defaultLogo(c.name, c.industry, c.id), tower: '' as TowerId, buffs: [] as Buff[], mean: c.lp ?? 0, tide: 0, tideMean: 0, bulls: 0, bears: 0, whim: 0, peak: { v: c.lp ?? 0, t: 0 }, loan: 0, repaid: 0, autoPay: true, callUntil: 0, bailoutAt: 0, forSale: false, dealAt: 0, battleAt: 0, losers: {} as Record<number, number>, shieldUntil: 0, squeezeUntil: 0, fansUntil: 0, trust: DOOM.full, warnUntil: 0, rallyAt: 0, foes: [] as Foe[], plot: newPlot(), gang: newGang(), wind: null as Wind | null, lendAt: 0, relistAt: 0, autoUsed: false });
 
 /** 這批股份第一次與最後一次買進的時間；全部賣光後重新算。null 是舊紀錄查不到。 */
 export type Bought = [first: number, last: number] | null;
@@ -1558,6 +1561,7 @@ export class Game {
     delistStep(this, dt);
     tricksStep(this);
     gangStep(this);
+    passStep(this, prev);
     megaStep(this);
     waveStep(this, dt);
     if (now >= meta.nextCrisis) this.spawnCrisis();

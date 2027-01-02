@@ -29,6 +29,7 @@ interface State {
   tab: Tab;
   sheet: number | null; // 正在看的公司
   tall: boolean; // 手機面板是否拉高
+  map: boolean; // 全城地圖打開中
   toasts: Toast[];
   hot: number[];
   crises: number[]; // 財務危機中的公司
@@ -60,7 +61,7 @@ export function setLow(low: boolean) {
 let state: State = {
   mega: null, megaDone: null,
   phase: 'loading', me: null, companies: [], prices: {}, forces: {}, heat: null, index: 0, indexOpen: 0, sparks: {}, news: [], now: Date.now(), version: 0,
-  online: true, tab: 'company', sheet: null, tall: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, seat: null, swan: null, bull: null, wave: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
+  online: true, tab: 'company', sheet: null, tall: false, map: false, toasts: [], hot: [], crises: [], reveal: null, pool: [], card: null, seat: null, swan: null, bull: null, wave: null, preview: null, replay: null, low: recall('low') === '1', note: false, tone: 'auto',
 };
 const listeners = new Set<() => void>();
 export const get = () => state;

@@ -4,6 +4,7 @@ import type { IndustryId, Lever, MegaOdds, Short, Staffing } from './economy.ts'
 import type { TrickId, AdId, Combo, LawId, PartyId, StrikeId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
+import type { TowerId } from './perks.ts';
 import type { Hours, Leaning } from './career.ts';
 import type { Bonus } from './talents.ts';
 
@@ -13,6 +14,7 @@ export interface CompanyView {
   id: number;
   name: string;
   logo: Logo;
+  tower: TowerId; // 大樓外觀；老闆沒有月卡是 ''
   industry: IndustryId;
   kind: 'npc' | 'studio';
   status: 'private' | 'listed' | 'retired';
@@ -148,6 +150,7 @@ export interface StudioView extends Staffing {
   id: number;
   name: string;
   logo: Logo;
+  tower: TowerId; // 大家看到的大樓外觀
   buffs: Buff[];
   industry: IndustryId;
   status: 'private' | 'listed' | 'retired';
