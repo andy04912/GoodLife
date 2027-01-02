@@ -93,7 +93,7 @@ export function FirmStrip() {
   const me = useStore((s) => s.me)!, now = useStore((s) => Math.floor(s.now / 60_000) * 60_000), cash = me.studios.reduce((n, s) => n + s.treasury, 0), net = me.studios.reduce((n, s) => n + flowOf(s, now).net, 0);
   return (
     <div className="strip">
-      {me.studios.length > 0 ? <button className="flowbtn" onClick={() => goTab('company')}><span><small>公司現金</small><b className={cash < 0 ? 'minus' : ''}>{cash >= 1e6 ? big(cash) : int(cash)}</b></span><span><small>淨賺／時</small><b>{net >= 0 ? '+' : '−'}{Math.abs(net) >= 1e5 ? big(Math.abs(net)) : int(Math.abs(net))}</b></span></button> : <span className="flowbtn"><small>開一間公司，開始賺錢</small></span>}
+      {me.studios.length > 0 ? <button className="flowbtn" onClick={() => goTab('company')}><span><small>{me.studios.length > 1 ? `${me.studios.length} 間現金合計` : '公司現金'}</small><b className={cash < 0 ? 'minus' : ''}>{cash >= 1e6 ? big(cash) : int(cash)}</b></span><span><small>淨賺／時</small><b>{net >= 0 ? '+' : '−'}{Math.abs(net) >= 1e5 ? big(Math.abs(net)) : int(Math.abs(net))}</b></span></button> : <span className="flowbtn"><small>開一間公司，開始賺錢</small></span>}
       <button className="gembtn" onClick={openShop} aria-label={`鑽石商店，你有 ${me.gems} 鑽`}><Gem n={me.gems} /></button>
       <GearButton />
     </div>

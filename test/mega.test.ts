@@ -1,10 +1,10 @@
 // 全服大事件：公平性、保密、排程、存檔與撞期。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DAY, HOUR, MEGA, megaMove, megaPitch } from '../shared/economy.ts';
+import { DAY, HOUR, MEGA, megaLuck, megaOdds, megaPitch } from '../shared/economy.ts';
 import { openEmbedded } from '../server/db.ts';
 import { Game, makeRng } from '../server/game.ts';
-import { ODDS, announce, settleMega, skipMissed } from '../server/mega.ts';
+import { ODDS, announce, fillOdds, settleMega, skipMissed } from '../server/mega.ts';
 import { clearStart } from '../server/waves.ts';
 import { Store } from '../server/store.ts';
 import { snap, whyChanged } from '../server/why.ts';
@@ -17,23 +17,24 @@ function world(seed: number) {
 }
 const said = (g: Game, re: RegExp) => g.dirty.events.filter((e) => e.kind === 'mega' && re.test(e.text));
 
-test('長期不賺不賠：六成照預告、四成反向 1.5 倍，平均是 0；抽出來的比例與幅度也對', () => {
-  for (const up of [true, false]) for (const size of ODDS.sizes) {
-    assert.ok(Math.abs(ODDS.hit * megaMove(up, size, true) + (1 - ODDS.hit) * megaMove(up, size, false)) < 1e-12);
-    assert.ok(Math.abs(megaMove(up, size, false) + megaMove(up, size, true) * 1.5) < 1e-12);
+test('長期不賺不賠：機率低的那邊動得多，平均不到 0.05%，比手續費少；抽出來的機率、比例與幅度都對', () => {
+  for (let k = MEGA.odds[0] * 20; k <= MEGA.odds[1] * 20; k++) for (const big of MEGA.big) {
+    const x = megaOdds(k / 20, big), y = megaOdds(1 - k / 20, big);
+    assert.ok(Math.abs(x.odds * x.rise - (1 - x.odds) * x.fall) < 0.0005, megaPitch(x)); assert.equal(Math.max(x.rise, x.fall), big); assert.ok(Math.min(x.rise, x.fall) >= 0.025);
+    assert.ok(k === 10 || (x.odds < 0.5) === (x.rise > x.fall)); assert.deepEqual([x.rise, x.fall], [y.fall, y.rise], '漲跌對稱');
   }
-  const { g } = world(1); let hits = 0, sum = 0, ups = 0; const N = 6000;
+  const { g } = world(1); let sum = 0, rises = 0, want = 0; const N = 6000, odds = new Map<number, number>(), sizes = new Set<number>();
   for (let i = 0; i < N; i++) {
     g.meta.mega = null;
     const m = announce(g, g.meta.now)!, c = g.company(m.companyId), lp = c.lp, fund = c.fund;
-    ups += Number(m.up);
+    odds.set(m.odds, (odds.get(m.odds) ?? 0) + 1); sizes.add(Math.max(m.rise, m.fall)); want += m.odds;
     settleMega(g);
     const d = g.meta.megaDone!, real = Math.exp(c.lp - lp) - 1;
-    assert.ok(Math.abs(real - megaMove(m.up, m.size, d.hit)) < 1e-9); assert.ok(Math.abs(c.fund / fund - 1 - real) < 1e-9, '獲利同步調整，事後不會自己漲跌回去');
-    hits += Number(d.hit); sum += real; c.lp = lp; c.fund = fund;
+    assert.ok(Math.abs(real - (d.move > 0 ? m.rise : -m.fall)) < 1e-9); assert.ok(Math.abs(c.fund / fund - 1 - real) < 1e-9, '獲利同步調整，事後不會自己漲跌回去');
+    rises += Number(d.move > 0); sum += real; c.lp = lp; c.fund = fund;
   }
-  assert.ok(Math.abs(hits / N - 0.6) < 0.025, `照預告 ${hits / N}`); assert.ok(Math.abs(sum / N) < 0.012, `平均 ${sum / N}`);
-  assert.ok(Math.abs(ups / N - 0.5) < 0.02, `預告漲跌各半：${ups / N}`);
+  assert.ok(Math.abs(rises - want) / N < 0.025, `漲 ${rises / N}，預告平均 ${want / N}`); assert.ok(Math.abs(sum / N) < 0.005, `平均 ${sum / N}`);
+  assert.equal(odds.size, 13); assert.ok([...odds.values()].every((n) => Math.abs(n / N - 1 / 13) < 0.02), '每種機率一樣常見'); assert.equal(sizes.size, MEGA.big.length);
 });
 
 test('預告、倒數、揭曉：間隔隨機 2～3 小時，全天都有，只挑電腦公司，不會連續點名同一檔', () => {
@@ -49,17 +50,25 @@ test('預告、倒數、揭曉：間隔隨機 2～3 小時，全天都有，只�
   who.forEach((id, i) => assert.ok(!who.slice(Math.max(0, i - ODDS.rest), i).includes(id), '最近點名過的不再點'));
 });
 
-test('玩家看到的文字不寫機率', () => {
-  const { g } = world(12); g.advance(NOON + 3 * DAY); const all = said(g, /./).map((e) => e.text); assert.ok(all.length > 40);
-  for (const t of [...all, megaPitch(true, 0.1), megaPitch(false, 0.1)]) assert.ok(!/[46]0 ?%|六成|四成|機率 ?\d|\d% ?(的)?機/.test(t), t);
-  assert.match(megaPitch(true, 0.1), /很有機率成功 \+10%，些微機率失敗 −15%/); assert.match(megaPitch(false, 0.08), /很有機率下跌 −8%，些微機率反彈 \+12%/);
+test('預告直接寫出兩邊的機率和幅度，跟真的會發生的一樣；揭曉寫開出多少機率', () => {
+  const { g } = world(12); let n = 0; const all = new Set<string>();
+  g.onEvent = (e) => { const m = g.meta.mega; if (e.kind !== 'mega' || e.move !== undefined || !m) return; n++; all.add(megaPitch(m)); assert.ok(e.text.includes(megaPitch(m)), e.text); assert.equal(e.tone, null, '還不知道漲跌，不標方向'); };
+  g.advance(NOON + 3 * DAY); assert.ok(n > 25 && all.size > 10); for (const e of said(g, /揭曉：/)) assert.match(e.text, /股價 [+−][\d.]+%，(爆冷，)?開出 \d\d% 的機率/);
+  assert.equal(megaPitch(megaOdds(0.3, 0.15)), '30% 機率 +15%，70% 機率 −6.4%'); assert.equal(megaPitch(megaOdds(0.8, 0.1)), '80% 機率 +2.5%，20% 機率 −10%');
+  assert.equal(megaLuck(0.3, 0.15), '爆冷，開出 30% 的機率'); assert.equal(megaLuck(0.3, -0.064), '開出 70% 的機率');
+});
+
+test('改版前就預告的那一次，照當時的規則揭曉', () => {
+  const old = { id: 1, companyId: 1, name: '甲', at: 0, text: 'x' };
+  for (const [up, size, want] of [[true, 0.08, { odds: 0.6, rise: 0.08, fall: 0.12 }], [false, 0.08, { odds: 0.4, rise: 0.12, fall: 0.08 }]] as const) { const x = fillOdds({ ...old, up, size } as never)!; assert.deepEqual(x, { ...old, up, ...want }); assert.equal(fillOdds(x), x); }
+  assert.equal(fillOdds(null), null);
 });
 
 test('揭曉前任何地方都沒有答案：同一個存檔可以走向兩種結果', () => {
   const { g } = world(3); g.advance(NOON + 45 * MINUTE);
-  assert.deepEqual(Object.keys(g.meta.mega!).sort(), ['at', 'companyId', 'id', 'name', 'size', 'text', 'up']); assert.ok(!g.meta.drifts.some((d) => d.target === 'price' && d.id === g.meta.mega!.companyId));
+  assert.deepEqual(Object.keys(g.meta.mega!).sort(), ['at', 'companyId', 'fall', 'id', 'name', 'odds', 'rise', 'text', 'up']); assert.ok(!g.meta.drifts.some((d) => d.target === 'price' && d.id === g.meta.mega!.companyId));
   const seen = new Set<boolean>(), saved = structuredClone(g.meta);
-  for (let i = 0; i < 20; i++) { g.meta = structuredClone(saved); g.meta.now = saved.mega!.at; g.rng = makeRng(i); settleMega(g); seen.add(g.meta.megaDone!.hit); }
+  for (let i = 0; i < 20; i++) { g.meta = structuredClone(saved); g.meta.now = saved.mega!.at; g.rng = makeRng(i); settleMega(g); seen.add(g.meta.megaDone!.move > 0); }
   assert.equal(seen.size, 2);
 });
 

@@ -1,7 +1,7 @@
 // 全服大事件：最上面的跑馬燈與倒數、揭曉時的橫幅、個股頁的說明。樣式在 mega.css。
 import { useEffect, useRef, useState } from 'react';
 import type { MegaDone, WaveView } from '../../shared/api.ts';
-import { megaMove, megaPitch, signedPct } from '../../shared/economy.ts';
+import { megaLuck, megaPitch, signedPct } from '../../shared/economy.ts';
 import { calm } from './effects.ts';
 import { PushOffer } from './push.tsx';
 import { clock, int, set, useStore } from './store.ts';
@@ -23,9 +23,9 @@ export function MegaBar() {
   const mega = useStore((s) => s.mega), done = useStore((s) => s.megaDone), wave = useStore((s) => s.wave), note = useStore((s) => s.note), x = mega ?? done;
   if (wave && !mega && wave.at >= (done?.at ?? 0)) return <WaveBar wave={wave} />;
   if (!x) return null;
-  const go = () => set({ sheet: x.companyId, tab: 'market', tall: true }), pitch = megaPitch(x.up, x.size), result = done && !mega ? `「${done.name}」股價 ${signedPct(done.move)}，${done.hit ? '照預告走' : '跟預告相反'}` : '';
+  const go = () => set({ sheet: x.companyId, tab: 'market', tall: true }), pitch = megaPitch(x), result = done && !mega ? `「${done.name}」股價 ${signedPct(done.move)}，${megaLuck(done.odds, done.move)}` : '';
   if (note) return <button className="megabar" onClick={go}>{result ? `公告：${result}` : <>公告：「{x.name}」{pitch}，{clock(x.at)} 公布，剩 <Left at={x.at} /></>}</button>;
-  const text = result ? `${x.text}！${result}` : `${x.text}！要不要賭一把？${pitch}。${clock(x.at)} 全城一起揭曉`;
+  const text = result ? `${x.text}！${result}` : `${x.text}！${pitch}，要不要賭一把？${clock(x.at)} 全城一起揭曉`;
   return (
     <button className="megabar" onClick={go} aria-label={`大事件${result ? '揭曉' : '預告'}：${text}`}>
       <b className="megatag">{result ? '揭曉' : '大事件'}</b>
@@ -64,21 +64,22 @@ export function MegaShow() {
   if (!show) return null;
   return (
     <button className={`blackswan megashow ${show.move > 0 ? 'rise' : 'sink'}${calm() ? ' calm' : ''}`} role="alert" onClick={() => { setShow(null); set({ sheet: show.companyId, tab: 'market', tall: true }); }}>
-      <small>大事件揭曉・{show.hit ? '照預告走' : '跟預告相反'}</small><strong>{show.name} {signedPct(show.move)}</strong><span>{show.text}</span>
+      <small>大事件揭曉・{megaLuck(show.odds, show.move)}</small><strong>{show.name} {signedPct(show.move)}</strong><span>{show.text}</span>
       {qty !== 0 && <span>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * (show.to - show.from))}</span>}<em>看這檔股票</em>
     </button>
   );
 }
 
-/** 個股頁：這檔股票被點名時，把兩種結果與你的輸贏列清楚。qty：持股數，做空寫成負的。 */
+/** 個股頁：這檔股票被點名時，把漲跌的機率、幅度與你的輸贏列清楚。qty：持股數，做空寫成負的。 */
 export function MegaCard({ id, price, qty }: { id: number; price: number; qty: number }) {
   const mega = useStore((s) => (s.mega?.companyId === id ? s.mega : null)), done = useStore((s) => (s.megaDone?.companyId === id ? s.megaDone : null));
-  if (!mega) return done && <section className="card"><header><b>大事件揭曉</b><small>{clock(done.at)}</small></header><Facts2 rows={[['結果', done.text], ['跟預告比', done.hit ? '照預告走' : '相反'], ['股價變動', signedPct(done.move)], ['股價', `${done.from.toFixed(2)} → ${done.to.toFixed(2)}`]]} /></section>;
-  const line = (hit: boolean) => { const move = megaMove(mega.up, mega.size, hit); return <>股價 {signedPct(move)}{qty !== 0 && <small>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * price * move)}</small>}</>; };
+  if (!mega) return done && <section className="card"><header><b>大事件揭曉</b><small>{clock(done.at)}</small></header><Facts2 rows={[['結果', done.text], ['開獎', megaLuck(done.odds, done.move)], ['股價變動', signedPct(done.move)], ['股價', `${done.from.toFixed(2)} → ${done.to.toFixed(2)}`]]} /></section>;
+  const line = (move: number) => <>股價 {signedPct(move)}{qty !== 0 && <small>{qty > 0 ? '你的持股' : '你的空單'} {signed(qty * price * move)}</small>}</>, pct = (p: number) => `${Math.round(p * 100)}%`;
   return (
     <section className="card"><header><b>大事件倒數</b><small><Left at={mega.at} /></small></header>
       <p className="hint">{mega.text}。<b>要不要賭一把？</b></p>
-      <Facts2 rows={[['揭曉時間', clock(mega.at)], [mega.up ? '很有機率成功' : '很有機率下跌', line(true)], [mega.up ? '些微機率失敗' : '些微機率反彈', line(false)]]} />
+      <div className="odds" aria-hidden="true"><i style={{ flexGrow: mega.odds }} /><i style={{ flexGrow: 1 - mega.odds }} /></div>
+      <Facts2 rows={[[`${pct(mega.odds)} 機率漲`, line(mega.rise)], [`${pct(1 - mega.odds)} 機率跌`, line(-mega.fall)], ['揭曉時間', clock(mega.at)]]} />
       <Points list={['時間到才抽結果，股價一次到位', '揭曉前隨時可以買賣', '手續費和大量交易費照算']} />
       <PushOffer />
     </section>

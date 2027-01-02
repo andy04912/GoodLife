@@ -9,16 +9,16 @@ import { LogoMark, pickLogo } from './Logo.tsx';
 import { ask, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
-import { act, goTab, int, manage, set, span, useStore } from './store.ts';
+import { act, big, goTab, int, manage, set, span, useStore } from './store.ts';
 import { useId, useState } from 'react';
 
-/** 公司切換列；只有一間而且還不能開第二間時不顯示。 */
+/** 公司切換列，每間都寫自己的公司現金，一排三間、不用左右滑；只有一間而且還不能開第二間時不顯示。 */
 export function Switcher() {
   const me = useStore((s) => s.me)!, tab = useStore((s) => s.tab), can = me.slotFee !== null && me.studios.some((s) => s.status === 'listed');
   if (me.studios.length < 2 && !can) return null;
   return (
     <div className="firms">
-      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span>{(s.offer || s.trouble || s.leaving.length > 0 || s.debtUntil > 0 || s.loan.callUntil > 0 || s.warnUntil > 0 || s.wind) && <i className="dot" aria-label="需要處理" />}</button>)}
+      {me.studios.map((s) => <button key={s.id} aria-pressed={tab !== 'found' && me.studio?.id === s.id} onClick={() => { manage(s.id); if (tab === 'found') set({ tab: 'company' }); }}><LogoMark logo={s.logo} size={34} /><span>{s.name}</span><small>現金<b className={s.treasury < 0 ? 'minus' : ''}>{big(s.treasury)}</b></small>{(s.offer || s.trouble || s.leaving.length > 0 || s.debtUntil > 0 || s.loan.callUntil > 0 || s.warnUntil > 0 || s.wind) && <i className="dot" aria-label="需要處理" />}</button>)}
       {can && <button className="add" aria-pressed={tab === 'found'} onClick={() => set({ tab: 'found' })}><i aria-hidden="true">＋</i><span>開新公司</span></button>}
     </div>
   );

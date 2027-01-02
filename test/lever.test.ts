@@ -1,7 +1,7 @@
 // 槓桿：賺賠放大，賠到個人資產的 90% 強制平倉，可以賠到欠債；看得出漲跌的時候不能開，大事件揭曉前高倍數先結束。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DAY, HOUR, LEVER, leverWorth, pathPrice, pushOf } from '../shared/economy.ts';
+import { DAY, HOUR, LEVER, MEGA, leverWorth, pathPrice, pushOf } from '../shared/economy.ts';
 import { MEDIA } from '../shared/arena.ts';
 import { forceOf, outPrice } from '../server/force.ts';
 import { GOALS } from '../shared/goals.ts';
@@ -160,10 +160,10 @@ test('股票金額超過資產 4 倍的單，同一檔同方向合計最多流�
 });
 test('大事件倒數中最高 20 倍；預告前就開好的高倍單留著，照結果算，倒數中不能加碼', () => {
   const g = world(), c = npc(g), a = player(g, '甲'), b = player(g, '乙'), d = player(g, '丙'); open(g, a.id, c, 1, 100); open(g, b.id, c, 1, 20);
-  g.meta.mega = { id: 1, companyId: c.id, name: c.name, up: true, size: 0.1, at: g.meta.now, text: 'x' }; assert.equal(leverMost(g, c), LEVER.mega); assert.equal(leverMost(g, npc(g, 1)), 100); throws(() => open(g, d.id, c, 1, 50), /最高 20 倍/); open(g, d.id, c, -1, 20);
+  g.meta.mega = { id: 1, companyId: c.id, name: c.name, up: true, odds: 0.5, rise: 0.1, fall: 0.1, at: g.meta.now, text: 'x' }; assert.equal(leverMost(g, c), LEVER.mega); assert.equal(leverMost(g, npc(g, 1)), 100); throws(() => open(g, d.id, c, 1, 50), /最高 20 倍/); open(g, d.id, c, -1, 20);
   throws(() => open(g, a.id, c, 1, 100), /最高 20 倍/); open(g, b.id, c, 1, 20); const p = g.price(c), q = a.levers[c.id]!.qty; settleMega(g); near(g.networth(a.id), 1e6 + q * (g.price(c) - p), 300); assert.ok(a.levers[c.id] && b.levers[c.id] && d.levers[c.id]); assert.ok(g.networth(b.id) > 1e6 !== g.networth(d.id) > 1e6); assert.ok(g.dirty.logs.some((x) => x.userId === b.id && /槓桿單/.test(x.text)));
   // 最高倍數碰上最大的反向，剛好賠光全部資產，才不會賠的有底、賺的沒底
-  assert.ok(LEVER.mega * 0.15 <= LEVER.part);
+  assert.ok(LEVER.mega * Math.max(...MEGA.big) <= LEVER.part);
 });
 test('有人買新聞：別人的單不受影響，也照樣能開；買的人要先平倉才能買，買完一天內不能對那檔開', () => {
   const g = world(), c = npc(g), rich = player(g, '老闆', 5e7), v = player(g, '別人'), f = g.found(rich.id, '老闆公司', 'food'); f.status = 'listed'; f.shares = 1000; f.founderShares = 700; f.lp = f.mean = Math.log(1000); f.listedAt = 0;

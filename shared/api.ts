@@ -1,6 +1,6 @@
 // 前後端共用的資料格式。
 import type { Pack } from './sale.ts';
-import type { IndustryId, Lever, Short, Staffing } from './economy.ts';
+import type { IndustryId, Lever, MegaOdds, Short, Staffing } from './economy.ts';
 import type { TrickId, AdId, Combo, LawId, PartyId, StrikeId } from './arena.ts';
 import type { Logo } from './logos.ts';
 import type { GuideStep } from './guide.ts';
@@ -97,10 +97,10 @@ export interface ArenaView {
   traces: { companyId: number; company: string; n: number }[]; // 還沒查出是誰買的壞消息
   sales: { companyId: number; price: number }[];
 }
-/** 倒數中的大事件。up、size：預告的方向與幅度；結果要到 at 才抽，之前伺服器也不知道。 */
-export interface MegaView { id: number; companyId: number; name: string; up: boolean; size: number; at: number; text: string }
-/** 剛揭曉的大事件。hit：有沒有照預告走；move：股價實際變動幾成。 */
-export interface MegaDone extends MegaView { hit: boolean; move: number; from: number; to: number }
+/** 倒數中的大事件。up：預告的故事是好事還是壞事，和機率無關；結果要到 at 才抽，之前伺服器也不知道。 */
+export interface MegaView extends MegaOdds { id: number; companyId: number; name: string; up: boolean; at: number; text: string }
+/** 剛揭曉的大事件。move：股價實際變動幾成。 */
+export interface MegaDone extends MegaView { move: number; from: number; to: number }
 
 /** 剛發布的黑天鵝或牛市快報。move：大盤已經動了幾成。 */
 export interface WaveView { id: number; up: boolean; move: number; at: number; text: string }
