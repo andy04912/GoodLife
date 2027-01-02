@@ -40,7 +40,7 @@ const PATHS: Record<IconName, string> = {
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 /** 資料視窗裡的一列：圖示、名稱、說明，右邊放按鈕。 */
 /** 一個動作按鈕；不能做時直接寫原因。 */
-export function Move({ icon, name, note, why, onRun, tone }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: string | string[]; why?: string; onRun: () => void; tone?: string }) {
+export function Move({ icon, name, note, why, onRun, tone }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: string | string[]; why?: string | string[]; onRun: () => void; tone?: string }) {
   return <button className={`move ${tone ?? ''}`} disabled={Boolean(why)} onClick={onRun}><span className="badge2"><Icon name={icon} /></span><span><b>{name}</b>{[why ?? note].flat().map((t) => <small key={t}>{tint(t, { foe: tone === 'evil' })}</small>)}</span></button>;
 }
 export const Line = ({ icon, name, note, children }: { icon: Parameters<typeof Icon>[0]['name']; name: string; note: ReactNode; children: ReactNode }) => <li><span className="lineicon"><Icon name={icon} /></span><span><b>{name}</b><small>{note}</small></span>{children}</li>;

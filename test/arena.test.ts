@@ -452,6 +452,16 @@ test('聯手更有效，但一天最多跌 50%，打滿後全城聲援、暫時�
   // 聲援結束就能再打：之前的攻擊不再算進次數，不會被打一下又馬上免疫
   g.advance(v.c.fansUntil + 1000); assert.ok(pol.adRoom(g, v.c, false) < 0.01, '一天的跌幅還是滿的');
   assert.equal(rig(g, [0], () => pol.audit(g, gang[0]!.u.id, v.c.id)).result, 'fined'); assert.ok(v.c.fansUntil < g.meta.now, '查稅一次不會又觸發聲援');
+  const f = pol.fansView(g, v.c)!; assert.deepEqual([f.hits, f.people, f.until], [1, 1, 0], '次數從聲援結束後重算，查稅也算');
+  assert.ok(f.again > g.meta.now); g.advance(f.again - 1000); throws(() => hit(1), /夠多了/); g.advance(f.again + 1000); hit(1);
+});
+test('離聲援多近：次數、人數和真的觸發的時候一致，不說是誰打的', () => {
+  const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙'].map((n) => boss(g, n, { cash: 5e6 })), look = () => pol.fansView(g, v.c)!, hit = (i: number) => rig(g, [0.5, 0.99], () => pol.buyAd(g, gang[i]!.u.id, v.c.id, false, 'whisper'));
+  assert.deepEqual(look(), { room: MEDIA.down, hits: 0, people: 0, until: 0, again: 0 });
+  for (let i = 0; i < MEDIA.fansHits; i++) hit(0);
+  assert.deepEqual([look().hits, look().people, look().until], [3, 1, 0], '同一個人打三次不算');
+  rig(g, [0.5, 0.01], () => pol.buyAd(g, gang[1]!.u.id, v.c.id, false, 'whisper')); assert.equal(look().people, 1, '被抓包的不算打中');
+  hit(1); assert.ok(look().until > g.meta.now); assert.ok(Object.values(look()).every((x) => typeof x === 'number'));
 });
 test('查稅：同一家公司一天最多被查到兩次，隔天可以再查', () => {
   const g = world(), v = boss(g, '苦主'), gang = ['甲', '乙', '丙'].map((n) => boss(g, n)), go = (i: number) => rig(g, [0], () => pol.audit(g, gang[i]!.u.id, v.c.id));

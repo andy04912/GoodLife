@@ -13,7 +13,7 @@ import { CFG, DAY, HOUR, INDUSTRIES, MEGA, INDUSTRY_IDS, dayIndex, headcount, ro
 import { backRoom, cashRoom, battleStakes, billing, borrow, buyBack, buyCompany, callLine, campaign, cashOut, claimShares, contestable, creditBase, creditCap, creditLeft, creditStop, launch, loanRate, needLaunch, ownerPrice, repay, safeLine, salePrice, sellToFund, setAutoPay, setForSale, setGroup, slotFee, vote } from './money.ts';
 import { castVote, checkLaw, checkLeak, checkStrike, digOf, leak, leakFee, propose as proposeLaw, rush, rushFee, sickLeave, strike, toVote } from './decrees.ts';
 import { debtOf } from './owe.ts';
-import { audit, bailout, banned, betray, buyAd, canDaily, cheaper, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
+import { audit, bailout, banned, betray, buyAd, canDaily, cheaper, checkAudit, checkPact, contract, dailyFavor, donate, fansView, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
 import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { darkFor, fixPower, huntMole, matchWar, playTrick, plotView, tricksView } from './tricks.ts';
@@ -181,6 +181,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
       ...companyView(c), holders, available: c.status === 'listed' ? game.float(c) - game.heldTotal(id) : 0, short: shortView(game, u, c), lever: leverView(game, u, c), prior: { buy: game.prior(viewer, id, 'buy'), sell: game.prior(viewer, id, 'sell') },
       banned: banned(game, viewer, id), sale: c.forSale ? { price: salePrice(game, c), rate: game.rate(c), talents: comeAlong(game, c, game.user(viewer)).length, lost: c.team.length - comeAlong(game, c, game.user(viewer)).length } : null,
       media: c.status === 'listed' || c.wind ? { up: quote(game, u, c, true), down: quote(game, u, c, false) } : null,
+      cheer: mine ? null : fansView(game, c),
       combo: comboFor(game, c, viewer), tricks: tricksView(game, u, c), gang: gangView(game, u, c),
       strikes: Object.fromEntries(STRIKE_IDS.map((k) => { const cost = favorCost(game, u, STRIKES[k].cost); return [k, { ...can(() => { checkStrike(game, u, c, k); needFavor(u, cost); }), cost }]; })) as CompanyDetail['strikes'],
       audit: { ...can(() => { checkAudit(game, u, c); needFavor(u, favorCost(game, u, GOV.audit)); }), cost: favorCost(game, u, GOV.audit), chance: GOV.auditWin + (dirty ? GOV.auditDirty : 0) },

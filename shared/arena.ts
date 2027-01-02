@@ -107,7 +107,7 @@ export const MEDIA = {
   shame: 0.08, // 被抓包時自己公司跌多少
   steal: 0.1, // 壞消息沒被抓到，自己最大的公司搶到客人，營收加多少
   detective: 1000, reveal: 0.6,
-  fans: 0.05, fansMs: 4 * HOUR, fansHits: 3, // 全城聲援：跌滿一天的上限，或被兩個人以上成功攻擊幾次後，免疫多久、營收加多少；結束後重新算次數
+  fans: 0.05, fansMs: 4 * HOUR, fansHits: 3, fansPeople: 2, // 全城聲援：跌滿一天的上限，或被 fansPeople 個人以上成功攻擊幾次後，免疫多久、營收加多少；結束後重新算次數
 };
 /** 抓內線交易（server/ring.ts）：同一組人一個開槓桿、一個買同方向的新聞，平倉有賺算一次。改完跑 node scripts/ads.ts 和 node scripts/ring.ts。 */
 export const RING = {

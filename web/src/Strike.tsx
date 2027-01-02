@@ -4,14 +4,14 @@ import type { AdQuote, CompanyDetail, Effect } from '../../shared/api.ts';
 import { ADS, AD_IDS, DEAL, DOOM, GOV, PACT, blowOf, type AdId } from '../../shared/arena.ts';
 import { HOUR } from '../../shared/economy.ts';
 import { Strikes } from './Decree.tsx';
-import { Combos, Doomed, Rivals } from './Doom.tsx';
+import { Cheer, Combos, Doomed, Rivals, onClock } from './Doom.tsx';
 import { tint } from './jsx/paint.ts';
 import { Facts2 } from './Table.tsx';
 import { ask, openModal, tell, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { GangMoves } from './Gang.tsx';
 import { Tricks } from './Tricks.tsx';
-import { act, favor, int, manage, set, useStore, purse, lackOf } from './store.ts';
+import { act, favor, int, manage, set, span, useStore, purse, lackOf } from './store.ts';
 import { Move } from './ui.tsx';
 
 const see = (id: number) => set({ sheet: id, tab: 'market', tall: true });
@@ -52,7 +52,8 @@ const buyAd = (c: CompanyDetail, up: boolean, q: AdQuote) => void openModal({ ti
 const roomOf = (q: AdQuote, sign: string) => [q.room === null ? '越買越貴' : `股價最多 ${sign}${Math.round(q.room * 100)}%`, `個人現金 ${int(q.plans.whisper.cost)} 起`];
 
 export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
-  const me = useStore((s) => s.me)!, mine = c.ownerId === me.id, rival = c.kind === 'studio' && !mine, home = me.studios.find((s) => s.status === 'listed');
+  const me = useStore((s) => s.me)!, mine = c.ownerId === me.id, rival = c.kind === 'studio' && !mine, home = me.studios.find((s) => s.status === 'listed'), now = useStore((s) => s.now), cheer = c.cheer;
+  const noAd = cheer && cheer.until > now ? ['聲援中', `剩 ${span(cheer.until - now)}`] : cheer && cheer.again > now ? ['跌滿了', `${onClock(cheer.again, now)} 可以再買`] : c.media?.down.ok ? undefined : c.media?.down.why; // 為什麼現在不能買壞消息
   const run = async (p: Promise<unknown>) => { await p; done(); };
   const audit = async () => {
     if (!await ask({ title: `檢舉「${c.name}」逃稅？`, danger: true, yes: `花 ${c.audit.cost} 點人情`, text: <Facts2 rows={[['成功率', `${Math.round(c.audit.chance * 100)}%`]]} />, lines: [{ text: `罰它 ${GOV.auditHours} 小時的淨賺`, tone: 'up' }, { text: `它的營收 −${GOV.auditBuff * 100}%（12 小時）`, tone: 'up', foe: true }, ...(c.wind ? [] : [{ text: `它的股價約 −${GOV.auditHit * 100}%`, tone: 'up' as const, foe: true }]), { text: c.wind ? `它要還的錢 +${Math.round(blowOf(c.combo, 'audit', DOOM.audit))}%` : `它的市場信心 −${Math.round(blowOf(c.combo, 'audit', DOOM.audit))}`, tone: 'up', foe: true }, { text: '它有靠山：檢舉被擋下', tone: 'down' }, { text: '它有靠山：會知道是你', tone: 'down' }] })) return;
@@ -78,9 +79,10 @@ export function Strike({ c, done }: { c: CompanyDetail; done: () => void }) {
       {c.sale !== null && !mine && <button className="cta big deal2" onClick={() => void run(buy())}>買下這間公司<small>個人現金 {int(c.sale.price)}</small></button>}
       {rival && !c.wind && <Doomed c={c} />}
       {rival && <Combos c={c} />}
+      {rival && <Cheer c={c} />}
       <div className="moves">
         {!c.wind && <Move icon="mkt" name="買好消息" note={roomOf(c.media.up, '+')} why={c.media.up.ok ? undefined : c.media.up.why} tone="good" onRun={() => buyAd(c, true, c.media!.up)} />}
-        {!mine && <Move icon="press" name="買壞消息" note={c.wind ? '讓它欠更多' : roomOf(c.media.down, '−')} why={c.media.down.ok ? undefined : c.media.down.why} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
+        {!mine && <Move icon="press" name="買壞消息" note={c.wind ? '讓它欠更多' : roomOf(c.media.down, '−')} why={noAd} tone="evil" onRun={() => buyAd(c, false, c.media!.down)} />}
         {rival && !c.wind && <><Move icon="pact" name={names[c.pact.state]} note={c.pact.state === 'allied' ? '解除盟約，付出代價' : '營收互相加成'} why={c.pact.ok || c.pact.state === 'allied' || c.pact.state === 'invited' ? undefined : c.pact.state === 'asked' ? '邀請已送出' : c.pact.why} tone="good" onRun={() => void run(pact())} />
           <Move icon="fight" name="搶經營權" note={[`${DEAL.battleMs / HOUR} 小時後開票`, `個人現金 ${int(c.fight.fee)}`]} why={c.fight.ok ? undefined : c.fight.why} tone="evil" onRun={() => void run(fight())} /></>}
       </div>
