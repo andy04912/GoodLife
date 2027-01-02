@@ -1,7 +1,7 @@
 // 買新聞、政府與結盟。
 import { appoint, leakLean, needFree } from './decrees.ts';
 import { needClear, num } from './owe.ts';
-import type { AdQuote, Effect } from '../shared/api.ts';
+import type { AdQuote, Effect, FansView } from '../shared/api.ts';
 import { ADS, AD_IDS, ARENA, DECREE, DOG_MIN, DOOM, GEMS, GOV, MEDIA, PACT, PARTIES, adCost, favorOf, gemAd, upset, type AdId, type PartyId } from '../shared/arena.ts';
 import { FAME } from '../shared/career.ts';
 import { fame } from './career.ts';
@@ -107,13 +107,26 @@ export function quote(g: Game, u: User, c: Company, up: boolean): AdQuote {
   try { checkAd(g, u, c, up); return { ok: true, room, team, plans }; } catch (e) { return { ok: false, why: (e as Error).message, room, team, plans }; }
 }
 
+const enough = ADS.whisper.hit[0] / 2; // 剩下的跌幅連最小的方案都放不下，就算跌滿
+/** 一天內成功打中它的人，一次一筆。上一次聲援之後才算，免得聲援一結束，再被打一下又免疫。 */
+function hitsOn(g: Game, c: Company) {
+  const since = Math.max(g.meta.now - DAY, c.fansUntil);
+  return [...recent(g, c, false, DAY).filter((a) => a.t >= since).map((a) => a.buyer), ...g.meta.audits.filter((a) => a.target === c.id && a.hit && a.t >= since).map((a) => a.by)];
+}
+/** 給想出手的人看：還能打跌多少、離全城聲援多近。只給次數和人數，不說是誰。 */
+export function fansView(g: Game, c: Company): FansView | null {
+  if (c.kind !== 'studio' || c.status !== 'listed') return null;
+  const hits = hitsOn(g, c), room = adRoom(g, c, false);
+  let again = 0, left = room;
+  for (const a of recent(g, c, false, MEDIA.capMs).sort((x, y) => x.t - y.t)) { if (left >= enough) break; left += a.hit; again = a.t + MEDIA.capMs; }
+  return { room, hits: hits.length, people: new Set(hits).size, until: c.fansUntil > g.meta.now ? c.fansUntil : 0, again: Math.max(again, again && c.fansUntil) };
+}
 /** 被打滿上限或一天內被成功攻擊三次，全城開始聲援：暫時免疫，營收增加。已經收到下市警告或下市，就沒有人聲援了。 */
 function struck(g: Game, c: Company, ad = false) {
   if (c.warnUntil || c.wind) return;
-  const since = Math.max(g.meta.now - DAY, c.fansUntil); // 上一次聲援之後才算，免得聲援一結束，再被打一下又免疫
-  const hits = [...recent(g, c, false, DAY).filter((a) => a.t >= since).map((a) => a.buyer), ...g.meta.audits.filter((a) => a.target === c.id && a.hit && a.t >= since).map((a) => a.by)];
+  const hits = hitsOn(g, c);
   // 要兩個人以上打才算圍毆，免得找一個朋友假裝攻擊來換免疫
-  if (c.fansUntil > g.meta.now || ((hits.length < MEDIA.fansHits || new Set(hits).size < 2) && !(ad && adRoom(g, c, false) <= 0.01))) return;
+  if (c.fansUntil > g.meta.now || ((hits.length < MEDIA.fansHits || new Set(hits).size < MEDIA.fansPeople) && !(ad && adRoom(g, c, false) < enough))) return;
   c.fansUntil = g.meta.now + MEDIA.fansMs;
   g.addBuff(c, '全城聲援', MEDIA.fans, MEDIA.fansMs / HOUR);
   g.event('pact', 'up', `大家看不下去了！全城開始聲援「${c.name}」，${MEDIA.fansMs / HOUR} 小時內沒人能再打它`, c, { impact: [onSales(MEDIA.fans, { hours: MEDIA.fansMs / HOUR })] });

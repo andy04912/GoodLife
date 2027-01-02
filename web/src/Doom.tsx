@@ -1,12 +1,13 @@
 // 市場信心、下市警告與下市後還債：自己的公司直接按按鈕自救，別人的公司看得到還差多少。
 import type { CompanyDetail, StudioView } from '../../shared/api.ts';
-import { DOOM, WAYS, comboPower, type Way } from '../../shared/arena.ts';
-import { DAY } from '../../shared/economy.ts';
+import { DOOM, MEDIA, WAYS, comboPower, type Way } from '../../shared/arena.ts';
+import { DAY, HOUR } from '../../shared/economy.ts';
 import { fund, gapOf } from './Hire.tsx';
 import { ask, report } from './Modal.tsx';
 import { Bar, Raid, usePool } from './Pool.tsx';
 import { Facts2, Points } from './Table.tsx';
-import { act, int, span, useStore } from './store.ts';
+import { tint } from './jsx/paint.ts';
+import { act, clock, int, span, useStore } from './store.ts';
 
 /** 剩幾點信心；自己的公司越低越糟，對手的越低越好。mark：這時候要看的那條線。 */
 const Trust = ({ v, warned, foe }: { v: number; warned: boolean; foe?: boolean }) => {
@@ -48,6 +49,26 @@ export function Doomed({ c }: { c: CompanyDetail }) {
   const now = useStore((x) => x.now);
   if (c.wind) return <div className="tip bad"><b>已經下市，要還股東的錢</b><Facts2 rows={[['還差', int(c.wind.owe)], ['剩', span(c.wind.until - now)], ['沒還清', '公司倒閉']]} /></div>;
   return <div className="doomed"><small>市場信心 {Math.round(c.trust)}</small><Trust v={c.trust} warned={c.warnUntil > 0} foe />{c.warnUntil ? <><b>下市警告中</b><Facts2 rows={[['剩', span(c.warnUntil - now)], [`沒回到 ${DOOM.safe}`, '就會下市']]} /></> : <small>低於 {DOOM.warn} 會收到下市警告</small>}</div>;
+}
+
+/** 幾點可以再打；不是今天就寫明天。 */
+export const onClock = (t: number, now: number) => `${new Date(t).toDateString() === new Date(now).toDateString() ? '今天' : '明天'} ${clock(t)}`;
+/** 壞消息還能打跌多少、離全城聲援多近。 */
+export function Cheer({ c }: { c: CompanyDetail }) {
+  const now = useStore((x) => x.now), f = c.cheer;
+  if (!f) return null;
+  const cap = Math.round(MEDIA.down * 100), left = Math.round(f.room * 100), free = f.until <= now;
+  return (
+    <div className="cheer"><small>{free ? '全城聲援' : '全城聲援中，現在不能打'}</small>
+      <Facts2 rows={free ? [
+        ['今天還能打跌', `${left}%（已用 ${cap - left}%／${cap}%）`],
+        ['壞消息可以再買', f.again > now && onClock(f.again, now)],
+        ['壞消息、查稅打中', !c.warnUntil && `${f.hits}／${MEDIA.fansHits} 次`],
+        ['出手的人', !c.warnUntil && `${f.people}／${MEDIA.fansPeople} 人`],
+      ] : [['剩', span(f.until - now)], ['壞消息可以再買', f.again > now && onClock(f.again, now)]]} />
+      {free && <Points list={c.warnUntil ? ['已經收到下市警告，不會再有聲援'] : [`跌滿 ${cap}%，或打中 ${MEDIA.fansHits} 次而且至少 ${MEDIA.fansPeople} 人，就會觸發`, tint(`觸發後 ${MEDIA.fansMs / HOUR} 小時不能打，它的營收 +${MEDIA.fans * 100}%`, { foe: true })]} />}
+    </div>
+  );
 }
 
 /** 你最近用過哪些手法：只是紀錄，不能按，所以不做成按鈕的樣子。一招一直打也行，搭配越多種打得越快。 */

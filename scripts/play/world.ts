@@ -133,6 +133,12 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
     f.gang = { ...f.gang, boycott: { until: now + 21 * HOUR, who: [b!.id] } }; g.addBuff(f, '全城抵制', -0.04, 21);
     a!.cash = 500_000; g.setHolding(a!.id, f.id, 0, 0); f.lendAt = 0; attempt(() => openShort(g, a!.id, f.id, Math.ceil(g.float(f) * 0.03)));
   }
+  // CHEER=1：離全城聲援多近。機器小美被小魚打中一次、機器大雄正在被聲援、小魚的公司聲援剛結束但跌滿了
+  if (process.env.CHEER) {
+    const { now } = g.meta, m = firm('機器小美'), d = firm('機器大雄'), hit = (target: number, buyer: number, ago: number, x: number) => g.meta.ads.push({ id: ++g.meta.serial, t: now - ago * HOUR, buyer, target, up: false, hit: x, caught: false, known: false });
+    g.meta.ads = []; g.meta.audits = []; g.meta.battles = []; a!.cash = 500_000; for (const f of [m, d, fb!]) Object.assign(f, { trust: 80, warnUntil: 0, fansUntil: 0 });
+    hit(m.id, b!.id, 2, 0.16); hit(d.id, b!.id, 3, 0.15); hit(d.id, c!.id, 2, 0.2); d.fansUntil = now + 2 * HOUR + 10 * 60_000; hit(fb!.id, c!.id, 7, 0.3); hit(fb!.id, d.ownerId!, 6, 0.2); fb!.fansUntil = now - HOUR;
+  }
   // 大事件：MEGA＝幾秒後揭曉，預設 90 分鐘；主角有持股，才看得到輸贏
   g.meta.mega = null; g.meta.megaDone = null; g.meta.drifts = g.meta.drifts.filter((d) => d.target !== 'price'); g.meta.nextMega = Infinity;
   const mega = announce(g, Math.max(g.meta.now, Date.now()) + Number(process.env.MEGA ?? 5400) * 1000)!;

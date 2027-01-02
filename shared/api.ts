@@ -49,6 +49,7 @@ export interface CompanyDetail extends CompanyView {
   sale: { price: number; rate: number; talents: number; lost: number } | null; // 掛牌出售：老闆全部股份的成交價、每小時淨賺、一起過來的人才數、你到上限所以不會過來的人才數
   /** 你能對這家公司做的事；why 是不能做的原因。 */
   media: { up: AdQuote; down: AdQuote } | null;
+  cheer: FansView | null; // 離全城聲援多近；只有上市的玩家公司有
   combo: Combo; // 你最近對它用過的手法
   gang: GangView | null; // 抵制與放空報告；只有上市的玩家公司有
   tricks: TricksView | null; // 小動作；自己的公司與電腦公司沒有
@@ -81,6 +82,8 @@ export interface GangView extends SiegeView {
   join: Can & { cost: number; home: string | null };
   write: Can & { cost: number; need: number; short: number };
 }
+/** room：壞消息還能把股價打跌多少；hits、people：一天內被打中幾次、幾個人打的；until：聲援到什麼時候；again：跌滿了，什麼時候可以再買壞消息。 */
+export interface FansView { room: number; hits: number; people: number; until: number; again: number }
 /** 買新聞的報價：每個方案的現金價、鑽石價與預估漲跌範圍。 */
 export interface AdQuote extends Can { room: number | null; team: number; plans: Record<AdId, { cost: number; gems: number; hit: [number, number] }> }
 export interface PactView { id: number; name: string; logo: Logo; boss: string; ok: boolean; mine: boolean; share: number }
