@@ -22,7 +22,7 @@ const shoot = (o) => p.evaluate(async (o) => {
   const url = out.toDataURL('image/webp', 0.86); s.dispose(); return url;
 }, o);
 const only = process.argv[3];
-if (!only || only === 'towers') for (const tower of ['', 'gold', 'neon', 'garden', 'palace']) save(`web/src/towers/${tower || 'plain'}.webp`, await shoot({ w: 480, h: 360, zoom: 0.98, lift: 1.2, office: { floors: 2, tower } }));
+if (!only || only === 'towers') for (const tower of ['', 'gold', 'neon', 'garden', 'palace']) save(`web/src/towers/${tower || 'plain'}.webp`, await shoot({ w: 480, h: 360, zoom: 1.02, lift: 0, office: { floors: 2, tower } }));
 if (!only || only === 'street') {
   const T = ['gold', 'neon', 'garden', 'palace'], near = Array.from({ length: 10 }, (_, i) => ({ id: i + 20, name: `鄰居${i + 1}`, logo: { i: 'cat', c: i % 5, s: 0 }, size: 0.5, tower: i < 4 ? T[i] : '' }));
   save(`${D}/street.webp`, await shoot({ w: 1200, h: 800, zoom: 0.62, near, office: { floors: 3, tower: '', aide: 'lin' } }));

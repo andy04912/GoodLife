@@ -89,29 +89,34 @@ export function buildNeighbors(list: Neighbor[]) {
     g.add(m);
     const top = new Baker();
     top.box(w + 0.3, 0.3, d + 0.3, skin.far ? skin.slab : TINT[(i + 1) % 4]!, x, h + 0.5, z, skin.far ? skin.metal : 'matte', 0);
-    if (skin.far) { // 老闆換過外觀：每隔幾層一圈裝飾，屋頂擺同一個擺設
-      for (let y = h + 0.65, f = 0; y > 3; y -= 3.4, f++) top.at(x, y, z, 0, () => skin.edge?.(top, w + 0.3, d + 0.3, f));
-      top.at(x, h + 0.65, z - 0.6, 0, () => skin.roof?.(top), 1.25);
+    if (skin.far) { // 老闆換過外觀：每隔幾層一圈裝飾，四角立柱，屋頂和自己看到的一樣
+      for (let y = h + 0.65, f = 1; y > 3; y -= 3.4, f++) top.at(x, y, z, 0, () => skin.edge?.(top, w + 0.3, d + 0.3, f));
+      for (const [px, pz] of [[-1, 1], [1, 1], [1, -1]] as const) for (let y = 0.4; y < h - 1; y += 3.4) top.at(x + (px * w) / 2, y, z + (pz * d) / 2, 0, () => skin.pillar?.(top, Math.min(3.4, h + 0.4 - y)), 1);
+      top.at(x, h + 0.65, z, 0, () => skin.roof?.(top, w + 0.3, d + 0.3));
     }
     g.add(top.build());
     if (!n) return;
     m.userData.company = n.id;
     hits.push(m);
     const map = canvasTexture(512, 128, (c, cw, ch) => {
-      c.fillStyle = '#0c1424';
+      c.fillStyle = skin.far ? skin.sign[0] : '#0c1424';
       c.fillRect(0, 0, cw, ch);
       c.font = "700 74px 'Chiron GoRound TC Variable', sans-serif";
       c.textBaseline = 'middle';
-      c.fillStyle = ['#ffd9a0', '#bfe0ff', '#ffc2b0', '#c9f2d9'][i % 4]!;
+      c.fillStyle = skin.far ? skin.sign[1] : ['#ffd9a0', '#bfe0ff', '#ffc2b0', '#c9f2d9'][i % 4]!;
       const mark = 92, gap = 14, text = Math.min(c.measureText(n.name).width, cw - 30 - mark - gap), left = (cw - text - mark - gap) / 2;
       c.fillText(n.name, left + mark + gap, ch / 2 + 5, text);
       drawLogo(c, n.logo, left, (ch - mark) / 2, mark);
     });
     const s = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }));
-    s.position.set(x, h + 1.4, z + d / 2 - 0.1);
+    s.position.set(x, h + (skin.far ? 2.05 : 1.4), z + d / 2 + (skin.far ? 0.62 : -0.1)); // 換過外觀的要高過欄杆
     s.userData.company = n.id;
     hits.push(s);
     g.add(s);
+    if (!skin.far) return;
+    const frame = new Baker();
+    for (const k of [-1, 1]) { frame.box(5.5, 0.14, 0.12, skin.trim, x, s.position.y + k * 0.7, s.position.z, 'flow', 0); frame.box(0.14, 1.54, 0.12, skin.trim, x + k * 2.68, s.position.y, s.position.z, 'flow', 0); frame.box(0.14, 1.1, 0.14, skin.post, x + k * 2, h + 0.9, s.position.z - 0.15, 'gloss', 0); }
+    g.add(frame.build(false));
   });
   return { g, hits };
 }

@@ -50,10 +50,11 @@ export function buildOffice(o: OfficeState) {
     const dept = main.n ? main.d : null, style = STYLE[dept ?? 'empty'];
     labels.push({ y: BASE + f * FH, dept, n: main.n });
     b.at(0, BASE + f * FH, 0, 0, () => {
-      shell(b, style.wall, style.floor, skin);
+      shell(b, skin.room?.wall ?? style.wall, skin.room?.floor ?? style.floor, skin);
+      skin.inside?.(b, BW, BD, FH - 0.3);
       skin.edge?.(b, BW + 0.5, BD + 0.5, f);
-      for (const [x, z] of [[-3.9, 0.2], [0.6, 0.2], [4.6, 0.2]] as const) b.lamp(x, 2.75, z, 3, 8.5, -0.35, FH + 0.1);
-      for (const x of [-4.8, -2.5, -0.2]) pendant(b, x, -0.4, 0.5, 0.19);
+      [-3.9, 0.6, 4.6].forEach((x, i) => b.lamp(x, 2.75, 0.2, 3, 8.5, -0.35, FH + 0.1, skin.room?.lamp(f, i)));
+      if (!skin.inside) for (const x of [-4.8, -2.5, -0.2]) pendant(b, x, -0.4, 0.5, 0.19);
       for (let s = 0; s < CFG.seatsPerFloor; s++) {
         const x = [-4.8, -2.5, -0.2][s % 3]!, z = s < 3 ? -2.2 : 1.5, seat = crew[s], d = seat?.d;
         if (d === 'rd') bench(b, x, z, o.industry);
@@ -76,21 +77,24 @@ export function buildOffice(o: OfficeState) {
     b.box(BW + 0.5, 0.3, BD + 0.5, skin.slab, 0, -0.15, 0, skin.metal, 0.1);
     b.box(BW + 0.56, 0.07, BD + 0.56, skin.trim, 0, -0.27, 0, 'metal', 0.02);
     skin.edge?.(b, BW + 0.5, BD + 0.5, o.floors);
-    b.box(6, 0.04, BD - 1, C.leaf, -3, 0.02, 0, 'matte', 0);
-    for (const [x, z] of [[-5.4, -3], [-4, 2.5], [-1.2, 2.4], [-5.5, 1.8], [-0.8, -0.4]] as const) plant(b, x, z, 1.15);
+    const grand = !!skin.roof && !o.building; // 整片屋頂換成外觀的擺設；加蓋中先看鷹架
+    if (!grand) b.box(6, 0.04, BD - 1, C.leaf, -3, 0.02, 0, 'matte', 0);
+    if (!grand) for (const [x, z] of [[-5.4, -3], [-4, 2.5], [-1.2, 2.4], [-5.5, 1.8], [-0.8, -0.4]] as const) plant(b, x, z, 1.15);
     for (const x of [-5.2, -3.1, -1]) { b.ball(0.12, C.lamp, x, 0.32, BD / 2 - 0.05, 'glow'); b.glow(x, 0.5, BD / 2 + 0.1, 1.5); }
     if (o.building) scaffold(b, person);
-    else if (skin.roof) b.at(3.9, 0, -0.9, 0, () => skin.roof!(b), 1.15);
+    else if (grand) skin.roof!(b, BW + 0.5, BD + 0.5);
     else { b.box(1.6, 1.1, 1.6, C.steel, 4.2, 0.55, -2.2, 'metal', 0.06); b.cyl(0.55, 0.55, 0.1, C.dark, 4.2, 1.14, -2.2, 'metal'); b.cyl(0.05, 0.05, 2.4, C.steel, 5.6, 1.2, -3.2, 'metal', 8); b.ball(0.1, '#ff6b5a', 5.6, 2.45, -3.2, 'glow'); b.glow(5.6, 2.45, -3.2, 1.6, '#ff5a4a'); }
-    if (o.crown) crown(b);
+    if (o.crown) { if (grand) b.at(-1.1, 0.8, 3.7, 0, () => crown(b), 0.65); else crown(b); } // 屋頂擺滿時浮在招牌上面
     b.lamp(-3.1, 1.6, BD / 2 + 0.9, 1.4, 6, -0.4, 5);
   });
+
+  if (skin.plaza) b.at(0, 0, 0, 0, () => skin.plaza!(b, roofY(o.floors) - BASE));
 
   const light: [number, number, number] = [0, 0, 0], v = new THREE.Vector3();
   for (const p of people) { v.setFromMatrixPosition(p.m).setY(v.y + 1.1); sample(b.lamps, v, null, light); p.light = [...light]; }
   const group = b.build();
   group.add(crowd(people), sign(o));
-  return { group, labels };
+  return { group, labels, crest: o.building ? 4.6 : skin.crest };
 }
 
 type PersonFn = (x: number, z: number, ry: number, sit: boolean, cloth: string, extra?: Partial<Person> & { y?: number }) => void;
@@ -108,7 +112,7 @@ function shell(b: Baker, wall: string, floor: string, skin: (typeof SKINS)['']) 
       b.wall(len - 0.3, 2.3, 0.04, C.pane, 0, 1.95, -0.06, 'glass');
       b.box(len, 0.05, 0.3, C.trim, 0, 0.77, 0.03, 'metal', 0);
     });
-  for (const [x, z] of [[BW / 2 - 0.2, BD / 2 - 0.2], [BW / 2 - 0.25, -BD / 2 + 0.25], [-BW / 2 + 0.25, BD / 2 - 0.25]] as const) b.cyl(x > 0 && z > 0 ? 0.06 : 0.12, x > 0 && z > 0 ? 0.06 : 0.12, FH - 0.3, skin.post, x, (FH - 0.3) / 2, z, 'metal', 14);
+  for (const [x, z] of [[BW / 2 - 0.2, BD / 2 - 0.2], [BW / 2 - 0.25, -BD / 2 + 0.25], [-BW / 2 + 0.25, BD / 2 - 0.25]] as const) if (skin.pillar) b.at(x, 0, z, 0, () => skin.pillar!(b, FH - 0.3)); else b.cyl(x > 0 && z > 0 ? 0.06 : 0.12, x > 0 && z > 0 ? 0.06 : 0.12, FH - 0.3, skin.post, x, (FH - 0.3) / 2, z, 'metal', 14);
 }
 /** 秘書：人是一般的小人，貓和機器人另外拼。 */
 function aide(b: Baker, person: PersonFn, id: AideId, x: number, z: number) {
@@ -338,6 +342,8 @@ function sign(o: OfficeState) {
   });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 1.035), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
   const frame = new Baker();
+  const skin = SKINS[o.tower ?? ''];
+  skin.frame?.(frame);
   frame.box(6.5, 1.22, 0.16, SKINS[o.tower ?? ''].trim, 0, 0, 0, 'metal', 0.04);
   for (const x of [-2.4, 2.4]) frame.box(0.1, 0.6, 0.1, C.trim, x, -0.85, 0, 'metal', 0);
   face.position.z = 0.09;

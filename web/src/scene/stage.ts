@@ -17,6 +17,7 @@ export class Stage {
   private city: ReturnType<typeof buildNeighbors> | null = null;
   private cars = buildCars();
   private floors = 1;
+  private crest = 4.6; // 屋頂擺設的高度
   private insets: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
   private turn = 0;
   private lift = 0;
@@ -68,12 +69,13 @@ export class Stage {
 
   setOffice(o: OfficeState) {
     if (this.office) { this.scene.remove(this.office); disposeGroup(this.office); }
-    const { group, labels } = buildOffice(o);
+    const { group, labels, crest } = buildOffice(o);
+    this.crest = crest;
     this.office = group;
     this.labels = labels;
     this.floors = o.floors;
     this.scene.add(group);
-    const h = roofY(o.floors), s = this.moon.shadow.camera;
+    const h = roofY(o.floors) + Math.max(0, crest - 4.6), s = this.moon.shadow.camera;
     this.moon.target.position.set(0, h / 2, 0);
     this.moon.position.set(32, h / 2 + 50, 40);
     Object.assign(s, { left: -24 - h * 0.3, right: 24 + h * 0.3, top: 18 + h * 0.6, bottom: -18 - h * 0.6, near: 1, far: 160 });
@@ -117,15 +119,15 @@ export class Stage {
   }
 
   private frameCamera(dt: number) {
-    const w = this.host.clientWidth, h = this.host.clientHeight, i = this.insets;
+    const w = this.host.clientWidth, h = this.host.clientHeight, tip = this.crest > 4.6 && w <= 960 ? 62 : 0, i = { ...this.insets, top: this.insets.top + tip }; // 手機：屋頂有擺設時讓出數字卡
     const freeW = Math.max(120, w - i.left - i.right), freeH = Math.max(120, h - i.top - i.bottom);
-    const tall = this.floors * FH + 8, wide = 20.5;
+    const more = Math.max(0, this.crest - 4.6), tall = this.floors * FH + 8 + more, wide = 20.5;
     const dist = Math.max((tall * h) / (2 * HALF * freeH), (wide * h) / (2 * HALF * freeW));
     const s = this.smooth, k = dt > 0.5 ? 1 : 1 - Math.exp(-dt * 7);
     s.turn += (this.turn - s.turn) * k;
     s.lift += (this.lift - s.lift) * k;
     s.zoom += (this.zoom - s.zoom) * k;
-    s.look += ((this.floors * FH) / 2 + 2.1 - s.look) * k;
+    s.look += ((this.floors * FH) / 2 + 2.1 + more / 2 - s.look) * k;
     s.dist += (dist - s.dist) * k;
     const d = s.dist / s.zoom, a = AZIMUTH + s.turn, y = s.look + s.lift, c = Math.cos(PITCH);
     this.cam.position.set(Math.sin(a) * c * d, y + Math.sin(PITCH) * d, Math.cos(a) * c * d);
