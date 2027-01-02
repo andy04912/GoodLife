@@ -79,7 +79,7 @@ export function Founding() {
 
 export function CompanyTab() {
   const s = useStore((x) => x.me!.studio)!;
-  const used = headcount(s), room = seats(s.floors), calmDown = !s.debtUntil && !s.loan.owed && !s.battle && !s.warnUntil && !s.wind; // 沒事的時候，安全提示放下面
+  const used = headcount(s), room = seats(s.floors), now = useStore((x) => x.now), calmDown = flowOf(s, now).net >= 0 && !s.debtUntil && !s.loan.owed && !s.battle && !s.warnUntil && !s.wind; // 沒事的時候，安全提示放下面
   const me = useStore((x) => x.me!), skills = skillLimits(s, me.studios, Boolean(me.group));
   const danger = Boolean(s.wind) || s.warnUntil > 0; // 快下市或快倒閉時，自救的按鈕放最上面
   const [open, setOpen] = useState<string | null>(null), fold = (id: string) => ({ open: open === id, flip: () => setOpen(open === id ? null : id) }); // 手機一次只展開一張

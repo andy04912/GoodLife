@@ -5,7 +5,7 @@ import { CFG, DAY, HOUR, newStaffing, studioRate } from '../shared/economy.ts';
 import { newStats } from '../shared/goals.ts';
 import type { Db, Row, Statement } from './db.ts';
 import { fillCosts } from './gains.ts';
-import { adopt, repay, reprice, resettle, syncAll } from './pros.ts';
+import { adopt, easePay, repay, reprice, resettle, syncAll } from './pros.ts';
 import { coldStreak } from './gambles.ts';
 import { fillOdds } from './mega.ts';
 import { Game, broken, companyDefaults, newDirty, userDefaults, type Candle, type Rng } from './game.ts';
@@ -113,6 +113,8 @@ export class Store {
     if (meta.state.earners === undefined) repay(game);
     if (meta.state.value === undefined) delete game.meta.value; // 還沒記錄過行情比例的舊存檔
     reprice(game);
+    if (meta.state.value !== undefined && meta.state.raisedAt === undefined) game.meta.raisedAt = Date.UTC(2026, 11, 31, 17, 38); // 2027-01-01 01:38（台北）上線的那次調薪
+    easePay(game);
     if (meta.state.settle12 === undefined) resettle(game);
     return game;
   }

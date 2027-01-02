@@ -257,6 +257,7 @@ export interface Meta {
   serial: number; // 挖角、新聞與大戰的流水號
   earners: boolean; // 「每位人才都直接帶進營收」改版後，既有人才的薪水調整過了
   value?: Record<Rarity, number>; // 既有人才的薪水是照哪一組行情比例（CAREER.value）調的
+  raisedAt: number; // 2027-01-01 調薪多乘到的人，是這個時間之前到職的（pros.ts 的 easePay）；0＝沒有經過那次調薪
   settle12: boolean; // 到職保護期從 48 小時縮短成 12 小時後，既有人才的保護期調整過了
   pros: Pro[]; // 城市裡所有的人才
   battles: Battle[];
@@ -356,7 +357,7 @@ export class Game {
     now: 0, bigAt: 0,
     cycles: Object.fromEntries(INDUSTRY_IDS.map((i) => [i, 0])) as Record<IndustryId, number>,
     drifts: [], queue: [], hot: [], swan: null, nextSwan: Infinity, shock: null, bull: null, nextBull: 0, wave: null, index: { v: 10_000, open: 10_000 }, crises: [], nextCrisis: Infinity, mega: null, megaDone: null, nextMega: 0, megaPast: [], lines: [], told: [], tips: [], insider: [], pulse: {},
-    serial: 0, earners: true, value: { ...CAREER.value }, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
+    serial: 0, earners: true, value: { ...CAREER.value }, raisedAt: 0, settle12: true, pros: [], battles: [], claims: [], pacts: [], ads: [], ring: [], audits: [], gov: newGov(0), decrees: newDecrees(), lord: null,
   };
   nextId = { user: 1, company: 1, order: 1, event: 1 };
   dirty: Dirty = newDirty();

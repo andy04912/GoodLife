@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA } from '../shared/arena.ts';
-import { CAREER, askPay, careOf, dealChance, lowRatio, mostOf, offerParts, offerScore, payToBeat, proItch, signingOf, starOf, wantsOf } from '../shared/career.ts';
+import { CAREER, askPay, careOf, dealChance, fairPay, lowRatio, mostOf, offerParts, offerScore, payToBeat, proItch, signingOf, starOf, wantsOf } from '../shared/career.ts';
 import { DAY, HOUR, INDUSTRY_IDS, floorTimeMs, headcount, moveCost, newStaffing, round2, seats, studioRate, talentValue, trainCost } from '../shared/economy.ts';
 import { GOALS } from '../shared/goals.ts';
 import { SKILL_CAP, TALENTS, basePay, skillSum, type Member } from '../shared/talents.ts';
@@ -30,6 +30,48 @@ test('人才池：傳說各一位、史詩看玩家人數、隨時有稀有人�
   const hunting = () => g.meta.pros.filter((p) => TALENTS.find((t) => t.id === p.talent)!.rarity === 'R' && pros.statusOf(g, p) === 'hunt').length;
   assert.ok(hunting() >= 10); assert.ok(g.meta.pros.filter((p) => p.at !== null).length > 10, '開城時很多人已經有工作');
   g.advance(g.meta.now + 10 * DAY, 30 * 60_000); assert.ok(hunting() >= 10); assert.ok(g.meta.pros.length < 110, `${g.meta.pros.length}`);
+});
+
+/** 一間付不出薪水的分公司：人才都是 2027-01-01 調薪前用舊行情三倍簽的，調薪又多乘一次。 */
+function crushed(g: Game) {
+  const { u, c } = boss(g, '慘慘'), was = { R: 0.2, SR: 0.28, SSR: 0.45 }; c.people = c.people.slice(0, 5); g.recount(c);
+  const list = TALENTS.filter((t) => t.rarity === 'SR').slice(0, 14).map((t) => stage(g, t.id, c, { star: 2, loy: 90 })), old = list.map((p) => round2(fairPay(c, pros.memberOf(p), undefined, was) * 3));
+  list.forEach((p, i) => { p.pay = round2(old[i]! * fairPay(c, pros.memberOf(p)) / fairPay(c, pros.memberOf(p), undefined, was)); }); pros.syncAll(g);
+  c.ema = g.steady(c) || 100; c.nextOffer = Infinity; g.meta.raisedAt = g.meta.now;
+  return { u, c, list, old };
+}
+test('調薪多乘到的薪水：公司虧錢時退回調薪前、不低於行情，還債期限延長，只退一次', () => {
+  const g = world(4), { u, c, list, old } = crushed(g); assert.ok(pros.netOf(g, c) < 0); assert.equal(g.rate(c), 0);
+  c.treasury = -3000; c.debtUntil = g.meta.now + HOUR; const pay = list.map((p) => p.pay), end = g.meta.now + 3 * DAY;
+  list[0]!.since = g.meta.now + 1; // 調薪之後才簽的人，是照新行情自己開的價，不動
+  pros.easePay(g);
+  assert.equal(list[0]!.pay, pay[0]); assert.ok(pros.netOf(g, c) > 0, '又賺錢了'); assert.equal(c.debtUntil, end);
+  list.slice(1).forEach((p, i) => { assert.ok(p.pay < pay[i + 1]!); assert.ok(p.pay >= fairPay(c, pros.memberOf(p)) - 0.01); assert.ok(p.pay >= old[i + 1]! * 0.97, `${p.pay} ${old[i + 1]}`); });
+  assert.match(notes(g, u), /薪水退回來了/); for (const m of c.team) assert.equal(m.pay, g.meta.pros.find((p) => p.id === m.pro)!.pay);
+  const now = list.map((p) => p.pay); g.meta.now += HOUR; pros.easePay(g); assert.deepEqual(list.map((p) => p.pay), now); assert.equal(c.debtUntil, end, '不能一直延期');
+});
+test('調薪多乘到的薪水：被銀行催收的上市公司也救得到；退到調薪前還是虧就退到行情；自己請人先回家，銀行也會停止催收', () => {
+  const make = () => { const g = world(4), x = crushed(g); for (const p of x.list) p.pay = round2(p.pay * 2); pros.syncAll(g); x.c.ema = 0; x.c.treasury = 1900; x.c.lp = x.c.mean = Math.log(1); x.c.loan = x.c.shares * 1; x.c.callUntil = g.meta.now + 11 * HOUR; assert.ok(pros.netOf(g, x.c) < 0); return { g, ...x }; };
+  const a = make(), end = a.g.meta.now + 3 * DAY; pros.easePay(a.g); assert.ok(pros.netOf(a.g, a.c) > 0); assert.equal(a.c.callUntil, end); a.list.forEach((p) => assert.ok(p.pay >= fairPay(a.c, pros.memberOf(p)) * 0.9, `${p.pay} ${fairPay(a.c, pros.memberOf(p))}`)); // 專長會互相影響，其他人的薪水變了，行情會差一點點
+  a.g.advance(a.g.meta.now + 12 * HOUR, 10 * 60_000); assert.equal(a.c.status, 'listed'); assert.equal(a.c.callUntil, 0, '價值回升，停止催收');
+  // 退到調薪前只剛好打平：還是還不了錢，要直接退到行情
+  const d = make(), sum = () => d.c.team.reduce((n, m) => n + m.pay!, 0), rest = pros.netOf(d.g, d.c) + sum(), k = (rest * 1.55) / sum(); for (const p of d.list) p.pay = round2(p.pay * k); pros.syncAll(d.g); assert.ok(pros.netOf(d.g, d.c) < 0); pros.easePay(d.g); assert.ok(pros.netOf(d.g, d.c) > rest * 0.25, `${pros.netOf(d.g, d.c)} ${rest}`);
+  const b = make(); b.g.meta.raisedAt = 0; pros.benchMany(b.g, b.u.id, b.list.map((p) => p.id)); b.g.advance(b.g.meta.now + 12 * HOUR, 10 * 60_000); assert.equal(b.c.status, 'listed'); assert.equal(b.c.callUntil, 0);
+});
+test('調薪多乘到的薪水：沒虧錢、現金也不是負的公司不動；沒經過那次調薪的世界不動', () => {
+  const g = world(4), { c, list } = crushed(g), pay = list.map((p) => p.pay); g.meta.raisedAt = 0; pros.easePay(g); assert.deepEqual(list.map((p) => p.pay), pay);
+  g.meta.raisedAt = g.meta.now; for (const p of list) p.pay = round2(p.pay / 3); pros.syncAll(g); const low = list.map((p) => p.pay); assert.ok(pros.netOf(g, c) > 0); pros.easePay(g); assert.deepEqual(list.map((p) => p.pay), low);
+});
+test('行情再調高時，只補到新行情；本來就比新行情高的不再加', () => {
+  const g = world(4), { c, list } = crushed(g), was = { R: 0.2, SR: 0.28, SSR: 0.45 }, [a, b, d] = list as [pros.Pro, pros.Pro, pros.Pro], fair = (p: pros.Pro) => fairPay(c, pros.memberOf(p));
+  a.pay = fairPay(c, pros.memberOf(a), undefined, was); b.pay = fair(b) * 1.5; d.pay = fair(d) * 0.95; const high = b.pay; pros.syncAll(g); g.meta.value = { ...was }; pros.reprice(g);
+  assert.ok(Math.abs(a.pay / fair(a) - 1) < 0.05, `${a.pay} ${fair(a)}`); assert.equal(b.pay, high); assert.ok(d.pay <= fair(d) * 1.05);
+});
+test('一次請好幾位先回家：公司現金是負的也可以，有一位不對就全部不動', () => {
+  const g = world(4), { u, c, list } = crushed(g); c.treasury = -5000; const ids = list.map((p) => p.id);
+  throws(() => pros.benchMany(g, u.id, [ids[0], 999999]), /離開這座城市/); throws(() => pros.benchMany(g, u.id, [ids[0], ids[0]]), /請選/); throws(() => pros.benchMany(g, u.id, 'x'), /請選/); assert.equal(c.team.length, 14);
+  assert.equal(pros.benchMany(g, u.id, ids.slice(0, 10)).n, 10); assert.equal(c.team.length, 4); assert.equal(c.treasury, -5000); assert.equal(list[0]!.owner, u.id);
+  throws(() => pros.benchMany(g, u.id, [ids[0]]), /已經不在/);
 });
 
 test('放著不管，人才池自己會動：電腦公司會搶人，也有人想跳槽或離職', () => {

@@ -3,12 +3,13 @@ import type { StudioView } from '../../shared/api.ts';
 import { BANK, DEAL, DECREE, GROUP, groupPct, groupTitle } from '../../shared/arena.ts';
 import { mostOf } from '../../shared/career.ts';
 import type { Logo } from '../../shared/logos.ts';
-import { RARITY } from '../../shared/talents.ts';
+import { RARITY, talentById } from '../../shared/talents.ts';
 import { rushNow } from './Decree.tsx';
 import { LogoMark, pickLogo } from './Logo.tsx';
 import { ask, openModal, report } from './Modal.tsx';
 import { Foot } from './Sheet.tsx';
 import { Facts2 } from './Table.tsx';
+import { earning, losers } from './Talent.tsx';
 import { act, big, goTab, int, manage, set, span, useStore } from './store.ts';
 import { useId, useState } from 'react';
 
@@ -48,10 +49,19 @@ export function GroupCard() {
   return <button className="card groupup on" onClick={edit}><LogoMark logo={me.group.logo} size={48} /><span><b>{groupTitle(me.group.name)}</b><small>旗下 {me.studios.length} 間公司，綜效 {me.studios.map((s) => `+${Math.round((s.factors.find((f) => f.name === '集團綜效')?.pct ?? 0) * 100)}%`).join('、')}</small></span><em>編輯</em></button>;
 }
 
+/** 薪水比帶來的錢還高的人才，一次請他們先回家，公司就不會一直倒賠。 */
+async function sendHome(s: StudioView, now: number) {
+  const { out, net } = losers(s, now), names = out.map((m) => talentById.get(m.id)!.name);
+  if (await ask({ title: `請 ${out.length} 位人才先回家？`, yes: '請他們回家', text: <>他們的薪水比帶來的錢多：{names.slice(0, 5).join('、')}{names.length > 5 && ` 等 ${names.length} 位`}</>, lines: [{ text: `每小時淨賺變成 ${signed(net)}`, tone: 'up' }, { text: '不用花錢', tone: 'up' }, { text: '一天內沒安排到別間公司，他們就會離開', tone: 'down' }] }) && await act('studio/bench-many', { ids: out.map((m) => m.pro) })) report(`${out.length} 位人才先回家待命`);
+}
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${int(Math.abs(n))}`;
+
 /** 一句話說明公司現在安不安全，最危險的先講。 */
 export function Safety({ s }: { s: StudioView }) {
   const now = useStore((x) => x.now), owed = s.loan.owed, rows: [string, string, [string, () => void] | null, [string, string][]?][] = [];
-  if (s.debtUntil > now) rows.push(['danger', '公司現金是負的', ['投入現金', () => goTab('expand')], [['公司現金', int(s.treasury)], ...(s.loan.left >= BANK.min ? [['銀行還能借', int(s.loan.left)] as [string, string]] : []), ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]]);
+  const net = earning(s, now), home: [string, () => void] | null = net < 0 && losers(s, now).out.length > 0 ? ['請賠錢的人先回家', () => void sendHome(s, now)] : null, lose: [string, string][] = net < 0 ? [['每小時倒賠', int(-net)]] : [];
+  if (s.debtUntil > now) rows.push(['danger', net < 0 ? '公司現金是負的，賺的還不夠付薪水' : '公司現金是負的', home ?? ['投入現金', () => goTab('expand')], [['公司現金', int(s.treasury)], ...lose, ...(s.loan.left >= BANK.min ? [['銀行還能借', int(s.loan.left)] as [string, string]] : []), ['剩', span(s.debtUntil - now)], ['沒補上', '公司倒閉']]]);
+  if (net < 0 && s.debtUntil <= now) rows.push(['warn', '賺的不夠付薪水', home, lose]);
   if (s.loan.callUntil > now) rows.push(['danger', '銀行催收中', ['去還款', () => goTab('bank')], [['剩', span(s.loan.callUntil - now)], ['要還到', `${int(s.loan.safe)} 以下`]]]);
   if (s.dig && s.dig.until > now) rows.push(['warn', '門口在挖馬路', ['催工', () => void rushNow(s)], [['剩', span(s.dig.until - now)], ['催工費', int(s.dig.fee)]]]);
   if (s.squeezeUntil > now) rows.push(['warn', '金管會關切中，不能借錢', null, [['剩', span(s.squeezeUntil - now)], ['貸款利息', `×${DECREE.squeeze}`]]]);

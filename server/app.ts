@@ -14,7 +14,7 @@ import { castVote, checkLaw, checkLeak, checkStrike, digOf, leak, leakFee, propo
 import { debtOf } from './owe.ts';
 import { audit, bailout, banned, betray, buyAd, canDaily, cheaper, checkAudit, checkPact, contract, dailyFavor, donate, favorCost, investigate, pactsOf, poll, propose, quote, replyPact, shield, tired } from './politics.ts';
 import { bonusAll, bonusPerson, imageAd, imageCost, keepPerson, releasePerson, setHours } from './career.ts';
-import { assign, bench, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
+import { assign, bench, benchMany, bonusPro, buyout, comeAlong, drop, letGo, offer, poolView, proView, prosOf, raise, raiseAll, raiseEveryone, renew, setGuard, sign, signMany, stay, stir, study, swap, swapStaff, toggleLock } from './pros.ts';
 import { darkFor, fixPower, huntMole, matchWar, playTrick, plotView, tricksView } from './tricks.ts';
 import { comboFor, rally, rallyCost, settleWind } from './delist.ts';
 import { closeLever, leverView, openLever, leverOff } from './lever.ts';
@@ -417,6 +417,7 @@ export function createApp(game: Game, store: Store, opts: AppOptions) {
     'studio/fire': (u, b) => game.fire(u, b.person, b.own === true),
     'studio/assign': (u, b) => assign(game, u, b.id),
     'studio/bench': (u, b) => bench(game, u, b.id),
+    'studio/bench-many': (u, b) => benchMany(game, u, b.ids),
     'studio/swap': (u, b) => swap(game, u, b.id, b.to, b.pay),
     'studio/swap-staff': (u, b) => swapStaff(game, u, b.person, b.to, b.pay, b.own === true),
     'talent/sign': (u, b) => sign(game, u, b.id, b.pay),

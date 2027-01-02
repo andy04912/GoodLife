@@ -2,7 +2,7 @@
 import { BANK, DOOM, copiesOf } from '../shared/arena.ts';
 import type { ProView } from '../shared/api.ts';
 import { BONUS, CAREER, DOG_SCORE, FAME, LEAVE, RAISE, askPay, bonusCost, bonusGain, buyoutFee, careOf, dealChance, fairPay, lowRatio, loyaltyGoal, mostOf, offerScore, proItch, raiseLoyalty, raisedPay, signingOf, starOf, stayScore, stirFee, walkRate, wantsMet, wantsOf, type Leaning } from '../shared/career.ts';
-import { CFG, DAY, HOUR, LEVER, WAGES, headcount, moveCost, payCut, payroll, power, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
+import { CFG, DAY, HOUR, LEVER, WAGES, headcount, moveCost, payCut, payroll, power, revenue, round2, seats, talentValue, teamWithout, worthHiring, type Wage } from '../shared/economy.ts';
 import { RARITY, TALENTS, basePay, skillSum, talentById, talentPower, type Member, type Rarity } from '../shared/talents.ts';
 import { checkPct, checkStay, fame, leaningOf, payBonus, present, reason } from './career.ts';
 import { poached, stirHit } from './delist.ts';
@@ -36,6 +36,7 @@ export interface Pro {
   no: Record<number, number>; // 每位玩家殺價失敗幾次
   study: number; // 上次進修的時間
   told?: number; // 已經提醒過老闆快到期的那份合約（記它的到期時間）；換了新合約就會再提醒
+  eased?: boolean; // 調薪多加的部分已經退回過，只退一次（easePay）
   drops?: Record<number, number>; // 放棄過出價的玩家，到什麼時候才能再出價
 }
 export type ProStatus = 'hunt' | 'open' | 'quit' | 'bound' | 'bid' | 'rest';
@@ -410,6 +411,16 @@ export function bench(g: Game, userId: number, id: unknown) {
   p.at = null; p.idle = g.meta.now;
   sync(g, old);
 }
+/** 一次請好幾位先回家待命：公司賺不夠付薪水時用。不花錢，公司現金是負的也可以。先全部檢查完才動手。 */
+export function benchMany(g: Game, userId: number, ids: unknown) {
+  const c = g.ownStudio(userId);
+  need(Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && new Set(ids).size === ids.length, '請選要先回家的人才');
+  const list = (ids as unknown[]).map((id) => mine(g, userId, id));
+  need(list.every((p) => p.at === c.id), '有人已經不在這間公司，請再看一次');
+  for (const p of list) { p.at = null; p.idle = g.meta.now; }
+  sync(g, c.id);
+  return { n: list.length };
+}
 /** 座位上的人才直接換成另一位：在家等的來坐他的位子，他回家等；在別間公司上班的，兩人互換。
  *  還沒簽約的人，先照 pay（畫面上寫的開價）簽下來再換；開價漲了就不簽，免得玩家多付。 */
 export function swap(g: Game, userId: number, id: unknown, toId: unknown, pay: unknown) {
@@ -618,7 +629,8 @@ export function reprice(g: Game) {
   if ((Object.keys(old) as Rarity[]).every((k) => old[k] === CAREER.value[k])) return;
   for (const u of g.users.values()) {
     const list = prosOf(g, u.id).flatMap((p) => {
-      const c = firmOf(g, p) ?? bestFirm(g, u, p).c, m = memberOf(p), rate = c ? fairPay(c, m) / fairPay(c, m, undefined, old) : 1; // 在家等座位的人，照他最能賺的那間公司算
+      const c = firmOf(g, p) ?? bestFirm(g, u, p).c, m = memberOf(p), fair = fairPay(c, m), up = c ? fair / fairPay(c, m, undefined, old) : 1; // 在家等座位的人，照他最能賺的那間公司算
+      const rate = Math.min(up, fair / p.pay); // 最多補到新行情；本來就比新行情高的不用再加，不然公司會付不出薪水（2027-01-02）
       return rate > 1 ? [{ p, rate }] : [];
     }); // 全部算完再一起改，順序才不會影響結果
     if (!list.length) continue;
@@ -627,6 +639,33 @@ export function reprice(g: Game) {
     g.notice(u.id, `人才的行情調高了，你的 ${list.length} 位人才薪水跟著調，每小時一共多 ${Math.round(sum() - was).toLocaleString('zh-TW')}，忠誠度不受影響`, null, { tab: 'talent' });
   }
   syncAll(g);
+}
+/** 扣掉薪水之後，這間公司每小時賺多少；賺不夠付薪水是負的。 */
+export const netOf = (g: Game, c: Company) => revenue(c, g.cycle(c.industry) * g.boost(c)) * g.morale(c) - payroll(c);
+/** 2027-01-01 那次調薪，把本來就高於行情的薪水也一起乘上去，有公司因此從賺錢變虧錢（使用者 2027-01-02 回報）。
+ *  公司虧錢或現金是負的時候，那次之前就在職的人退回調薪前的薪水，但不低於行情；這樣還是賺太少的話直接退到行情。還債和銀行催收的期限延長成三天。每個人只退一次，所以不能靠它一直延期。 */
+const EASE_MS = 3 * DAY, EASE_LEFT = 0.2; // 收入剛恢復，只給一天常常來不及補；退到調薪前，每小時賺的還不到原本薪水的兩成，就直接退到行情
+export function easePay(g: Game) {
+  if (!g.meta.raisedAt) return;
+  for (const u of g.users.values()) for (const c of g.studiosOf(u.id)) {
+    if (!c.debtUntil && netOf(g, c) >= 0) continue;
+    const people = prosOf(g, u.id).filter((p) => p.at === c.id && !p.eased && p.since < g.meta.raisedAt);
+    // 虧錢的公司算不出行情（多賺的錢會被當成 0），先當大家都領行情，公司有賺錢的時候再算
+    const team = (f: (m: Member) => number) => ({ ...c, team: c.team.map((m) => ({ ...m, pay: f(m) })) }), free = team(() => 0), fine = team((m) => fairPay(free, m)), low = new Map(people.map((p) => [p.id, fairPay(fine, memberOf(p))]));
+    // 全部算完再一起改，順序才不會影響結果。fair：直接退到行情
+    const plan = (fair: boolean) => people.flatMap((p) => { const k = rarityOf(p), pay = round2(Math.max(low.get(p.id)!, fair ? 0 : (p.pay * FIRST[k]) / CAREER.value[k])); return pay < p.pay ? [{ p, pay }] : []; });
+    const then = (x: ReturnType<typeof plan>) => netOf(g, team((m) => x.find(({ p }) => p.id === m.pro)?.pay ?? m.pay!));
+    let list = plan(false);
+    if (then(list) < payroll(c) * EASE_LEFT) list = plan(true); // 只剛好打平的話還是還不了錢
+    if (!list.length) continue;
+    const saved = list.reduce((n, { p, pay }) => n + p.pay - pay, 0);
+    for (const { p, pay } of list) { if (p.quit) p.quit = round2((p.quit * pay) / p.pay); p.pay = pay; p.eased = true; }
+    sync(g, c.id);
+    const late = c.debtUntil > 0 || c.callUntil > 0;
+    if (c.debtUntil) c.debtUntil = Math.max(c.debtUntil, g.meta.now + EASE_MS);
+    if (c.callUntil) c.callUntil = Math.max(c.callUntil, g.meta.now + EASE_MS);
+    g.notice(u.id, `上次調薪調太多，「${c.name}」有 ${list.length} 位人才的薪水退回來了，每小時一共少付 ${money(saved)}${late ? '，還錢的期限延長成 3 天' : ''}`, 'up', { tab: 'company', firm: c.id });
+  }
 }
 /** 到職保護期從 48 小時縮短成 12 小時：原本還剩超過 12 小時的，改成還剩 12 小時；剩不到 12 小時的直接開放。只在讀到改版前的存檔時做一次。 */
 export function resettle(g: Game) {
@@ -736,7 +775,7 @@ export function prosStep(g: Game, prev: number) {
     if (p.contest && p.contest.until <= now) { settle(g, p); continue; }
     if (hourly) { npcMoves(g, p, Math.min(6, hourly)); mood(g, p, hourly); }
   }
-  if (hourly) { thin(g); for (const u of g.users.values()) if (g.rng.uniform() < 1 - Math.exp((-walkRate(Math.max(0, ...g.studiosOf(u.id).map((c) => c.brand))) * hourly) / 24)) walkIn(g, u); }
+  if (hourly) { easePay(g); thin(g); for (const u of g.users.values()) if (g.rng.uniform() < 1 - Math.exp((-walkRate(Math.max(0, ...g.studiosOf(u.id).map((c) => c.brand))) * hourly) / 24)) walkIn(g, u); }
   fillPool(g);
 }
 

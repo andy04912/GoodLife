@@ -387,6 +387,17 @@ test('人才行情調高：舊存檔裡既有人才的薪水照漲幅調一次�
   const s2 = new Store(d); await s2.commit(g2); assert.deepEqual(pay(await new Store(d).load(now, makeRng(5))), after);
   await d.close?.();
 });
+test('2027-01-01 調薪後的存檔：虧錢又負債的公司一讀進來就退回多乘的薪水，重開機不會再退', async () => {
+  const { openEmbedded } = await import('../server/db.ts'), d = await openEmbedded(), s = new Store(d), g = await s.load(Date.now(), makeRng(3)), now = g.meta.now, u = g.addUser('老闆'), c = g.found(u.id, '老店', 'food');
+  c.floors = 8; g.recount(c); const list = [...new Map(g.meta.pros.map((p) => [p.talent, p])).values()].slice(0, 12); g.meta.pros = list;
+  for (const p of list) Object.assign(p, { owner: u.id, at: c.id, idle: 0, contest: null, eye: null, quit: 0, rest: 0, loy: 60, since: 0 });
+  pros.syncAll(g); for (const p of list) p.pay = fairPay(c, pros.memberOf(p)) * 3; pros.syncAll(g); c.treasury = -2000; c.debtUntil = now + 3_600_000; assert.ok(pros.netOf(g, c) < 0);
+  await s.commit(g, [{ sql: 'INSERT INTO users (id,name_key,salt,hash,data) VALUES ($1,$2,$3,$4,$5::jsonb)', params: [u.id, 'x', 's', 'h', JSON.stringify(u)] }]); await d.query(`UPDATE meta SET value = value #- '{state,raisedAt}' WHERE key = 'game'`);
+  const pay = (x: typeof g) => list.map(({ id }) => x.meta.pros.find((p) => p.id === id)!.pay), g2 = await new Store(d).load(now, makeRng(4)), c2 = g2.companies.get(c.id)!;
+  assert.ok(pay(g2).every((x, i) => x < list[i]!.pay)); assert.equal(c2.treasury, -2000); assert.ok(c2.debtUntil > now + 2 * 86_400_000); assert.ok(g2.meta.raisedAt > 0);
+  await new Store(d).commit(g2); const g3 = await new Store(d).load(now, makeRng(5)); assert.deepEqual(pay(g3), pay(g2)); assert.equal(g3.companies.get(c.id)!.debtUntil, c2.debtUntil);
+  await d.close?.();
+});
 test('自動留人願意加到的上限，要比行情高，不然連行情都加不到', () => { for (const v of Object.values(CAREER.value)) assert.ok(CAREER.guard > v); });
 
 test('公司名單分得出是哪一位人才：舊存檔沒寫的，讀進來就補上；有兩位一樣的，重開機後還是兩位', async () => {

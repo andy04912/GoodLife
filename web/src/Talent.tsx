@@ -95,6 +95,16 @@ export const netOf = (s: StudioView, m: Member, now: number) => { const x = hiri
 export const withoutPerson = (s: StudioView, id: number): StudioView => { const p = s.people.find((x) => x.id === id); return p ? { ...s, people: s.people.filter((x) => x !== p), dept: { ...s.dept, [p.d]: { ...s.dept[p.d], n: s.dept[p.d].n - 1 } } } : s; };
 /** 公司每小時賺的錢，已經扣掉薪水；只用來比較換人前後。 */
 export const earning = (s: StudioView, now: number) => revenue(s, s.cycle) * (s.moraleUntil > now ? CFG.payCutOutput : 1) - payroll(s);
+/** 薪水比帶來的錢還高的人才。一位一位挑賠最多的，每請走一位就重新算，因為專長會互相影響。 */
+export function losers(s: StudioView, now: number) {
+  const out: Member[] = [];
+  for (let left = s; ;) {
+    const worst = left.team.map((m) => ({ m, v: netOf(left, m, now) })).reduce<{ m: Member; v: number } | null>((a, x) => (!a || x.v < a.v ? x : a), null);
+    if (!worst || worst.v >= 0) return { out, net: earning(left, now) };
+    out.push(worst.m);
+    left = { ...left, team: teamWithout(left.team, worst.m.pro) };
+  }
+}
 /** 一般員工每小時帶來多少，和人才的 netOf 同一個算法：有他和沒有他差多少，已經扣掉薪水。 */
 export const netOfPerson = (s: StudioView, id: number, now: number) => earning(s, now) - earning(withoutPerson(s, id), now);
 

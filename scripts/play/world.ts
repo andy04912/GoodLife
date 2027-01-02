@@ -4,7 +4,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { scryptSync } from 'node:crypto';
-import { CAREER } from '../../shared/career.ts';
+import { CAREER, fairPay } from '../../shared/career.ts';
 import { CFG, DAY, HOUR, headcount, seats, type DeptId, type IndustryId } from '../../shared/economy.ts';
 import { createApp } from '../../server/app.ts';
 import { openEmbedded } from '../../server/db.ts';
@@ -111,6 +111,12 @@ if (process.env.E2E) { // 瀏覽器測試用：把各種狀態一次擺好，主
   if (process.env.FORCE) for (const f of g.active()) if (f.kind === 'npc') Object.assign(f, { bulls: 0.06, bears: 0.24 }); // FORCE=1：每一檔都有人做多、更多人做空，看多空力道
   if (process.env.OWED) Object.assign(c!, { owed: 24_000, cash: 0 }); // OWED=1：大寶有槓桿欠款，看欠款卡和還款
   if (process.env.DEBT) Object.assign(fa!, { treasury: -Math.round(money.creditBase(g, fa!) * Number(process.env.DEBT)), pending: 0, debtUntil: g.meta.now + 9 * HOUR }); // DEBT=0.3：主角的公司現金負到市值的三成，看銀行頁怎麼借來補
+  // LOSS=1：主角在台北時間 2027-01-01 調薪前開的高薪，被多乘了一次，賺的不夠付薪水，貸款借滿、現金又是負的。EASED=1：再照修正退回調薪前
+  if (process.env.LOSS) {
+    for (const p of g.meta.pros) if (p.at === fa!.id) Object.assign(p, { pay: Math.round(fairPay(fa!, pros.memberOf(p)) * 3), since: 0 });
+    pros.syncAll(g); fa!.loan = money.creditCap(g, fa!); Object.assign(fa!, { treasury: -Math.round(fa!.ema * 8), pending: 0, debtUntil: g.meta.now + 9 * HOUR });
+    if (process.env.EASED) { g.meta.raisedAt = g.meta.now; pros.easePay(g); }
+  }
   if (process.env.RING) { // RING=1：主角開著賺錢的槓桿單，小魚買過同一檔的好消息，而且兩人兩天內已經配合過兩次；一平倉就被抓內線交易
     const f = g.active().find((x) => x.kind === 'npc' && !g.holding(a!.id, x.id).qty)!, p = g.price(f), t = g.meta.now;
     a!.cash = Math.max(a!.cash, 60_000); a!.levers[f.id] = { dir: 1, times: 50, qty: Math.floor(100_000 / p), margin: 2000, entry: p * 0.94, paid: 0, at: t - 25 * 60_000, fed: t, warned: false };
