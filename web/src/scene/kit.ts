@@ -195,7 +195,7 @@ function lamped<T extends THREE.MeshStandardMaterial>(m: T): T {
 }
 const SWING = 'float sw = sin(uTime * 1.25 + aPivot.x * 1.7 + aPivot.z * 1.3 + aPivot.y * .6) * aPivot.w; vec3 sp = transformed - aPivot.xyz; transformed = aPivot.xyz + vec3(sp.x * cos(sw) - sp.y * sin(sw), sp.x * sin(sw) + sp.y * cos(sw), sp.z + sp.y * sw * .6);';
 /** 在內建材質裡加一小段著色器。key 不能重複，不然會共用到別人的程式。 */
-function inject<T extends THREE.Material>(m: T, key: string, vHead: string, vBody: string, fHead = '', fBody = ''): T {
+export function inject<T extends THREE.Material>(m: T, key: string, vHead: string, vBody: string, fHead = '', fBody = ''): T {
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = (s) => {
     s.uniforms.uTime = time;

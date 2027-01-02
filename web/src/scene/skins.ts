@@ -18,6 +18,8 @@ interface Skin {
   edge?: (b: Baker, w: number, d: number, f: number) => void;
   /** 整片屋頂，以 (0, 0, 0) 為中心；前緣要留給招牌。 */
   roof?: (b: Baker, w: number, d: number) => void;
+  /** 離鏡頭遠的時候用的簡單版屋頂，零件少。 */
+  mini?: (b: Baker, w: number, d: number) => void;
   /** 招牌外框，以招牌中心為原點，招牌 6.5 × 1.22。 */
   frame?: (b: Baker) => void;
   /** 門口廣場和大樓四周；h 是大樓高度。 */
@@ -108,6 +110,11 @@ const gold: Skin = {
     corners(w * 0.86, d * 0.84, (x, k) => { if (k > 0 && x < 0) return; b.at(x, 0, k, 0, () => { b.box(0.7, 0.6, 0.7, CREAM, 0, 0.3, 0, 'gloss', 0.03); b.cyl(0.05, 0.26, 2, GOLD, 0, 1.6, 0, 'gloss', 4); b.ball(0.16, '#fff3c4', 0, 2.7, 0, 'glow'); b.glow(0, 2.7, 0, 2.6, '#ffc14a'); }); });
     b.drift('gold', 0, 0.5, 0, w, 8.5, d, 26);
   },
+  mini(b, w, d) {
+    b.box(w * 0.78, 0.5, d * 0.78, '#eda31a', 0, 0.25, 0, 'gloss', 0); b.box(w * 0.62, 0.5, d * 0.62, CREAM, 0, 0.75, 0, 'gloss', 0); b.cyl(w * 0.2, w * 0.2, 1.5, '#8a2436', 0, 1.7, 0, 'gloss', 12);
+    b.put(geo('domeLo', () => new THREE.SphereGeometry(1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2)), 'gloss', '#f0a516', 0, 2.45, 0, undefined, [w * 0.25, w * 0.25, w * 0.25]);
+    b.turn(0, 0, 0, 0.9, () => { b.cyl(1.1, 1.1, 0.22, '#ffc22e', 0, 2.9 + w * 0.25 + 0.7, 0, 'gloss', 18, [Math.PI / 2, 0, 0]); b.box(0.45, 0.45, 0.26, '#fff3c4', 0, 2.9 + w * 0.25 + 0.7, 0, 'glow', 0); }); b.glow(0, 5.4, 0.2, 8, '#ffb93a');
+  },
   frame(b) {
     b.box(7, 1.7, 0.14, GOLD, 0, 0, -0.04, 'gloss', 0.05); for (const s of [-1, 1]) { b.box(6.8, 0.09, 0.09, '#ffdc7a', 0, s * 0.72, 0.09, 'flow', 0); b.box(0.09, 1.5, 0.09, '#ffdc7a', s * 3.37, 0, 0.09, 'flow', 0); b.ball(0.2, '#ffbf2f', s * 3.45, 0.85, 0, 'gloss'); }
     row(6.6, 0.6, (x) => b.glow(x, 0.74, 0.16, 0.9, '#ffc95a')); b.at(0, 1.1, 0, 0, () => coin(b, 0.42));
@@ -156,6 +163,11 @@ const neon: Skin = {
     });
     b.beam(1.3, 15, NEON[0], -w * 0.36, 0.5, -d * 0.3, [-0.15, 0, 0.3], 0.3); b.beam(1.3, 15, NEON[1], w * 0.38, 0.5, -d * 0.3, [-0.15, 0, -0.3], 0.3); b.beam(1, 13, NEON[2], w * 0.38, 0.5, d * 0.25, [0.1, 0, -0.45], 0.25);
     b.drift('bit', 0, 0.5, 0, w, 8, d, 26);
+  },
+  mini(b, w, d) {
+    for (const [k, y, c] of [[0.8, 0.3, 0], [0.55, 0.9, 1]] as const) { b.box(w * k, 0.6, d * k, INK, 0, y, 0, 'gloss', 0); b.box(w * k + 0.1, 0.14, d * k + 0.1, NEON[c], 0, y + 0.24, 0, 'flow', 0); }
+    const lo = (r: number, c: string, rot: [number, number, number]) => b.put(geo('hoopLo', () => new THREE.TorusGeometry(1, 0.08, 4, 22)), 'glow', c, 0, 3.6, 0, rot, [r, r, r]);
+    b.turn(0, 0, 0, 1, () => { puff(b, 0.85, '#2b6dff', 0, 3.6, 0, 'glow'); lo(2, NEON[0], [0.35, 0, 0]); lo(2.4, NEON[1], [1.2, 0.3, 0]); }); b.glow(0, 3.6, 0.3, 9, '#7c6dff');
   },
   frame(b) { b.box(7, 1.7, 0.12, INK, 0, 0, -0.04, 'gloss', 0.03); for (const s of [-1, 1]) { b.box(6.9, 0.1, 0.1, NEON[0], 0, s * 0.76, 0.06, 'flow', 0); b.box(0.1, 1.6, 0.1, NEON[1], s * 3.42, 0, 0.06, 'flow', 0); b.box(7.5, 0.05, 0.06, NEON[2], 0, s * 0.96, 0, 'flow', 0); } row(6.8, 1.5, (x) => { b.glow(x, 0.76, 0.2, 2.2, NEON[0]); b.glow(x, -0.76, 0.2, 2.2, NEON[0]); }); },
   plaza(b, h) {
@@ -207,6 +219,11 @@ const garden: Skin = {
     b.box(w * 0.22, 0.1, 0.9, '#7fd0ea', w * 0.38, 0.28, -d * 0.4, 'water', 0);
     for (let i = 0; i < 7; i++) puff(b, 0.26, '#a9a69c', w * 0.28 + i * 0.28, 0.32, -d * 0.4 + 0.55, 'matte', [1, 0.7, 1]);
     b.drift('petal', 0, -7, 1, w + 6, 13, d + 6, 64);
+  },
+  mini(b, w, d) {
+    b.box(w - 0.2, 0.3, d - 0.2, '#6fa564', 0, 0.15, 0, 'matte', 0); b.cyl(0.25, 0.45, 2.4, BARK, 0, 1.3, 0, 'matte', 6);
+    for (const [x, y, z, r] of [[0, 4.3, 0, 1.6], [-1.6, 3.4, 0.2, 1.25], [1.6, 3.5, 0, 1.3], [0.3, 3.3, 1.3, 1.15], [-0.3, 3.5, -1.3, 1.15]] as const) b.put(geo('puff2', () => new THREE.IcosahedronGeometry(1, 2)), 'matte', pick(PINK), x, y, z, undefined, [r, r * 0.8, r]);
+    b.glow(0, 3.6, 1, 8, '#ff7fab');
   },
   frame(b) { b.box(6.9, 1.6, 0.14, WOOD, 0, 0, -0.04, 'gloss', 0.05); row(7, 0.34, (x, i) => { for (const s of [-1, 1]) { puff(b, 0.19, i % 2 ? '#6fa868' : '#5f9a63', x, s * 0.8, 0.04); puff(b, 0.14, pick(PINK), x + 0.1, s * 0.82 + 0.06, 0.18); } }); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) puff(b, 0.19, i % 2 ? pick(PINK) : '#6fa868', s * 3.45, -0.6 + i * 0.3, 0.06); },
   plaza(b, h) {
@@ -286,6 +303,11 @@ const palace: Skin = {
       for (const [x, k] of [[-W / 2, D], [0, D], [W / 2, D], [W, 0]] as const) b.lamp(x, 1.2, k, 2.2, 6.5, -1, 8, '#ff9a4a');
     });
     b.drift('sky', 0, 1, -2, w + 7, 12, d + 2, 9);
+  },
+  mini(b, w, d) {
+    b.box(w * 0.66, 1.9, d * 0.66, RED, 0, 0.95, 0, 'gloss', 0); b.box(w * 0.67, 0.9, d * 0.67, '#ffcf7a', 0, 0.95, 0, 'glow', 0); b.box(w * 0.42, 0.9, d * 0.42, RED, 0, 3.1, 0, 'gloss', 0);
+    b.at(0, 0, 0, Math.PI / 4, () => { for (const [r, y, h] of [[0.66, 1.9, 1], [0.5, 3.4, 1.9]] as const) { b.cyl(y > 3 ? 0.15 : w * 0.3, w * r, h, JADE, 0, y + h / 2, 0, 'gloss', 4); b.cyl(w * r + 0.05, w * r + 0.05, 0.12, GILT, 0, y, 0, 'gloss', 4); } });
+    puff(b, 0.36, '#ffdf7a', 0, 5.5, 0, 'glow'); corners(w * 0.9, d * 0.9, (x, z) => { puff(b, 0.3, '#ff3d2a', x, 1.5, z, 'glow'); b.glow(x, 1.5, z, 2.6, '#ff5a2a'); }); b.glow(0, 5.5, 0.2, 5, '#ffb03a');
   },
   frame(b) { b.box(6.95, 1.66, 0.14, RED, 0, 0, -0.04, 'gloss', 0.04); for (const s of [-1, 1]) { b.box(6.95, 0.14, 0.14, GILT, 0, s * 0.76, 0.05, 'gloss', 0.02); b.box(0.14, 1.6, 0.14, GILT, s * 3.42, 0, 0.05, 'gloss', 0.02); lantern(b, s * 3.75, 0.5, 0.15, 1.15); } b.at(0, 0, 0, 0, () => eave(b, 8, 1.2, 7, 0.1, 0.86, 0.4, 0.3)); },
   plaza(b) {
