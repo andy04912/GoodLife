@@ -28,6 +28,7 @@ import { renameCompany } from './Rename.tsx';
 import { Facts2, Points } from './Table.tsx';
 import { act, big, get, int, livePending, manage, set, span, useStore, wage, purse, lackOf } from './store.ts';
 import { Confirm, Drawer, Fold, HEAT, HeatBar, Icon, Rolling, heatLevel } from './ui.tsx';
+import { NpcAdvisor } from './Npc.tsx';
 
 const plus = (x: number) => `+${Math.round(x * 1000) / 10}%`;
 /** 選好產業後，逐間列出新公司會拿到多少加成。 */
@@ -90,6 +91,7 @@ export function CompanyTab() {
       {danger && <Rescue s={s} />}
       <Todos firm />
       <Overview s={s} used={used} room={room} />
+      <NpcAdvisor s={s} />
       {!danger && s.status === 'listed' && <Fold name="市場信心" now={`${Math.round(s.trust)}`} {...fold('trust')}><Rescue s={s} /></Fold>}
       {!calmDown && <Safety s={s} />}
       {skills.length > 0 && <Drawer id="skills" name="人才專長" now={<SkillSum list={skills} />}><Skills s={s} /></Drawer>}
