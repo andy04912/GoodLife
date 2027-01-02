@@ -9,7 +9,7 @@ const b = await chromium.launch({ args: ['--disable-3d-apis'] }), size = phone ?
 /** 在畫面裡跑：回傳沒對齊的地方。只看座標，不看樣式怎麼寫。 */
 const audit = () => { // 記事本的按鈕是文字，寬度本來就不同
   const out = new Map(), root = [...document.querySelectorAll('dialog[open]:not(.np-memo)')].at(-1) ?? document.querySelector('.reveal') ?? document.querySelector('.app'), T = 1.5;
-  const FREE = '.co, .fxtag, .st, .crew *, .poolgood *, i.flag, .open.poolwho > span > b > i, .gain b, .delta i, [data-skin=note] .pooldo .cta small, [data-skin=note] .card3 .rank'; // 跟著一句話或名字走的小字，本來就不成一欄
+  const FREE = '.co, .pooldo small span, .fxtag, .st, .crew *, .poolgood *, i.flag, .open.poolwho > span > b > i, .gain b, .delta i, [data-skin=note] .pooldo .cta small, [data-skin=note] .card3 .rank'; // 跟著一句話或名字走的小字，本來就不成一欄
   const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && !e.closest('[aria-hidden=true]:not(i)'); };
   const cls = (e) => `${e.tagName.toLowerCase()}${String(e.className?.baseVal ?? e.className ?? '').trim().split(/\s+/).filter((x) => x && !/^(up|down|flat|plus|minus|fail)$/.test(x)).map((x) => `.${x}`).join('')}`;
   const where = (e) => { const p = []; for (let x = e; x && x !== root && p.length < 4; x = x.parentElement) p.unshift(cls(x)); return p.join('>'); };
@@ -51,6 +51,8 @@ const audit = () => { // 記事本的按鈕是文字，寬度本來就不同
   for (const e of all.filter((x) => x.tagName === 'BUTTON')) { const r = e.getBoundingClientRect(), c = getComputedStyle(e), t = text(e), center = c.textAlign === 'center' && !/left|start/.test(c.justifyContent); if (!t || !center || e.querySelector('input') || (c.display === 'grid' && c.gridTemplateColumns.split(' ').length > 1)) continue; const d = Math.abs((t.left + t.right) / 2 - (r.left + r.right) / 2); const ic = e.querySelector('.icon'); const lab = [...e.querySelectorAll('span')].at(-1); if (d > T && !e.querySelector('.dot')) add('按鈕內容偏一邊', e, d); if (lab && (ic || e.querySelector('.dot'))) { const q = (ic && vis(ic) ? ic : lab).getBoundingClientRect(), z = document.createRange(); z.selectNodeContents([...lab.childNodes].find((n) => n.nodeType === 3) ?? lab); const u = z.getBoundingClientRect(); const m = Math.max(Math.abs((q.left + q.right) / 2 - (r.left + r.right) / 2), Math.abs((u.left + u.right) / 2 - (r.left + r.right) / 2)); if (m > T) add('圖示或文字偏一邊', e, m); } }
   // 五、頁面裡每一塊的左右外緣要一樣
   for (const e of root.querySelectorAll('.body > .stack, .body > .stack > .stack, .inside, .hud, .prox, .away .box')) { const k = kids(e).filter((x) => getComputedStyle(x).position !== 'fixed' && !/^(H[1-4]|P)$/.test(x.tagName) && x.getBoundingClientRect().width > e.getBoundingClientRect().width * 0.6 && !x.matches('.harvest, .link, .acts, .firms, .says, .purse')); if (k.length < 2) continue; const L = k.map((x) => x.getBoundingClientRect().left), R = k.map((x) => x.getBoundingClientRect().right); if (spread(L) > T) add('區塊左緣不齊', e, spread(L), k.map((x, i) => `${cls(x)}=${L[i].toFixed(0)}`).join(' ')); if (spread(R) > T) add('區塊右緣不齊', e, spread(R), k.map((x, i) => `${cls(x)}=${R[i].toFixed(0)}`).join(' ')); }
+  // 按鈕和它下面的字不能超出那一列
+  for (const e of all.filter((x) => x.closest('.pooldo'))) { const d = e.getBoundingClientRect().right - e.closest('li').getBoundingClientRect().right; if (d > T) add('超出那一列', e, d); }
   // 六、紅點不能佔位子
   for (const e of all.filter((x) => x.matches('.dot'))) if (getComputedStyle(e).position !== 'absolute') add('紅點佔了內容的位子', e.parentElement, e.getBoundingClientRect().width);
   // 七、電腦版左側欄：公司市值、公司現金、持股的右緣要在同一條線
@@ -92,6 +94,9 @@ if (!part || part === '操作') await step('操作', async () => {
   await row('bid').locator('.poolwho').click(); await p.waitForSelector('.detail .acts.does'); await p.waitForTimeout(300); await look('出價後的人才資料'); await shut();
   await rest(); await p.click('.todos button:has-text("正在搶居裡夫人")'); await p.waitForSelector('dialog:has(.bidding) .acts .cta:has-text("放棄")'); await look('出價視窗有放棄'); await p.click('dialog:has(.bidding) .acts .cta:has-text("放棄")'); await p.waitForTimeout(150); await look('放棄確認'); await ok(); await p.waitForTimeout(900); await look('放棄結果'); await shut();
   await all(); await row('no').waitFor(); await look('放棄後的人才池'); await row('no').locator('.poolwho').click(); await p.waitForSelector('.detail .acts.does'); await p.waitForTimeout(300); await look('放棄後的人才資料'); await shut();
+  // 公司沒錢、價錢八位數：「還差多少」最長的時候
+  const broke = /\/api\/(me|pool)$/, poor = (o) => { if (o && typeof o === 'object') for (const k in o) { if (k === 'treasury') o[k] = 1200; else if (k === 'buyout' && o[k]) o[k] = 98_765_432; else poor(o[k]); } return o; };
+  await p.route(broke, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: poor(await a.json()) }); }); await p.reload(); await p.waitForSelector('.panel nav'); await p.waitForTimeout(500); await tab(2, '人才池'); await p.waitForSelector('.poolcard.buy .pooldo .cta:disabled'); await look('沒錢的人才池'); await tab(3); await p.waitForSelector('.stocks'); await p.evaluate(() => [...document.querySelectorAll('.stocks li > button')].find((x) => x.textContent.includes('大寶商行')).click()); await p.waitForSelector('.raid .pooldo'); await look('沒錢搶對手的人');
 });
 for (const [k, v] of [...seen].sort((a, b) => (a[0] < b[0] ? -1 : 1))) console.log(v);
 console.log(`${look0}：${n} 個畫面，${seen.size} 種沒對齊`); await b.close(); process.exit(seen.size ? 1 : 0);
