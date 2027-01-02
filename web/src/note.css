@@ -239,3 +239,8 @@ input::placeholder{color:var(--mute)!important}
 }
 html[data-skin=note] .forcebar{display:none!important}
 .app .crowd li,dialog .crowd li{padding:0 12px 0 0!important}
+html[data-skin=note]{
+/* 老闆月卡：大樓外觀，只留名字 */
+.towers ul{display:block!important}.towers li button{display:flex!important;align-items:baseline;gap:14px!important;padding:7px 0!important;border-top:1px solid var(--line)!important}.towers li b{width:7em;padding:0!important}.towers li small{padding:0!important}.towers li em{position:static!important;margin-left:auto;padding:0!important;color:var(--go)!important}.towers li button:hover{background:var(--hover)!important}
+.app .look{padding:6px 10px!important;border:1px solid var(--line)!important;border-radius:4px!important}.app .look:hover{background:var(--hover)!important}
+}

@@ -197,9 +197,9 @@ function Toasts() {
 }
 
 export function App() {
-  const phase = useStore((s) => s.phase), swan = useStore((s) => s.swan !== null), note = useStore((s) => s.note);
+  const phase = useStore((s) => s.phase), swan = useStore((s) => s.swan !== null), note = useStore((s) => s.note), map = useStore((s) => s.map);
   return (
-    <div className={swan ? 'app crisis' : 'app'}>
+    <div className={`app${swan ? ' crisis' : ''}${map ? ' citymap' : ''}`}>
       {note ? <NoteSkin /> : <><Scene /><div className="shade" /></>}
       {phase === 'loading' && <p className="splash"><img src="/logo.svg" alt="" />連線中…</p>}
       {phase === 'guest' && <Auth />}

@@ -4,7 +4,11 @@ import { LOGO_COLORS, LOGO_ICONS, LOGO_SHAPES, type Logo } from '../../../shared
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type Surface = 'matte' | 'gloss' | 'metal' | 'glass' | 'glow' | 'screen';
+export type Surface = 'matte' | 'gloss' | 'metal' | 'glass' | 'glow' | 'screen' | 'flow' | 'water' | Moving;
+/** 會動的表面：動作全在著色器裡做，不增加繪製次數。轉圈（spin、spinglow）、搖晃（swing）、探照燈（beam）。 */
+type Moving = 'spin' | 'spinglow' | 'swing' | 'beam';
+const MOVING = new Set<Surface>(['spin', 'spinglow', 'swing', 'beam']), UNLIT = new Set<Surface>(['glow', 'screen', 'flow', 'water', 'spinglow', 'swing', 'beam']);
+export type Drift = 'petal' | 'gold' | 'bit' | 'sky';
 export interface Lamp { x: number; y: number; z: number; color: THREE.Color; power: number; range: number; lo: number; hi: number }
 export interface Glow { x: number; y: number; z: number; size: number; color: string }
 
@@ -23,7 +27,7 @@ const SKIN = ['#f3c9a5', '#e9b48c', '#d79b72', '#f7d6ba'], HAIR = ['#2b1d18', '#
 // ───────── 幾何快取 ─────────
 
 const cache = new Map<string, THREE.BufferGeometry>();
-function geo(key: string, make: () => THREE.BufferGeometry) {
+export function geo(key: string, make: () => THREE.BufferGeometry) {
   let g = cache.get(key);
   if (!g) {
     g = make();
@@ -37,7 +41,7 @@ const n2 = (n: number) => n.toFixed(2);
 const colors = new Map<string, THREE.Color>();
 const col = (c: string) => { let v = colors.get(c); if (!v) colors.set(c, (v = new THREE.Color(c))); return v; };
 
-interface Part { geo: THREE.BufferGeometry; surface: Surface; color: THREE.Color; m: THREE.Matrix4 }
+interface Part { geo: THREE.BufferGeometry; surface: Surface; color: THREE.Color; m: THREE.Matrix4; pivot?: number[] }
 
 /** 收集零件，最後合併。座標系可用 at() 巢狀移動。 */
 export class Baker {
@@ -45,6 +49,24 @@ export class Baker {
   lamps: Lamp[] = [];
   glows: Glow[] = [];
   private m = new THREE.Matrix4();
+  private motes: number[] = [];
+  private move: { pivot: number[]; spin: boolean } | null = null;
+
+  /** 裡面的零件繞著 (x, z) 轉圈；speed 是每秒幾弧度。 */
+  turn(x: number, y: number, z: number, speed: number, fn: () => void) { this.moving(x, y, z, speed, true, fn); }
+  /** 裡面的零件掛在 (x, y, z) 上搖晃；far 是擺動的弧度。 */
+  hang(x: number, y: number, z: number, far: number, fn: () => void) { this.moving(x, y, z, far, false, fn); }
+  private moving(x: number, y: number, z: number, w: number, spin: boolean, fn: () => void) {
+    const old = this.move;
+    this.move = { pivot: [...this.world(x, y, z).toArray(), w], spin };
+    fn();
+    this.move = old;
+  }
+  /** 在一個範圍裡飄的東西：花瓣、金光、光點、天燈。 */
+  drift(kind: Drift, x: number, y: number, z: number, w: number, h: number, d: number, n: number) {
+    const k = { petal: 0, gold: 1, bit: 2, sky: 3 }[kind], p = this.world(x, y, z), tints = { petal: ['#ffc2d6', '#ff9dbd', '#ffe3ec'], gold: ['#ffd36a', '#fff0b8'], bit: ['#2fe6ff', '#ff3fa4', '#a66bff'], sky: ['#ff9a3c', '#ffb85a'] }[kind];
+    for (let i = 0; i < n; i++) this.motes.push(p.x + (rnd() - 0.5) * w, p.y, p.z + (rnd() - 0.5) * d, h, k, rnd(), ...col(pick(tints)).toArray());
+  }
 
   /** 在移動並旋轉後的座標系裡擺東西。 */
   at(x: number, y: number, z: number, ry: number, fn: () => void, scale = 1) {
@@ -60,7 +82,8 @@ export class Baker {
 
   put(g: THREE.BufferGeometry, surface: Surface, color: string, x: number, y: number, z: number, rot?: [number, number, number], scale?: [number, number, number]) {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot ?? [0, 0, 0]))), new THREE.Vector3(...(scale ?? [1, 1, 1])));
-    this.parts.push({ geo: g, surface, color: col(color), m: this.m.clone().multiply(m) });
+    const v = this.move, to: Surface = !v || surface === 'beam' ? surface : v.spin ? (surface === 'glow' ? 'spinglow' : 'spin') : 'swing';
+    this.parts.push({ geo: g, surface: to, color: col(color), m: this.m.clone().multiply(m), pivot: v?.pivot });
   }
   box(w: number, h: number, d: number, color: string, x: number, y: number, z: number, surface: Surface = 'matte', r = 0.05, rot?: [number, number, number]) {
     const rr = Math.min(r, w / 2.05, h / 2.05, d / 2.05);
@@ -75,7 +98,7 @@ export class Baker {
     this.put(geo(`c${n2(top)},${n2(bottom)},${n2(h)},${n}`, () => new THREE.CylinderGeometry(top, bottom, h, n)), surface, color, x, y, z, rot);
   }
   ball(r: number, color: string, x: number, y: number, z: number, surface: Surface = 'matte', scale?: [number, number, number], rot?: [number, number, number]) {
-    this.put(geo(`s${n2(r)}`, () => new THREE.SphereGeometry(r, 16, 11)), surface, color, x, y, z, rot, scale);
+    this.put(geo(`s${n2(r)}`, () => r < 0.13 ? new THREE.SphereGeometry(r, 9, 6) : new THREE.SphereGeometry(r, 16, 11)), surface, color, x, y, z, rot, scale);
   }
   screen(w: number, h: number, k: number, x: number, y: number, z: number, rot?: [number, number, number]) {
     this.put(geo(`p${n2(w)},${n2(h)},${k % 3}`, () => {
@@ -83,6 +106,10 @@ export class Baker {
       for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) + (k % 3)) / 3);
       return g;
     }), 'screen', C.white, x, y, z, rot);
+  }
+  /** 往上照的探照燈光束。 */
+  beam(r: number, h: number, color: string, x: number, y: number, z: number, tilt: [number, number, number], far: number) {
+    this.hang(x, y, z, far, () => this.put(geo(`beam${n2(r)},${n2(h)}`, () => new THREE.CylinderGeometry(r, 0.12, h, 20, 1, true).translate(0, h / 2, 0)), 'beam', color, x, y, z, tilt));
   }
   glow(x: number, y: number, z: number, size: number, color = '#ffc27a') {
     const p = this.world(x, y, z);
@@ -101,7 +128,7 @@ export class Baker {
     for (const [surface, parts] of by) {
       let nv = 0, ni = 0;
       for (const p of parts) { nv += p.geo.attributes.position!.count; ni += p.geo.index!.count; }
-      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), color = new Float32Array(nv * 3), lit = new Float32Array(nv * 3), uv = surface === 'screen' ? new Float32Array(nv * 2) : null;
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), color = new Float32Array(nv * 3), lit = new Float32Array(nv * 3), uv = surface === 'screen' || surface === 'beam' ? new Float32Array(nv * 2) : null, pivot = MOVING.has(surface) ? new Float32Array(nv * 4) : null;
       const index = new Uint32Array(ni);
       let a = 0, b = 0;
       for (const p of parts) {
@@ -115,7 +142,8 @@ export class Baker {
           v.toArray(pos, a * 3);
           n.toArray(nor, a * 3);
           p.color.toArray(color, a * 3);
-          if (surface !== 'glow' && surface !== 'screen') { sample(this.lamps, v, n, light); lit.set(light, a * 3); }
+          if (pivot) pivot.set(p.pivot ?? [0, 0, 0, 0], a * 4);
+          if (!UNLIT.has(surface)) { sample(this.lamps, v, n, light); lit.set(light, a * 3); }
           if (uv) { uv[a * 2] = p.geo.attributes.uv!.getX(i); uv[a * 2 + 1] = p.geo.attributes.uv!.getY(i); }
         }
       }
@@ -125,13 +153,16 @@ export class Baker {
       g.setAttribute('color', new THREE.BufferAttribute(color, 3));
       g.setAttribute('aLight', new THREE.BufferAttribute(lit, 3));
       if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (pivot) g.setAttribute('aPivot', new THREE.BufferAttribute(pivot, 4));
       g.setIndex(new THREE.BufferAttribute(index, 1));
       const mesh = new THREE.Mesh(g, material(surface));
-      mesh.castShadow = shadow && surface !== 'glow' && surface !== 'screen';
-      mesh.receiveShadow = surface !== 'glow' && surface !== 'screen';
+      mesh.castShadow = shadow && !UNLIT.has(surface) && surface !== 'spin';
+      mesh.receiveShadow = !UNLIT.has(surface);
+      if (surface === 'beam') mesh.renderOrder = 4;
       group.add(mesh);
     }
     if (this.glows.length) group.add(glowPoints(this.glows));
+    if (this.motes.length) group.add(driftPoints(this.motes));
     return group;
   }
 }
@@ -162,6 +193,35 @@ function lamped<T extends THREE.MeshStandardMaterial>(m: T): T {
   };
   return m;
 }
+const SWING = 'float sw = sin(uTime * 1.25 + aPivot.x * 1.7 + aPivot.z * 1.3 + aPivot.y * .6) * aPivot.w; vec3 sp = transformed - aPivot.xyz; transformed = aPivot.xyz + vec3(sp.x * cos(sw) - sp.y * sin(sw), sp.x * sin(sw) + sp.y * cos(sw), sp.z + sp.y * sw * .6);';
+/** 在內建材質裡加一小段著色器。key 不能重複，不然會共用到別人的程式。 */
+export function inject<T extends THREE.Material>(m: T, key: string, vHead: string, vBody: string, fHead = '', fBody = ''): T {
+  m.customProgramCacheKey = () => key;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = time;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${vHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vBody}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${fHead}`).replace('#include <color_fragment>', `#include <color_fragment>\n${fBody}`);
+  };
+  return m;
+}
+function spinning<T extends THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>(m: T): T {
+  const before = m.onBeforeCompile;
+  m.customProgramCacheKey = () => `spin-${m.type}`;
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    s.uniforms.uTime = time;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aPivot; uniform float uTime; vec2 whirl(vec2 p){ float a = uTime * aPivot.w, c = cos(a), d = sin(a); return vec2(c * p.x + d * p.y, c * p.y - d * p.x); }')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal.xz = whirl(objectNormal.xz);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz = whirl(transformed.xz - aPivot.xz) + aPivot.xz;');
+  };
+  return m;
+}
+const beamMaterial = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: time },
+  vertexShader: `attribute vec4 aPivot; attribute vec3 color; uniform float uTime; varying vec3 vC; varying float vA; void main(){ vec3 transformed = position; ${SWING} vec4 p = modelViewMatrix * vec4(transformed, 1.); vC = pow(color, vec3(.4545)); vA = pow(1. - uv.y, 1.3) * pow(abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))), 1.6); gl_Position = projectionMatrix * p; }`,
+  fragmentShader: 'varying vec3 vC; varying float vA; void main(){ gl_FragColor = vec4(vC, vA * .5); }',
+});
 export function material(s: Surface): THREE.Material {
   let m = mats.get(s);
   if (!m) {
@@ -171,6 +231,12 @@ export function material(s: Surface): THREE.Material {
       : s === 'metal' ? lamped(new THREE.MeshStandardMaterial({ ...v, roughness: 0.27, metalness: 0.85 }))
       : s === 'glass' ? lamped(new THREE.MeshStandardMaterial({ ...v, roughness: 0.08, metalness: 0.35 }))
       : s === 'glow' ? new THREE.MeshBasicMaterial({ ...v, toneMapped: false })
+      : s === 'spin' ? spinning(lamped(new THREE.MeshStandardMaterial({ ...v, roughness: 0.3, metalness: 0.1, emissive: '#5a3200' })))
+      : s === 'spinglow' ? spinning(new THREE.MeshBasicMaterial({ ...v, toneMapped: false }))
+      : s === 'swing' ? inject(new THREE.MeshBasicMaterial({ ...v, toneMapped: false }), 'swing', 'attribute vec4 aPivot; uniform float uTime; varying float vShade;', `vShade = .78 + .22 * normal.y; ${SWING}`, 'varying float vShade;', 'diffuseColor.rgb *= vShade;')
+      : s === 'flow' ? inject(new THREE.MeshBasicMaterial({ ...v, toneMapped: false }), 'flow', 'varying vec3 vAt;', 'vAt = position;', 'varying vec3 vAt; uniform float uTime;', 'float fl = .5 + .5 * sin((vAt.x - vAt.z) * 1.5 + vAt.y * 1.1 - uTime * 3.2); diffuseColor.rgb = diffuseColor.rgb * (.5 + .7 * fl) + .35 * fl * fl * fl * fl;')
+      : s === 'water' ? inject(new THREE.MeshBasicMaterial({ ...v, toneMapped: false }), 'water', 'varying vec3 vAt; varying float vUp;', 'vAt = position; vUp = abs(normal.y);', 'varying vec3 vAt; varying float vUp; uniform float uTime;', 'float fall = sin((vAt.x + vAt.z) * 17. + sin(vAt.y * 2.3 + uTime * 5.) * 1.4) * sin(vAt.y * 2.6 + uTime * 7. + (vAt.x + vAt.z) * 5.), lie = sin(vAt.x * 3.1 + uTime * 1.3 + sin(vAt.z * 2.7)) * sin(vAt.z * 4.3 - uTime * 1.1); diffuseColor.rgb += smoothstep(.35, 1., mix(fall, lie, step(.5, vUp))) * .45;')
+      : s === 'beam' ? beamMaterial()
       : new THREE.MeshBasicMaterial({ map: screenAtlas(), toneMapped: false });
     mats.set(s, m);
   }
@@ -234,9 +300,37 @@ function glowPoints(glows: Glow[]) {
   return p;
 }
 
+/** 飄在空中的小東西：花瓣往下落，金光、光點、天燈往上升。一次繪製。 */
+let driftMat: THREE.ShaderMaterial | null = null;
+function driftPoints(a: number[]) {
+  const n = a.length / 9, part = (from: number, size: number) => new THREE.Float32BufferAttribute(Array.from({ length: n * size }, (_, i) => a[Math.floor(i / size) * 9 + from + (i % size)]!), size);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', part(0, 3));
+  g.setAttribute('aWay', part(3, 3)); // 高度、種類、起點
+  g.setAttribute('color', part(6, 3));
+  driftMat ??= new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uTime: time, uScale: glowScale },
+    vertexShader: `attribute vec3 aWay, color; uniform float uTime, uScale; varying vec3 vC; varying float vK, vR, vA;
+      void main(){ float k = aWay.y, sp = k < .5 ? .09 : k < 1.5 ? .13 : k < 2.5 ? .17 : .035, t = fract(aWay.z * 7.3 + uTime * sp * (.7 + aWay.z * .6)), s = aWay.z * 40.;
+        vec3 p = position; p.y += (k < .5 ? 1. - t : t) * aWay.x; p.x += sin(uTime * .9 + s) * (k < .5 ? .7 : .2); p.z += cos(uTime * .7 + s * 2.) * (k < .5 ? .5 : .15);
+        vC = pow(color, vec3(.4545)); vK = k; vR = uTime * 1.6 + s; vA = smoothstep(0., .1, t) * smoothstep(1., .8, t) * (k > .5 && k < 1.5 ? .55 + .45 * sin(uTime * 5. + s) : 1.);
+        vec4 q = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; gl_PointSize = (k < .5 ? .26 : k < 1.5 ? .5 : k < 2.5 ? .42 : 1.05) * uScale / -q.z; }`,
+    fragmentShader: `varying vec3 vC; varying float vK, vR, vA;
+      void main(){ vec2 p = gl_PointCoord * 2. - 1.; float d = length(p);
+        if (vK < .5) { float c = cos(vR), s = sin(vR); p = vec2(c * p.x + s * p.y, c * p.y - s * p.x); p.y *= 1.5 + .7 * sin(vR * .7); float a = (1. - smoothstep(.75, .95, length(p))) * vA; gl_FragColor = vec4(vC * a, a); }
+        else if (vK > 2.5) { float a = (1. - smoothstep(.2, .3, max(abs(p.x) * 1.25, abs(p.y)))) * vA; gl_FragColor = vec4(mix(vC * .45 * max(0., 1. - d) * vA, vC * (1.05 + p.y * 1.6), a), a); }
+        else { float a = (pow(max(0., 1. - d), 3.) + (1. - smoothstep(.08, .2, d))) * vA; gl_FragColor = vec4(vC * a, 0.); } }`,
+  });
+  const p = new THREE.Points(g, driftMat);
+  p.renderOrder = 6;
+  p.frustumCulled = false;
+  return p;
+}
+
 // ───────── 人物：一個幾何、一次繪製，動作在著色器裡做 ─────────
 
-export interface Person { m: THREE.Matrix4; sit: boolean; cloth: string; hat?: boolean; light?: [number, number, number] }
+export interface Person { m: THREE.Matrix4; sit: boolean; cloth: string; skin?: string; hair?: string; hat?: boolean; light?: [number, number, number] }
 const SLOT = { skin: 0, cloth: 1, hair: 2, pants: 3, hat: 4, eye: 5 };
 
 function personGeometry(sit: boolean) {
@@ -309,8 +403,8 @@ export function crowd(people: Person[], shadow = true) {
     const g = bodies.get(sit)!.clone(), mesh = new THREE.InstancedMesh(g, peopleMaterial(), list.length);
     const at = (f: (p: Person) => number[]) => new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f)), 3);
     list.forEach((p, i) => mesh.setMatrixAt(i, p.m));
-    g.setAttribute('iSkin', at(() => col(pick(SKIN)).toArray()));
-    g.setAttribute('iHair', at(() => col(pick(HAIR)).toArray()));
+    g.setAttribute('iSkin', at((p) => col(p.skin ?? pick(SKIN)).toArray()));
+    g.setAttribute('iHair', at((p) => col(p.hair ?? pick(HAIR)).toArray()));
     g.setAttribute('iCloth', at((p) => col(p.cloth).toArray()));
     g.setAttribute('iLight', at((p) => p.light ?? [0, 0, 0]));
     g.setAttribute('iAnim', at((p) => [rnd() * 6.28, p.hat ? 1 : 0, sit ? 1.3 : 1.55]));
